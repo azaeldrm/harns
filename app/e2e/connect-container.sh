@@ -13,6 +13,12 @@ fill_label "Password" "not-the-password"
 press_label "Connect this machine"
 wait_for "Wrong user or password" 40
 shot "wrong-password"
+# A filled field no longer reports its placeholder as its label, so the right attempt starts from a fresh form.
+open_route ""
+open_route "connect"
+wait_for "Your machines"
+fill_label "Machine" "harns-test"
+fill_label "User" "harnstest"
 fill_label "Password" "${HARNS_TEST_PASSWORD}"
 press_label "Connect this machine"
 wait_for "Machines" 60

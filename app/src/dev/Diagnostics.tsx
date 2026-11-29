@@ -11,8 +11,15 @@ export default function Diagnostics() {
   const [keyParts, setKeyParts] = useState<string[]>([]);
   const [needle, setNeedle] = useState("");
   const log = (s: string) => setLines((l) => [...l, s]);
+  /** Runs `fn`, retrying twice when the machine was unreachable (the cloud emulator's tunnel drops a connection now and then). */
   const run = (label: string, fn: () => Promise<string>) => async () => {
-    try { log(`${label}: ${await fn()}`); } catch (e) { log(`${label}: error ${(e as { code?: string }).code ?? ""} ${(e as Error).message}`); }
+    for (let attempt = 1; ; attempt++) {
+      try { log(`${label}: ${await fn()}`); return; } catch (e) {
+        const code = (e as { code?: string }).code ?? "";
+        if (code === "unreachable" && attempt < 3) { log(`${label}: retrying (${(e as Error).message})`); await new Promise((r) => setTimeout(r, 1500)); continue; }
+        log(`${label}: error ${code} ${(e as Error).message}`); return;
+      }
+    }
   };
 
   /** Runs `command` over a fresh link and returns what it printed. */
