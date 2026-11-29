@@ -54,5 +54,5 @@ shade
 wait_for "harns test open needs you" 30
 press_label "Open"
 wait_for "harns test open" 30
-snap | grep -qE "Key bar|Needs you" || fail "Open didn't land in the agent"
+snap | grep -qE "key esc|Needs you" || fail "Open didn't land in the agent"
 shot "opened"

@@ -68,7 +68,7 @@ export function ConnectScreen() {
       {field("User", user, setUser)}
       {field("Password", password, setPassword, true)}
       {error && <Text accessibilityLabel="Connect error" style={{ color: t.c.blocked, fontSize: 13 }}>{error}</Text>}
-      <Pressable accessibilityRole="button" accessibilityLabel="Connect" disabled={busy || !name || !user || !password} onPress={() => submit(false)}
+      <Pressable accessibilityRole="button" accessibilityLabel="Connect this machine" disabled={busy || !name || !user || !password} onPress={() => submit(false)}
         style={[styles.btn, { backgroundColor: t.c.accent, opacity: busy || !name || !user || !password ? 0.5 : 1 }]}>
         {busy ? <ActivityIndicator color={t.c.onAccent} /> : <Text style={{ color: t.c.onAccent, fontSize: 15, fontFamily: t.font.uiSemibold }}>Connect</Text>}
       </Pressable>

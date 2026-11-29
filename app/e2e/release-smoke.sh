@@ -6,7 +6,7 @@ ad open "${APP_ID}" --platform android >/dev/null || fail "couldn't open the app
 wait_for "Connect a machine" 60
 shot "release-home"
 press_label "Connect a machine"
-wait_for "Connect" 20
+wait_for "Connect this machine" 20
 shot "release-connect"
 snap | grep -qF "Diagnostics" && fail "a debug entry shows in the release build"
 ad open "harns://dev/diagnostics" --platform android >/dev/null 2>&1 || true

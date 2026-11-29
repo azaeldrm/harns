@@ -75,6 +75,10 @@ read_key() {
   [ -n "${body}" ] && echo "ssh-ed25519 ${body}"
 }
 
+# Types TEXT into the screen's only text field (for a field whose placeholder differs from its label: Android reports
+# the placeholder, so a label selector misses it).
+fill_only_field() { clear_menu; ad fill 'editable=true' "$1" || fail "couldn't fill the text field"; }
+
 # Prints the first snapshot line containing TEXT (after waiting for it).
 read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }
 
