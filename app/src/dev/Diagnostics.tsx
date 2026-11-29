@@ -47,7 +47,7 @@ export default function Diagnostics() {
       {/* The key's body again in short pieces: a flow reads these, as long labels come back truncated in snapshots. */}
       {keyParts.map((p, i) => <Text key={i} accessibilityLabel={`key part ${i + 1} ${p}`} style={styles.part}>{`key part ${i + 1} ${p}`}</Text>)}
       <Btn label="Link homelab-compute" onPress={run("homelab-compute hc", () => exec("homelab-compute", "azael", "~/.local/bin/hc --version"))} />
-      <TextInput accessibilityLabel="Test password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input} placeholder="Test password" placeholderTextColor="#575d62" />
+      <TextInput testID="field-test-password" accessibilityLabel="Test password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input} placeholder="Test password" placeholderTextColor="#575d62" />
       <Btn label="Bootstrap test container" onPress={run("bootstrap", async () => {
         const ep = endpointFor("harns-test");
         const hk = await HarnsSsh.probeHostKey(ep.host, ep.port);
@@ -55,7 +55,7 @@ export default function Diagnostics() {
         setPassword("");
         return `ok; key login says ${await exec("harns-test", "harnstest", "echo key-ok")}`;
       })} />
-      <TextInput accessibilityLabel="Scan text" value={needle} onChangeText={setNeedle} style={styles.input} placeholder="Scan text" placeholderTextColor="#575d62" />
+      <TextInput testID="field-scan-text" accessibilityLabel="Scan text" value={needle} onChangeText={setNeedle} style={styles.input} placeholder="Scan text" placeholderTextColor="#575d62" />
       <Btn label="Scan app data" onPress={run("files containing it", async () => String(await HarnsSsh.debugScanDataDir(needle)))} />
       {lines.map((l, i) => <Text key={i} style={styles.row} selectable accessibilityLabel={`result ${i}`}>{l}</Text>)}
     </ScrollView>

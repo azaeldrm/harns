@@ -70,7 +70,7 @@ export function NewAgentScreen() {
         {t.name === "mono" ? <Orb state="shaping" size={76} /> : <Logo size={64} />}
         <Text style={[styles.h, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>What should it work on?</Text>
         <View style={[styles.box, { borderColor: t.c.border, backgroundColor: t.c.surface }]}>
-          <TextInput accessibilityLabel="Task" value={text} onChangeText={setText} multiline placeholder="Describe the task…" placeholderTextColor={t.c.dim}
+          <TextInput testID="field-task" accessibilityLabel="Task" value={text} onChangeText={setText} multiline placeholder="Describe the task…" placeholderTextColor={t.c.dim}
             style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} />
           <View style={styles.pick} testID="new-agent-pick">
             <View style={styles.chips}>

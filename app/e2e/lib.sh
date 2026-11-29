@@ -58,7 +58,13 @@ open_route() {
 }
 
 # Types TEXT into the element labelled LABEL.
-fill_label() { clear_menu; ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
+# Android reports an empty field's placeholder as its label but a filled one by its text, so the field's testID
+# ("field-<label>", lower case, spaces as dashes; Android's resource id) is tried when the label misses.
+fill_label() {
+  clear_menu
+  local id; id="field-$(echo "$1" | tr '[:upper:] ' '[:lower:]-')"
+  ad fill "label=\"$1\"" "$2" >/dev/null 2>&1 || ad fill "id=\"${id}\"" "$2" || fail "couldn't fill \"$1\""
+}
 
 # The phone's public key from Diagnostics after "Show public key", joined from its short "key part N" labels (one long
 # label comes back truncated in a snapshot).

@@ -9,6 +9,6 @@ fill_label "User" "azael"
 press_label "Link with this app's key"
 wait_for "Machines" 60
 open_route "settings"
-wait_for "machine homelab-compute" 30
+wait_for "homelab-compute" 30
 wait_for "connected" 40
 shot "homelab-compute-connected"
