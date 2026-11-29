@@ -15,9 +15,9 @@ sleep 3
 hc read "${ADDR}" | grep -q "o0k" || fail "typing didn't reach the terminal"
 shot "typed"
 COLS_BEFORE="$(hc get "${ADDR}" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("cols"))')"
-ad rotate landscape >/dev/null 2>&1 || true
+ad orientation landscape-left >/dev/null 2>&1 || true
 sleep 3
 COLS_AFTER="$(hc get "${ADDR}" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("cols"))')"
-ad rotate portrait >/dev/null 2>&1 || true
+ad orientation portrait >/dev/null 2>&1 || true
 shot "landscape-checked"
 [ "${COLS_BEFORE}" != "${COLS_AFTER}" ] || fail "rotating didn't resize the terminal (${COLS_BEFORE} cols)"

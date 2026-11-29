@@ -6,6 +6,9 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { links } from "@/services/links";
+import { notifier } from "@/services/needs-you";
+import { askWatchPermissionsOnce } from "@/services/watch-permissions";
+import { watcher } from "@/services/watcher";
 import { useSettings } from "@/stores";
 import { ThemeProvider, themeFor } from "@/ui/theme";
 
@@ -14,7 +17,7 @@ export default function RootLayout() {
   const colors = useSettings((s) => s.colors);
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, JetBrainsMono_400Regular });
   const bg = themeFor(colors).c.background;
-  useEffect(() => links.start(), []);
+  useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); }, []);
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>

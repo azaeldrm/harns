@@ -17,4 +17,8 @@ android {
 dependencies {
   // ConnectBot's maintained SSH library (also used by Ovis's Android app); the core in core/ is plain JVM on top of it.
   implementation "org.connectbot:sshlib:2.2.51"
+  // Notifications and the foreground service (NotificationCompat, ServiceCompat).
+  implementation "androidx.core:core-ktx:1.16.0"
+  // HeadlessJsTaskContext: keeps JS timers running while the watcher runs (version from the app's React Native).
+  implementation "com.facebook.react:react-android"
 }

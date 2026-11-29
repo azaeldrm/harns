@@ -8,5 +8,13 @@ export const HarnsSsh = {
   write: jest.fn(),
   close: jest.fn(async () => {}),
   debugScanDataDir: jest.fn(async () => 0),
+  startWatcher: jest.fn(async () => {}),
+  updateWatcher: jest.fn(),
+  stopWatcher: jest.fn(async () => {}),
+  isWatching: jest.fn(() => false),
+  notify: jest.fn(),
+  clearNotification: jest.fn(),
+  isIgnoringBatteryOptimizations: jest.fn(() => true),
+  requestIgnoreBatteryOptimizations: jest.fn(),
   addListener: jest.fn(() => ({ remove: jest.fn() })),
 };

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { keysFor, parsePrompt, previewKey } from "@harns/core/model/chat/prompts.js";
-import { HARNESSES } from "@/services/send";
+import { answer, previewKey, readPrompt } from "@/services/answer";
 import { useTheme } from "../theme";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
@@ -13,24 +12,22 @@ type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<
  */
 export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn; terminal: string; program: string | null; message?: string }) {
   const t = useTheme();
-  const h = program ? HARNESSES[program] : null;
   const [prompt, setPrompt] = useState<any>(null);
   const [answered, setAnswered] = useState(false);
-  const screen = async () => (await conn?.call("terminal.read", { terminal, lines: 0 }))?.text ?? "";
 
   useEffect(() => {
     let live = true;
-    const tick = () => screen().then((s: string) => live && setPrompt(parsePrompt(h, s))).catch(() => {});
+    const tick = () => { if (conn) readPrompt(conn, terminal, program).then((p) => live && setPrompt(p)).catch(() => {}); };
     tick();
     const id = setInterval(tick, 1500);
     return () => { live = false; clearInterval(id); };
   }, [terminal, program]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = async (i: number) => {
-    const now = parsePrompt(h, await screen());
-    if (!now || previewKey(now) !== previewKey(prompt)) { setPrompt(now); return; } // the question changed: don't press stale keys
-    await conn?.call("terminal.keys", { terminal, keys: keysFor(h, now, i) });
-    setAnswered(true);
+    if (!conn) return;
+    const r = await answer(conn, terminal, program, previewKey(prompt), () => i);
+    if (r === "answered") setAnswered(true);
+    else setPrompt(await readPrompt(conn, terminal, program)); // the question changed: show the new one, press nothing
   };
 
   if (!prompt?.options?.length) {
