@@ -48,7 +48,8 @@
           }
         }
       ],
-      "./plugins/with-gradle-memory.js"
+      "./plugins/with-gradle-memory.js",
+      "./plugins/with-release-signing.js"
     ],
     "experiments": {
       "typedRoutes": true
