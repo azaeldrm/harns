@@ -3,6 +3,7 @@ import claudeCode from "./claude-code.js";
 import codex from "./codex.js";
 import pi from "./pi.js";
 import opencode from "./opencode.js";
+import { mention, viaDaemon as viaDaemonShared, withImages as withImagesShared } from "./routing.js";
 
 export const HARNESSES = Object.fromEntries([claudeCode, codex, pi, opencode].map(h => [h.id, h]));
 export const SUPPORTED = Object.fromEntries(Object.values(HARNESSES).map(h => [h.id, h.label]));
@@ -30,24 +31,14 @@ export function canMirror(h) {
 }
 
 /**
- * Whether a message goes through the harness's daemon rather than typed into its terminal. Answers to a waiting prompt,
- * commands, shell lines and skills stay typed, since the terminal handles those.
+ * Whether a message goes through the harness's daemon rather than typed into its terminal (shared with the phone, in
+ * the monorepo's core/model/harnesses/routing.js).
  */
-export function viaDaemon(h, status, typed) {
-  if (!h?.daemon || status === "blocked" || /^[/!]/.test(typed)) return false;
-  const invoke = h.skills?.invoke ?? "";
-  return !(invoke && typed.split(/\s+/).some(w => w.length > 1 && w.startsWith(invoke)));
-}
+export const viaDaemon = viaDaemonShared;
 
-function mention(path) { return /\s/.test(path) ? `@"${path}"` : `@${path}`; }
-
-/** The message as sent: images named the harness's way ahead of the text (pasted ones went first). */
+/** The message as sent: images named the harness's way ahead of the text, the way this computer gets them there. */
 export function withImages(h, paths, text) {
-  if (!paths.length) return text;
-  const style = imageStyle(h);
-  if (style === "paste") return text;
-  const refs = paths.map(p => style === "mention" ? mention(p) : p);
-  return [refs.join(" "), text].filter(Boolean).join(" ");
+  return withImagesShared(h, paths, text, imageStyle(h));
 }
 
 /** The chat's draft as the harness's own box shows it. */

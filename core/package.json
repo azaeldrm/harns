@@ -12,7 +12,8 @@
     "./hc/*": "./hc/*",
     "./readers/*": "./readers/*",
     "./scripts/*": "./scripts/*",
-    "./icons/*": "./icons/*"
+    "./icons/*": "./icons/*",
+    "./bundles/*": "./bundles/*"
   },
   "scripts": {
     "test": "node --test \"tests/**/*.test.mjs\""

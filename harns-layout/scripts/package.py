@@ -24,7 +24,7 @@ SHARED_DIRS = [SHARED, CORE / 'model', CORE / 'probes']
 CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
 # Files that live in core/ but ship inside a mod's own folder: (core path, path in the mod).
 MOD_CORE = {
-    'agent-chat': [('readers', 'readers'), ('model/chat', 'model')],
+    'agent-chat': [('readers', 'readers'), ('model/chat', 'model'), ('model/harnesses', 'harnesses')],
     'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),
                         ('model/sidebar/snapshots.js', 'snapshots.js'),
                         ('scripts/past_sessions.py', 'past_sessions.py')],
