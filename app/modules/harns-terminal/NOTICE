@@ -12,3 +12,5 @@ Changes made for harns (Apache 2.0 section 4(b)):
   - TerminalSession.java rewritten to keep its name and the API TerminalView uses, but instead of a local pty it takes
     the bytes of a remote terminal (herdr-core's terminal.attach stream) through append(), and hands keystrokes and
     size changes to a RemoteIO; marked "Modified for harns" at the top.
+  - view/textselection/*.java import this module's resource class (dev.azaeldrm.harns.terminal.R) instead of
+    com.termux.view.R, since the resources build under this module's namespace.

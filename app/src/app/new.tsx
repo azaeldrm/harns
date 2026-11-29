@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { NewAgentScreen } from "@/ui/screens/NewAgentScreen";
 
-export default function NewagentScreen() {
-  return <Placeholder title="New agent" />;
+export default function NewAgent() {
+  return <NewAgentScreen />;
 }
