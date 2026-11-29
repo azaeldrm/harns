@@ -6,3 +6,5 @@ bootstrap-container
 connect-container
 connect-debug
 tree
+terminal
+new-agent
