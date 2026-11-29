@@ -8,6 +8,7 @@ import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
 export default function Diagnostics() {
   const [lines, setLines] = useState<string[]>([]);
   const [password, setPassword] = useState("");
+  const [keyParts, setKeyParts] = useState<string[]>([]);
   const [needle, setNeedle] = useState("");
   const log = (s: string) => setLines((l) => [...l, s]);
   const run = (label: string, fn: () => Promise<string>) => async () => {
@@ -35,7 +36,9 @@ export default function Diagnostics() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body} accessibilityLabel="Diagnostics">
       {rows.map(([k, v]) => <Text key={k} style={styles.row} selectable>{`${k}: ${v}`}</Text>)}
-      <Btn label="Show public key" onPress={run("public key", async () => (await HarnsSsh.ensureKey("harns-debug")).publicKey)} />
+      <Btn label="Show public key" onPress={run("public key", async () => { const k = (await HarnsSsh.ensureKey("harns-debug")).publicKey; setKeyParts(k.split(" ")[1]?.match(/.{1,16}/g) ?? []); return k; })} />
+      {/* The key's body again in short pieces: a flow reads these, as long labels come back truncated in snapshots. */}
+      {keyParts.map((p, i) => <Text key={i} accessibilityLabel={`key part ${i + 1} ${p}`} style={styles.part}>{p}</Text>)}
       <Btn label="Link homelab-compute" onPress={run("homelab-compute hc", () => exec("homelab-compute", "azael", "~/.local/bin/hc --version"))} />
       <TextInput accessibilityLabel="Test password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input} placeholder="test sshd password" placeholderTextColor="#575d62" />
       <Btn label="Bootstrap test container" onPress={run("bootstrap", async () => {
@@ -60,6 +63,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#080a0b" },
   body: { padding: 20, paddingTop: 48, gap: 10 },
   row: { color: "#dededb", fontFamily: "monospace", fontSize: 11 },
+  part: { color: "#575d62", fontFamily: "monospace", fontSize: 9 },
   btn: { backgroundColor: "#131619", borderColor: "#25282b", borderWidth: 1, borderRadius: 10, padding: 12 },
   btnText: { color: "#dededb", fontSize: 14 },
   input: { borderColor: "#25282b", borderWidth: 1, borderRadius: 10, padding: 10, color: "#dededb" },

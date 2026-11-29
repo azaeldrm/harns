@@ -41,6 +41,8 @@ fi
 
 read -r TYPE BODY _ < "${KEY_FILE}"
 [[ "${TYPE}" =~ ^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa)$ ]] && [ -n "${BODY}" ] || { echo "not an OpenSSH public key: ${KEY_FILE}" >&2; exit 1; }
+# A truncated key (copied from a clipped label) would authorize nothing: check it decodes to a whole key blob.
+ssh-keygen -l -f <(echo "${TYPE} ${BODY}") >/dev/null 2>&1 || { echo "not a whole public key (truncated?): ${KEY_FILE}" >&2; exit 1; }
 TAG="harns-debug-$(date -u +%Y%m%d)"
 LINE="${TYPE} ${BODY} ${TAG}"
 B64="$(printf '%s' "${LINE}" | base64 -w0)"

@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { HarnsSsh } from "harns-ssh";
-import { DEV_ENABLED } from "@/dev/flags";
 import { assumeTailnet, endpointFor } from "@/dev/endpoints";
 import { connectWithAuthorizedKey, connectWithPassword } from "@/services/connect";
 import { discover, type Found } from "@/services/discovery";
@@ -73,7 +72,7 @@ export function ConnectScreen() {
         style={[styles.btn, { backgroundColor: t.c.accent, opacity: busy || !name || !user || !password ? 0.5 : 1 }]}>
         {busy ? <ActivityIndicator color={t.c.onAccent} /> : <Text style={{ color: t.c.onAccent, fontSize: 15, fontFamily: t.font.uiSemibold }}>Connect</Text>}
       </Pressable>
-      {DEV_ENABLED && (
+      {(__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") && (
         <Pressable accessibilityRole="button" accessibilityLabel="Link with this app's key" disabled={busy || !name || !user} onPress={() => submit(true)} style={[styles.btn, styles.ghost, { borderColor: t.c.border }]}>
           <Text style={{ color: t.c.foreground, fontSize: 14 }}>Link with this app's key (debug)</Text>
         </Pressable>
