@@ -50,8 +50,15 @@ export async function readFile(conn: Conn, path: string): Promise<string> {
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
+/**
+ * The working tree's changes in `cwd`. Throws `{ code: "not_git" }` when it isn't a git repository, and an error with
+ * git's message when reading fails, so a failure never shows as "no changes".
+ */
 export async function changes(conn: Conn, cwd: string): Promise<Change[]> {
-  const r = await conn.call("machine.exec", { argv: ["sh", "-c", `cd ${q(cwd)} && git diff HEAD --numstat 2>/dev/null; echo ---; git status --porcelain 2>/dev/null`], timeout: 15 });
+  const script = `cd ${q(cwd)} || exit 3; git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 4; git diff HEAD --numstat && echo --- && git status --porcelain`;
+  const r = await conn.call("machine.exec", { argv: ["sh", "-c", script], timeout: 15 });
+  if (r?.code === 4) throw Object.assign(new Error("Not a git repository"), { code: "not_git" });
+  if (r?.code !== 0) throw new Error(decode(r?.stderr).trim().split("\n").at(-1) || `git failed (${r?.code ?? "no answer"})`);
   const [numstat, porcelain = ""] = decode(r?.stdout).split("---\n");
   return parseChanges(numstat, porcelain);
 }

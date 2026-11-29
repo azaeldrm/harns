@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Markdown from "react-native-markdown-display";
 import { changes, fileDiff, pullRequest, readFile, resolvePath, type Change, type Hunk } from "@/services/files";
@@ -24,7 +24,19 @@ export function FilesSheet() {
   const [pr, setPr] = useState<any>(undefined);
 
   useEffect(() => { if (conn && path) readFile(conn, resolvePath(cwd, path)).then(setFile).catch((e) => setFile(`Couldn't read it: ${e.message}`)); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (conn && tab === "changes" && !list) changes(conn, cwd).then(setList).catch(() => setList([])); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [listError, setListError] = useState<string | null>(null);
+  /** Reads the changes, once more after a failure (a dropped exec), then says why it couldn't. */
+  const readChanges = useCallback(async () => {
+    if (!conn) return;
+    setListError(null);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try { setList(await changes(conn, cwd)); return; } catch (e) {
+        if ((e as { code?: string }).code === "not_git") { setListError(`${cwd} isn't a git repository.`); return; }
+        if (attempt === 2) setListError(`Couldn't read the changes: ${(e as Error).message}`);
+      }
+    }
+  }, [conn, cwd]);
+  useEffect(() => { if (tab === "changes" && !list) void readChanges(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (conn && tab === "pr" && pr === undefined) pullRequest(conn, cwd).then(setPr).catch(() => setPr(null)); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const md = { body: { color: t.c.foreground, fontSize: 14, lineHeight: 22 }, code_inline: { fontFamily: t.font.mono, backgroundColor: t.c.codeBg, color: t.c.codeFg }, heading1: { color: t.c.foreground, fontSize: 20 }, heading2: { color: t.c.foreground, fontSize: 15 } };
@@ -50,6 +62,11 @@ export function FilesSheet() {
                 {h.lines.map((l, j) => <Text key={j} style={[styles.dl, { color: t.c.foreground, backgroundColor: l.kind === "+" ? "rgba(108,196,138,0.13)" : l.kind === "-" ? "rgba(216,129,121,0.13)" : "transparent" }]}>{l.kind}{l.text}</Text>)}
               </View>
             ))}
+          </View>
+        ) : listError ? (
+          <View style={{ gap: 10 }}>
+            <Text style={{ color: t.c.blocked }}>{listError}</Text>
+            <Pressable onPress={() => void readChanges()} accessibilityRole="button" accessibilityLabel="Read changes again"><Text style={{ color: t.c.accent }}>Try again</Text></Pressable>
           </View>
         ) : list == null ? <Text style={{ color: t.c.idle }}>Reading…</Text> : list.length === 0 ? <Text style={{ color: t.c.idle }}>No changes in {cwd}.</Text> : list.map((c) => (
           <Pressable key={c.path} onPress={() => conn && fileDiff(conn, cwd, c.path).then((hunks) => setOpen({ path: c.path, hunks }))} accessibilityLabel={`change ${c.path}`} style={[styles.chg, { borderBottomColor: t.c.lineSoft }]}>
