@@ -1,4 +1,5 @@
 import { AppState, type AppStateStatus } from "react-native";
+import { trace } from "@/dev/trace";
 import { HarnsSsh } from "harns-ssh";
 import { endpointFor } from "@/dev/endpoints";
 import type { Machine } from "@/stores/machines";
@@ -34,7 +35,10 @@ class LinkManager {
       const svc = new MachineService(
         sshTransport(HarnsSsh, { id: m.id, host: ep.host, port: ep.port, user: m.user, alg: m.hostKey.alg, key: m.hostKey.key, hcPath: m.hcPath }),
         {
-          onState: (state, detail) => useMachines.getState().setState(m.id, state, detail),
+          onState: (state, detail) => {
+            if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`link ${m.name} ${state}${detail ? ` (${detail})` : ""}`);
+            useMachines.getState().setState(m.id, state, detail);
+          },
           onTerminals: (t) => useTerminals.getState().set(m.id, t),
           onHello: (h) => { if (h.core?.id && h.core.id !== m.coreId) useMachines.getState().setCoreId(m.id, h.core.id); },
         },

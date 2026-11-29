@@ -2,6 +2,7 @@ import { AppRegistry, AppState } from "react-native";
 import { WATCHER_IDLE, busyCount, watcherStep } from "@harns/core/model/watcher.js";
 import { HarnsSsh } from "harns-ssh";
 import { useMachines, useSettings, useTerminals } from "@/stores";
+import { trace } from "@/dev/trace";
 import { links } from "./links";
 
 /** How often the policy is re-checked while watching (JS timers run then: the headless task keeps them going). */
@@ -37,6 +38,7 @@ class Watcher {
       now: Date.now(), active: AppState.currentState === "active", busy: busyCount(useTerminals.getState().byMachine),
       idleStopMs: st.watchIdleStopMin * 60_000, maxMs: st.watchMaxHours * 3_600_000, ...extra,
     });
+    if (this.s.running !== was && (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1")) trace(`watcher ${this.s.running ? "start" : `stop (${this.s.reason ?? ""})`}`);
     if (this.s.running && !was) void this.begin();
     else if (!this.s.running && was) void this.end(this.s.reason);
     else if (this.s.running) HarnsSsh.updateWatcher(this.machines());

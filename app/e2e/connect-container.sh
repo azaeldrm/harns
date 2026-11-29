@@ -23,7 +23,8 @@ fill_label "Password" "${HARNS_TEST_PASSWORD}"
 press_label "Connect this machine"
 wait_for "Machines" 60
 open_route "settings"
-wait_for "harns-test" 30
+wait_for "Colours" 30
+scroll_to "Forget harns-test"
 shot "added"
 press_label "Forget harns-test"
 "${HARNS_ROOT}/dev/test-sshd/reset.sh" >/dev/null

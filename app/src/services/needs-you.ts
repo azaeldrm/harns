@@ -3,6 +3,7 @@ import { agentView, programOf } from "@harns/core/model/agents.js";
 import { HarnsSsh } from "harns-ssh";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { answer, previewKey, readPrompt, yesNoIndex } from "./answer";
+import { trace } from "@/dev/trace";
 import { links } from "./links";
 
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
@@ -73,6 +74,7 @@ class Notifier {
         const before = this.last.get(key), after = t?.status?.state;
         this.last.set(key, after); // first sight of an agent already waiting counts: harns hasn't told anyone yet
         const change = transition(before, after);
+        if (change) { if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier ${key} ${before}→${after}: ${change}; app ${AppState.currentState}, needs-you ${settings.notifyNeedsYou}`); }
         const name = machines.find((x) => x.id === mid)?.name ?? mid;
         if (change === "blocked" && background && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
         else if (change === "unblocked") this.clear(`needs:${key}`);
@@ -86,7 +88,9 @@ class Notifier {
     const conn = links.service(mid)?.conn;
     const program = programOf(t);
     const prompt = conn ? await Promise.race([readPrompt(conn, t.address, program).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]) : null;
-    this.post(needsYouNotice(mid, name, t, prompt), mid, t);
+    const n = needsYouNotice(mid, name, t, prompt);
+    if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier post ${n.id} "${n.title}" yes/no ${Boolean(n.yes)}`);
+    this.post(n, mid, t);
   }
 
   private post(n: Notice, mid: string, t: any) {

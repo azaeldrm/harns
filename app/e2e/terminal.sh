@@ -9,10 +9,15 @@ open_route "agent/homelab-compute/${ADDR}"
 wait_for "key esc" 30
 ad press 'label="Terminal"' >/dev/null 2>&1 || true
 ad type 'echo o$((0))k' >/dev/null 2>&1 || fail "couldn't type"
-press_label "key esc" >/dev/null 2>&1 || true
-ad type $'\n' >/dev/null 2>&1 || true
+ad keyboard enter >/dev/null 2>&1 || fail "couldn't press Enter"
 sleep 3
 hc read "${ADDR}" | grep -q "o0k" || fail "typing didn't reach the terminal"
+# The key bar: sticky ctrl, then c typed on the keyboard, interrupts a running command
+ad type 'sleep 60' >/dev/null 2>&1; ad keyboard enter >/dev/null 2>&1; sleep 1
+press_label "key ctrl"
+ad type 'c' >/dev/null 2>&1
+sleep 2
+hc read "${ADDR}" | grep -q "\^C" || fail "ctrl+c from the key bar didn't interrupt"
 shot "typed"
 COLS_BEFORE="$(hc get "${ADDR}" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("cols"))')"
 ad orientation landscape-left >/dev/null 2>&1 || true
