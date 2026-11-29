@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Markdown from "react-native-markdown-display";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { Icon, type IconName } from "../Icon";
+import { useSettings } from "@/stores";
 import { useTheme } from "../theme";
 
 /** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
@@ -32,8 +33,9 @@ export function linkedFiles(text: string): string[] {
 
 function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => void }) {
   const t = useTheme();
+  const chatFont = useSettings((s) => s.font);
   const md = {
-    body: { color: t.c.foreground, fontFamily: t.font.ui, fontSize: 14.5, lineHeight: 22 },
+    body: { color: t.c.foreground, fontFamily: chatFont === "JetBrains Mono" ? t.font.mono : t.font.ui, fontSize: chatFont === "JetBrains Mono" ? 13.5 : 14.5, lineHeight: 22 },
     code_inline: { fontFamily: t.font.mono, fontSize: 12.5, backgroundColor: t.c.codeBg, color: t.c.codeFg, borderRadius: 4, paddingHorizontal: 4 },
     code_block: { fontFamily: t.font.mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
     fence: { fontFamily: t.font.mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
