@@ -1,14 +1,23 @@
 import { Tabs } from "expo-router";
+import { Icon, type IconName } from "@/ui/Icon";
+import { useTheme } from "@/ui/theme";
 
-/** Bottom navigation: Machines · Past · Usage · Settings. */
+const TABS: { name: string; title: string; icon: IconName }[] = [
+  { name: "index", title: "Machines", icon: "server" },
+  { name: "past", title: "Past", icon: "clock" },
+  { name: "usage", title: "Usage", icon: "coins" },
+  { name: "settings", title: "Settings", icon: "settings" },
+];
+
+/** Bottom navigation: Machines · Past · Usage · Settings, in the theme's surface with harns's icons. */
 export default function TabsLayout() {
+  const t = useTheme();
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarStyle: { backgroundColor: "#0e1012", borderTopColor: "#1a1d20" },
-      tabBarActiveTintColor: "#dededb", tabBarInactiveTintColor: "#80868b" }}>
-      <Tabs.Screen name="index" options={{ title: "Machines" }} />
-      <Tabs.Screen name="past" options={{ title: "Past" }} />
-      <Tabs.Screen name="usage" options={{ title: "Usage" }} />
-      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
+    <Tabs screenOptions={{ headerShown: false, tabBarStyle: { backgroundColor: t.c.surface, borderTopColor: t.c.lineSoft, height: 64 },
+      tabBarActiveTintColor: t.c.foreground, tabBarInactiveTintColor: t.c.idle, tabBarLabelStyle: { fontFamily: t.font.ui, fontSize: 11.5 } }}>
+      {TABS.map((tab) => (
+        <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title, tabBarIcon: ({ color }) => <Icon name={tab.icon} size={20} color={String(color)} /> }} />
+      ))}
     </Tabs>
   );
 }

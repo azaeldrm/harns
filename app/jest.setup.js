@@ -13,3 +13,16 @@ jest.mock("react-native-mmkv", () => ({
     };
   },
 }));
+
+// Skia draws through a native module: in tests its components render nothing and its helpers are inert.
+jest.mock("@shopify/react-native-skia", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    Canvas: ({ children, ...props }) => React.createElement(View, props, children),
+    Picture: () => null,
+    Skia: { Paint: () => ({ setAntiAlias() {}, setColor() {}, setStrokeWidth() {} }), Color: (c) => c },
+    createPicture: () => null,
+    useClock: () => ({ value: 0 }),
+  };
+});

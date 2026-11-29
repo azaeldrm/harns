@@ -1,0 +1,65 @@
+/**
+ * What the phone's machine tree shows for each terminal, from hc's facts: which program runs (an agent harns can read,
+ * or a plain terminal), the card's title, folder, state and pin, and the tree flattened into rows with the lead marks
+ * (│ ├ └) its lines are drawn from.
+ */
+import { sessionTitle } from "./session-title.js";
+import { folderName } from "./paths.js";
+
+export const PROGRAMS = {
+  "claude-code": { name: "Claude Code", match: ["claude", "claude-code"] },
+  codex: { name: "Codex", match: ["codex"] },
+  pi: { name: "Pi", match: ["pi"] },
+  opencode: { name: "OpenCode", match: ["opencode"] },
+  hermes: { name: "Hermes", match: ["hermes"] },
+};
+
+/** The agent program a terminal runs, from its status (the agent reports itself) or what runs in it now; null for a plain terminal. */
+export function programOf(t) {
+  const names = [t?.status?.app, t?.foreground?.name, t?.foreground?.argv?.[0], t?.argv?.at?.(-1), t?.argv?.[0]]
+    .filter(Boolean).map((s) => String(s).split("/").at(-1).toLowerCase());
+  for (const [key, p] of Object.entries(PROGRAMS)) if (names.some((n) => p.match.includes(n))) return key;
+  return null;
+}
+
+/** One terminal as a card or row. */
+export function agentView(t) {
+  const program = programOf(t);
+  const cwd = t?.foreground?.cwd ?? t?.cwd ?? "";
+  const title = program
+    ? sessionTitle({ program: { name: PROGRAMS[program].name, key: program }, title: t.title, app: t.status?.app, cwd }) || t.name || PROGRAMS[program].name
+    : t?.foreground?.name ?? t?.name ?? "shell";
+  return {
+    address: t.address,
+    program,
+    title,
+    folder: folderName(cwd) || "~",
+    cwd,
+    state: t?.status?.state ?? (program ? "idle" : "shell"),
+    needsYou: t?.status?.state === "blocked",
+    pinned: Boolean(t?.labels?.["herdr.pinned"]),
+    turn: t?.turn ?? 0,
+    statusMs: t?.status_ms ?? null,
+    createdMs: t?.created_ms ?? 0,
+  };
+}
+
+/**
+ * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
+ * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
+ * then its plain terminals.
+ */
+export function machineRows(roots) {
+  const top = roots.map((n) => ({ n, v: agentView(n.terminal) }));
+  const agents = top.filter((x) => x.v.program).sort((a, b) => Number(b.v.pinned) - Number(a.v.pinned));
+  const shells = top.filter((x) => !x.v.program);
+  const rows = [];
+  const subs = (node, lead) => node.children.forEach((c, i) => {
+    const last = i === node.children.length - 1;
+    rows.push({ kind: "sub", view: agentView(c.terminal), marks: [...lead, last ? "└" : "├"] });
+    subs(c, [...lead, last ? "" : "│"]);
+  });
+  for (const { n, v } of agents) { rows.push({ kind: "agent", view: v, marks: [] }); subs(n, []); }
+  for (const { v } of shells) rows.push({ kind: "terminal", view: v, marks: [] });
+  return rows;
+}
