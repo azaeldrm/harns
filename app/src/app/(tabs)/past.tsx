@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { PastScreen } from "@/ui/screens/PastScreen";
 
-export default function PastsessionsScreen() {
-  return <Placeholder title="Past sessions" />;
+export default function Past() {
+  return <PastScreen />;
 }

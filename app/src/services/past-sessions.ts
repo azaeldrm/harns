@@ -1,0 +1,125 @@
+import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
+import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor } from "@harns/core/model/sidebar/past-sessions.js";
+import type { Backing } from "@/storage/backing";
+import type { Driver } from "@/storage/db";
+
+type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+export type PastSession = { a: string; id: string; title: string; cwd: string; start?: number; at: number; path: string };
+export type KeptEntry = { at: number; limit: number; v: number; items: PastSession[] };
+export type KeptPast = Record<string, KeptEntry>;
+
+const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
+/** A session's key across machines, as the search index holds it. */
+export const sessionKey = (machineId: string, s: { a: string; id: string }) => `${machineId}|${s.a}|${s.id}`;
+
+/** Reads one machine's sessions (past_sessions.py through machine.exec, from what's already kept); null when it fails. */
+export async function readMachine(conn: Conn, machineId: string, kept: KeptPast, now = Date.now()): Promise<KeptPast | null> {
+  const r = await conn.call("machine.exec", { argv: ["python3", "-c", listProgram(PAST_B64), "100", String(sinceFor(kept, machineId))], timeout: 30 }, 40_000);
+  const items = parseListing(decode(r?.stdout));
+  return items ? keepListing(kept, machineId, items, now) : null;
+}
+
+/**
+ * Past sessions kept on the phone (SPEC §4.2): rows in `past_sessions` and the full-text index (title, folder, machine,
+ * harness) for searching offline; each machine's read time and list shape beside them in MMKV.
+ */
+export class PastStore {
+  constructor(private readonly db: Driver, private readonly meta: Backing, private readonly names: () => Record<string, string>) {}
+
+  load(): KeptPast {
+    let meta: Record<string, Omit<KeptEntry, "items">> = {};
+    try { meta = JSON.parse(this.meta.getString("past.meta") ?? "{}"); } catch { meta = {}; }
+    const rows = this.db.getAllSync<any>("SELECT machine_id, harness, id, title, cwd, path, start_ms, at_ms FROM past_sessions ORDER BY at_ms DESC");
+    const kept: KeptPast = {};
+    for (const r of rows) {
+      const m = meta[r.machine_id];
+      if (!m) continue;
+      (kept[r.machine_id] ??= { ...m, items: [] }).items.push({ a: r.harness, id: r.id, title: r.title ?? "", cwd: r.cwd ?? "", path: r.path, at: r.at_ms, ...(r.start_ms != null ? { start: r.start_ms } : {}) });
+    }
+    for (const [id, m] of Object.entries(meta)) kept[id] ??= { ...m, items: [] };
+    return kept;
+  }
+
+  /** Replaces one machine's kept list (rows and index) with `kept`'s. */
+  save(kept: KeptPast, machineId: string) {
+    const e = kept[machineId];
+    if (!e) return;
+    const name = this.names()[machineId] ?? machineId;
+    this.db.execSync("BEGIN");
+    try {
+      this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ?", machineId);
+      this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
+      for (const s of e.items) {
+        this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          machineId, s.a, s.id, s.title, s.cwd, s.path, s.start ?? null, s.at);
+        this.db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
+          sessionKey(machineId, s), machineId, s.title, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
+      }
+      this.db.execSync("COMMIT");
+    } catch (err) {
+      this.db.execSync("ROLLBACK");
+      throw err;
+    }
+    let meta: Record<string, unknown> = {};
+    try { meta = JSON.parse(this.meta.getString("past.meta") ?? "{}"); } catch { meta = {}; }
+    meta[machineId] = { at: e.at, limit: e.limit, v: e.v };
+    this.meta.set("past.meta", JSON.stringify(meta));
+  }
+
+  forget(machineId: string) {
+    this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ?", machineId);
+    this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
+  }
+
+  /** The keys of sessions matching every word of `query` (each a prefix), or null for an empty query. */
+  search(query: string): Set<string> | null {
+    const words = query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+    if (!words.length) return null;
+    const match = words.map((w) => `"${w}"*`).join(" AND ");
+    return new Set(this.db.getAllSync<{ key: string }>("SELECT key FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", match).map((r) => r.key));
+  }
+}
+
+/** Live terminals as the sidebar model takes them: addresses made unique across machines (`<machine>/<address>`). */
+export function sidebarTerms(byMachine: Record<string, { terminals?: Record<string, any> }>) {
+  return Object.entries(byMachine).flatMap(([mid, m]) => Object.values(m?.terminals ?? {}).map((t: any) => ({
+    address: `${mid}/${t.address}`, parent: t.parent ? `${mid}/${t.parent}` : null, created_ms: t.created_ms, cwd: t?.foreground?.cwd ?? t.cwd,
+    state: t.state ?? (t.finished_ms ? "finished" : "live"), title: t.title, name: t.name,
+  })));
+}
+
+/**
+ * The Past tab's rows (core's pastRows: newest first, sub-agents folded under the session that started them, live
+ * sessions left out), filtered by the full-text matches when searching: a group stays whole when its head matches, or
+ * opened with just the sub-agents that do.
+ */
+export function pastView(kept: KeptPast, online: Set<string>, open: Set<string>, links: any, terms: any[], matches: Set<string> | null) {
+  const rows = pastRows(kept, online, open, links, terms, "");
+  if (!matches) return rows;
+  const hit = (s: any) => s && matches.has(sessionKey(s.machine, s));
+  return rows.flatMap((r: any) => {
+    if (r.kind === "session") return hit(r.s) ? [r] : [];
+    if (hit(r.head)) return [r];
+    const kids = r.kids.filter(hit);
+    return kids.length ? [{ ...r, kids, opened: true }] : [];
+  });
+}
+
+/** Sessions open as agents now (left out of the list): each live terminal's session log, as the chat read it. */
+export function openKeys(paths: Record<string, string | undefined>): Set<string> {
+  return new Set(Object.entries(paths).filter(([, p]) => p).map(([k, p]) => openKey(k.split("/")[0], p)));
+}
+
+/** Notes which terminal started which (for folding sub-agents), and matches them to their session logs. */
+export function updateLinks(links: any, terms: any[], kept: KeptPast, known: Record<string, { path?: string }>, now = Date.now()) {
+  const noted = noteLinks(links, terms, now) ?? links ?? {};
+  return matchLinks(noted, kept, known) ?? noted;
+}
+
+/** Reopens a past session where it ran (SPEC §5.7): `claude --resume <id>`, `codex resume <id>`, `pi --session <path>`, `opencode --session <id>`. */
+export async function resume(conn: Conn, s: PastSession, space: string): Promise<string> {
+  const run = await conn.call("terminal.run", { argv: resumeArgv(s, []), cwd: s.cwd, labels: { "herdr.space": space }, no_parent: true });
+  return run.address;
+}
+
+export { resumeArgv };

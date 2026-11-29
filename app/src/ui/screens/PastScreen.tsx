@@ -1,0 +1,152 @@
+import { useFocusEffect, router } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { dayGroups } from "@harns/core/model/sidebar/past-sessions.js";
+import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-controller";
+import { openKeys, pastView, resume, sidebarTerms } from "@/services/past-sessions";
+import { links } from "@/services/links";
+import { spaceFor } from "@/services/new-agent";
+import { useMachines, useSessions, useTerminals } from "@/stores";
+import { usePast } from "@/stores/past";
+import { Chip } from "@/ui/components";
+import { Icon } from "@/ui/Icon";
+import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
+import { useTheme } from "@/ui/theme";
+
+/** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
+const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode" };
+
+/** "5m", "2h", "3d": how long ago a session was last written. */
+export function age(at: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((now - at) / 60_000));
+  if (m < 60) return `${Math.max(1, m)}m`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`;
+}
+
+const folder = (cwd: string) => cwd.replace(/\/+$/, "").split("/").pop() || cwd;
+
+type Item = { kind: "head"; label: string } | { kind: "row"; r: any } | { kind: "kid"; s: any; key: string };
+
+/** Past sessions (SPEC §5.7): kept per machine and searchable offline; tap one to reopen it where it ran. */
+export function PastScreen() {
+  const t = useTheme();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const { kept, links: lk, reading } = usePast();
+  const machines = useMachines((s) => s.machines);
+  const states = useMachines((s) => s.states);
+  const byMachine = useTerminals((s) => s.byMachine);
+  const views = useSessions((s) => s.byKey);
+
+  useFocusEffect(useCallback(() => {
+    void refreshPast();
+    const id = setInterval(() => void refreshPast(), PAST_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []));
+
+  const names = useMemo(() => Object.fromEntries(machines.map((m) => [m.id, m.name])), [machines]);
+  const online = useMemo(() => new Set(Object.entries(states).filter(([, s]) => s?.state === "connected").map(([id]) => id)), [states]);
+  const items = useMemo<Item[]>(() => {
+    const live = openKeys(Object.fromEntries(Object.entries(views).map(([k, v]) => [k, v.path])));
+    const rows = pastView(kept, online, live, lk, sidebarTerms(byMachine), searchPast(q));
+    const out: Item[] = [];
+    for (const g of dayGroups(rows, Date.now())) {
+      out.push({ kind: "head", label: g.label });
+      for (const r of g.items as any[]) {
+        out.push({ kind: "row", r });
+        const key = r.kind === "group" ? r.key : "";
+        if (r.kind === "group" && (open[key] || r.opened)) for (const s of r.kids) out.push({ kind: "kid", s, key: `${key}:${s.id}` });
+      }
+    }
+    return out;
+  }, [kept, online, lk, byMachine, views, q, open]);
+
+  const reopen = async (s: any) => {
+    const conn = links.service(s.machine)?.conn;
+    if (!conn || s.offline) return;
+    setBusy(s.id); setNote(null);
+    try {
+      const address = await resume(conn, s, spaceFor(Object.values(byMachine[s.machine]?.terminals ?? {})));
+      router.push({ pathname: "/agent/[machine]/[address]", params: { machine: s.machine, address } });
+    } catch (e) {
+      setNote(`Couldn't reopen it: ${(e as Error).message}`);
+    } finally { setBusy(null); }
+  };
+
+  const session = (s: any, sub: { count?: number; key?: string; live?: any } = {}, kid = false) => (
+    <Pressable onPress={() => void reopen(s)} disabled={s.offline || busy != null} accessibilityRole="button" accessibilityLabel={`session ${s.title || folder(s.cwd)}`}
+      style={({ pressed }) => [styles.ps, kid && styles.kid, { opacity: s.offline ? 0.45 : 1 }, pressed && { backgroundColor: t.c.selected }]}>
+      <View style={{ marginTop: 2 }}><ProgramLogo program={LOGO[s.a] ?? "claude-code"} size={kid ? 16 : 20} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={styles.t}>
+          <Text numberOfLines={1} style={{ flex: 1, color: t.c.foreground, fontSize: kid ? 13.5 : 14.5, fontFamily: t.font.ui }}>{s.title || folder(s.cwd)}</Text>
+          {busy === s.id ? <ActivityIndicator size="small" color={t.c.idle} /> : <Text style={{ color: t.c.dim, fontSize: 12 }}>{age(s.at)}</Text>}
+        </View>
+        {!kid && <View style={{ flexDirection: "row", marginTop: 5 }}><Chip icon="server" label={`${names[s.machine] ?? s.machine} · ${folder(s.cwd)}${s.offline ? " · offline" : ""}`} /></View>}
+        {sub.count ? (
+          <Pressable onPress={() => setOpen((o) => ({ ...o, [sub.key!]: !o[sub.key!] }))} accessibilityLabel={`${sub.count} sub-agents`} style={styles.sub} hitSlop={8}>
+            <View style={{ transform: [{ rotate: open[sub.key!] ? "90deg" : "0deg" }] }}><Icon name="chevron-right" size={13} color={t.c.idle} /></View>
+            <Text style={{ color: t.c.idle, fontSize: 12 }}>{sub.count} sub-agent{sub.count === 1 ? "" : "s"}{sub.live ? " · running" : ""}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+
+  const render = ({ item }: { item: Item }) => {
+    if (item.kind === "head") return <Text style={[styles.grp, { color: t.c.idle }]}>{item.label}</Text>;
+    if (item.kind === "kid") return session(item.s, {}, true);
+    const r = item.r;
+    if (r.kind === "session") return session(r.s);
+    if (r.head) return session(r.head, { count: r.kids.length, key: r.key });
+    // the session that started them is still running: tap goes to it
+    const [mid, address] = String(r.live.address).split("/");
+    return (
+      <Pressable onPress={() => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: mid, address } })} style={styles.ps} accessibilityLabel={`running ${r.live.title}`}>
+        <View style={{ marginTop: 2 }}><ProgramLogo program={LOGO[r.live.a] ?? "claude-code"} size={20} /></View>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 14.5 }}>{r.live.title}</Text>
+          <Pressable onPress={() => setOpen((o) => ({ ...o, [r.key]: !o[r.key] }))} style={styles.sub} accessibilityLabel={`${r.kids.length} sub-agents`}>
+            <Text style={{ color: t.c.idle, fontSize: 12 }}>running · {r.kids.length} finished sub-agent{r.kids.length === 1 ? "" : "s"}</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    );
+  };
+
+  const anyReading = Object.values(reading).some(Boolean);
+  return (
+    <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Past sessions">
+      <View style={styles.bar}>
+        <Text style={{ color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, flex: 1 }}>Past sessions</Text>
+        <Pressable accessibilityLabel="Refresh" onPress={() => void refreshPast()} style={styles.ib}>
+          {anyReading ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
+        </Pressable>
+      </View>
+      <View style={[styles.search, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+        <Icon name="search" size={18} color={t.c.idle} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Search sessions" placeholderTextColor={t.c.dim} accessibilityLabel="Search sessions"
+          style={{ flex: 1, color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }} autoCorrect={false} />
+      </View>
+      {note ? <Text style={{ color: t.c.blocked, fontSize: 12.5, marginHorizontal: 18 }}>{note}</Text> : null}
+      <FlatList data={items} keyExtractor={(i, n) => (i.kind === "head" ? `h:${i.label}` : i.kind === "kid" ? i.key : `r:${i.r.kind === "group" ? i.r.key : `${i.r.s.machine}|${i.r.s.a}|${i.r.s.id}`}`) + `:${n}`}
+        renderItem={render} accessibilityLabel="Sessions" keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={<Text style={{ color: t.c.idle, textAlign: "center", marginTop: 48 }}>{q ? `Nothing matches “${q}”.` : anyReading ? "Reading sessions…" : "No past sessions yet."}</Text>} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingTop: 34 },
+  bar: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 18 },
+  ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  search: { marginHorizontal: 16, marginTop: 4, marginBottom: 10, height: 44, borderRadius: 22, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 },
+  grp: { paddingTop: 10, paddingBottom: 4, paddingHorizontal: 18, fontSize: 12, fontWeight: "500" },
+  ps: { flexDirection: "row", gap: 12, paddingVertical: 9, paddingHorizontal: 18 },
+  kid: { paddingLeft: 50, paddingVertical: 6 },
+  t: { flexDirection: "row", gap: 8, alignItems: "center" },
+  sub: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+});
