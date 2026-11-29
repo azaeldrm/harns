@@ -4,8 +4,7 @@
 . "$(dirname "$0")/lib.sh"
 set -a; . "${HARNS_ROOT}/dev/test-sshd/.env"; set +a
 "${HARNS_ROOT}/dev/test-sshd/reset.sh" >/dev/null
-open_app
-wait_for "Machines" 120
+app_ready
 open_route "connect"
 wait_for "Your machines"
 fill_label "Machine" "harns-test"

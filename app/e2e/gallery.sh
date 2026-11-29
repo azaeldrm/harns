@@ -1,8 +1,7 @@
 #!/bin/bash
 # Design system on the emulator: the gallery in each theme, and 30 orbs at once for a look at their cost.
 . "$(dirname "$0")/lib.sh"
-open_app
-wait_for "Machines" 120
+app_ready
 open_route "dev/gallery"
 wait_for "Colours" 60
 for theme in mono harns lively; do

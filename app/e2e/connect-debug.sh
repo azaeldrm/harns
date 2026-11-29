@@ -1,8 +1,7 @@
 #!/bin/bash
 # Debug path: the emulator app's key (authorized by ssh-diagnostics) links homelab-compute by name, no password.
 . "$(dirname "$0")/lib.sh"
-open_app
-wait_for "Machines" 120
+app_ready
 open_route "connect"
 wait_for "Machine"
 fill_label "Machine" "homelab-compute"

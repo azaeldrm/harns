@@ -2,8 +2,7 @@
 # SSH module on the emulator: the phone's key survives a restart, and links homelab-compute through the dev forwarder
 # once scripts/dev-authorize-key.sh has authorized it (recorded in .local/dev-keys.md for removal in Step 18).
 . "$(dirname "$0")/lib.sh"
-open_app
-wait_for "Machines" 120
+app_ready
 open_route "dev/diagnostics"
 wait_for "Diagnostics"
 press_label "Show public key"
@@ -16,8 +15,7 @@ wait_for "homelab-compute hc: hc 0." 60
 shot "linked"
 # The key is the same after a restart (sealed seed, Keystore key)
 ad close "dev.azaeldrm.harns" >/dev/null 2>&1 || true
-open_app
-wait_for "Machines" 120
+app_ready
 open_route "dev/diagnostics"
 wait_for "Diagnostics"
 press_label "Show public key"

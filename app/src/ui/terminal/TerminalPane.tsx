@@ -1,12 +1,75 @@
-import { Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
+import { AttachSession } from "@/services/attach";
+import { links } from "@/services/links";
+import { useTerminals } from "@/stores";
 import { useTheme } from "../theme";
+import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 
-/** The agent's live terminal (Step 10 wires the native Termux view and hc's attach stream here). */
+/** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
   const t = useTheme();
+  const view = useRef<HarnsTerminalHandle>(null);
+  const session = useRef<AttachSession | null>(null);
+  const [mods, setMods] = useState<Modifiers>({ ctrl: false, alt: false });
+  const modsRef = useRef(mods);
+  modsRef.current = mods;
+  const restarts = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]?.restarts ?? 0);
+
+  useEffect(() => {
+    const s = new AttachSession(() => links.service(machine)?.conn ?? undefined, address, { feed: (b64) => void view.current?.feed(b64) });
+    session.current = s;
+    void s.open();
+    return () => { void s.close(); session.current = null; };
+  }, [machine, address]);
+
+  useEffect(() => { if (restarts) void session.current?.restarted(); }, [restarts]);
+
+  const release = () => setMods({ ctrl: false, alt: false });
+  const onKey = (k: BarKey) => {
+    if (STICKY.has(k)) { setMods((m) => ({ ...m, [k]: !m[k as "ctrl" | "alt"] })); return; }
+    const bytes = barKey(k, modsRef.current);
+    if (bytes) session.current?.input(bytes);
+    release();
+  };
+  /** Keyboard/IME input from the native view; a sticky ctrl/alt applies to the next character typed. */
+  const onInput = (b64: string) => {
+    const m = modsRef.current;
+    if (m.ctrl || m.alt) {
+      const text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      session.current?.input(withModifiers(text, m));
+      release();
+    } else session.current?.inputBase64(b64);
+  };
+
   return (
-    <View style={{ flex: 1, backgroundColor: t.c.canvas, padding: 16 }} accessibilityLabel="Terminal">
-      <Text style={{ color: t.c.idle, fontFamily: t.font.mono, fontSize: 12 }}>{machine}/{address}</Text>
+    <View style={{ flex: 1, backgroundColor: t.c.canvas }}>
+      <HarnsTerminalView
+        ref={view}
+        style={{ flex: 1 }}
+        theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
+        fontSize={28}
+        onInput={(e) => onInput(e.nativeEvent.data)}
+        onResize={(e) => session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows)}
+        accessibilityLabel="Terminal"
+      />
+      <View style={[styles.bar, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} accessibilityLabel="Key bar">
+        {KEYBAR.map((k) => {
+          const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
+          return (
+            <Pressable key={k} onPress={() => onKey(k)} accessibilityRole="button" accessibilityLabel={`key ${k}`}
+              style={[styles.key, { backgroundColor: on ? t.c.selected : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
+              <Text style={{ color: on ? t.c.accent : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: "row", gap: 5, paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: 1, flexWrap: "nowrap" },
+  key: { minWidth: 30, height: 36, paddingHorizontal: 6, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 1 },
+});
