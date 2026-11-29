@@ -8,7 +8,14 @@ import { fileURLToPath } from "url";
  * `npm install && npm run vendor:orbs`.
  */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const pkg = join(root, "node_modules", "thinking-orbs");
+/** The package's folder: the nearest node_modules/<name> from this workspace up, as Node resolves it (npm workspaces hoist to the repo root). */
+const installed = (name) => {
+  for (let dir = root; ; dir = dirname(dir)) {
+    const candidate = join(dir, "node_modules", name);
+    if (existsSync(candidate) || dirname(dir) === dir) return candidate;
+  }
+};
+const pkg = installed("thinking-orbs");
 const out = join(root, "src", "shared", "vendor", "thinking-orbs");
 
 const pinned = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).devDependencies["thinking-orbs"];

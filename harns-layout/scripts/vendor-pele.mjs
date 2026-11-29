@@ -7,7 +7,14 @@ const relative = (from, to) => nativeRelative(from, to).split("\\").join("/");
 export const DIAGRAMS = ["flowchart", "sequence", "state", "class", "er", "gantt", "pie", "mindmap", "timeline", "gitGraph"];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const pkg = join(root, "node_modules", "pele");
+/** The package's folder: the nearest node_modules/<name> from this workspace up, as Node resolves it (npm workspaces hoist to the repo root). */
+const installed = (name) => {
+  for (let dir = root; ; dir = dirname(dir)) {
+    const candidate = join(dir, "node_modules", name);
+    if (existsSync(candidate) || dirname(dir) === dir) return candidate;
+  }
+};
+const pkg = installed("pele");
 const esm = join(pkg, "dist", "esm");
 const OUTS = ["markdown-files", "agent-chat"].map(mod => join(root, "src", mod, "vendor", "pele"));
 const check = process.argv.includes("--check");
