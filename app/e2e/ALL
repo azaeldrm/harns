@@ -1,0 +1,2 @@
+# Flows run by `cloud-validate.sh all`, in order (one session). Add each new flow here.
+smoke
