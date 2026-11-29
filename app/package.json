@@ -3,8 +3,12 @@
   "version": "0.1.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@harns/core": "*",
     "@shopify/react-native-skia": "2.14.0",
     "expo": "~58.1.0",
+    "expo-build-properties": "~58.0.12",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
@@ -60,6 +64,10 @@
     ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
-    }
+    },
+    "setupFiles": [
+      "<rootDir>/jest.setup.js"
+    ],
+    "resolver": "react-native-reanimated/jest/resolver.js"
   }
 }

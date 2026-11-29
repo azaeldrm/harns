@@ -1,21 +1,33 @@
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
+import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useSettings } from "@/stores";
+import { ThemeProvider, themeFor } from "@/ui/theme";
 
-/** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals. */
+/** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
 export default function RootLayout() {
+  const colors = useSettings((s) => s.colors);
+  const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, JetBrainsMono_400Regular });
+  const bg = themeFor(colors).c.background;
+  if (!fontsLoaded) return null;
   return (
-    <>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#080a0b" } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="agent/[machine]/[address]" />
-        <Stack.Screen name="new" />
-        <Stack.Screen name="connect" />
-        <Stack.Screen name="agent-actions" options={{ presentation: "formSheet" }} />
-        <Stack.Screen name="machine-card" options={{ presentation: "formSheet" }} />
-        <Stack.Screen name="attach" options={{ presentation: "formSheet" }} />
-        <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
-      </Stack>
-    </>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>
+      <ThemeProvider name={colors}>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg } }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="agent/[machine]/[address]" />
+          <Stack.Screen name="new" />
+          <Stack.Screen name="connect" />
+          <Stack.Screen name="agent-actions" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="machine-card" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="attach" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
+        </Stack>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

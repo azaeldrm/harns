@@ -1,0 +1,53 @@
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Icon } from "./Icon";
+import { useTheme } from "./theme";
+
+export type Attachment = { name: string; path?: string; progress?: number };
+
+/** The prompt grows a line at a time up to 5, then scrolls; paperclip, the text's line slot and send are 40 px tall on
+ * one bottom edge, so one line lines up exactly and more lines grow upward (approved in the visual revamp). */
+export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
+
+export function Composer({ text, onChangeText, onSend, onAttach, working, attachments = [], placeholder = "Reply…" }: {
+  text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach: () => void; working?: boolean;
+  attachments?: Attachment[]; placeholder?: string;
+}) {
+  const t = useTheme();
+  const canSend = text.trim().length > 0 || attachments.length > 0;
+  return (
+    <View style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+      {attachments.length > 0 && (
+        <View style={styles.atts} testID="composer-attachments">
+          {attachments.map((a) => (
+            <View key={a.name} style={[styles.att, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+              <Icon name="file" size={15} />
+              <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.uiMedium, maxWidth: 220 }}>{a.path ?? a.name}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <View testID="composer-row" style={[styles.row, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+        <Pressable testID="composer-attach" onPress={onAttach} accessibilityLabel="Attach" style={styles.slot}>
+          <Icon name="paperclip" size={20} />
+        </Pressable>
+        <TextInput testID="composer-input" value={text} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
+          multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel="Message" />
+        <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : "Send"} disabled={!working && !canSend}
+          style={[styles.slot, styles.send, { backgroundColor: canSend && !working ? t.c.accent : t.c.hover }]}>
+          <Icon name={working ? "stop-filled" : "arrow-up"} size={20} color={canSend && !working ? t.c.onAccent : t.c.idle} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, borderTopWidth: 1 },
+  atts: { flexDirection: "row", gap: 8, paddingBottom: 8 },
+  att: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1 },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: 4, minHeight: 48, padding: 3, borderRadius: 24, borderWidth: 1 },
+  slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center" },
+  send: {},
+  input: { flex: 1, minHeight: COMPOSER.slot, maxHeight: COMPOSER.line * COMPOSER.maxLines + 18, fontSize: 15, lineHeight: COMPOSER.line,
+    paddingTop: 9, paddingBottom: 9, textAlignVertical: "bottom" },
+});
