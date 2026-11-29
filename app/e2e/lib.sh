@@ -24,6 +24,10 @@ wait_for() {
     s="$(snap 2>/dev/null)"
     if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; sleep 1; continue; fi
     dismiss_dialogs "${s}" && continue
+    if echo "${s}" | grep -qF "YouTube" && echo "${s}" | grep -qF "Gmail" && ! echo "${s}" | grep -qF "harns"; then
+      echo "note: the launcher was in front while waiting for \"${text}\"; reopening harns" >&2
+      open_app; sleep 3; continue
+    fi
     echo "${s}" | grep -qiF -- "${text}" && return 0
     sleep 2
   done
@@ -43,8 +47,9 @@ clear_menu() {
 # harns asks once for notifications and the battery exemption (the first time an agent is busy with the app open);
 # Android's dialogs for those cover the app, so a flow that meets one allows it. Returns 0 when it dismissed one.
 dismiss_dialogs() {
-  if echo "$1" | grep -qE "Allow harns to send you notifications|to always run in the background|Stop optimizing battery usage"; then
-    ad press 'text="Allow"' >/dev/null 2>&1 || ad press 'label="Allow"' >/dev/null 2>&1 || true
+  if echo "$1" | grep -qE "Allow harns to send you notifications|always run in background|to always run in the background|Stop optimizing battery usage"; then
+    # system dialogs don't always take a label press; find clicks the visible text
+    ad press 'text="Allow"' >/dev/null 2>&1 || ad press 'label="Allow"' >/dev/null 2>&1 || ad find text "Allow" >/dev/null 2>&1 || true
     sleep 1
     return 0
   fi

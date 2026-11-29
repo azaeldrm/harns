@@ -9,7 +9,7 @@ import json, os, sys, time
 cut = (time.time() - 86400) * 1000
 for s in json.load(sys.stdin):
     if s.get("a") == "claude" and s.get("title") and s["at"] < cut and os.path.isdir(s.get("cwd", "")):
-        print(s["id"] + "\t" + s["title"][:40]); break')"
+        print(s["id"] + "\t" + s["title"]); break')"
 [ -n "${PICK}" ] || fail "no Claude Code session older than a day on this machine to resume"
 ID="${PICK%%$'\t'*}"; TITLE="${PICK#*$'\t'}"
 WORD="$(echo "${TITLE}" | grep -oE '[A-Za-z]{5,}' | head -1)"
