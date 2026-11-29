@@ -19,7 +19,7 @@ import { Scene } from "@/ui/motion/Scene";
 import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
-import { initialView } from "@/ui/terminal/view-choice";
+import { useViewMode } from "@/ui/terminal/useViewMode";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
@@ -33,7 +33,7 @@ export function AgentScreen() {
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
   const { term, program, key, view, readable } = useAgentSession(machine, address);
-  const [mode, setMode] = useState<"chat" | "terminal">(() => initialView(views.get(`${machine}/${address}`), readable, settings));
+  const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
   const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
@@ -49,7 +49,6 @@ export function AgentScreen() {
   const v = agentView(term);
   const state = v.state;
   const conn = links.service(machine)?.conn ?? undefined;
-  const switchTo = (k: "chat" | "terminal") => { setMode(k); views.set(`${machine}/${address}`, k); };
   const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
   const submit = async () => {
     if (state === "working" && !text.trim()) { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
