@@ -92,7 +92,7 @@ export function SettingsScreen() {
       <View style={styles.cards}>
         {SCENES.map((c) => (
           <PictureCard key={c.key} selected={s.animatedBackground && s.scene === c.key} label={c.label} onPress={() => set({ scene: c.key, animatedBackground: true })} style={styles.card}>
-            <View style={[styles.scene, { backgroundColor: t.c.canvas }]}><Scene kind={c.key} /></View>
+            <View style={[styles.scene, { backgroundColor: t.c.canvas }]}><Scene kind={c.key} preview /></View>
           </PictureCard>
         ))}
       </View>
