@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { UsageScreen } from "@/ui/usage/UsageViews";
 
-export default function UsageScreen() {
-  return <Placeholder title="Usage" />;
+export default function Usage() {
+  return <UsageScreen />;
 }

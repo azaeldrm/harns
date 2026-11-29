@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { links } from "@/services/links";
 import { notifier } from "@/services/needs-you";
 import { startPast } from "@/services/past-controller";
+import { startUsage } from "@/services/usage-controller";
 import { askWatchPermissionsOnce } from "@/services/watch-permissions";
 import { watcher } from "@/services/watcher";
 import { useSettings } from "@/stores";
@@ -18,7 +19,7 @@ export default function RootLayout() {
   const colors = useSettings((s) => s.colors);
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, JetBrainsMono_400Regular });
   const bg = themeFor(colors).c.background;
-  useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); }, []);
+  useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); }, []);
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>
