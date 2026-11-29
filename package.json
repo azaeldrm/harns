@@ -3,8 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "harns: the Android app, the harns herdr layouts (published on herdr.dev) and the core they share.",
-  "workspaces": ["core", "harns-layout", "app"],
+  "workspaces": [
+    "core",
+    "harns-layout",
+    "app"
+  ],
   "scripts": {
     "test": "node scripts/test-all.mjs"
+  },
+  "overrides": {
+    "react": "19.3.0"
   }
 }

@@ -24,3 +24,6 @@ app/modules/*/android/.cxx/
 .env
 .env.*
 !.env.example
+
+# ─── Expo generated ───
+app/expo-env.d.ts
