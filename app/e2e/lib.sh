@@ -60,6 +60,21 @@ open_route() {
 # Types TEXT into the element labelled LABEL.
 fill_label() { clear_menu; ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
 
+# The phone's public key from Diagnostics after "Show public key", joined from its short "key part N" labels (one long
+# label comes back truncated in a snapshot).
+read_key() {
+  local s body i p
+  wait_for "key part 1 " 30
+  s="$(snap)"
+  body=""
+  for ((i = 1; i < 12; i++)); do
+    p="$(echo "${s}" | grep -oE "key part ${i} [A-Za-z0-9+/=]+" | head -1 | awk '{print $4}')"
+    [ -n "${p}" ] || break
+    body="${body}${p}"
+  done
+  [ -n "${body}" ] && echo "ssh-ed25519 ${body}"
+}
+
 # Prints the first snapshot line containing TEXT (after waiting for it).
 read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }
 
