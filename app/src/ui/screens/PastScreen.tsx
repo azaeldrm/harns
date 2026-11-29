@@ -128,7 +128,7 @@ export function PastScreen() {
       </View>
       <View style={[styles.search, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <Icon name="search" size={18} color={t.c.idle} />
-        <TextInput value={q} onChangeText={setQ} placeholder="Search sessions" placeholderTextColor={t.c.dim} accessibilityLabel="Search sessions"
+        <TextInput value={q} onChangeText={setQ} placeholder="Search sessions" placeholderTextColor={t.c.dim} accessibilityLabel="Search sessions" testID="field-search-sessions"
           style={{ flex: 1, color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }} autoCorrect={false} />
       </View>
       {note ? <Text style={{ color: t.c.blocked, fontSize: 12.5, marginHorizontal: 18 }}>{note}</Text> : null}

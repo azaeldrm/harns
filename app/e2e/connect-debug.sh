@@ -9,6 +9,6 @@ fill_label "User" "amber"
 press_label "Link with this app's key"
 wait_for "Machines" 60
 open_route "settings"
-wait_for "machine hilltop-compute" 30
+wait_for "hilltop-compute" 30
 wait_for "connected" 40
 shot "hilltop-compute-connected"

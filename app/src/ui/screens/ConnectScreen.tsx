@@ -50,7 +50,7 @@ export function ConnectScreen() {
   };
 
   const field = (label: string, value: string, set: (s: string) => void, secure = false) => (
-    <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={t.c.dim} value={value} onChangeText={set}
+    <TextInput testID={`field-${label.toLowerCase()}`} accessibilityLabel={label} placeholder={label} placeholderTextColor={t.c.dim} value={value} onChangeText={set}
       secureTextEntry={secure} autoCapitalize="none" autoCorrect={false}
       style={[styles.input, { color: t.c.foreground, borderColor: t.c.border, backgroundColor: t.c.surface, fontFamily: t.font.ui }]} />
   );
