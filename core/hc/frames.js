@@ -9,7 +9,13 @@ export const KIND = { DATA: 0, CREDIT: 1, CLOSE: 2, RESIZE: 3, FOCUS: 4, FACTS: 
 
 const enc = new TextEncoder();
 
-/** One frame as bytes. `payload` is bytes or a string (UTF-8). */
+/**
+ * One frame as bytes. `payload` is bytes or a string (UTF-8).
+ * @param {number} channel
+ * @param {number} kind
+ * @param {Uint8Array | string} [payload]
+ * @returns {Uint8Array}
+ */
 export function encodeFrame(channel, kind, payload = new Uint8Array(0)) {
   const body = typeof payload === "string" ? enc.encode(payload) : payload;
   if (body.length > MAX_PAYLOAD_BYTES) throw Object.assign(new Error(`frame of ${body.length} bytes is over hc's limit`), { kind: "invalid_frame" });
@@ -22,7 +28,11 @@ export function encodeFrame(channel, kind, payload = new Uint8Array(0)) {
   return out;
 }
 
-/** u32 LE payloads: a CREDIT's byte count, a RESIZE's cols/rows. */
+/**
+ * u32 LE payloads: a CREDIT's byte count, a RESIZE's cols/rows.
+ * @param {...number} values
+ * @returns {Uint8Array}
+ */
 export function u32(...values) {
   const out = new Uint8Array(4 * values.length);
   const view = new DataView(out.buffer);
