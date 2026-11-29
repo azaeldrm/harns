@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
 import { PROGRAMS_PROBE, STARTABLE, folderOptions, installedPrograms, programName, spaceFor, startAgent, type Startable } from "@/services/new-agent";
 import { useMachines, useTerminals } from "@/stores";
@@ -34,7 +35,7 @@ export function NewAgentScreen() {
   useEffect(() => {
     setInstalled(null); setFolder(null);
     const conn = machine ? links.service(machine)?.conn : undefined;
-    conn?.call("machine.exec", { argv: ["sh", "-c", PROGRAMS_PROBE], timeout: 10 }).then((r: any) => setInstalled(installedPrograms(decode(r?.stdout)))).catch(() => setInstalled(new Set()));
+    conn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 }).then((r: any) => setInstalled(installedPrograms(decode(r?.stdout)))).catch(() => setInstalled(new Set()));
   }, [machine]);
 
   const m = machines.find((x) => x.id === machine);

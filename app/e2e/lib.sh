@@ -85,6 +85,30 @@ read_key() {
 # the placeholder, so a label selector misses it).
 fill_only_field() { clear_menu; ad fill 'editable=true' "$1" || fail "couldn't fill the text field"; }
 
+# Like wait_for, but returns 1 instead of failing the flow.
+wait_quiet() {
+  local text="$1" secs="${2:-30}" i
+  for ((i = 0; i < secs; i += 2)); do snap 2>/dev/null | grep -qiF -- "${text}" && return 0; sleep 2; done
+  return 1
+}
+
+# Debug builds: prints the watcher/notifier/link trace from Diagnostics into the flow's log.
+dump_trace() {
+  open_route "dev/diagnostics"
+  wait_quiet "Show trace" 20 || return 0
+  ad press 'label="Show trace"' >/dev/null 2>&1 || true
+  sleep 1
+  scroll_to "trace " >/dev/null 2>&1 || true
+  echo "── app trace"; snap 2>/dev/null | grep -oE 'trace [0-9:]{8} [^"]*' | sed 's/^trace /  /'
+}
+
+# Scrolls down (up to 8 times) until TEXT is on screen: snapshots leave out what's below the fold.
+scroll_to() {
+  local i
+  for ((i = 0; i < 8; i++)); do snap 2>/dev/null | grep -qF -- "$1" && return 0; ad scroll down >/dev/null 2>&1; sleep 1; done
+  snap 2>/dev/null | grep -qF -- "$1" || fail "\"$1\" isn't on the screen, even scrolled"
+}
+
 # Prints the first snapshot line containing TEXT (after waiting for it).
 read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }
 

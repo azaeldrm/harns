@@ -1,6 +1,7 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
 import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor } from "@harns/core/model/sidebar/past-sessions.js";
 import type { Backing } from "@/storage/backing";
+import { loginLine } from "./launch";
 import type { Driver } from "@/storage/db";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
@@ -118,7 +119,7 @@ export function updateLinks(links: any, terms: any[], kept: KeptPast, known: Rec
 
 /** Reopens a past session where it ran (SPEC §5.7): `claude --resume <id>`, `codex resume <id>`, `pi --session <path>`, `opencode --session <id>`. */
 export async function resume(conn: Conn, s: PastSession, space: string): Promise<string> {
-  const run = await conn.call("terminal.run", { argv: resumeArgv(s, []), cwd: s.cwd, labels: { "herdr.space": space }, no_parent: true });
+  const run = await conn.call("terminal.run", { line: loginLine(resumeArgv(s, [])), cwd: s.cwd, labels: { "herdr.space": space }, no_parent: true });
   return run.address;
 }
 

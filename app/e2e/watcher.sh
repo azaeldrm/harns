@@ -36,7 +36,7 @@ hc label "${B}" "harns.title=harns test prompt" >/dev/null
 hc send "${B}" "clear; cat '${FIXTURE}'" >/dev/null; sleep 1
 T0="$(date +%s.%N)"; record "${B}" "state=blocked:kind=permission:app=claude"
 shade
-wait_for "harns test prompt needs you" 30
+wait_quiet "harns test prompt needs you" 30 || { close_shade; dump_trace; fail "no needs-you notification within 30 s"; }
 T1="$(date +%s.%N)"
 printf 'needs-you seen %.1fs after the agent blocked (includes the shade and snapshot round trips)\n' "$(echo "${T1} - ${T0}" | bc)"
 shot "needs-you"

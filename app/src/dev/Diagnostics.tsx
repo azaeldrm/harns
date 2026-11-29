@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { useState } from "react";
+import { traced } from "./trace";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
 import { HarnsSsh } from "harns-ssh";
 import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
@@ -9,6 +10,7 @@ export default function Diagnostics() {
   const [lines, setLines] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [keyParts, setKeyParts] = useState<string[]>([]);
+  const [trace, setTrace] = useState<string[]>([]);
   const [needle, setNeedle] = useState("");
   const log = (s: string) => setLines((l) => [...l, s]);
   /** Runs `fn`, retrying twice when the machine was unreachable (the cloud emulator's tunnel drops a connection now and then). */
@@ -57,6 +59,8 @@ export default function Diagnostics() {
       })} />
       <TextInput testID="field-scan-text" accessibilityLabel="Scan text" value={needle} onChangeText={setNeedle} style={styles.input} placeholder="Scan text" placeholderTextColor="#575d62" />
       <Btn label="Scan app data" onPress={run("files containing it", async () => String(await HarnsSsh.debugScanDataDir(needle)))} />
+      <Btn label="Show trace" onPress={() => setTrace(traced())} />
+      {trace.map((l, i) => <Text key={`t${i}`} style={styles.part}>{`trace ${l}`}</Text>)}
       {lines.map((l, i) => <Text key={i} style={styles.row} selectable accessibilityLabel={`result ${i}`}>{l}</Text>)}
     </ScrollView>
   );
