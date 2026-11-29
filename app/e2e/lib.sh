@@ -23,6 +23,7 @@ wait_for() {
   for ((i = 0; i < secs; i += 2)); do
     s="$(snap 2>/dev/null)"
     if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; sleep 1; continue; fi
+    dismiss_dialogs "${s}" && continue
     echo "${s}" | grep -qiF -- "${text}" && return 0
     sleep 2
   done
@@ -32,9 +33,22 @@ wait_for() {
 # Presses the element whose label is LABEL.
 # Dismisses the dev client's developer menu if it has opened over the app (it can after any launch or deep link).
 clear_menu() {
-  snap 2>/dev/null | grep -qF "This is the developer menu" || return 0
+  local s; s="$(snap 2>/dev/null)"
+  dismiss_dialogs "${s}" && return 0
+  echo "${s}" | grep -qF "This is the developer menu" || return 0
   ad press 'label="Continue"' >/dev/null 2>&1 || true
   sleep 1
+}
+
+# harns asks once for notifications and the battery exemption (the first time an agent is busy with the app open);
+# Android's dialogs for those cover the app, so a flow that meets one allows it. Returns 0 when it dismissed one.
+dismiss_dialogs() {
+  if echo "$1" | grep -qE "Allow harns to send you notifications|to always run in the background|Stop optimizing battery usage"; then
+    ad press 'text="Allow"' >/dev/null 2>&1 || ad press 'label="Allow"' >/dev/null 2>&1 || true
+    sleep 1
+    return 0
+  fi
+  return 1
 }
 
 press_label() { clear_menu; ad press "label=\"$1\"" || fail "couldn't press \"$1\""; }
@@ -50,9 +64,12 @@ open_app() {
 open_route() {
   ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
   sleep 2
-  if snap 2>/dev/null | grep -qF "This is the developer menu"; then
+  local s; s="$(snap 2>/dev/null)"
+  if echo "${s}" | grep -qF "This is the developer menu"; then
     ad press 'label="Continue"' >/dev/null 2>&1 || true
     sleep 1
+    ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
+  elif dismiss_dialogs "${s}"; then
     ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
   fi
 }
@@ -126,6 +143,7 @@ read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head
 # Opens the app and gets it ready: dismisses the dev client's first-launch developer menu if it shows, then waits for
 # the app's own top bar ("harns").
 app_ready() {
+  ad settings permission grant notifications >/dev/null 2>&1 || true
   open_app
   local i
   for ((i = 0; i < 60; i += 2)); do
