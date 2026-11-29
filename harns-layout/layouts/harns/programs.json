@@ -1,0 +1,15 @@
+{
+    "programs":  {
+                     "codex":  {
+                                   "icon":  "brand-assets/chatgpt-knot.svg",
+                                   "tint":  true
+                               },
+                     "claude":  {
+                                    "tint":  true
+                                },
+                     "pi":  {
+                                "icon":  "brand-assets/pi.svg",
+                                "tint":  true
+                            }
+                 }
+}
