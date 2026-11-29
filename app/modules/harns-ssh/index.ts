@@ -16,6 +16,18 @@ type Native = {
   close(id: string): Promise<void>;
   /** Debug builds: how many files under the app's data dir contain `needle` (proves a password never reached disk). */
   debugScanDataDir(needle: string): Promise<number>;
+  /** Starts the background watcher (foreground service + headless JS task); throws `watcher_not_allowed` when Android refuses. */
+  startWatcher(machines: number, maxHours: number): Promise<void>;
+  updateWatcher(machines: number): void;
+  stopWatcher(): Promise<void>;
+  isWatching(): boolean;
+  /** Posts or replaces notification `id` on `channel` ("needs-you" | "agent-done"); Yes/No need the phone unlocked. */
+  notify(id: string, channel: string, title: string, body: string, link: string, yes: string | null, no: string | null): void;
+  clearNotification(id: string): void;
+  isIgnoringBatteryOptimizations(): boolean;
+  requestIgnoreBatteryOptimizations(): void;
+  addListener(event: "onWatcherStopped", fn: (e: { reason: "stopped" | "max" | "timeout" | "destroyed" }) => void): EventSubscription;
+  addListener(event: "onNotificationAction", fn: (e: { id: string; action: "yes" | "no" }) => void): EventSubscription;
   addListener(event: "onData", fn: (e: { id: string; data: string }) => void): EventSubscription;
   addListener(event: "onClosed", fn: (e: { id: string; reason: CloseReason }) => void): EventSubscription;
 };

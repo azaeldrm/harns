@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- harns's mark as a status-bar icon: the logo's layered panels, one colour (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.45" android:pathData="M3,6.5L9,4.5L9,17.5L3,19.5Z" />
+  <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.7" android:pathData="M8,5.5L14,3.5L14,16.5L8,18.5Z" />
+  <path android:fillColor="#FFFFFFFF" android:pathData="M13,4.5L21,2L21,15.5L13,18Z" />
+</vector>

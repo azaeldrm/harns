@@ -6,6 +6,16 @@ import dev.azaeldrm.harns.ssh.core.PhoneKey
 import dev.azaeldrm.harns.ssh.core.SshCore
 import dev.azaeldrm.harns.ssh.core.SshFailure
 import dev.azaeldrm.harns.ssh.core.Tailnet
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -17,11 +27,37 @@ class HarnsSshModule : Module() {
   private val links = ConcurrentHashMap<String, Link>()
   private val vault by lazy { Vault(appContext.reactContext ?: throw CodedException("no_context", "No Android context", null)) }
 
+  @Volatile private var headlessTask: Int? = null
+  private val ctx get() = appContext.reactContext ?: throw CodedException("no_context", "No Android context", null)
+
+  /**
+   * React Native pauses JS timers in the background unless a headless task runs; the watcher holds one open while it
+   * watches, so reconnects and the policy keep ticking (the task's JS side waits until the watch ends).
+   */
+  private fun startHeadless() = UiThreadUtil.runOnUiThread {
+    val rc = appContext.reactContext as? ReactContext ?: return@runOnUiThread
+    if (headlessTask?.let { HeadlessJsTaskContext.getInstance(rc).isTaskRunning(it) } == true) return@runOnUiThread
+    headlessTask = try { HeadlessJsTaskContext.getInstance(rc).startTask(HeadlessJsTaskConfig("HarnsWatch", Arguments.createMap(), 0, true)) } catch (_: Exception) { null }
+  }
+
+  private fun finishHeadless() {
+    val id = headlessTask ?: return
+    headlessTask = null
+    val rc = appContext.reactContext as? ReactContext ?: return
+    HeadlessJsTaskContext.getInstance(rc).finishTask(id)
+  }
+
   private fun <T> coded(block: () -> T): T = try { block() } catch (e: SshFailure) { throw CodedException(e.code, e.message, e) }
 
   override fun definition() = ModuleDefinition {
     Name("HarnsSsh")
-    Events("onData", "onClosed")
+    Events("onData", "onClosed", "onWatcherStopped", "onNotificationAction")
+
+    OnCreate {
+      appContext.reactContext?.let { Notifications.channels(it) }
+      WatcherService.onStopped = { reason -> finishHeadless(); sendEvent("onWatcherStopped", mapOf("reason" to reason)) }
+      Notifications.onAction = { id, action -> sendEvent("onNotificationAction", mapOf("id" to id, "action" to action)) }
+    }
 
     Function("isTailscaleUp") { Tailnet.isUp() }
 
@@ -67,6 +103,36 @@ class HarnsSshModule : Module() {
       }
     }
 
-    OnDestroy { links.values.forEach { it.close() }; links.clear() }
+    // ─── Watcher and notifications (SPEC §5.6) ───
+    AsyncFunction("startWatcher") { machines: Int, maxHours: Double ->
+      val i = WatcherService.intent(ctx, WatcherService.ACTION_START)
+        .putExtra(WatcherService.EXTRA_MACHINES, machines).putExtra(WatcherService.EXTRA_MAX_MS, (maxHours * 3_600_000).toLong())
+      try { ContextCompat.startForegroundService(ctx, i) } catch (e: Exception) { throw CodedException("watcher_not_allowed", e.message, e) }
+      startHeadless()
+    }
+    Function("updateWatcher") { machines: Int ->
+      if (WatcherService.state.running) ctx.startService(WatcherService.intent(ctx, WatcherService.ACTION_UPDATE).putExtra(WatcherService.EXTRA_MACHINES, machines))
+    }
+    AsyncFunction("stopWatcher") {
+      if (WatcherService.state.running) ctx.startService(WatcherService.intent(ctx, WatcherService.ACTION_END))
+      finishHeadless()
+    }
+    Function("isWatching") { WatcherService.state.running }
+
+    Function("notify") { id: String, channel: String, title: String, body: String, link: String, yes: String?, no: String? ->
+      Notifications.post(ctx, id, channel, title, body, link, yes, no)
+    }
+    Function("clearNotification") { id: String -> Notifications.cancel(ctx, id) }
+
+    Function("isIgnoringBatteryOptimizations") { (ctx.getSystemService(PowerManager::class.java))?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true }
+    Function("requestIgnoreBatteryOptimizations") {
+      ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    OnDestroy {
+      links.values.forEach { it.close() }; links.clear()
+      WatcherService.onStopped = null
+      Notifications.onAction = null
+    }
   }
 }

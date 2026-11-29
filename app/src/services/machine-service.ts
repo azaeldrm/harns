@@ -61,7 +61,11 @@ export class MachineService {
     if (!this.conn) this.start();
   }
 
-  setWatched(on: boolean) { this.watched = on; }
+  /** The watcher holds (or lets go of) this link; let go while in the background, it closes in a minute as usual. */
+  setWatched(on: boolean, background = false) {
+    this.watched = on;
+    if (!on && background) this.background();
+  }
 
   private async connect() {
     this.events.onState("connecting");
