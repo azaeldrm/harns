@@ -256,6 +256,9 @@ object SshCore {
         is ConnectException -> return SshFailure("unreachable", "Nothing answers on that SSH port")
       }
     }
-    return SshFailure("unreachable", e.message ?: "Couldn't reach the machine")
+    // sshlib wraps the real failure ("There was a problem while connecting to host:port"): name the innermost cause too.
+    val root = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.last()
+    val why = root.message?.takeIf { root !== e && it.isNotBlank() }?.let { " (${root.javaClass.simpleName}: $it)" } ?: ""
+    return SshFailure("unreachable", (e.message ?: "Couldn't reach the machine") + why)
   }
 }
