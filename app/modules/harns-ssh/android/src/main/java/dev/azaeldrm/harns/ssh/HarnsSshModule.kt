@@ -5,6 +5,7 @@ import dev.azaeldrm.harns.ssh.core.Link
 import dev.azaeldrm.harns.ssh.core.PhoneKey
 import dev.azaeldrm.harns.ssh.core.SshCore
 import dev.azaeldrm.harns.ssh.core.SshFailure
+import dev.azaeldrm.harns.ssh.core.Tailnet
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -21,6 +22,8 @@ class HarnsSshModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HarnsSsh")
     Events("onData", "onClosed")
+
+    Function("isTailscaleUp") { Tailnet.isUp() }
 
     AsyncFunction("ensureKey") { comment: String ->
       coded { mapOf("publicKey" to PhoneKey.line(vault.phoneKey().second, comment)) }

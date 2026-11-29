@@ -14,7 +14,7 @@ describe("routes", () => {
     ["/agent/homelab-compute/t7", "homelab-compute/t7"],
   ])("%s renders %s", async (url, label) => {
     const view = await renderRouter(APP, { initialUrl: url });
-    expect(await view.findByLabelText(label)).toBeTruthy();
+    expect((await view.findAllByLabelText(label)).length).toBeGreaterThan(0);
   });
 
   it("the diagnostics route renders in debug builds", async () => {

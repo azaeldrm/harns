@@ -1,7 +1,9 @@
 import { mmkvBacking } from "@/storage/mmkv";
+import { createMachinesStore } from "./machines";
 import { createSettingsStore } from "./settings";
 
-/** The app's settings, persisted in MMKV. */
+/** The app's settings and saved machines, persisted in MMKV. */
 export const useSettings = createSettingsStore(mmkvBacking());
-export { useMachines } from "./machines";
+export const useMachines = createMachinesStore(mmkvBacking());
+export { useTerminals } from "./terminals";
 export { useUi } from "./ui";

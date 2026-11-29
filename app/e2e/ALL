@@ -2,3 +2,5 @@
 smoke
 ssh-diagnostics
 bootstrap-container
+connect-container
+connect-debug
