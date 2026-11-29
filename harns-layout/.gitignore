@@ -1,0 +1,30 @@
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/AGENTS.md
+!/CLAUDE.md
+!/LICENSE
+!/install.sh
+!/package.json
+!/package-lock.json
+!/docs/
+!/scripts/
+!/tests/
+# Each mod's source: the one copy to edit.
+!/src/
+# Share folders: what herdr.dev lists and an agent installs from. Their mods/ are built from src/
+# by scripts/package.py; the rest of each folder (RECIPE.md, preview.png, layouts/, themes/...) is edited here.
+!/layouts/
+!/mods/
+# trailhead, the demo project for screenshots, as files; scripts/demo.py builds it as a git checkout.
+!/demo/
+
+gpui-kit.d.ts
+jsconfig.json
+*.error
+__pycache__/
+*.pyc
+node_modules/
+.env
+*.log
