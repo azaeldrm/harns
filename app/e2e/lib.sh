@@ -30,3 +30,12 @@ open_app() {
   ad open "exp+harns://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}" --platform android \
     || ad open "${APP_ID}" --platform android || fail "couldn't open the app"
 }
+
+# Opens a route of the loaded app (expo-router deep link, scheme "harns").
+open_route() { ad open "harns://$1" --platform android || fail "couldn't open route $1"; }
+
+# Types TEXT into the element labelled LABEL.
+fill_label() { ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
+
+# Prints the first snapshot line containing TEXT (after waiting for it).
+read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }

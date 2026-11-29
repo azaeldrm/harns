@@ -73,3 +73,12 @@ test("no file under harns-layout/src duplicates a file in core", () => {
     .map((f) => `${relative(LAYOUT, f)} = core/${coreHashes.get(sha(f))}`);
   assert.deepEqual(dupes, []);
 });
+
+test("the generated hc types are current and cover every method harns uses (SPEC §6.1)", () => {
+  const r = spawnSync("node", [join(CORE, "scripts", "gen-hc-types.mjs"), "--check"]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const types = readFileSync(join(CORE, "hc", "hc-api.generated.d.ts"), "utf8");
+  for (const m of ["hello", "events.subscribe", "terminal.list", "terminal.get", "terminal.run", "terminal.send", "terminal.keys",
+    "terminal.interrupt", "terminal.kill", "terminal.rm", "terminal.label", "terminal.read", "terminal.attach", "terminal.put",
+    "machine.exec", "file.read", "doc.get"]) assert.ok(types.includes(`"${m}": {`), m);
+});

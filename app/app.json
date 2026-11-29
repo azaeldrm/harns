@@ -47,7 +47,8 @@
             ]
           }
         }
-      ]
+      ],
+      "./plugins/with-gradle-memory.js"
     ],
     "experiments": {
       "typedRoutes": true

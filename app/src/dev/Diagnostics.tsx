@@ -1,25 +1,66 @@
 import Constants from "expo-constants";
-import { ScrollView, StyleSheet, Text } from "react-native";
-import { DEV_ENDPOINTS, EMULATOR_HOST } from "./endpoints";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { HarnsSsh } from "harns-ssh";
+import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
 
-/** Debug-only facts the cloud flows read from the screen (never in a release build). */
+/** Debug-only facts and actions the cloud flows drive and read from the screen (never in a release build). */
 export default function Diagnostics() {
+  const [lines, setLines] = useState<string[]>([]);
+  const [password, setPassword] = useState("");
+  const [needle, setNeedle] = useState("");
+  const log = (s: string) => setLines((l) => [...l, s]);
+  const run = (label: string, fn: () => Promise<string>) => async () => {
+    try { log(`${label}: ${await fn()}`); } catch (e) { log(`${label}: error ${(e as { code?: string }).code ?? ""} ${(e as Error).message}`); }
+  };
+
+  /** Runs `command` over a fresh link and returns what it printed. */
+  const exec = async (name: string, user: string, command: string) => {
+    const ep = endpointFor(name);
+    const hk = await HarnsSsh.probeHostKey(ep.host, ep.port);
+    const id = `diag-${Date.now()}`;
+    let out = "";
+    await new Promise<void>((resolve, reject) => {
+      const d = HarnsSsh.addListener("onData", (e) => { if (e.id === id) out += atob(e.data); });
+      const c = HarnsSsh.addListener("onClosed", (e) => { if (e.id === id) { d.remove(); c.remove(); resolve(); } });
+      HarnsSsh.openLink(id, ep.host, ep.port, user, hk.alg, hk.key, command).catch((err) => { d.remove(); c.remove(); reject(err); });
+    });
+    return out.trim();
+  };
+
   const rows: [string, string][] = [
     ["app", `${Constants.expoConfig?.name} ${Constants.expoConfig?.version}`],
-    ["sdk", String(Constants.expoConfig?.sdkVersion ?? "")],
     ["dev endpoints", Object.entries(DEV_ENDPOINTS).map(([n, p]) => `${n}=${EMULATOR_HOST}:${p}`).join(" ")],
   ];
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.body} accessibilityLabel="Diagnostics">
-      {rows.map(([k, v]) => (
-        <Text key={k} style={styles.row} selectable>{`${k}: ${v}`}</Text>
-      ))}
+      {rows.map(([k, v]) => <Text key={k} style={styles.row} selectable>{`${k}: ${v}`}</Text>)}
+      <Btn label="Show public key" onPress={run("public key", async () => (await HarnsSsh.ensureKey("harns-debug")).publicKey)} />
+      <Btn label="Link homelab-compute" onPress={run("homelab-compute hc", () => exec("homelab-compute", "azael", "~/.local/bin/hc --version"))} />
+      <TextInput accessibilityLabel="Test password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input} placeholder="test sshd password" placeholderTextColor="#575d62" />
+      <Btn label="Bootstrap test container" onPress={run("bootstrap", async () => {
+        const ep = endpointFor("harns-test");
+        const hk = await HarnsSsh.probeHostKey(ep.host, ep.port);
+        await HarnsSsh.bootstrap(ep.host, ep.port, "harnstest", password, hk.alg, hk.key, "harns-debug");
+        setPassword("");
+        return `ok; key login says ${await exec("harns-test", "harnstest", "echo key-ok")}`;
+      })} />
+      <TextInput accessibilityLabel="Scan text" value={needle} onChangeText={setNeedle} style={styles.input} placeholder="text to look for in app data" placeholderTextColor="#575d62" />
+      <Btn label="Scan app data" onPress={run("files containing it", async () => String(await HarnsSsh.debugScanDataDir(needle)))} />
+      {lines.map((l, i) => <Text key={i} style={styles.row} selectable accessibilityLabel={`result ${i}`}>{l}</Text>)}
     </ScrollView>
   );
 }
 
+function Btn({ label, onPress }: { label: string; onPress: () => void }) {
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.btn}><Text style={styles.btnText}>{label}</Text></Pressable>;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#080a0b" },
-  body: { padding: 20, gap: 8 },
-  row: { color: "#dededb", fontFamily: "monospace", fontSize: 12 },
+  body: { padding: 20, paddingTop: 48, gap: 10 },
+  row: { color: "#dededb", fontFamily: "monospace", fontSize: 11 },
+  btn: { backgroundColor: "#131619", borderColor: "#25282b", borderWidth: 1, borderRadius: 10, padding: 12 },
+  btnText: { color: "#dededb", fontSize: 14 },
+  input: { borderColor: "#25282b", borderWidth: 1, borderRadius: 10, padding: 10, color: "#dededb" },
 });
