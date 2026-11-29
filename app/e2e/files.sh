@@ -11,7 +11,7 @@ app_ready
 open_route "files?machine=homelab-compute&address=${ADDR}"
 wait_for "Changes · 1" 30
 press_label "change notes.md"
-wait_for "hunk 1" 20
+wait_for "@@ " 20
 snap | grep -qF "+TWO" || fail "the diff doesn't show the added line"
 shot "diff"
 open_route "attach?machine=homelab-compute&address=${ADDR}"

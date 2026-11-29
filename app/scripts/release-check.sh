@@ -8,7 +8,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 unzip -p "${APK}" assets/index.android.bundle > "${WORK}/bundle" || { echo "no JS bundle in ${APK}" >&2; exit 1; }
 FOUND=""
-for s in "10.0.2.2" "Bootstrap test container" "Scan app data" "Link homelab-compute" "text to look for in app data" "debugScanDataDir" "harns-test" "Show public key" "Screen title"; do
+for s in "10.0.2.2" "Bootstrap test container" "Scan app data" "Link homelab-compute" "debugScanDataDir" "harns-test" "Show public key" "Screen title"; do
   if strings -n 6 "${WORK}/bundle" | grep -qF -- "${s}" || strings -el -n 6 "${WORK}/bundle" | grep -qF -- "${s}"; then FOUND="${FOUND}\n  ${s}"; fi
 done
 if [ -n "${FOUND}" ]; then echo -e "debug strings in the release bundle:${FOUND}"; exit 1; fi

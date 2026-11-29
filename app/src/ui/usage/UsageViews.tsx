@@ -71,7 +71,7 @@ export function UsageScreen() {
         <Text style={[styles.big, { color: t.c.foreground }]} accessibilityLabel="Today's tokens">
           {formatTokens(today?.fresh ?? 0)} <Text style={{ fontSize: 14, fontWeight: "400", color: t.c.idle }}>fresh tokens</Text>
         </Text>
-        <View style={styles.stack} accessibilityLabel="Last 14 days">
+        <View style={styles.stack} accessible accessibilityLabel="Last 14 days">
           {cols.map((c) => (
             <View key={c.key} testID={c.today ? "bar-today" : `bar-${c.key}`} accessibilityLabel={`${c.key} ${formatTokens(c.total)}`}
               style={[styles.col, c.today && { borderWidth: 1, borderColor: t.c.accent, borderRadius: 3, padding: 1 }]}>

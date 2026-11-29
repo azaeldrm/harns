@@ -6,7 +6,7 @@ ADDR="$(hc run --bg --no-parent --no-notify --name harns-test-term -- bash --nor
 trap 'hc kill "${ADDR}" >/dev/null 2>&1; sleep 0.5; hc rm "${ADDR}" >/dev/null 2>&1' EXIT
 app_ready
 open_route "agent/homelab-compute/${ADDR}"
-wait_for "Key bar" 30
+wait_for "key esc" 30
 ad press 'label="Terminal"' >/dev/null 2>&1 || true
 ad type 'echo o$((0))k' >/dev/null 2>&1 || fail "couldn't type"
 press_label "key esc" >/dev/null 2>&1 || true

@@ -10,11 +10,11 @@ wait_for "Your machines"
 fill_label "Machine" "harns-test"
 fill_label "User" "harnstest"
 fill_label "Password" "not-the-password"
-press_label "Connect"
+press_label "Connect this machine"
 wait_for "Wrong user or password" 40
 shot "wrong-password"
 fill_label "Password" "${HARNS_TEST_PASSWORD}"
-press_label "Connect"
+press_label "Connect this machine"
 wait_for "Machines" 60
 open_route "settings"
 wait_for "machine harns-test" 30
