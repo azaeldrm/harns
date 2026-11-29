@@ -27,6 +27,8 @@ export class MachineService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private watched = false;
+  /** Whether `timer` is the background close (rather than a reconnect). */
+  private closing = false;
   private state: TerminalsState = { seq: 0, terminals: {} };
 
   constructor(private readonly open: OpenTransport, private readonly events: MachineEvents,
@@ -51,19 +53,24 @@ export class MachineService {
   background() {
     if (this.watched) return;
     if (this.timer) this.clock.clearTimeout(this.timer);
-    this.timer = this.clock.setTimeout(() => { this.stop(); this.events.onState("offline", "paused in the background"); }, BACKGROUND_CLOSE_MS);
+    this.closing = true;
+    this.timer = this.clock.setTimeout(() => { this.timer = null; this.closing = false; this.stop(); this.events.onState("offline", "paused in the background"); }, BACKGROUND_CLOSE_MS);
   }
 
   /** Back in the foreground: cancel a pending close, reconnect if the link was closed. */
   foreground() {
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = null;
+    this.closing = false;
     if (!this.conn) this.start();
   }
 
   /** The watcher holds (or lets go of) this link; let go while in the background, it closes in a minute as usual. */
   setWatched(on: boolean, background = false) {
     this.watched = on;
+    // The app went to the background (scheduling the minute's close) just before the watcher took the link: cancel that
+    // close, or the watched link drops after 60 s. A pending reconnect stays.
+    if (on && this.timer && this.closing) { this.clock.clearTimeout(this.timer); this.timer = null; this.closing = false; }
     if (!on && background) this.background();
   }
 

@@ -11,3 +11,16 @@ export const loginShell = (script: string) => `exec "\${SHELL:-/bin/sh}" -lc ${s
 export function loginLine(argv: string[]): string {
   return loginShell(`exec ${argv.map(shellQuote).join(" ")}`);
 }
+
+/**
+ * terminal.run params that start `argv` in folder `cwd` through the login shell. hc doesn't expand `~` in its cwd (a
+ * chdir to "~" fails, reported as the program not starting), so a home-relative folder becomes a `cd` in the line.
+ */
+export function startIn(cwd: string, argv: string[]): { line: string; cwd?: string } {
+  const run = `exec ${argv.map(shellQuote).join(" ")}`;
+  if (cwd === "~" || cwd.startsWith("~/")) {
+    const rest = cwd.slice(2);
+    return { line: loginShell(`cd ~${rest ? `/${shellQuote(rest)}` : ""} && ${run}`) };
+  }
+  return { line: loginShell(run), cwd };
+}
