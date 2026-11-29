@@ -39,3 +39,17 @@ fill_label() { ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
 
 # Prints the first snapshot line containing TEXT (after waiting for it).
 read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }
+
+# Opens the app and gets it ready: dismisses the dev client's first-launch developer menu if it shows, then waits for
+# the app's own top bar ("harns").
+app_ready() {
+  open_app
+  local i
+  for ((i = 0; i < 60; i += 2)); do
+    local s; s="$(snap 2>/dev/null)"
+    if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; fi
+    echo "${s}" | grep -qE "No machines yet|machine |Connect a machine|New agent" && return 0
+    sleep 2
+  done
+  wait_for "harns" 60
+}

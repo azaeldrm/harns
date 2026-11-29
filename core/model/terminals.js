@@ -24,6 +24,7 @@ export function applyEvent(state, event) {
   else if (type === "removed") delete terminals[address];
   else if (!terminals[address]) return state;
   else if (type === "foreground") terminals[address] = { ...terminals[address], foreground: data };
+  else if (type === "restarted") terminals[address] = { ...terminals[address], ...data, restarts: (terminals[address].restarts ?? 0) + 1 };
   else terminals[address] = { ...terminals[address], ...data, labels: type === "labels" ? data.labels ?? {} : terminals[address].labels };
   return { seq: seq ?? state.seq, terminals };
 }

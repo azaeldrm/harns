@@ -18,6 +18,7 @@ import { Scene } from "@/ui/motion/Scene";
 import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
+import { initialView } from "@/ui/terminal/view-choice";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
@@ -29,7 +30,7 @@ export function AgentScreen() {
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
   const { term, program, key, view, readable } = useAgentSession(machine, address);
-  const [mode, setMode] = useState<"chat" | "terminal">(() => views.get(`${machine}/${address}`) ?? (readable && settings.openAsChat ? settings.defaultView : "terminal"));
+  const [mode, setMode] = useState<"chat" | "terminal">(() => initialView(views.get(`${machine}/${address}`), readable, settings));
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
   const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);

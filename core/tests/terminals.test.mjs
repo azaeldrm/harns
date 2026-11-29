@@ -38,3 +38,9 @@ test("sub-agents nest under their parents three levels deep", () => {
   assert.deepEqual(t1.children.map((c) => c.terminal.address), ["t2", "t3"]);
   assert.deepEqual(t1.children[1].children.map((c) => [c.terminal.address, c.depth]), [["t4", 2]]);
 });
+
+test("a restart is counted, so a viewer knows to attach again", () => {
+  const s = applyEvent(fromSnapshot(fx.snapshot), { type: "restarted", terminal: "t1", seq: 200, data: { pid: 42 } });
+  assert.equal(s.terminals.t1.restarts, 1);
+  assert.equal(s.terminals.t1.pid, 42);
+});

@@ -1,0 +1,14 @@
+harns-terminal vendors two libraries from Termux (https://github.com/termux/termux-app, tag v0.118.3):
+
+  android/src/main/java/com/termux/terminal/   terminal-emulator
+  android/src/main/java/com/termux/view/       terminal-view
+  android/src/main/res/                        terminal-view's resources
+
+Both are licensed under the Apache License 2.0 (they come from Jack Palevich's Terminal Emulator for Android; see
+termux-app's LICENSE.md, "Exceptions"). The rest of termux-app is GPLv3 and is NOT used here (termux-shared included).
+
+Changes made for harns (Apache 2.0 section 4(b)):
+  - JNI.java removed: harns runs no local process.
+  - TerminalSession.java rewritten to keep its name and the API TerminalView uses, but instead of a local pty it takes
+    the bytes of a remote terminal (herdr-core's terminal.attach stream) through append(), and hands keystrokes and
+    size changes to a RemoteIO; marked "Modified for harns" at the top.
