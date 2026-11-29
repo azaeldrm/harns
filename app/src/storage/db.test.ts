@@ -32,9 +32,9 @@ describe("harns.db migrations", () => {
   it("full-text search finds an inserted past session", () => {
     const db = nodeDriver();
     migrate(db);
-    db.runSync("INSERT INTO past_sessions_fts (machine_id, harness_key, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
-      "m1", "claude-code:abc", "Explore-effort 0.9.0", "/srv/code/murmur", "homelab-compute", "claude-code");
-    const hits = db.getAllSync<{ title: string }>("SELECT title FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", "murmur");
-    expect(hits.map((h) => h.title)).toEqual(["Explore-effort 0.9.0"]);
+    db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
+      "m1|claude|abc", "m1", "Explore-effort 0.9.0", "/srv/code/murmur", "homelab-compute", "Claude Code");
+    const hits = db.getAllSync<{ key: string; title: string }>("SELECT key, title FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", "murmur");
+    expect(hits).toEqual([{ key: "m1|claude|abc", title: "Explore-effort 0.9.0" }]);
   });
 });

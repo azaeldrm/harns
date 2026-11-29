@@ -27,5 +27,10 @@ export const MIGRATIONS: string[] = [
     machine_id TEXT PRIMARY KEY, terminals_json TEXT NOT NULL, stats_json TEXT, updated_ms INTEGER NOT NULL
   );
   `,
+  // v2: the search index carries each session's own key, so a match maps back to its row
+  `
+  DROP TABLE past_sessions_fts;
+  CREATE VIRTUAL TABLE past_sessions_fts USING fts5(key UNINDEXED, machine_id UNINDEXED, title, cwd, machine, harness, tokenize = 'unicode61');
+  `,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
