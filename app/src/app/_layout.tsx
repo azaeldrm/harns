@@ -1,9 +1,11 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import { useFonts } from "expo-font";
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { links } from "@/services/links";
 import { useSettings } from "@/stores";
 import { ThemeProvider, themeFor } from "@/ui/theme";
 
@@ -12,6 +14,7 @@ export default function RootLayout() {
   const colors = useSettings((s) => s.colors);
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, JetBrainsMono_400Regular });
   const bg = themeFor(colors).c.background;
+  useEffect(() => links.start(), []);
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>

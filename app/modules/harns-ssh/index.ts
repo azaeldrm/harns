@@ -6,6 +6,8 @@ export type CloseReason = "eof" | "network" | "closed" | "host_key_changed" | "a
 export type SshErrorCode = "auth_failed" | "unreachable" | "timeout" | "host_key_changed" | "bootstrap_failed" | "closed" | "hc_missing";
 
 type Native = {
+  /** Whether Tailscale's VPN is up on this phone (an interface holds a Tailscale address). */
+  isTailscaleUp(): boolean;
   ensureKey(comment: string): Promise<{ publicKey: string }>;
   probeHostKey(host: string, port: number): Promise<HostKey>;
   bootstrap(host: string, port: number, user: string, password: string, alg: string, key: string, comment: string): Promise<void>;

@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { ConnectScreen } from "@/ui/screens/ConnectScreen";
 
-export default function ConnectScreen() {
-  return <Placeholder title="Connect" />;
+export default function Connect() {
+  return <ConnectScreen />;
 }

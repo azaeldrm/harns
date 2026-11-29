@@ -1,0 +1,145 @@
+{
+ "Self": {
+  "HostName": "hilltop-compute"
+ },
+ "Peer": {
+  "nodekey:04a9": {
+   "HostName": "AMBER-PC",
+   "DNSName": "amber-pc-win.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:08c6": {
+   "HostName": "AMBER-HIBREAK",
+   "DNSName": "amber-hibreak.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:15e2": {
+   "HostName": "localhost",
+   "DNSName": "amber-ipad.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "iOS"
+  },
+  "nodekey:1af0": {
+   "HostName": "hub",
+   "DNSName": "hilltop-hub.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:229e": {
+   "HostName": "amber-zenbook",
+   "DNSName": "amber-zenbook.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "linux"
+  },
+  "nodekey:36ce": {
+   "HostName": "kvm",
+   "DNSName": "kvm.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:3ab3": {
+   "HostName": "Portable TV",
+   "DNSName": "amber-onn.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:3fd8": {
+   "HostName": "hilltop-nas",
+   "DNSName": "hilltop-nas.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:4263": {
+   "HostName": "hilltop-media",
+   "DNSName": "hilltop-media.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:450c": {
+   "HostName": "TV",
+   "DNSName": "amber-googletv.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:5d1a": {
+   "HostName": "localhost",
+   "DNSName": "amber-fire10.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:6fe1": {
+   "HostName": "hilltop",
+   "DNSName": "hilltop.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:856a": {
+   "HostName": "DESKTOP-A1B2C3",
+   "DNSName": "amber-workbench.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:86e4": {
+   "HostName": "AMBER-S24U",
+   "DNSName": "amber-s24u.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:87e6": {
+   "HostName": "amber-pc",
+   "DNSName": "amber-pc.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "linux"
+  },
+  "nodekey:8819": {
+   "HostName": "Amber's old phone",
+   "DNSName": "amber-old.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:8dbb": {
+   "HostName": "DESKTOP-A1B2C3",
+   "DNSName": "amber-laptop-apple.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:9743": {
+   "HostName": "dns2",
+   "DNSName": "dns2.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:a2bd": {
+   "HostName": "Lenovo Tab Extreme",
+   "DNSName": "amber-extreme.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:b1d6": {
+   "HostName": "Amber's phone",
+   "DNSName": "amber-s22.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:b4c7": {
+   "HostName": "dns1",
+   "DNSName": "dns1.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:d961": {
+   "HostName": "AMBER-SP11",
+   "DNSName": "amber-sp11.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:eb61": {
+   "HostName": "DESKTOP-A1B2C3",
+   "DNSName": "amber-zenbook-win.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  }
+ }
+}
