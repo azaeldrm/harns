@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
@@ -13,6 +13,7 @@ import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { Row } from "@/ui/chat/rows";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
+import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
 import { Scene } from "@/ui/motion/Scene";
 import { Spinner } from "@/ui/motion/Spinner";
@@ -24,6 +25,8 @@ const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
 
 /** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
+const NONE: Attachment[] = [];
+
 export function AgentScreen() {
   const t = useTheme();
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
@@ -34,6 +37,14 @@ export function AgentScreen() {
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
   const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
+  const sessionKey = `${machine}/${address}`;
+  const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
+  const pasted = useAttachments((s) => s.paste[sessionKey]);
+  useEffect(() => {
+    if (!pasted) return;
+    setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
+    useAttachments.getState().takePaste(sessionKey);
+  }, [pasted, sessionKey]);
   if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
   const v = agentView(term);
   const state = v.state;
@@ -42,12 +53,15 @@ export function AgentScreen() {
   const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
   const submit = async () => {
     if (state === "working" && !text.trim()) { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
-    if (!conn || !text.trim()) return;
+    const landed = attachments.filter((a) => a.path).map((a) => a.path!);
+    if (!conn || (!text.trim() && !landed.length)) return;
+    if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
     const sending = text;
     setText(""); setError(null);
     try {
-      await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: [], sessionPath: view?.path });
+      await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
       drafts.set(`${machine}/${address}`, null);
+      useAttachments.getState().clear(sessionKey);
     } catch (e) {
       setText(sending); // never lose what was typed
       setError((e as { code?: string }).code === "blocked" ? "It's waiting on a question: answer it first." : "Couldn't send. Your message is still here.");
@@ -92,7 +106,7 @@ export function AgentScreen() {
               </View>
             }
           />
-          <Composer text={text} onChangeText={onText} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={state === "working" && !text.trim()} />
+          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={state === "working" && !text.trim()} />
         </View>
       )}
     </KeyboardAvoidingView>

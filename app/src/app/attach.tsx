@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { AttachSheet } from "@/ui/screens/AttachSheet";
 
-export default function AttachScreen() {
-  return <Placeholder title="Attach" />;
+export default function Attach() {
+  return <AttachSheet />;
 }

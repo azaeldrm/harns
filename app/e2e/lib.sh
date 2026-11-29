@@ -15,15 +15,28 @@ shot() { ad screenshot "${SHOTS}/$1.png"; }
 # The accessibility snapshot as text (refs like @e3).
 snap() { ad snapshot -i; }
 
-# Waits until the snapshot contains TEXT (default 30 s).
+# Waits until the snapshot contains TEXT (default 30 s). The dev client's developer menu can open over the app after a
+# launch or a deep link; whenever it shows, it's dismissed.
 wait_for() {
-  local text="$1" secs="${2:-30}" i
-  for ((i = 0; i < secs; i += 2)); do snap 2>/dev/null | grep -qF -- "${text}" && return 0; sleep 2; done
+  local text="$1" secs="${2:-30}" i s
+  for ((i = 0; i < secs; i += 2)); do
+    s="$(snap 2>/dev/null)"
+    if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; sleep 1; continue; fi
+    echo "${s}" | grep -qiF -- "${text}" && return 0
+    sleep 2
+  done
   fail "\"${text}\" didn't appear within ${secs}s"
 }
 
 # Presses the element whose label is LABEL.
-press_label() { ad press "label=\"$1\"" || fail "couldn't press \"$1\""; }
+# Dismisses the dev client's developer menu if it has opened over the app (it can after any launch or deep link).
+clear_menu() {
+  snap 2>/dev/null | grep -qF "This is the developer menu" || return 0
+  ad press 'label="Continue"' >/dev/null 2>&1 || true
+  sleep 1
+}
+
+press_label() { clear_menu; ad press "label=\"$1\"" || fail "couldn't press \"$1\""; }
 
 # Opens the dev client on this machine's Metro (the cloud device reaches it as localhost:$METRO_PORT).
 open_app() {
@@ -35,7 +48,7 @@ open_app() {
 open_route() { ad open "harns://$1" --platform android || fail "couldn't open route $1"; }
 
 # Types TEXT into the element labelled LABEL.
-fill_label() { ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
+fill_label() { clear_menu; ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }
 
 # Prints the first snapshot line containing TEXT (after waiting for it).
 read_line() { wait_for "$1" "${2:-30}" >/dev/null; snap | grep -F -- "$1" | head -1; }

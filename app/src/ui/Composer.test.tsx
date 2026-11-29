@@ -30,3 +30,21 @@ describe("Composer", () => {
     expect(view.getByText("~/a.png")).toBeTruthy();
   });
 });
+
+describe("Composer attachments", () => {
+  const base = { text: "", onChangeText: () => {}, onSend: () => {}, onAttach: () => {} };
+  it("a file still uploading shows as such and can't be sent on its own", async () => {
+    const v = await render(<Composer {...base} attachments={[{ name: "shot.png", uploading: true }]} />);
+    expect(v.getByLabelText("attachment shot.png").props.children).toBe("shot.png…");
+    expect(v.getByLabelText("Send").props.accessibilityState?.disabled ?? v.getByLabelText("Send").props.disabled).toBeTruthy();
+  });
+  it("a landed file shows its path on the machine and can be sent without text", async () => {
+    const v = await render(<Composer {...base} attachments={[{ name: "shot.png", path: "/tmp/hc/t7/shot.png" }]} />);
+    expect(v.getByLabelText("attachment shot.png").props.children).toBe("/tmp/hc/t7/shot.png");
+    expect(v.getByLabelText("Send").props.accessibilityState?.disabled ?? v.getByLabelText("Send").props.disabled).toBeFalsy();
+  });
+  it("a failed upload says it wasn't sent", async () => {
+    const v = await render(<Composer {...base} attachments={[{ name: "big.mov", error: "too large" }]} />);
+    expect(v.getByLabelText("attachment big.mov").props.children).toBe("big.mov: not sent");
+  });
+});

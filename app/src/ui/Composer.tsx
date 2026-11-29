@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Icon } from "./Icon";
 import { useTheme } from "./theme";
 
-export type Attachment = { name: string; path?: string; progress?: number };
+export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };
 
 /** The prompt grows a line at a time up to 5, then scrolls; paperclip, the text's line slot and send are 40 px tall on
  * one bottom edge, so one line lines up exactly and more lines grow upward (approved in the visual revamp). */
@@ -13,15 +13,17 @@ export function Composer({ text, onChangeText, onSend, onAttach, working, attach
   attachments?: Attachment[]; placeholder?: string;
 }) {
   const t = useTheme();
-  const canSend = text.trim().length > 0 || attachments.length > 0;
+  const canSend = text.trim().length > 0 || attachments.some((a) => a.path);
   return (
     <View style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (
         <View style={styles.atts} testID="composer-attachments">
           {attachments.map((a) => (
             <View key={a.name} style={[styles.att, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
-              <Icon name="file" size={15} />
-              <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.uiMedium, maxWidth: 220 }}>{a.path ?? a.name}</Text>
+              <Icon name="file" size={15} color={a.error ? t.c.blocked : undefined} />
+              <Text numberOfLines={1} accessibilityLabel={`attachment ${a.name}`} style={{ color: a.error ? t.c.blocked : a.uploading ? t.c.idle : t.c.foreground, fontSize: 12.5, fontFamily: t.font.uiMedium, maxWidth: 220 }}>
+                {a.error ? `${a.name}: not sent` : a.uploading ? `${a.name}…` : a.path ?? a.name}
+              </Text>
             </View>
           ))}
         </View>

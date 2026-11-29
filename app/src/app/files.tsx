@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { FilesSheet } from "@/ui/screens/FilesSheet";
 
-export default function FilesScreen() {
-  return <Placeholder title="Files" />;
+export default function Files() {
+  return <FilesSheet />;
 }
