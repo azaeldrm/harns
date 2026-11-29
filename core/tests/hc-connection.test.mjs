@@ -62,7 +62,9 @@ test("a stream returns CREDIT for exactly the bytes it consumed, and RESIZE/CLOS
   assert.equal(got.map((b) => new TextDecoder().decode(b)).join(""), "abcdefgh");
   stream.resize(100, 30);
   const resize = sent.find((f) => f.channel === 5 && f.kind === KIND.RESIZE);
-  assert.deepEqual([0, 4].map((o) => new DataView(resize.payload.buffer).getUint32(o, true)), [100, 30]);
+  assert.equal(resize.payload.length, 4, "cols and rows as u16 LE (hc ignores a u32 pair)");
+  const v = new DataView(resize.payload.buffer, resize.payload.byteOffset, 4);
+  assert.deepEqual([v.getUint16(0, true), v.getUint16(2, true)], [100, 30]);
   const closing = stream.close(500);
   assert.ok(sent.some((f) => f.channel === 5 && f.kind === KIND.CLOSE));
   conn.receive(encodeFrame(5, KIND.CLOSE));

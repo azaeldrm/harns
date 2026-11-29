@@ -16,11 +16,11 @@ export function ContextBar({ used, width = 14, height = 3 }: { used: number; wid
 }
 
 /** A small rounded label with an optional icon (folder, branch, PR, Needs you). */
-export function Chip({ icon, label, tone = "muted", onPress }: { icon?: IconName; label: string; tone?: "muted" | "accent" | "needs"; onPress?: () => void }) {
+export function Chip({ icon, label, tone = "muted", onPress, a11y }: { icon?: IconName; label: string; tone?: "muted" | "accent" | "needs"; onPress?: () => void; a11y?: string }) {
   const t = useTheme();
   const color = tone === "needs" ? t.c.blocked : t.c.idle;
   return (
-    <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label}
+    <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={a11y ?? label}
       style={[styles.chip, { borderColor: tone === "needs" ? t.c.blocked : t.c.border }]}>
       {icon && <Icon name={icon} size={13} color={tone === "accent" ? t.c.accent : color} />}
       <Text numberOfLines={1} style={[styles.chipText, { color, fontFamily: t.font.ui }]}>{label}</Text>

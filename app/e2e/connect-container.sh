@@ -21,7 +21,7 @@ fill_label "Machine" "harns-test"
 fill_label "User" "harnstest"
 fill_label "Password" "${HARNS_TEST_PASSWORD}"
 press_label "Connect this machine"
-wait_for "Machines" 60
+wait_gone "Connect this machine" 60
 open_route "settings"
 wait_for "Colours" 30
 scroll_to "Forget harns-test"

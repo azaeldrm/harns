@@ -33,6 +33,14 @@ export function encodeFrame(channel, kind, payload = new Uint8Array(0)) {
  * @param {...number} values
  * @returns {Uint8Array}
  */
+/** Values as consecutive u16 little-endian (a RESIZE frame's cols and rows). */
+export function u16(...values) {
+  const out = new Uint8Array(2 * values.length);
+  const view = new DataView(out.buffer);
+  values.forEach((v, i) => view.setUint16(2 * i, Math.max(0, Math.min(0xffff, v)), true));
+  return out;
+}
+
 export function u32(...values) {
   const out = new Uint8Array(4 * values.length);
   const view = new DataView(out.buffer);

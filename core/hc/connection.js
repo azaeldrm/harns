@@ -1,4 +1,4 @@
-import { KIND, encodeFrame, frameDecoder, u32 } from "./frames.js";
+import { KIND, encodeFrame, frameDecoder, u16, u32 } from "./frames.js";
 
 /**
  * One framed connection to hc over a byte transport (a harns-ssh link running `hc connect`, or a child process in
@@ -64,7 +64,8 @@ export class HcConnection {
       channel: id,
       write: (bytes) => send(KIND.DATA, bytes),
       automaticInput: (bytes) => send(result.automatic_input ? KIND.AUTOMATIC_INPUT : KIND.DATA, bytes),
-      resize: (cols, rows) => send(KIND.RESIZE, u32(cols, rows)),
+      // RESIZE carries cols and rows as u16 LE (hc ignores a u32 pair: checked against hc in app's attach test)
+      resize: (cols, rows) => send(KIND.RESIZE, u16(cols, rows)),
       focus: (on) => send(KIND.FOCUS, new Uint8Array([on ? 1 : 0])),
       credit: (bytes) => send(KIND.CREDIT, u32(bytes)),
       close: (timeoutMs = this.timeoutMs) => new Promise((resolve) => {

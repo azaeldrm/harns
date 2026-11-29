@@ -92,6 +92,17 @@ wait_quiet() {
   return 1
 }
 
+# Waits until TEXT is gone from the screen (default 60 s).
+wait_gone() {
+  local i
+  for ((i = 0; i < ${2:-60}; i += 2)); do snap 2>/dev/null | grep -qF -- "$1" || return 0; sleep 2; done
+  fail "\"$1\" still on screen after ${2:-60}s"
+}
+
+# Presses LABEL where the press leaves the app (a notification's actions close the shade): agent-device reports that as
+# a failure, so the press's effect is checked by the caller instead.
+press_away() { ad press "label=\"$1\"" >/dev/null 2>&1 || true; }
+
 # Debug builds: prints the watcher/notifier/link trace from Diagnostics into the flow's log.
 dump_trace() {
   open_route "dev/diagnostics"
