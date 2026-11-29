@@ -10,9 +10,11 @@ chats and live terminals, over SSH to each machine's herdr-core (`hc connect`).
 
 Work happens on homelab-compute; validation runs on an **Expo cloud Android emulator** (skill `expo-cloud-device`).
 
-1. **Dev client:** native changes need a new EAS development build:
-   `npx eas-cli@latest build --profile development --platform android --non-interactive`, then add the build id to
-   `../.local/builds.md`. JS-only changes don't.
+1. **Dev client:** native changes need a new dev client. Build it locally and register it with EAS (EAS's cloud
+   builder ran out of memory compiling Skia; local builds take ~2.5 min and cost nothing):
+   `npx expo prebuild --platform android && (cd android && ./gradlew :app:assembleDebug)`, then
+   `npx eas-cli@latest upload --platform android --build-path android/app/build/outputs/apk/debug/app-debug.apk --json`
+   and add the build id from the printed URL to `../.local/builds.md`. JS-only changes don't need a new client.
 2. **Metro:** start or reuse it with the `expo-session` skill from `app/`, and write its port to
    `../.local/run/metro.port`.
 3. **Machines:** `../scripts/dev-forward.sh start` exposes homelab, homelab-compute and homelab-media SSH on

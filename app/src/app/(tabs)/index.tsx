@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { MachinesScreen } from "@/ui/tree/MachinesScreen";
 
-export default function MachinesScreen() {
-  return <Placeholder title="Machines" />;
+export default function Machines() {
+  return <MachinesScreen />;
 }
