@@ -131,12 +131,13 @@ connection) and installs a small `~/.local/bin/adb` that points each session at 
 | macOS | Python 3, `top` and `vm_stat` | — | — |
 
 Each machine's platform is detected once (`src/shared/platforms.js`). GPU vendors
-are entries in `src/shared/gpus.js`, with a place for AMD, Intel and Apple.
+are entries in `core/probes/gpus.js` (in the monorepo's `core/`), with a place for AMD, Intel and Apple.
 
 ## Working on it
 
-- Each mod's source is in `src/`; what several share (code, and the one icon set in `src/shared/icons/`) is in
-  `src/shared/`, and a mod gets what it imports or names when it's built. The listings' `mods/` folders are built
+- Each mod's source is in `src/`; what several share is in `src/shared/`, or in the monorepo's `core/` when the
+  Android app uses it too (the one icon set in `core/icons/`, model code, probes, the session readers), and a mod gets
+  what it imports or names when it's built. The listings' `mods/` folders are built
   from it by `scripts/package.py`: don't edit them. Edit `src/`, then run the installer (`--no-switch --no-relays`
   while developing): it builds the listings and copies harns's into `~/.config/herdr-app`.
 - A listing is a folder under `layouts/` (or, for a mod on its own, `mods/`) with its `RECIPE.md`, `preview.png` and

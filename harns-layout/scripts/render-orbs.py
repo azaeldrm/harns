@@ -82,4 +82,4 @@ def write_table(rows):
 
 if __name__ == '__main__':
     write_table(dict(render(clip) for clip in sys.argv[1:] or CLIPS))
-    shutil.copy2(ROOT / 'src' / 'shared' / 'vendor' / 'thinking-orbs' / 'LICENSE', OUT / 'LICENSE')
+    shutil.copy2(ROOT.parent / 'core' / 'orbs' / 'thinking-orbs' / 'LICENSE', OUT / 'LICENSE')

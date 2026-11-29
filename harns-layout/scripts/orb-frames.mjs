@@ -1,4 +1,4 @@
-import { resolvePreset, MODE_FRAMES } from "../src/shared/vendor/thinking-orbs/engine.es.js";
+import { resolvePreset, MODE_FRAMES } from "../../core/orbs/thinking-orbs/engine.es.js";
 
 /**
  * Draws one orb of the vendored thinking-orbs engine as a seamless loop and writes it to stdout for

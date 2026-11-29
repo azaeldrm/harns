@@ -1,0 +1,20 @@
+{
+  "name": "@harns/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What the harns layout and the harns Android app share: session readers, probes, pure model code, icons, the orb engine and theme tokens.",
+  "exports": {
+    "./model/*": "./model/*",
+    "./probes/*": "./probes/*",
+    "./orbs/*": "./orbs/*",
+    "./tokens/*": "./tokens/*",
+    "./hc/*": "./hc/*",
+    "./readers/*": "./readers/*",
+    "./scripts/*": "./scripts/*",
+    "./icons/*": "./icons/*"
+  },
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.mjs\""
+  }
+}

@@ -305,7 +305,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     it offers and runs is `home-plan.js`), trusting `knownAgents({on})`'s `installed`, which herdr
     checks in the shell agents start in, so tools on an interactive-only `PATH` count; and with `{ loginBar }` the
     bar for logging in to a machine. Its ring
-    row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared`.
+    row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared` and `core/`.
   - `harns-tabs`: the tab bar; opens the new session dialog and uses the shipped `menu`.
   - `emulator`: the Simulator panel. herdr draws with DirectComposition, which covers
     child windows, so `harns-dock` (built once from `dock.cs` with Windows' own `csc.exe` into
@@ -354,10 +354,10 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   growth of `total_token_usage`, `CODEX_HOME` honored), OpenCode's `opencode.db` `message` table and Pi's
   `~/.pi/agent/sessions`, over the last 15 days, into quarter-hour UTC slots the app splits into local days. What it
   read is kept in `~/.cache/harns/token-usage.json` by file size and time, so later runs read only changed logs.
-- **Art:** Monochrome's orbs from thinking-orbs 0.3.2 by Jakub Antalik (MIT; `src/shared/vendor/thinking-orbs`, rendered
+- **Art:** Monochrome's orbs from thinking-orbs 0.3.2 by Jakub Antalik (MIT; `core/orbs/thinking-orbs`, rendered
   to `src/shared/orbs`, its LICENSE travelling with each mod that shows them); `harness-logo-fade` and `harness-logo-bob` (WebP, SVG sources) in `harns-chrome`; monochrome SVG icons
   (Lucide, and harns's own: the bots, ripple, question mark, padded spinner) in each mod's `icons/`, from the
-  repository's one set in `src/shared/icons`; the stats icons and rings in `machine-sidebar/stats`; system icons in `machine-sidebar/os` (Simple Icons, CC0; see its
+  repository's one set in `core/icons`; the stats icons and rings in `machine-sidebar/stats`; system icons in `machine-sidebar/os` (Simple Icons, CC0; see its
   SOURCES.md), a generated spinner, Windows
   window buttons among the icons, program icons in `brand-assets/` and `programs.json`. `brand-assets/pi.svg` is Pi's
   own logo, `apps/p2/public/icons/favicon.svg` from `badlogic/pi-mono` (MIT) unchanged: tinted where harns tints
@@ -430,7 +430,7 @@ and the other `harness-*` are `harns-*`), then removes the old copies (one anoth
   writing it as base64 text (its own `toBase64` in `bytes.js`) for PowerShell, else Python 3
   or `base64`, to decode beside it.
 - Each herdr mod reads only its own folder, so this folder's `mods/` is built: the repository keeps each mod's source
-  in `src/`, and `scripts/package.py` copies it here with what it uses from `src/shared`, so every mod works alone:
+  in `src/`, and `scripts/package.py` copies it here with what it uses from `src/shared` and `core/`, so every mod works alone:
   - code it imports but doesn't have (`./layout.js`, `../hash.js`), then what that imports: the layout helpers, the
     hash, the mermaid engine (`diagrams.js`, Files' and the chat's), the machine probes, `details.js`,
     `machine-metrics.js` and `machine-data.js`;
@@ -452,7 +452,7 @@ and the other `harness-*` are `harns-*`), then removes the old copies (one anoth
   comes from Anthropic's OAuth usage endpoint with the `anthropic-beta: oauth-2025-04-20`
   header.
 - Other machines need Python 3. GPU rings read NVIDIA cards through `nvidia-smi`; other vendors
-  go in `gpus.js` (the repository's `src/shared/gpus.js`), which has an entry for each.
+  go in `gpus.js` (the repository's `core/probes/gpus.js`), which has an entry for each.
 - The installer is `scripts/install.py`; `install.sh` runs it with the first Python 3 that
   starts (on Windows, `python3` can be the Store placeholder), so install logic belongs in
   `install.py`.

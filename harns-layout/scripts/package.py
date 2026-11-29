@@ -15,6 +15,20 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / 'src'
 SHARED = SRC / 'shared'
+# What the layout shares with the Android app lives in the monorepo's core/ (../core): pure model code, probes, the
+# session readers, the icon set and the orb engine. A mod still gets each file it imports or names, as from src/shared.
+CORE = REPO.parent / 'core'
+# Where an imported shared file can come from, in order (`./hash.js` → the first folder that has hash.js).
+SHARED_DIRS = [SHARED, CORE / 'model', CORE / 'probes']
+# Vendored engines kept in core/, by the name a mod imports them under (`./vendor/<name>/`).
+CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
+# Files that live in core/ but ship inside a mod's own folder: (core path, path in the mod).
+MOD_CORE = {
+    'agent-chat': [('readers', 'readers'), ('model/chat', 'model')],
+    'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),
+                        ('model/sidebar/snapshots.js', 'snapshots.js'),
+                        ('scripts/past_sessions.py', 'past_sessions.py')],
+}
 
 LISTINGS = {
     'layouts/harns': ['harns-chrome', 'harns-tabs', 'harns-settings', 'markdown-files', 'emulator',
@@ -26,7 +40,7 @@ LISTINGS = {
 
 SKIP = shutil.ignore_patterns('__pycache__', '*.pyc', 'gpui-kit.d.ts', 'jsconfig.json', '*.error')
 
-ICONS = SHARED / 'icons'
+ICONS = CORE / 'icons'
 
 
 def write(path, text):
@@ -54,17 +68,28 @@ def share_imports(dest):
                 target = (js.parent / rel).resolve()
                 if target.exists():
                     continue
-                if target.parent == dest.resolve() and (SHARED / target.name).is_file():
+                if target.parent == dest.resolve() and shared_file(target.name):
                     wanted.add(target.name)
                 parts = target.relative_to(dest.resolve()).parts if target.is_relative_to(dest.resolve()) else ()
-                if len(parts) > 2 and parts[0] == 'vendor' and (SHARED / 'vendor' / parts[1]).is_dir():
+                if len(parts) > 2 and parts[0] == 'vendor' and vendor_dir(parts[1]):
                     vendored.add(parts[1])
         if not wanted and not vendored:
             return
         for name in wanted:
-            shutil.copy2(SHARED / name, dest / name)
+            shutil.copy2(shared_file(name), dest / name)
         for name in vendored:
-            shutil.copytree(SHARED / 'vendor' / name, dest / 'vendor' / name, dirs_exist_ok=True)
+            shutil.copytree(vendor_dir(name), dest / 'vendor' / name, dirs_exist_ok=True)
+
+
+def shared_file(name):
+    """The shared file a mod imports as `./<name>`: from src/shared, else core/model or core/probes; None if none has it."""
+    return next((folder / name for folder in SHARED_DIRS if (folder / name).is_file()), None)
+
+
+def vendor_dir(name):
+    """A vendored engine's folder, by the name a mod imports it under: core/ keeps thinking-orbs, src/shared the rest."""
+    folder = CORE_VENDOR.get(name, SHARED / 'vendor' / name)
+    return folder if folder.is_dir() else None
 
 
 def icon_names(template, available):
@@ -108,9 +133,12 @@ def share_orbs(name, dest):
     """Copies into the mod's orbs/ the clips of src/shared/orbs it shows, with the engine's licence: each state named in
     quotes on a line of its own code showing an orb (`this.orbs.orb("connecting")`), and every working state
     when such a line picks one with `workState`."""
-    code = '\n'.join(line for js in (SRC / name).rglob('*.js') for line in js.read_text(encoding='utf-8').splitlines()
+    own = [js for js in (SRC / name).rglob('*.js')] + [js for source, _ in MOD_CORE.get(name, [])
+                                                        for js in ((CORE / source).rglob('*.js') if (CORE / source).is_dir()
+                                                                   else [CORE / source]) if js.suffix == '.js']
+    code = '\n'.join(line for js in own for line in js.read_text(encoding='utf-8').splitlines()
                      if '.orb(' in line)
-    working = re.search(r'WORK_STATES\s*=\s*\[([^\]]*)\]', (SHARED / 'orb-states.js').read_text(encoding='utf-8'))
+    working = re.search(r'WORK_STATES\s*=\s*\[([^\]]*)\]', shared_file('orb-states.js').read_text(encoding='utf-8'))
     states = set(re.findall(r'"([a-z]+)"', working.group(1))) if 'workState(' in code else set()
     clips = [clip for clip in sorted((SHARED / 'orbs').iterdir())
              if clip.is_dir() and (clip.name.rsplit('-', 1)[0] in states or f'"{clip.name.rsplit("-", 1)[0]}"' in code)]
@@ -124,6 +152,11 @@ def build_mod(name, dest):
     """One mod as it ships: its src/ folder, the shared code it imports, and what it takes from src/shared besides:
     the orb clips when it shows orbs."""
     shutil.copytree(SRC / name, dest, ignore=SKIP)
+    for source, inside in MOD_CORE.get(name, []):
+        if (CORE / source).is_dir():
+            shutil.copytree(CORE / source, dest / inside, ignore=SKIP, dirs_exist_ok=True)
+        else:
+            shutil.copy2(CORE / source, dest / inside)
     share_imports(dest)
     share_icons(name, dest)
     if (dest / 'orbs.js').is_file():
