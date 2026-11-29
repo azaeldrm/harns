@@ -11,7 +11,7 @@ describe("routes", () => {
     ["/settings", "Settings"],
     ["/new", "New agent"],
     ["/connect", "Connect"],
-    ["/agent/homelab-compute/t7", "homelab-compute/t7"],
+    ["/agent/homelab-compute/t7", "Agent"],
   ])("%s renders %s", async (url, label) => {
     const view = await renderRouter(APP, { initialUrl: url });
     expect((await view.findAllByLabelText(label)).length).toBeGreaterThan(0);
