@@ -101,4 +101,21 @@ describe("MachineService", () => {
     expect(states.filter((s) => s === "held:offline")).toHaveLength(0);
     jest.useRealTimers();
   });
+
+  it("the watcher taking the link just after the app went to the background cancels the minute's close (run 10)", async () => {
+    jest.useFakeTimers();
+    const hc = fakeHc();
+    const states: string[] = [];
+    const svc = new MachineService(hc.open, { onState: (s) => states.push(s), onTerminals: () => {} });
+    svc.start();
+    await jest.runAllTicks();
+    svc.background(); // AppState → background: LinkManager schedules the close first
+    svc.setWatched(true); // then the watcher starts and holds the link
+    jest.advanceTimersByTime(BACKGROUND_CLOSE_MS * 3);
+    expect(states).not.toContain("offline");
+    svc.setWatched(false, true); // the watch ends while still in the background: the usual minute, then closed
+    jest.advanceTimersByTime(BACKGROUND_CLOSE_MS);
+    expect(states.at(-1)).toBe("offline");
+    jest.useRealTimers();
+  });
 });

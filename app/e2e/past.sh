@@ -30,9 +30,12 @@ press_label "session ${TITLE}"
 wait_for "Conversation" 60
 shot "resumed"
 sleep 3
-hc ls | python3 -c "
+FOUND=""
+for a in $(hc ls | python3 -c "import json,sys;b=set('${BEFORE}'.split());print(' '.join(t['address'] for t in json.load(sys.stdin)['terminals'] if '/' not in t['address'] and t['address'] not in b))"); do
+  # `hc ls` is a summary: the resumed program's command is in `hc get`'s foreground (the login shell exec'd into it)
+  hc get "${a}" | python3 -c "
 import json,sys
-b=set('${BEFORE}'.split())
-new=[t for t in json.load(sys.stdin)['terminals'] if '/' not in t['address'] and t['address'] not in b]
-argv=[' '.join(t.get('argv') or []) for t in new]
-sys.exit(0 if any('--resume' in a and '${ID}' in a for a in argv) else 1)" || fail "no terminal running claude --resume ${ID}"
+t=json.load(sys.stdin); a=' '.join((t.get('foreground') or {}).get('argv') or t.get('argv') or [])
+sys.exit(0 if '--resume' in a and '${ID}' in a else 1)" && FOUND="${a}"
+done
+[ -n "${FOUND}" ] || fail "no terminal running claude --resume ${ID}"

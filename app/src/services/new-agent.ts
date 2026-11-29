@@ -1,5 +1,5 @@
 import { PROGRAMS } from "@harns/core/model/agents.js";
-import { loginLine } from "./launch";
+import { startIn } from "./launch";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes"] as const;
@@ -39,7 +39,7 @@ export function spaceFor(terminals: any[], random = () => Math.random().toString
 
 /** Starts the agent and delivers its first message (SPEC §5.8); returns the new terminal's address. */
 export async function startAgent(conn: Conn, o: { program: Startable; cwd: string; message: string; space: string }): Promise<string> {
-  const run = await conn.call("terminal.run", { line: loginLine(startArgv(o.program, o.message)), cwd: o.cwd, labels: { "herdr.space": o.space }, no_parent: true });
+  const run = await conn.call("terminal.run", { ...startIn(o.cwd, startArgv(o.program, o.message)), labels: { "herdr.space": o.space }, no_parent: true });
   const address = run.address as string;
   if (o.message.trim() && !MESSAGE_AS_ARGUMENT.has(o.program)) {
     for (let i = 0; i < 40; i++) {

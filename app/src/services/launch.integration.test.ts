@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "child_process";
 import { HcConnection } from "@harns/core/hc/connection.js";
-import { loginLine, loginShell } from "./launch";
+import { loginLine, loginShell, startIn } from "./launch";
 import { PROGRAMS_PROBE, installedPrograms } from "./new-agent";
 
 const maybe = process.env.HC_TEST_HOST ? describe : describe.skip;
@@ -38,5 +38,20 @@ maybe("starting programs the way a terminal would, against real hc", () => {
     }
     const echo = await conn.call("machine.exec", { argv: ["sh", "-c", loginShell(`exec ${["printf", "%s|", "a b", "it's"].map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(" ")}`)], timeout: 10 });
     expect(decode(echo.stdout)).toBe("a b|it's|");
+  });
+
+  it("a program started in ~ (and ~/sub) runs in the home folder, not failing to chdir", async () => {
+    for (const cwd of ["~", "~/.config"]) {
+      const run = await conn.call("terminal.run", { ...startIn(cwd, ["sh", "-c", "pwd; sleep 5"]), name: `harns-test-home-${process.pid}`, no_parent: true });
+      try {
+        let text = "";
+        for (let i = 0; i < 20 && !/\//.test(text); i++) { await new Promise((r) => setTimeout(r, 250)); text = (await conn.call("terminal.read", { terminal: run.address, lines: 0 })).text ?? ""; }
+        expect(text.trim().split("\n")[0]).toBe(cwd === "~" ? process.env.HOME : `${process.env.HOME}/.config`);
+      } finally {
+        await conn.call("terminal.kill", { terminal: run.address }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 300));
+        await conn.call("terminal.rm", { terminal: run.address }).catch(() => {});
+      }
+    }
   });
 });
