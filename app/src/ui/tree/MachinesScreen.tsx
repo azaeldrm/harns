@@ -5,6 +5,7 @@ import { Icon } from "../Icon";
 import { Logo } from "../motion/Logo";
 import { Orb } from "../motion/Orb";
 import { useTheme } from "../theme";
+import { UsageStrip } from "../usage/UsageViews";
 import { MachineSection } from "./MachineTree";
 import { useBranches } from "./branches";
 
@@ -42,17 +43,6 @@ export function MachinesScreen() {
   );
 }
 
-/** Today's tokens and the last 14 days, under the tree (filled by the usage service). */
-function UsageStrip() {
-  const t = useTheme();
-  return (
-    <View style={[styles.strip, { borderTopColor: t.c.lineSoft }]} accessibilityLabel="Usage strip">
-      <Icon name="coins" size={14} />
-      <Text style={{ color: t.c.idle, fontSize: 12 }}>Usage</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 34 },
   bar: { height: 56, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 18, paddingRight: 8 },
@@ -60,5 +50,4 @@ const styles = StyleSheet.create({
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   btn: { height: 48, paddingHorizontal: 22, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  strip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: 1 },
 });

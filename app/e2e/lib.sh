@@ -12,8 +12,9 @@ fail() { echo "flow failed: $*" >&2; shot "failure" >/dev/null 2>&1; exit 1; }
 # Saves a screenshot as $SHOTS/<name>.png.
 shot() { ad screenshot "${SHOTS}/$1.png"; }
 
-# The accessibility snapshot as text (refs like @e3).
-snap() { ad snapshot -i; }
+# The whole accessibility snapshot as text (refs like @e3), static text included: `-i` lists only what can be acted on,
+# and a repeated unfiltered Android snapshot comes back as a short "unchanged" note unless forced.
+snap() { ad snapshot --force-full; }
 
 # Waits until the snapshot contains TEXT (default 30 s). The dev client's developer menu can open over the app after a
 # launch or a deep link; whenever it shows, it's dismissed.
@@ -45,7 +46,16 @@ open_app() {
 }
 
 # Opens a route of the loaded app (expo-router deep link, scheme "harns").
-open_route() { ad open "harns://$1" --platform android || fail "couldn't open route $1"; }
+# A link sent while the developer menu is open doesn't reach the app's router, so it's sent again once the menu is gone.
+open_route() {
+  ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
+  sleep 2
+  if snap 2>/dev/null | grep -qF "This is the developer menu"; then
+    ad press 'label="Continue"' >/dev/null 2>&1 || true
+    sleep 1
+    ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
+  fi
+}
 
 # Types TEXT into the element labelled LABEL.
 fill_label() { clear_menu; ad fill "label=\"$1\"" "$2" || fail "couldn't fill \"$1\""; }

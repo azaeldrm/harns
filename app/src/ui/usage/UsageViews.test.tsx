@@ -1,0 +1,41 @@
+import { render } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import { dayKey } from "@harns/core/model/token-usage.js";
+import { useUsage } from "@/stores/usage";
+import { UsageScreen, UsageStrip } from "./UsageViews";
+
+jest.mock("expo-router", () => ({ useFocusEffect: jest.fn() }));
+jest.mock("@/services/usage-controller", () => ({ refreshUsage: jest.fn() }));
+
+const at = (daysAgo: number) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(10, 0, 0, 0); return String(Math.floor(d.getTime() / 1000)); };
+
+beforeAll(() => useUsage.getState().set({
+  at: Date.now(),
+  byMachine: { m1: { claude: { [at(0)]: [1_200_000, 0], [at(2)]: [2_400_000, 0] }, codex: { [at(0)]: [400_000, 0] } } },
+  quota: { Claude: { fiveHour: { used: 38, resetsAt: null }, sevenDay: { used: 29, resetsAt: null } }, Codex: { error: "Signed out" } },
+}));
+
+describe("Usage tab", () => {
+  it("today's total, and bars as shares of the busiest day with today outlined", async () => {
+    const v = await render(<UsageScreen />);
+    expect(v.getByLabelText("Today's tokens").props.children[0]).toBe("1.6M");
+    const today = StyleSheet.flatten(v.getByTestId("bar-today").props.style);
+    expect(today.borderWidth).toBe(1);
+    const key = dayKey(Number(at(0)) * 1000), busiest = dayKey(Number(at(2)) * 1000);
+    expect(StyleSheet.flatten(v.getByTestId(`part-${key}-claude`).props.style).height).toBe("50%");
+    expect(StyleSheet.flatten(v.getByTestId(`part-${busiest}-claude`).props.style).height).toBe("100%");
+    expect(StyleSheet.flatten(v.getByTestId(`bar-${busiest}`).props.style).borderWidth).toBeUndefined();
+  });
+  it("quota cards say what's left, or why not", async () => {
+    const v = await render(<UsageScreen />);
+    expect(v.getByLabelText("5-hour 62% left")).toBeTruthy();
+    expect(v.getByLabelText("Weekly 71% left")).toBeTruthy();
+    expect(v.getByText("Signed out")).toBeTruthy();
+  });
+  it("the strip under the tree shows today's tokens and the quotas at a glance", async () => {
+    const v = await render(<UsageStrip />);
+    expect(v.getByLabelText("Tokens today").props.children.join("")).toBe("1.6M today");
+    expect(v.getByLabelText("Claude 62% left")).toBeTruthy();
+    expect(v.getByLabelText("Codex quota unknown")).toBeTruthy();
+  });
+});
