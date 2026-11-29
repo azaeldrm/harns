@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'fs';
 import { orbsOn, workState, WORK_STATES } from '../layouts/harns/mods/machine-sidebar/orb-states.js';
-import { resolvePreset, MODE_FRAMES } from '../src/shared/vendor/thinking-orbs/engine.es.js';
+import { resolvePreset, MODE_FRAMES } from '../../core/orbs/thinking-orbs/engine.es.js';
 import { ORB_CLIPS } from '../src/shared/orb-clips.js';
 
 let failed = 0;

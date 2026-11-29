@@ -144,7 +144,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 | `images.js`, `prepare-image.sh` / `.ps1` | image previews: where they go, shrinking, the clipboard |
 | `input-box.py`, `send.ps1` | the agent's own input box through `hc attach` (Linux and macOS); sending on Windows |
 | `diagrams.js`, `diagram-copy.js`, `vendor/pele/` | mermaid through [Pele](https://github.com/obsidianmd/pele), pinned in `package.json` and copied into `vendor/`: the engine (shared with harns's Files panel, drawing into `cache/diagrams`), and the chat's splitting of a message around its diagrams and copying one as a picture |
-| `icons/` | the mod's SVG icons (from the repository's one set, `src/shared/icons`) |
+| `icons/` | the mod's SVG icons (from the repository's one set, `core/icons`) |
 
 ## Watch out
 

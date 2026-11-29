@@ -18,7 +18,11 @@ what it is.
 ## Structure
 
 - `src/<mod>/`: each mod's source, the place to edit mod code.
-- `src/shared/`: code and art several mods use, including the one icon set (`icons/`) and vendored engines
+- `src/shared/`: code and art several mods use that only the desktop layout needs (orb sheets, rings, stats icons, Pele
+  is per mod). What the layout shares with the Android app lives in the monorepo's `core/` (`../core`): the one icon set
+  (`core/icons/`), pure model code (`core/model/`), probes (`core/probes/`), the session readers (`core/readers/`),
+  `past_sessions.py` (`core/scripts/`) and the thinking-orbs engine (`core/orbs/thinking-orbs/`); `scripts/package.py`
+  copies what each mod uses from both
   (`vendor/`), which a mod gets whole, licence included, when shared code it carries imports from them.
 - `layouts/<listing>/`: a listing's `RECIPE.md`, `preview.png`, layout files, theme and program icons, plus `mods/`,
   built from `src/`.

@@ -59,8 +59,8 @@ Colours come from the active theme; diagrams take the theme's colours too.
 | `markdown.js` | the blocks drawn as a document: text, tables, code, front matter, images, diagrams |
 | `images.js`, `bytes.js` | images copied into the cache, their type and size sniffed from their bytes |
 | `diagrams.js`, `vendor/pele/` | mermaid through Pele, pinned in the repository's `package.json` and copied into `vendor/` (don't edit it) |
-| `layout.js`, `hash.js`, `open-url.js` | shared helpers from the repository's `src/shared` |
-| `icons/` | the mod's SVG icons (from the repository's one set, `src/shared/icons`) |
+| `layout.js`, `hash.js`, `open-url.js` | shared helpers from the repository's `src/shared` and `core/model` |
+| `icons/` | the mod's SVG icons (from the repository's one set, `core/icons`) |
 
 `herdr` functions: `spaces`, `panes`, `focused`, `exec`, `readTextFile`, `watchFolder`, `theme`, `settings`, `window`,
 `appHome`, `props`, `openOverlay`, `closeOverlay`.

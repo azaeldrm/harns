@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 
 /**
- * Copies the thinking-orbs engine pinned in package.json from node_modules into src/shared/vendor/thinking-orbs: the
+ * Copies the thinking-orbs engine pinned in package.json from node_modules into the monorepo's core/orbs/thinking-orbs: the
  * engine entry, the one chunk it imports, and the licence, unchanged, with a README naming the version. Run with
  * `npm install && npm run vendor:orbs`.
  */
@@ -16,7 +16,7 @@ const installed = (name) => {
   }
 };
 const pkg = installed("thinking-orbs");
-const out = join(root, "src", "shared", "vendor", "thinking-orbs");
+const out = join(root, "..", "core", "orbs", "thinking-orbs");
 
 const pinned = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).devDependencies["thinking-orbs"];
 if (!existsSync(pkg)) { console.error("node_modules/thinking-orbs is missing: run npm install first"); process.exit(1); }
