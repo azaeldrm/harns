@@ -44,4 +44,17 @@ describe("AttachSession", () => {
     await s.restarted();
     expect(f.calls[1].params).toMatchObject({ resumed: true });
   });
+  it("a size measured while attaching is sent once the stream is open", async () => {
+    const f = fakeConn();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = { open: jest.fn(async (m: string, p: object, h: object) => { await gate; return f.conn.open(m, p, h); }) };
+    const s = new AttachSession(() => slow, "t7", { feed: jest.fn() });
+    const opening = s.open();
+    s.resize(120, 40);
+    release();
+    await opening;
+    expect(f.calls[0].params).toMatchObject({ cols: 80, rows: 24 });
+    expect(f.stream.resize).toHaveBeenCalledWith(120, 40);
+  });
 });

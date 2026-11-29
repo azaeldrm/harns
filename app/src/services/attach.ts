@@ -22,13 +22,16 @@ export class AttachSession {
   async open(resumed = false) {
     const conn = this.conn();
     if (!conn || this.closed) return;
+    const asked = { ...this.size };
     this.stream = await conn.open("terminal.attach", {
-      terminal: this.terminal, cols: this.size.cols, rows: this.size.rows, history: 1000, resize_notifications: true, resumed,
+      terminal: this.terminal, cols: asked.cols, rows: asked.rows, history: 1000, resize_notifications: true, resumed,
       ...(this.display ? { display: this.display } : {}),
     }, {
       onData: (bytes: Uint8Array) => this.view.feed(b64.encode(bytes)),
       onClose: () => { this.stream = null; },
     });
+    // The view may have measured itself while the attach was on its way: send the size it has now.
+    if (this.size.cols !== asked.cols || this.size.rows !== asked.rows) this.stream?.resize(this.size.cols, this.size.rows);
   }
 
   /** Bytes the person typed (Base64 from the native view, or text from the key bar). */

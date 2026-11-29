@@ -6,7 +6,9 @@ app_ready
 open_route "new"
 wait_for "What should it work on?" 30
 fill_only_field "Reply with just the word OK, nothing else."
-press_label "pick homelab-compute" >/dev/null 2>&1 || { ad press 'label="homelab-compute"' >/dev/null 2>&1; press_label "pick homelab-compute"; }
+press_label "Choose machine"
+wait_for "Start on" 15
+press_label "pick homelab-compute"
 wait_for "Folder on homelab-compute" 20
 press_label "pick ~"
 press_label "Start"

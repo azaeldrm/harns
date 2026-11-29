@@ -75,9 +75,9 @@ export function NewAgentScreen() {
             style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} />
           <View style={styles.pick} testID="new-agent-pick">
             <View style={styles.chips}>
-              <Chip icon="server" label={m?.name ?? "Machine"} onPress={() => setPicker("machine")} />
-              <Chip icon="folder" label={folder ? folder.split("/").pop() || folder : "Folder"} onPress={() => setPicker("folder")} />
-              <Chip label={programName(program)} onPress={() => setPicker("agent")} />
+              <Chip icon="server" label={m?.name ?? "Machine"} a11y="Choose machine" onPress={() => setPicker("machine")} />
+              <Chip icon="folder" label={folder ? folder.split("/").pop() || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} />
+              <Chip label={programName(program)} a11y="Choose agent" onPress={() => setPicker("agent")} />
             </View>
             <Pressable testID="new-agent-send" accessibilityLabel="Start" disabled={!ready || busy} onPress={() => void start()}
               style={[styles.send, { backgroundColor: ready ? t.c.accent : t.c.hover }]}>

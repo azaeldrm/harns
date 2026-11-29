@@ -41,7 +41,7 @@ T1="$(date +%s.%N)"
 printf 'needs-you seen %.1fs after the agent blocked (includes the shade and snapshot round trips)\n' "$(echo "${T1} - ${T0}" | bc)"
 shot "needs-you"
 BEFORE="$(hc read "${B}" --lines 0 | md5sum)"
-press_label "Yes"
+press_away "Yes"
 sleep 4
 [ "$(hc read "${B}" --lines 0 | md5sum)" != "${BEFORE}" ] || fail "Yes didn't reach the agent"
 snap | grep -qF "harns test prompt needs you" && fail "the notification stayed after answering"
@@ -52,7 +52,7 @@ hc label "${C}" "harns.title=harns test open" >/dev/null
 record "${C}" "state=blocked:kind=question:app=harns-test"
 shade
 wait_for "harns test open needs you" 30
-press_label "Open"
+press_away "Open"
 wait_for "harns test open" 30
 snap | grep -qE "key esc|Needs you" || fail "Open didn't land in the agent"
 shot "opened"

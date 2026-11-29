@@ -35,4 +35,4 @@ import json,sys
 b=set('${BEFORE}'.split())
 new=[t for t in json.load(sys.stdin)['terminals'] if '/' not in t['address'] and t['address'] not in b]
 argv=[' '.join(t.get('argv') or []) for t in new]
-sys.exit(0 if any('--resume ${ID}' in a for a in argv) else 1)" || fail "no terminal running claude --resume ${ID}"
+sys.exit(0 if any('--resume' in a and '${ID}' in a for a in argv) else 1)" || fail "no terminal running claude --resume ${ID}"

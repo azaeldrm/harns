@@ -7,7 +7,7 @@ wait_for "Machine"
 fill_label "Machine" "homelab-compute"
 fill_label "User" "azael"
 press_label "Link with this app's key"
-wait_for "Machines" 60
+wait_gone "Link with this app's key" 60
 open_route "settings"
 wait_for "Colours" 30
 scroll_to "Forget homelab-compute"
