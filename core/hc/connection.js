@@ -110,9 +110,11 @@ export class HcConnection {
 
   /** The transport ended: every pending call and open stream fails. */
   fail(error = Object.assign(new Error("connection lost"), { kind: "lost" })) {
-    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(error); }
+    // empty the tables first: a handler that reacts by failing again (or reconnecting) must find nothing left
+    const pending = [...this.pending.values()], channels = [...this.channels.values()];
     this.pending.clear();
-    for (const ch of this.channels.values()) ch.handlers.onClose?.({ lost: true });
     this.channels.clear();
+    for (const p of pending) { clearTimeout(p.timer); p.reject(error); }
+    for (const ch of channels) ch.handlers.onClose?.({ lost: true });
   }
 }

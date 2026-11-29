@@ -76,3 +76,14 @@ test("losing the transport fails pending calls and open streams", async () => {
   conn.fail();
   await assert.rejects(p, (e) => e.kind === "lost");
 });
+
+test("a close handler that fails the connection again doesn't recurse", async () => {
+  const { conn, sent, reply } = fakeHc();
+  conn.framed = true;
+  let closes = 0;
+  const opening = conn.open("events.subscribe", {}, { onClose: () => { closes++; conn.fail(); } });
+  reply({ jsonrpc: "2.0", id: rpcs(sent)[0].id, result: { channel: 3 } });
+  await opening;
+  conn.fail();
+  assert.equal(closes, 1);
+});
