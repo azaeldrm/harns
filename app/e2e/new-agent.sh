@@ -11,7 +11,8 @@ press_label "Choose machine"
 wait_for "Start on" 15
 press_label "pick homelab-compute"
 wait_for "Folder on homelab-compute" 20
-press_label "pick ~"
+# a folder Claude Code already trusts (in a fresh folder, like ~ on this machine, it first asks to trust it)
+press_label "pick /srv/homelab/docker"
 press_label "Start"
 wait_for "Conversation" 60
 # the reply comes back through harns's reader into the chat (the answer isn't in the prompt)

@@ -10,7 +10,12 @@ app_ready
 open_route "new"
 wait_for "What should it work on?" 20
 sleep 1
-still "motion-check" && fail "the logo didn't move with animations on: this check can't see motion"
+if still "motion-check"; then
+  # once (run 15) the orb's canvas drew nothing at all; reopen the screen and say so in the log, so a repeat shows
+  echo "note: the New agent orb didn't move (or draw) on first open; reopening the screen"
+  open_route ""; open_route "new"; wait_for "What should it work on?" 20; sleep 1
+  still "motion-check-again" && fail "the logo didn't move with animations on: this check can't see motion"
+fi
 ad settings animations off >/dev/null 2>&1 || fail "couldn't turn animations off"
 sleep 2
 MOVED=""
