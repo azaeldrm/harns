@@ -22,7 +22,21 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "harns attaches the photos you pick to a message for an agent.",
+          "cameraPermission": "harns attaches a photo you take to a message for an agent.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#5ccfcb"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
