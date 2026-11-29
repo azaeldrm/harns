@@ -3,7 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 app_ready
 open_route "dev/gallery"
-wait_for "Colours" 60
+wait_for "harns · " 60
 for theme in mono harns lively; do
   press_label "${theme}"
   sleep 2
