@@ -1,0 +1,11 @@
+# ─── harns test sshd ───
+# Dev only: a throwaway SSH + hc target for password-once tests, on 127.0.0.1:2222 (the cloud emulator reaches it as
+# localhost:2222 / 10.0.2.2:2222). Run ./prepare.sh first (copies this machine's hc into .build/).
+services:
+  harns-test-sshd:
+    container_name: harns-test-sshd
+    build: .
+    env_file: .env
+    ports:
+      - "127.0.0.1:2222:22"
+    restart: "no"

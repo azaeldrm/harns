@@ -15,4 +15,8 @@ for (const ws of workspaces) {
   if (r.status !== 0) process.exit(r.status ?? 1);
   ran++;
 }
-console.log(`\nAll ${ran} workspace test suites passed.`);
+// Repo tooling tests (cloud budget log, dev scripts), outside any workspace's own suite.
+console.log("\n── tooling ──");
+const tools = spawnSync("node", ["--test", "app/scripts/*.test.mjs", "scripts/*.test.mjs"], { cwd: root, stdio: "inherit" });
+if (tools.status !== 0) process.exit(tools.status ?? 1);
+console.log(`\nAll ${ran} workspace test suites and the tooling tests passed.`);

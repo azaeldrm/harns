@@ -1,0 +1,32 @@
+#!/bin/bash
+# Helpers for agent-device flows on the Expo cloud device started by app/scripts/cloud-validate.sh.
+# Env: CLOUD_SESSION, CLOUD_HELPER, SHOTS, HARNS_ROOT, METRO_PORT.
+APP_ID="dev.azaeldrm.harns"
+
+# Runs one agent-device command on the cloud device.
+ad() { bash "${CLOUD_HELPER}" exec "${CLOUD_SESSION}" -- npx --yes agent-device@latest "$@"; }
+
+# Fails the flow with a message (and a screenshot for the record).
+fail() { echo "flow failed: $*" >&2; shot "failure" >/dev/null 2>&1; exit 1; }
+
+# Saves a screenshot as $SHOTS/<name>.png.
+shot() { ad screenshot "${SHOTS}/$1.png"; }
+
+# The accessibility snapshot as text (refs like @e3).
+snap() { ad snapshot -i; }
+
+# Waits until the snapshot contains TEXT (default 30 s).
+wait_for() {
+  local text="$1" secs="${2:-30}" i
+  for ((i = 0; i < secs; i += 2)); do snap 2>/dev/null | grep -qF -- "${text}" && return 0; sleep 2; done
+  fail "\"${text}\" didn't appear within ${secs}s"
+}
+
+# Presses the element whose label is LABEL.
+press_label() { ad press "label=\"$1\"" || fail "couldn't press \"$1\""; }
+
+# Opens the dev client on this machine's Metro (the cloud device reaches it as localhost:$METRO_PORT).
+open_app() {
+  ad open "exp+harns://expo-development-client/?url=http%3A%2F%2Flocalhost%3A${METRO_PORT}" --platform android \
+    || ad open "${APP_ID}" --platform android || fail "couldn't open the app"
+}
