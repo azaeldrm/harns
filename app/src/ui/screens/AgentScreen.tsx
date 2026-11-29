@@ -1,0 +1,109 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useMemo, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { agentView } from "@harns/core/model/agents.js";
+import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { links } from "@/services/links";
+import { send } from "@/services/send";
+import { useAgentSession } from "@/services/use-agent-session";
+import { mmkvBacking } from "@/storage/mmkv";
+import { Kept } from "@/storage/kept";
+import { useMachines, useSettings } from "@/stores";
+import { QuestionCard } from "@/ui/chat/QuestionCard";
+import { Row } from "@/ui/chat/rows";
+import { Chip, Segmented } from "@/ui/components";
+import { Composer } from "@/ui/Composer";
+import { Icon } from "@/ui/Icon";
+import { Scene } from "@/ui/motion/Scene";
+import { Spinner } from "@/ui/motion/Spinner";
+import { useTheme } from "@/ui/theme";
+import { TerminalPane } from "@/ui/terminal/TerminalPane";
+
+const drafts = new Kept<string>("drafts", 200, mmkvBacking());
+const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
+
+/** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
+export function AgentScreen() {
+  const t = useTheme();
+  const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
+  const m = useMachines((s) => s.machines.find((x) => x.id === machine));
+  const settings = useSettings();
+  const { term, program, key, view, readable } = useAgentSession(machine, address);
+  const [mode, setMode] = useState<"chat" | "terminal">(() => views.get(`${machine}/${address}`) ?? (readable && settings.openAsChat ? settings.defaultView : "terminal"));
+  const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
+  if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
+  const v = agentView(term);
+  const state = v.state;
+  const conn = links.service(machine)?.conn ?? undefined;
+  const switchTo = (k: "chat" | "terminal") => { setMode(k); views.set(`${machine}/${address}`, k); };
+  const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
+  const submit = async () => {
+    if (state === "working" && !text.trim()) { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
+    if (!conn || !text.trim()) return;
+    const sending = text;
+    setText(""); setError(null);
+    try {
+      await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: [], sessionPath: view?.path });
+      drafts.set(`${machine}/${address}`, null);
+    } catch (e) {
+      setText(sending); // never lose what was typed
+      setError((e as { code?: string }).code === "blocked" ? "It's waiting on a question: answer it first." : "Couldn't send. Your message is still here.");
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
+      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+        <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontFamily: t.font.uiSemibold }}>{v.title}</Text>
+          <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}{view?.meta?.model ? ` · ${view.meta.model}` : ""}</Text>
+        </View>
+        {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
+        <Pressable accessibilityLabel="Files" onPress={() => router.push({ pathname: "/files", params: { machine, address } })} style={styles.ib}><Icon name="files" size={20} /></Pressable>
+      </View>
+      <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
+        <Chip icon="folder" label={v.folder} />
+        {state === "blocked" && <Chip label="Needs you" tone="needs" />}
+      </View>
+      {mode === "terminal" ? (
+        <TerminalPane machine={machine} address={address} />
+      ) : (
+        <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
+          {settings.animatedBackground && <Scene kind={settings.scene} lively={rows.length === 0} />}
+          <FlatList
+            data={[...rows].reverse()}
+            inverted
+            keyExtractor={(r: any) => r.key}
+            renderItem={({ item }) => <Row row={item} onFile={(path) => router.push({ pathname: "/files", params: { machine, address, path } })} />}
+            contentContainerStyle={styles.list}
+            accessibilityLabel="Conversation"
+            ListHeaderComponent={
+              <View>
+                {state === "working" && (
+                  <View style={styles.activity} accessibilityLabel="Working"><Spinner /><Text style={{ color: t.c.idle, fontSize: 13.5 }}>Working…</Text></View>
+                )}
+                {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
+                {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
+                {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginVertical: 6 }}>{error}</Text> : null}
+              </View>
+            }
+          />
+          <Composer text={text} onChangeText={onText} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={state === "working" && !text.trim()} />
+        </View>
+      )}
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingTop: 34 },
+  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8, borderBottomWidth: 1 },
+  ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },
+  chat: { flex: 1 },
+  list: { paddingHorizontal: 16, paddingVertical: 12 },
+  activity: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },
+});
