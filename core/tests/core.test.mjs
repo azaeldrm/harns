@@ -82,3 +82,22 @@ test("the generated hc types are current and cover every method harns uses (SPEC
     "terminal.interrupt", "terminal.kill", "terminal.rm", "terminal.label", "terminal.read", "terminal.attach", "terminal.put",
     "machine.exec", "file.read", "doc.get"]) assert.ok(types.includes(`"${m}": {`), m);
 });
+
+test("the reader bundle is current, decompresses to the manifest-order sources, and fits one argument", async () => {
+  const r = spawnSync("node", [join(CORE, "scripts", "bundle-readers.mjs"), "--check"]);
+  assert.equal(r.status, 0, String(r.stderr));
+  const { READER_ZLIB_B64 } = await import(join(CORE, "bundles", "reader.generated.js"));
+  const { inflateSync } = await import("node:zlib");
+  const order = JSON.parse(readFileSync(join(CORE, "readers", "manifest.json"), "utf8"));
+  const joined = order.map((f) => readFileSync(join(CORE, "readers", f), "utf8")).join("\n");
+  assert.equal(inflateSync(Buffer.from(READER_ZLIB_B64, "base64")).toString("utf8"), joined);
+  assert.ok(READER_ZLIB_B64.length < 128 * 1024 - 4096, "fits Linux's 128 KB per-argument limit with room to spare");
+});
+
+test("the harness adapters are pure and name their readers", async () => {
+  for (const [file, reader] of [["claude-code", "claude-code"], ["codex", "codex"], ["pi", "pi"], ["opencode", "opencode"]]) {
+    const mod = await import(join(CORE, "model", "harnesses", `${file}.js`));
+    const h = Object.values(mod).find((v) => v && typeof v === "object" && v.reader);
+    assert.equal(h?.reader, reader, file);
+  }
+});
