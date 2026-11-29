@@ -27,3 +27,6 @@ app/modules/*/android/.cxx/
 
 # ─── Expo generated ───
 app/expo-env.d.ts
+app/modules/*/jvm/.gradle/
+app/modules/*/jvm/build/
+app/modules/*/jvm/.kotlin/

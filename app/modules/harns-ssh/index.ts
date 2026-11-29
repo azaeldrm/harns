@@ -1,0 +1,22 @@
+import { requireNativeModule, type EventSubscription } from "expo-modules-core";
+
+export type HostKey = { alg: string; key: string; sha256: string };
+export type CloseReason = "eof" | "network" | "closed" | "host_key_changed" | "auth_failed";
+/** Error codes thrown by the native side (`error.code`). */
+export type SshErrorCode = "auth_failed" | "unreachable" | "timeout" | "host_key_changed" | "bootstrap_failed" | "closed" | "hc_missing";
+
+type Native = {
+  ensureKey(comment: string): Promise<{ publicKey: string }>;
+  probeHostKey(host: string, port: number): Promise<HostKey>;
+  bootstrap(host: string, port: number, user: string, password: string, alg: string, key: string, comment: string): Promise<void>;
+  openLink(id: string, host: string, port: number, user: string, alg: string, key: string, command: string): Promise<void>;
+  write(id: string, base64: string): void;
+  close(id: string): Promise<void>;
+  /** Debug builds: how many files under the app's data dir contain `needle` (proves a password never reached disk). */
+  debugScanDataDir(needle: string): Promise<number>;
+  addListener(event: "onData", fn: (e: { id: string; data: string }) => void): EventSubscription;
+  addListener(event: "onClosed", fn: (e: { id: string; reason: CloseReason }) => void): EventSubscription;
+};
+
+/** harns's SSH module (Android). Bytes cross the bridge as Base64. */
+export const HarnsSsh = requireNativeModule<Native>("HarnsSsh");

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.azaeldrm.harns'
+version = '0.1.0'
+
+android {
+  namespace "dev.azaeldrm.harns.ssh"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // ConnectBot's maintained SSH library (also used by Ovis's Android app); the core in core/ is plain JVM on top of it.
+  implementation "org.connectbot:sshlib:2.2.51"
+}
