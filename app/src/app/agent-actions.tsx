@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { AgentActionsSheet } from "@/ui/screens/AgentActionsSheet";
 
-export default function AgentactionsScreen() {
-  return <Placeholder title="Agent actions" />;
+export default function AgentActions() {
+  return <AgentActionsSheet />;
 }

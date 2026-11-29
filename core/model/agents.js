@@ -26,7 +26,7 @@ export function programOf(t) {
 export function agentView(t) {
   const program = programOf(t);
   const cwd = t?.foreground?.cwd ?? t?.cwd ?? "";
-  const title = program
+  const title = t?.labels?.["harns.title"] ? t.labels["harns.title"] : program
     ? sessionTitle({ program: { name: PROGRAMS[program].name, key: program }, title: t.title, app: t.status?.app, cwd }) || t.name || PROGRAMS[program].name
     : t?.foreground?.name ?? t?.name ?? "shell";
   return {

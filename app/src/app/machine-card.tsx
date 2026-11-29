@@ -1,5 +1,5 @@
-import { Placeholder } from "@/ui/Placeholder";
+import { MachineCardSheet } from "@/ui/screens/MachineCardSheet";
 
-export default function MachineScreen() {
-  return <Placeholder title="Machine" />;
+export default function MachineCard() {
+  return <MachineCardSheet />;
 }
