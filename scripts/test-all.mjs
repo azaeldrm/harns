@@ -1,0 +1,18 @@
+// Runs every workspace's tests that exist, in order, and fails on the first failure.
+// harns-layout's own `npm test` already runs scripts/package.py --check.
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+
+const root = new URL("..", import.meta.url).pathname;
+const workspaces = JSON.parse(readFileSync(`${root}package.json`, "utf8")).workspaces;
+let ran = 0;
+for (const ws of workspaces) {
+  const pkg = `${root}${ws}/package.json`;
+  if (!existsSync(pkg)) continue;
+  if (!JSON.parse(readFileSync(pkg, "utf8")).scripts?.test) continue;
+  console.log(`\n── ${ws} ──`);
+  const r = spawnSync("npm", ["test", "-w", ws], { cwd: root, stdio: "inherit" });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+  ran++;
+}
+console.log(`\nAll ${ran} workspace test suites passed.`);

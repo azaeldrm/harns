@@ -1,0 +1,26 @@
+# ─── Local working files ───
+.local/
+
+# ─── Dependencies & builds ───
+node_modules/
+.expo/
+dist/
+*.log
+__pycache__/
+*.pyc
+# The Expo app's generated native projects (expo prebuild); module sources under app/modules/*/android stay tracked
+/app/android/
+/app/ios/
+app/modules/*/android/build/
+app/modules/*/android/.gradle/
+app/modules/*/android/.cxx/
+
+# ─── Signing ───
+/app/android-keys/
+*.jks
+*.keystore
+
+# ─── Secrets ───
+.env
+.env.*
+!.env.example
