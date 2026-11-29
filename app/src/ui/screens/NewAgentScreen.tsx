@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
+import { useLink } from "@/services/use-link";
 import { PROGRAMS_PROBE, STARTABLE, folderOptions, installedPrograms, programName, spaceFor, startAgent, type Startable } from "@/services/new-agent";
 import { useMachines, useTerminals } from "@/stores";
 import { Chip, Sheet } from "@/ui/components";
@@ -32,11 +33,12 @@ export function NewAgentScreen() {
   const terms = useMemo(() => Object.values(byMachine[machine ?? ""]?.terminals ?? {}), [byMachine, machine]);
   const folders = useMemo(() => folderOptions(terms), [terms]);
 
+  const probeConn = useLink(machine);
   useEffect(() => {
     setInstalled(null); setFolder(null);
-    const conn = machine ? links.service(machine)?.conn : undefined;
+    const conn = probeConn;
     conn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 }).then((r: any) => setInstalled(installedPrograms(decode(r?.stdout)))).catch(() => setInstalled(new Set()));
-  }, [machine]);
+  }, [machine, probeConn]);
 
   const m = machines.find((x) => x.id === machine);
   const ready = Boolean(text.trim() && m && folder && (!installed || installed.has(program)));

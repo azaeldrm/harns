@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
 import { AttachSession } from "@/services/attach";
-import { links } from "@/services/links";
+import { useLink } from "@/services/use-link";
 import { useTerminals } from "@/stores";
 import { useTheme } from "../theme";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
@@ -17,12 +17,14 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   modsRef.current = mods;
   const restarts = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]?.restarts ?? 0);
 
+  const conn = useLink(machine);
   useEffect(() => {
-    const s = new AttachSession(() => links.service(machine)?.conn ?? undefined, address, { feed: (b64) => void view.current?.feed(b64) });
+    if (!conn) return; // attach once the link is up (and again after it comes back)
+    const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) });
     session.current = s;
     void s.open();
     return () => { void s.close(); session.current = null; };
-  }, [machine, address]);
+  }, [machine, address, conn]);
 
   useEffect(() => { if (restarts) void session.current?.restarted(); }, [restarts]);
 

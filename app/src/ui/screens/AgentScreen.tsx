@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
-import { links } from "@/services/links";
+import { useLink } from "@/services/use-link";
 import { send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
 import { mmkvBacking } from "@/storage/mmkv";
@@ -33,6 +33,7 @@ export function AgentScreen() {
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
   const { term, program, key, view, readable } = useAgentSession(machine, address);
+  const linkConn = useLink(machine);
   const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export function AgentScreen() {
   if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
   const v = agentView(term);
   const state = v.state;
-  const conn = links.service(machine)?.conn ?? undefined;
+  const conn = linkConn;
   const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
   const submit = async () => {
     if (state === "working" && !text.trim()) { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }

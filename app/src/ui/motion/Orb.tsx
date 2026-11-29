@@ -1,5 +1,5 @@
 import { Canvas, Picture, Skia, createPicture, useClock } from "@shopify/react-native-skia";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { ORB_EPOCH, ink, loopFor, type OrbState } from "./orb-model";
 import { useMotion } from "./useMotion";
@@ -11,14 +11,18 @@ import { useMotion } from "./useMotion";
 export function Orb({ state, size = 22 }: { state: OrbState; size?: number }) {
   const animate = useMotion();
   const loop = useMemo(() => loopFor(state), [state]);
+  // The frames live on the UI thread; a new state brings a new loop, so they're replaced with it (the worklet below also
+  // indexes by the frames it has, never by a count from another loop).
   const shapes = useSharedValue(loop.shapes);
-  const frames = loop.frames, fps = loop.fps, scale = size / loop.size;
+  useEffect(() => { shapes.value = loop.shapes; }, [loop, shapes]);
+  const fps = loop.fps, scale = size / loop.size;
   const clock = useClock();
   const picture = useDerivedValue(() => {
     const now = animate ? clock.value * 0 + Date.now() : ORB_EPOCH; // read the clock so this re-runs every frame
-    const f = Math.floor(((now - ORB_EPOCH) * fps) / 1000) % frames;
-    const s = shapes.value[f];
+    const all = shapes.value;
+    const s = all[Math.floor(((now - ORB_EPOCH) * fps) / 1000) % Math.max(1, all.length)];
     return createPicture((canvas) => {
+      if (!s) return;
       canvas.scale(scale, scale);
       const paint = Skia.Paint();
       paint.setAntiAlias(true);
@@ -35,7 +39,7 @@ export function Orb({ state, size = 22 }: { state: OrbState; size?: number }) {
         }
       }
     });
-  }, [animate, frames, fps, scale]);
+  }, [animate, fps, scale]);
   return (
     <Canvas style={{ width: size, height: size }} accessibilityLabel={`orb ${state}`}>
       <Picture picture={picture} />

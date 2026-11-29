@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Markdown from "react-native-markdown-display";
 import { changes, fileDiff, pullRequest, readFile, resolvePath, type Change, type Hunk } from "@/services/files";
 import { links } from "@/services/links";
-import { useTerminals } from "@/stores";
+import { useMachines, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
 
@@ -16,14 +16,16 @@ export function FilesSheet() {
   const { machine, address, path } = useLocalSearchParams<{ machine: string; address: string; path?: string }>();
   const term = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]);
   const cwd = term?.foreground?.cwd ?? term?.cwd ?? "~";
-  const conn = links.service(machine)?.conn;
+  // re-render when the link comes up (the connection itself isn't reactive)
+  const linked = useMachines((st) => st.states[machine]?.state === "connected");
+  const conn = linked ? links.service(machine)?.conn : undefined;
   const [tab, setTab] = useState<Tab>(path ? "files" : "changes");
   const [file, setFile] = useState<string | null>(null);
   const [list, setList] = useState<Change[] | null>(null);
   const [open, setOpen] = useState<{ path: string; hunks: Hunk[] } | null>(null);
   const [pr, setPr] = useState<any>(undefined);
 
-  useEffect(() => { if (conn && path) readFile(conn, resolvePath(cwd, path)).then(setFile).catch((e) => setFile(`Couldn't read it: ${e.message}`)); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (conn && term && path) readFile(conn, resolvePath(cwd, path)).then(setFile).catch((e) => setFile(`Couldn't read it: ${e.message}`)); }, [path, Boolean(conn && term), cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const [listError, setListError] = useState<string | null>(null);
   /** Reads the changes, once more after a failure (a dropped exec), then says why it couldn't. */
   const readChanges = useCallback(async () => {
@@ -36,8 +38,11 @@ export function FilesSheet() {
       }
     }
   }, [conn, cwd]);
-  useEffect(() => { if (tab === "changes" && !list) void readChanges(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (conn && tab === "pr" && pr === undefined) pullRequest(conn, cwd).then(setPr).catch(() => setPr(null)); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Read once the link and the agent's terminal are known (before that the folder would fall back to ~), and again if
+  // its folder changes; opening the sheet before the link was up left it on "Reading…" (run 16).
+  const known = Boolean(conn && term);
+  useEffect(() => { if (tab === "changes" && known) void readChanges(); }, [tab, known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (conn && term && tab === "pr" && pr === undefined) pullRequest(conn, cwd).then(setPr).catch(() => setPr(null)); }, [tab, Boolean(conn && term)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const md = { body: { color: t.c.foreground, fontSize: 14, lineHeight: 22 }, code_inline: { fontFamily: t.font.mono, backgroundColor: t.c.codeBg, color: t.c.codeFg }, heading1: { color: t.c.foreground, fontSize: 20 }, heading2: { color: t.c.foreground, fontSize: 15 } };
   return (
