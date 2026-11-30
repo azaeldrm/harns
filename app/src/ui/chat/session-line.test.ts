@@ -16,6 +16,19 @@ describe("the line under the composer", () => {
     expect(l.left).toBe("95%");
   });
 
+  it("fills the bolt with the effort's level and knows the next one", () => {
+    const l = sessionLine(meta, claudeCode);
+    expect(l.effort?.level).toBeCloseTo(0.25);
+    expect(l.effort?.next?.line).toBe("/effort high");
+    expect(sessionLine({ ...meta, effort: "max" }, claudeCode).effort).toMatchObject({ level: 1, next: { key: "low" } });
+  });
+
+  it("knows each mode's key for its icon, from the log or the name on screen", () => {
+    expect(sessionLine(meta, claudeCode).mode).toMatchObject({ key: "auto", full: "Auto mode" });
+    expect(sessionLine(meta, claudeCode, { mode: { logged: "auto", text: "Accept edits" } }).mode?.key).toBe("acceptEdits");
+    expect(sessionLine(meta, claudeCode).share).toBe(95);
+  });
+
   it("cycles Pi's thinking level instead of listing it", () => {
     const l = sessionLine({ model: "gpt-5.5", effort: "high" }, pi);
     expect(l.effort).toMatchObject({ text: "high", cycle: ["shift+tab"], choices: [] });

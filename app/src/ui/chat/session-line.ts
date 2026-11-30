@@ -9,11 +9,13 @@ export type SessionLine = {
   /** The model, with the models to switch to (empty when the harness can't switch by command). */
   model: { text: string; choices: Choice[] } | null;
   /** The effort: a list to pick from, or keys that move to the next one (Pi's Shift+Tab). */
-  effort: { text: string; choices: Choice[]; cycle: string[] | null } | null;
+  effort: { text: string; choices: Choice[]; cycle: string[] | null; level: number; next: Choice | null } | null;
   /** The permission mode; `cycle` is the keys that move to the next one. */
-  mode: { text: string; logged: string | null; cycle: string[] | null } | null;
+  mode: { text: string; full: string; key: string; logged: string | null; cycle: string[] | null } | null;
   /** The context left: "62%" of the window, or the tokens used when the window isn't known. */
   left: string | null;
+  /** The share of the context window still free (0..100), when the window is known: the heart's fill. */
+  share: number | null;
   /** Read off the screen after a cycle: { pattern, names, none } per the harness's switching. */
   screen: { effort?: any; mode?: any };
 };
@@ -37,17 +39,22 @@ export function sessionLine(meta: any, harness: any, seen: { effort?: Seen; mode
   } : null;
   const effortSeen = seen.effort && seen.effort.logged === look.effort ? seen.effort.text : null;
   const effortText = effortSeen ?? look.effort;
+  const effortChoices: Choice[] = !sw.nextEffort && sw.effort ? look.efforts.map((e: string) => ({ key: e, text: e, on: e === effortText, line: switchCommand(harness, "effort", { effort: e, model: look.model?.id }) })) : [];
+  const at = look.efforts.indexOf(effortText);
   const effort = effortText ? {
     text: effortText,
     cycle: sw.nextEffort ?? null,
-    choices: !sw.nextEffort && sw.effort ? look.efforts.map((e: string) => ({ key: e, text: e, on: e === look.effort, line: switchCommand(harness, "effort", { effort: e, model: look.model?.id }) })) : [],
+    choices: effortChoices,
+    // how full the bolt is: the level's place in the harness's list (outline at the lowest, solid at the highest)
+    level: at < 0 || look.efforts.length < 2 ? 0.5 : at / (look.efforts.length - 1),
+    next: effortChoices.length ? effortChoices[(Math.max(0, at) + 1) % effortChoices.length] : null,
   } : null;
   const modeSeen = seen.mode && seen.mode.logged === (look.mode?.key ?? null) ? seen.mode.text : null;
   const modeText = modeSeen ?? look.mode?.text;
-  const mode = modeText ? { text: shortMode(modeText), logged: look.mode?.key ?? null, cycle: sw.nextMode ?? null } : null;
+  const mode = modeText ? { text: shortMode(modeText), full: modeText, key: modeKey(harness, modeText, modeSeen ? null : look.mode?.key), logged: look.mode?.key ?? null, cycle: sw.nextMode ?? null } : null;
   const c = look.context;
   const left = c ? (c.share != null ? `${100 - c.share}%` : tokens(c.used)) : null;
-  return { model, effort, mode, left, screen: { effort: sw.screenEffort, mode: sw.screenMode } };
+  return { model, effort, mode, left, share: c?.share != null ? 100 - c.share : null, screen: { effort: sw.screenEffort, mode: sw.screenMode } };
 }
 
 /** The value a harness shows on its screen for a mode or effort (its pattern's first group, by display name), or null. */
@@ -58,3 +65,15 @@ export function screenValue(read: { pattern: string; names?: Record<string, stri
   if (found) return read.names?.[found] ?? read.names?.[found.toLowerCase()] ?? found;
   return last ? read.none ?? null : null;
 }
+
+/** A mode's key from its display name (the harness's own names: "Accept edits" → "acceptEdits"), or the logged key. */
+export function modeKey(harness: any, text: string, logged?: string | null): string {
+  if (logged) return logged;
+  const found = Object.entries(harness?.modes ?? {}).find(([, name]) => String(name).toLowerCase() === text.toLowerCase());
+  return found?.[0] ?? text.toLowerCase().replace(/ mode$/, "");
+}
+
+/** The icon for each mode: ask (a question), edits (a pen), plan (a page), auto (play), bypass (a shield, in red). */
+export const MODE_ICONS: Record<string, string> = {
+  default: "question", acceptEdits: "square-pen", plan: "file-text", auto: "play", bypassPermissions: "shield", dontAsk: "minus",
+};
