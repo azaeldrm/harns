@@ -8,10 +8,12 @@ import { useTheme } from "../theme";
 import { UsageStrip } from "../usage/UsageViews";
 import { MachineSection } from "./MachineTree";
 import { useBranches } from "./branches";
+import { useTopInset } from "@/ui/insets";
 
 /** The Machines tab: every linked machine's agents, as harns's sidebar shows them, and New agent in the top bar. */
 export function MachinesScreen() {
   const t = useTheme();
+  const top = useTopInset();
   const machines = useMachines((s) => s.machines);
   const states = useMachines((s) => s.states);
   const byMachine = useTerminals((s) => s.byMachine);
@@ -19,7 +21,7 @@ export function MachinesScreen() {
   const branches = useBranches();
   const working = Object.values(byMachine).some((m) => Object.values(m.terminals).some((x: any) => x?.status?.state === "working"));
   return (
-    <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Machines">
+    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Machines">
       <View style={styles.bar}>
         {t.name === "mono" ? <Orb state="listening" size={26} /> : <Logo size={26} working={working} />}
         <Text style={[styles.brand, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>harns</Text>
@@ -45,7 +47,7 @@ export function MachinesScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingTop: 34 },
+  screen: { flex: 1 },
   bar: { height: 56, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 18, paddingRight: 8 },
   brand: { fontSize: 19, letterSpacing: -0.2 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },

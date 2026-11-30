@@ -21,6 +21,10 @@ describe("Usage tab", () => {
     expect(v.getByLabelText("Today's tokens").props.children[0]).toBe("1.6M");
     const today = StyleSheet.flatten(v.getByTestId("bar-today").props.style);
     expect(today.borderWidth).toBe(1);
+    // the outline is as tall as today's own bar (all its parts), not the whole chart (found on the S24)
+    const todayKey = dayKey(Date.now());
+    const todayParts = v.queryAllByTestId(new RegExp(`^part-${todayKey}-`)).reduce((n, el) => n + parseFloat(String(StyleSheet.flatten(el.props.style).height)), 0);
+    expect(parseFloat(String(today.height))).toBeCloseTo(Math.min(100, todayParts), 5);
     const key = dayKey(Number(at(0)) * 1000), busiest = dayKey(Number(at(2)) * 1000);
     expect(StyleSheet.flatten(v.getByTestId(`part-${key}-claude`).props.style).height).toBe("50%");
     expect(StyleSheet.flatten(v.getByTestId(`part-${busiest}-claude`).props.style).height).toBe("100%");

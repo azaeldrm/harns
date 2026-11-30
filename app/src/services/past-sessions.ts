@@ -1,5 +1,6 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
-import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor } from "@harns/core/model/sidebar/past-sessions.js";
+import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
+import { agentView, programOf } from "@harns/core/model/agents.js";
 import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
 import { parseSessionKey } from "./session-key";
@@ -115,6 +116,44 @@ export function pastView(kept: KeptPast, online: Set<string>, open: Set<string>,
 /** Sessions open as agents now (left out of the list): each live terminal's session log, as the chat read it. Keys are reading's `sessionKey`s. */
 export function openKeys(paths: Record<string, string | undefined>): Set<string> {
   return new Set(Object.entries(paths).flatMap(([k, p]) => { const at = parseSessionKey(k); return at && p ? [openKey(at.machineId, p)] : []; }));
+}
+
+const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode" };
+const sameDir = (a?: string, b?: string) => Boolean(a && b) && a!.replace(/\/+$/, "") === b!.replace(/\/+$/, "");
+
+/**
+ * The past logs of sessions still running as agents (left out of Past). The desktop knows each agent's log because it
+ * reads them all; the phone reads only the chats it opens, so for the rest a running agent claims a kept session the
+ * way core links sub-agents (same folder, started within moments of the terminal), else one with its title in that
+ * folder that ran since the terminal started. Exact paths from opened chats come first.
+ */
+export function runningLogs(kept: KeptPast, byMachine: Record<string, { terminals?: Record<string, any> }>, views: Record<string, { path?: string }>): Set<string> {
+  const known = knownPaths(views, byMachine);
+  const records: Record<string, any> = {};
+  const agents: Array<{ key: string; m: string; t: any; cwd: string; harness: string }> = [];
+  for (const [m, entry] of Object.entries(byMachine)) {
+    for (const t of Object.values(entry?.terminals ?? {})) {
+      const program = programOf(t);
+      const harness = program ? HARNESS_OF[program] : undefined;
+      if (!harness || t.state === "finished" || t.finished_ms) continue;
+      const key = termKey({ address: `${m}/${t.address}`, created_ms: t.created_ms });
+      const cwd = t?.foreground?.cwd ?? t.cwd;
+      records[key] = { m, cwd, created: t.created_ms, parent: null };
+      agents.push({ key, m, t, cwd, harness });
+    }
+  }
+  const matched: Record<string, any> = matchLinks(records, kept, known) ?? records;
+  const out = new Set<string>();
+  for (const r of Object.values(matched)) if (r.path) out.add(openKey(r.m, r.path));
+  for (const a of agents) {
+    if (matched[a.key]?.path) continue;
+    const title = agentView(a.t).title;
+    const hit = (kept[a.m]?.items ?? [])
+      .filter((s) => s.a === a.harness && s.title === title && sameDir(s.cwd, a.cwd) && s.at >= a.t.created_ms && !out.has(openKey(a.m, s.path)))
+      .sort((x, y) => y.at - x.at)[0];
+    if (hit) out.add(openKey(a.m, hit.path));
+  }
+  return out;
 }
 
 /** Each live terminal's session log, as the chat read it, keyed the way the sidebar model keys terminals (`machine/address:created`). */

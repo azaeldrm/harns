@@ -11,10 +11,12 @@ import { useMachines } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { Logo } from "@/ui/motion/Logo";
 import { useTheme } from "@/ui/theme";
+import { useTopInset } from "@/ui/insets";
 
 /** First run and Add machine: name, user, password once; then the machines the first one knows, each with Add. */
 export function ConnectScreen() {
   const t = useTheme();
+  const top = useTopInset();
   const machines = useMachines((s) => s.machines);
   const add = useMachines((s) => s.add);
   const [name, setName] = useState("");
@@ -56,6 +58,7 @@ export function ConnectScreen() {
   );
 
   return (
+    <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
     <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" accessibilityLabel="Connect">
       <Logo size={52} />
       <Text style={[styles.h, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>{machines.length ? "Add a machine" : "Your machines"}</Text>
@@ -90,11 +93,12 @@ export function ConnectScreen() {
         </View>
       )}
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 20, paddingTop: 60, gap: 12 },
+  body: { padding: 20, paddingTop: 26, gap: 12 },
   h: { fontSize: 24, letterSpacing: -0.2, marginTop: 6 },
   p: { fontSize: 14, lineHeight: 20 },
   net: { flexDirection: "row", alignItems: "center", gap: 8 },

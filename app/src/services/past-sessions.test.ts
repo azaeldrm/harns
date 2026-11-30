@@ -3,7 +3,7 @@ import { migrate } from "@/storage/db";
 import { memoryBacking } from "@/storage/backing";
 import { nodeDriver } from "@/testing/node-sqlite";
 import { sessionKey as liveKey } from "./session-key";
-import { PastStore, knownPaths, mergeMachine, openKeys, pastView, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
+import { PastStore, knownPaths, mergeMachine, openKeys, pastView, runningLogs, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
 
 const H = 3_600_000;
 const items = [
@@ -90,5 +90,36 @@ describe("review fixes", () => {
     const b = keepListing(before, "m2", items.slice(1, 2), 20 * H) as KeptPast;
     const kept = mergeMachine(mergeMachine(before, a, "m1"), b, "m2");
     expect(Object.keys(kept).sort()).toEqual(["m1", "m2"]);
+  });
+});
+
+describe("running agents are left out of Past (found on the S24)", () => {
+  const kept = keepListing({}, "m1", [
+    { a: "claude", id: "e1", title: "Android Emulators", cwd: "/srv/homelab/docker", start: 2 * H, at: 9 * H, path: "/l/e1.jsonl" },
+    { a: "claude", id: "e0", title: "Android Emulators", cwd: "/srv/homelab/docker", start: 1 * H, at: 1.5 * H, path: "/l/e0.jsonl" },
+    { a: "claude", id: "s1", title: "Spec review", cwd: "/srv/code/murmur", start: 5 * H, at: 5.5 * H, path: "/l/s1.jsonl" },
+    { a: "codex", id: "x1", title: "Benchmarks", cwd: "/srv/bench", start: 3 * H + 30_000, at: 4 * H, path: "/l/x1.jsonl" },
+  ], 10 * H) as KeptPast;
+  const term = (address: string, created: number, cwd: string, title: string, argv: string[]) =>
+    ({ address, created_ms: created, cwd, title, state: "live", foreground: { argv, cwd } });
+
+  it("a running agent claims its log by start time, or by its title in its folder, without opening its chat", () => {
+    const byMachine = { m1: { terminals: {
+      t1: term("t1", 3 * H, "/srv/bench", "Benchmarks", ["codex"]),          // started 30 s after the terminal
+      t2: term("t2", 1.8 * H, "/srv/homelab/docker", "Android Emulators", ["claude"]), // first prompt long after
+    } } };
+    const live = runningLogs(kept, byMachine, {});
+    expect(live).toEqual(new Set([openKey("m1", "/l/x1.jsonl"), openKey("m1", "/l/e1.jsonl")]));
+    const rows = pastView(kept, new Set(["m1"]), live, {}, sidebarTerms(byMachine), null);
+    expect(rows.map((r: any) => r.s.id).sort()).toEqual(["e0", "s1"]); // the older same-titled session stays
+  });
+
+  it("an opened chat's exact log wins, and plain shells claim nothing", () => {
+    const byMachine = { m1: { terminals: {
+      t3: term("t3", 4.9 * H, "/srv/code/murmur", "Spec review", ["claude"]),
+      t4: term("t4", 3 * H, "/srv/bench", "bash", ["bash"]),
+    } } };
+    const live = runningLogs(kept, byMachine, { [liveKey("m1", "t3", 4.9 * H)]: { path: "/l/s1.jsonl" } });
+    expect(live).toEqual(new Set([openKey("m1", "/l/s1.jsonl")]));
   });
 });

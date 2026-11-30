@@ -31,3 +31,9 @@ export async function askWatchPermissions() {
   if (perm && !perm.granted && perm.canAskAgain) await Notifications.requestPermissionsAsync().catch(() => null);
   if (!HarnsSsh.isIgnoringBatteryOptimizations()) HarnsSsh.requestIgnoreBatteryOptimizations();
 }
+
+/** Whether both are granted (Settings offers the prompts only while one is missing). */
+export async function watchPermissionsGranted(): Promise<boolean> {
+  const perm = await Notifications.getPermissionsAsync().catch(() => null);
+  return Boolean(perm?.granted) && HarnsSsh.isIgnoringBatteryOptimizations();
+}
