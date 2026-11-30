@@ -19,6 +19,9 @@ export function yesNoIndex(prompt: any, which: "yes" | "no"): number | null {
  * Answers the question on the agent's screen (the in-app card and the notification's Yes/No share this): re-reads the
  * screen and presses the keys for the chosen option only if it still shows the question that was offered (`expect`,
  * its previewKey), so a stale tap never presses into something else.
+ *
+ * Known limit: the re-read and the key press are two hc calls. hc has no conditional send, so another client (the
+ * desktop, a second phone) answering in the instant between them can't be excluded; the window is one round trip.
  */
 export async function answer(conn: Conn, terminal: string, program: string | null, expect: string, choose: (prompt: any) => number | null): Promise<"answered" | "changed"> {
   const now = await readPrompt(conn, terminal, program);

@@ -5,7 +5,8 @@
  *
  * - In the foreground nothing runs (the app's own links do the work), and a past Stop is forgotten.
  * - Going to the background with any agent busy starts it, unless the person stopped it since they last opened the app.
- * - It stops once every agent has been idle or done for `idleStopMs`, or after `maxMs` of running, whichever is first.
+ * - It stops once every agent has been idle or done for `idleStopMs`, or after `maxMs` of running, whichever is first;
+ *   after `maxMs` it stays off until the app is opened again.
  */
 export const WATCHER_IDLE = { running: false, startedAt: 0, idleSince: null, stoppedByUser: false };
 
@@ -21,7 +22,8 @@ export function watcherStep(s, i) {
     if (i.busy > 0 && !s.stoppedByUser) return { running: true, startedAt: i.now, idleSince: null, stoppedByUser: false };
     return s;
   }
-  if (i.now - s.startedAt >= i.maxMs) return { ...WATCHER_IDLE, reason: "max" };
+  // the cap holds until the person next opens the app (like Stop): a busy agent right after must not start a fresh watch
+  if (i.now - s.startedAt >= i.maxMs) return { ...WATCHER_IDLE, stoppedByUser: true, reason: "max" };
   const idleSince = i.busy > 0 ? null : s.idleSince ?? i.now;
   if (idleSince != null && i.now - idleSince >= i.idleStopMs) return { ...WATCHER_IDLE, reason: "idle" };
   return { ...s, idleSince };

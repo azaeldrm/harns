@@ -13,7 +13,9 @@ type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<
 export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn; terminal: string; program: string | null; message?: string }) {
   const t = useTheme();
   const [prompt, setPrompt] = useState<any>(null);
-  const [answered, setAnswered] = useState(false);
+  // the question answered from here (by its preview key): the card re-enables when the next question shows
+  const [answeredKey, setAnsweredKey] = useState<string | null>(null);
+  const answered = answeredKey !== null && prompt != null && previewKey(prompt) === answeredKey;
 
   useEffect(() => {
     let live = true;
@@ -25,8 +27,9 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
 
   const choose = async (i: number) => {
     if (!conn) return;
-    const r = await answer(conn, terminal, program, previewKey(prompt), () => i);
-    if (r === "answered") setAnswered(true);
+    const key = previewKey(prompt);
+    const r = await answer(conn, terminal, program, key, () => i);
+    if (r === "answered") setAnsweredKey(key);
     else setPrompt(await readPrompt(conn, terminal, program)); // the question changed: show the new one, press nothing
   };
 

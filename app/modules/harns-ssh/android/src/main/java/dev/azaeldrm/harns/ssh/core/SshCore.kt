@@ -81,6 +81,10 @@ class Link internal constructor(
   private val onClosed: (String) -> Unit,
 ) {
   private val closed = AtomicBoolean(false)
+  // declared before init: the stderr thread started there uses it
+  private val stderr = Tail(STDERR_KEEP)
+  /** The last few KiB the command wrote to stderr (for diagnostics). */
+  fun stderrTail(): String = String(stderr.bytes(), Charsets.UTF_8)
   private val keepalive: ScheduledFuture<*> = TIMERS.scheduleAtFixedRate({
     try { connection.sendIgnorePacket() } catch (_: IOException) { finish("network") }
   }, 30, 30, TimeUnit.SECONDS)
@@ -100,7 +104,8 @@ class Link internal constructor(
         finish("network")
       }
     }, "harns-ssh-read").apply { isDaemon = true }.start()
-    Thread({ try { session.stderr.readAllBytes() } catch (_: IOException) {} }, "harns-ssh-err").apply { isDaemon = true }.start()
+    // stderr is drained for the life of the link (an unread stderr stalls the channel) keeping only its last bytes
+    Thread({ try { stderr.drain(session.stderr) } catch (_: IOException) {} }, "harns-ssh-err").apply { isDaemon = true }.start()
   }
 
   @Synchronized
@@ -120,6 +125,7 @@ class Link internal constructor(
   }
 
   companion object {
+    const val STDERR_KEEP = 4096
     internal val TIMERS = Executors.newScheduledThreadPool(1) { r -> Thread(r, "harns-ssh-timer").apply { isDaemon = true } }
   }
 }
@@ -200,15 +206,28 @@ object SshCore {
     try { signIn(check, user, pair) } finally { check.close() }
   }
 
-  /** Runs `command` to completion on a signed-in connection; returns its exit code. */
-  fun run(connection: Connection, command: String): Int {
+  /** How long `run` lets a command take before closing its channel. */
+  const val RUN_MS = 120_000L
+
+  /**
+   * Runs `command` to completion on a signed-in connection; returns its exit code. stdout and stderr drain at the same
+   * time (reading one to the end first can stall the command once the other fills its window), each keeping only its
+   * last bytes, and the channel is closed after `timeoutMs`.
+   */
+  fun run(connection: Connection, command: String, timeoutMs: Long = RUN_MS): Int {
     val session = within(connection) { connection.openSession() }
+    val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+    val killer = Link.TIMERS.schedule({ timedOut.set(true); try { session.close() } catch (_: Exception) {} }, timeoutMs, TimeUnit.MILLISECONDS)
     try {
       session.execCommand(command)
-      session.stdout.readAllBytes(); session.stderr.readAllBytes()
+      val err = Thread({ try { Tail(Link.STDERR_KEEP).drain(session.stderr) } catch (_: IOException) {} }, "harns-ssh-run-err").apply { isDaemon = true; start() }
+      try { Tail(Link.STDERR_KEEP).drain(session.stdout) } catch (e: IOException) { if (!timedOut.get()) throw e }
+      err.join(timeoutMs)
+      if (timedOut.get()) throw SshFailure("timeout", "The command took longer than ${timeoutMs / 1000} s")
       session.waitForCondition(com.trilead.ssh2.ChannelCondition.EXIT_STATUS, STEP_MS)
       return session.exitStatus ?: -1
     } finally {
+      killer.cancel(false)
       session.close()
     }
   }
@@ -260,5 +279,26 @@ object SshCore {
     val root = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.last()
     val why = root.message?.takeIf { root !== e && it.isNotBlank() }?.let { " (${root.javaClass.simpleName}: $it)" } ?: ""
     return SshFailure("unreachable", (e.message ?: "Couldn't reach the machine") + why)
+  }
+}
+
+/** Reads a stream to its end, keeping only the last `keep` bytes. */
+class Tail(private val keep: Int) {
+  private val ring = ByteArray(keep)
+  private var total = 0L
+
+  fun drain(input: java.io.InputStream) {
+    val buf = ByteArray(8192)
+    while (true) {
+      val n = input.read(buf)
+      if (n < 0) return
+      synchronized(this) { for (i in 0 until n) { ring[(total % keep).toInt()] = buf[i]; total++ } }
+    }
+  }
+
+  @Synchronized fun bytes(): ByteArray {
+    if (total <= keep) return ring.copyOf(total.toInt())
+    val start = (total % keep).toInt()
+    return ring.copyOfRange(start, keep) + ring.copyOfRange(0, start)
   }
 }

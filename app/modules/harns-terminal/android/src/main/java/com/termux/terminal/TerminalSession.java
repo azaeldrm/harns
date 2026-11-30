@@ -113,8 +113,9 @@ public final class TerminalSession extends TerminalOutput {
 
     public String getCwd() { return null; }
 
-    /** Text pasted (from the clipboard) as typed. */
+    /** Text pasted (from the clipboard): through the emulator, so bracketed paste and newline handling apply. */
     public void paste(String text) {
+        if (mEmulator != null) { mEmulator.paste(text); return; }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         write(bytes, 0, bytes.length);
     }

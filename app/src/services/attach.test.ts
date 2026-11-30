@@ -57,4 +57,23 @@ describe("AttachSession", () => {
     expect(f.calls[0].params).toMatchObject({ cols: 80, rows: 24 });
     expect(f.stream.resize).toHaveBeenCalledWith(120, 40);
   });
+  it("leaving while the attach is on its way closes the stream it opened (R5)", async () => {
+    const f = fakeConn();
+    let reply: (v: any) => void = () => {};
+    f.conn.open.mockImplementationOnce(() => new Promise((r) => { reply = r; }));
+    const s = new AttachSession(() => f.conn, "t7", { feed: jest.fn() });
+    const opening = s.open();
+    await s.close();
+    reply(f.stream);
+    await opening;
+    expect(f.stream.close).toHaveBeenCalled();
+    s.input("x");
+    expect(f.stream.write).not.toHaveBeenCalled();
+  });
+  it("a reconnect attaches with the last measured size, not 80x24 (R5)", async () => {
+    const f = fakeConn();
+    const s = new AttachSession(() => f.conn, "t7", { feed: jest.fn() }, undefined, { cols: 61, rows: 33 });
+    await s.open();
+    expect(f.calls[0].params).toMatchObject({ cols: 61, rows: 33 });
+  });
 });

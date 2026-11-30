@@ -13,23 +13,29 @@ const b64 = {
  */
 export class AttachSession {
   private stream: any = null;
-  private size = { cols: 80, rows: 24 };
+  private size: { cols: number; rows: number };
   private closed = false;
 
+  /** `size`: the view's last measured size (kept by the pane across reconnects), else 80×24 until it measures. */
   constructor(private readonly conn: () => Conn | undefined, private readonly terminal: string, private readonly view: AttachView,
-              private readonly display?: object) {}
+              private readonly display?: object, size?: { cols: number; rows: number } | null) {
+    this.size = size ? { ...size } : { cols: 80, rows: 24 };
+  }
 
   async open(resumed = false) {
     const conn = this.conn();
     if (!conn || this.closed) return;
     const asked = { ...this.size };
-    this.stream = await conn.open("terminal.attach", {
+    const stream = await conn.open("terminal.attach", {
       terminal: this.terminal, cols: asked.cols, rows: asked.rows, history: 1000, resize_notifications: true, resumed,
       ...(this.display ? { display: this.display } : {}),
     }, {
       onData: (bytes: Uint8Array) => this.view.feed(b64.encode(bytes)),
-      onClose: () => { this.stream = null; },
+      onClose: () => { if (this.stream === stream) this.stream = null; },
     });
+    // left while the attach was on its way: close the stream it opened instead of leaking it
+    if (this.closed) { await stream?.close(); return; }
+    this.stream = stream;
     // The view may have measured itself while the attach was on its way: send the size it has now.
     if (this.size.cols !== asked.cols || this.size.rows !== asked.rows) this.stream?.resize(this.size.cols, this.size.rows);
   }

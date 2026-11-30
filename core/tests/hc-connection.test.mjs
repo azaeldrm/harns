@@ -89,3 +89,30 @@ test("a close handler that fails the connection again doesn't recurse", async ()
   conn.fail();
   assert.equal(closes, 1);
 });
+
+test("a DATA frame in the same chunk as the open reply is delivered and credited", async () => {
+  const { conn, sent } = fakeHc();
+  conn.framed = true;
+  const got = [];
+  const opening = conn.open("terminal.attach", { terminal: "t1", cols: 80, rows: 24 }, { onData: (b) => got.push(new TextDecoder().decode(b)) });
+  const id = rpcs(sent)[0].id;
+  const a = encodeFrame(0, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: 7 } }));
+  const b = encodeFrame(7, KIND.DATA, "first paint");
+  const chunk = new Uint8Array(a.length + b.length); chunk.set(a); chunk.set(b, a.length);
+  conn.receive(chunk);
+  await opening;
+  assert.deepEqual(got, ["first paint"]);
+  const credits = sent.filter((f) => f.channel === 7 && f.kind === KIND.CREDIT);
+  assert.equal(credits.length, 1);
+});
+
+test("frames right behind the hello reply in one chunk decode as frames", async () => {
+  const { conn, sent } = fakeHc();
+  const p = conn.hello();
+  const line = new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id: sent[0].line.id, result: { framed: true } }) + "\n");
+  conn.receive(line);
+  const call = conn.call("server.status");
+  conn.receive(encodeFrame(0, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", id: rpcs(sent)[0].id, result: { ok: 1 } })));
+  await p;
+  assert.equal((await call).ok, 1);
+});
