@@ -446,17 +446,28 @@ export class Composer {
   }
 
   /**
-   * The reply box (attachments, the text, and the send or stop button at its bottom right) and the line under it
-   * (`footer`: the model, effort, mode and context), so the box grows only with what's typed.
+   * The reply box (attachments and the text, nothing to press inside it) and the row under it: `footer` (the model,
+   * effort, mode and context) with the send or stop button at its end, so the box grows only with what's typed.
    */
   render(t, active, footer = null) {
     const ready = (Boolean(this.input.value().trim()) || this.attachments.length > 0) && !this.host.sending && Boolean(active);
     const stopping = active?.status === "working" && !this.input.value().trim() && !this.attachments.length;
+    // send (or stop) ends the row under the box, after the model, effort, mode and context
+    const button = stopping
+      ? div().id("stop").size(32).flex_none().flex().items_center().justify_center().rounded(16)
+        .bg(t.foreground).text_color(t.background).tooltip("Stop (Esc)")
+        .when(!this.host.stopping, el => el.cursor_pointer().hover(s => s.opacity(0.85)).on_click((_e, cx) => this.host.stop(cx)))
+        .child(svg(`${ICONS}/stop-filled.svg`).size(14))
+      : div().id("send").size(32).flex_none().flex().items_center().justify_center().rounded(16)
+        .bg(ready ? t.accent : t.raised).text_color(ready ? t.accent_foreground : t.dim)
+        .when(ready, el => el.cursor_pointer().hover(s => s.opacity(0.88)).on_click((_e, cx) => this.send(cx)))
+        .when(ready && active?.status === "working", el => el.tooltip("Send now (Enter) · after this turn (Alt+Enter)"))
+        .child(svg(`${ICONS}/arrow-up.svg`).size(16));
     const menu = this.menu.render(t, active), queued = this.queuedStrip(t);
     return v_flex().w_full().max_w(COLUMN).gap(6).relative()
       .when(Boolean(menu), el => el.child(menu))
       .when(Boolean(queued), el => el.child(queued))
-      .child(h_flex().id("composer-box").w_full().pl(16).pr(8).py(8).gap(8).items_end().rounded(18).border_1().border_color(t.input)
+      .child(h_flex().id("composer-box").w_full().px(16).py(8).items_end().rounded(18).border_1().border_color(t.input)
         .bg(this.host.backdropShown ? `${t.surface.slice(0, 7)}a6` : t.surface)
         .child(v_flex().flex_1().min_w(0)
           .when(this.attachments.length > 0, el => el.child(this.attachmentStrip(t)))
@@ -474,18 +485,10 @@ export class Composer {
             cx.stop_propagation();
             if (e.modifiers.alt) this.queue(cx); else this.enter(cx);
           })
-          .child(Textarea.new(this.input).w_full().text_size(15).text_color(t.foreground))))
-        .child(stopping
-          ? div().id("stop").size(32).flex_none().flex().items_center().justify_center().rounded(16)
-            .bg(t.foreground).text_color(t.background).tooltip("Stop (Esc)")
-            .when(!this.host.stopping, el => el.cursor_pointer().hover(s => s.opacity(0.85)).on_click((_e, cx) => this.host.stop(cx)))
-            .child(svg(`${ICONS}/stop-filled.svg`).size(14))
-          : div().id("send").size(32).flex_none().flex().items_center().justify_center().rounded(16)
-            .bg(ready ? t.accent : t.raised).text_color(ready ? t.accent_foreground : t.dim)
-            .when(ready, el => el.cursor_pointer().hover(s => s.opacity(0.88)).on_click((_e, cx) => this.send(cx)))
-            .when(ready && active?.status === "working", el => el.tooltip("Send now (Enter) · after this turn (Alt+Enter)"))
-            .child(svg(`${ICONS}/arrow-up.svg`).size(16))))
-      .child(footer ?? h_flex().w_full().h(24).px(4).items_center().justify_center().text_size(11.5).text_color(t.dim)
-        .child(active ? `Sends to the live ${active.label} terminal · drop or paste an image to attach it` : ""));
+          .child(Textarea.new(this.input).w_full().text_size(15).text_color(t.foreground)))))
+      .child(h_flex().w_full().gap(8).items_center()
+        .child(div().flex_1().min_w(0).child(footer ?? h_flex().w_full().h(24).px(4).items_center().justify_center().text_size(11.5).text_color(t.dim)
+          .child(active ? `Sends to the live ${active.label} terminal · drop or paste an image to attach it` : "")))
+        .child(button));
   }
 }
