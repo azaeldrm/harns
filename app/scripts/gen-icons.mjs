@@ -1,9 +1,10 @@
 // Bundles core/icons/*.svg (+ core/icons/app/*.svg) into src/ui/icons.generated.ts: { name: svg markup } drawn with
 // react-native-svg's SvgXml, colour through currentColor. `--check` fails if the committed file is out of date.
+import { fileURLToPath } from "node:url";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const dirs = [join(root, "core/icons"), join(root, "core/icons/app")];
 const out = join(root, "app/src/ui/icons.generated.ts");
 const icons = {};
