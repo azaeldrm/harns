@@ -1,6 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { HARNESSES, dailyUsage, formatTokens } from "@harns/core/model/token-usage.js";
 import { rangeColor, seriesColor } from "@harns/core/model/tones.js";
 import { refreshUsage } from "@/services/usage-controller";
@@ -65,7 +66,7 @@ export function UsageScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Usage">
       <View style={styles.bar}>
-        <Text style={{ color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, flex: 1 }}>Usage</Text>
+        <Text style={{ color: t.c.foreground, fontSize: 20, fontWeight: "600", flex: 1 }}>Usage</Text>
         <Pressable onPress={() => void refreshUsage()} accessibilityLabel="Refresh usage" style={styles.ib}><Icon name="restart" size={20} /></Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.pane}>

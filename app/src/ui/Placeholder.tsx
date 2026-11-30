@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 
 /** A screen not built yet: its name, centred, on the app background. */
 export function Placeholder({ title }: { title: string }) {

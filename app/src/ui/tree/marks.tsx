@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { workState } from "@harns/core/model/orb-states.js";
 import { Icon } from "../Icon";
 import { Orb } from "../motion/Orb";
@@ -35,7 +36,7 @@ export function StatusMark({ state }: { state: string }) {
     return (
       <View style={styles.needs} accessibilityLabel="Needs you">
         <View style={[styles.dot, { backgroundColor: t.c.blocked }]} />
-        <Text style={{ color: t.c.blocked, fontSize: 12, fontFamily: t.font.uiMedium }}>Needs you</Text>
+        <Text style={{ color: t.c.blocked, fontSize: 12, fontWeight: "500" }}>Needs you</Text>
       </View>
     );
   }

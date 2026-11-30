@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
 import { changes, fileDiff, listDir, pullRequest, readFile, resolvePath, type Change, type DiffLine, type Entry, type Hunk } from "@/services/files";
 import { links } from "@/services/links";
@@ -83,9 +84,10 @@ export function FilesSheet() {
     body: { color: t.c.foreground, fontFamily: t.font.ui, fontSize: 14, lineHeight: 22 },
     code_inline: { fontFamily: mono, backgroundColor: t.c.codeBg, color: t.c.codeFg },
     fence: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderColor: t.c.border },
-    heading1: { color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, marginTop: 6, marginBottom: 8 },
-    heading2: { color: t.c.foreground, fontSize: 16, fontFamily: t.font.uiSemibold, marginTop: 16, marginBottom: 6 },
-    heading3: { color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.uiSemibold, marginTop: 12, marginBottom: 4 },
+    heading1: { color: t.c.foreground, fontSize: 20, ...t.font.faces.semibold, marginTop: 6, marginBottom: 8 },
+    heading2: { color: t.c.foreground, fontSize: 16, ...t.font.faces.semibold, marginTop: 16, marginBottom: 6 },
+    heading3: { color: t.c.foreground, fontSize: 14.5, ...t.font.faces.semibold, marginTop: 12, marginBottom: 4 },
+    strong: t.font.faces.semibold,
     table: { borderColor: t.c.border }, tr: { borderColor: t.c.border }, link: { color: t.c.accent },
   }), [t, mono]);
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Modal, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Text } from "@/ui/Text";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { Icon, type IconName } from "./Icon";
 import { useTheme } from "./theme";

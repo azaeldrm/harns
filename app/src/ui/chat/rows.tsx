@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { Icon, type IconName } from "../Icon";
@@ -40,8 +41,9 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
     code_block: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
     fence: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
     link: { color: t.c.accent },
-    heading1: { fontSize: 18, fontFamily: t.font.uiSemibold, color: t.c.foreground },
-    heading2: { fontSize: 16, fontFamily: t.font.uiSemibold, color: t.c.foreground },
+    heading1: { fontSize: 18, ...t.font.faces.semibold, color: t.c.foreground },
+    heading2: { fontSize: 16, ...t.font.faces.semibold, color: t.c.foreground },
+    strong: t.font.faces.semibold,
     bullet_list_icon: { color: t.c.idle },
     blockquote: { backgroundColor: t.c.surface, borderLeftColor: t.c.border },
     table: { borderColor: t.c.border }, tr: { borderColor: t.c.border },
@@ -80,7 +82,7 @@ function Steps({ calls }: { calls: any[] }) {
         const { text } = stepText(c, false);
         return (
           <View key={i} style={[styles.step, { borderLeftColor: t.c.border }]}>
-            <Text style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.uiMedium }} numberOfLines={2}>{c.k === "think" ? "Thought" : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`}</Text>
+            <Text style={{ color: t.c.foreground, fontSize: 12.5, fontWeight: "500" }} numberOfLines={2}>{c.k === "think" ? "Thought" : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`}</Text>
             {text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: t.font.mono }} numberOfLines={8}>{text}</Text> : null}
           </View>
         );

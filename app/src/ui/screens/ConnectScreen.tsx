@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
 import { assumeTailnet, endpointFor } from "@/dev/endpoints";
 import { connectWithAuthorizedKey, connectWithPassword } from "@/services/connect";
@@ -61,7 +62,7 @@ export function ConnectScreen() {
     <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
     <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" accessibilityLabel="Connect">
       <Logo size={52} />
-      <Text style={[styles.h, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>{machines.length ? "Add a machine" : "Your machines"}</Text>
+      <Text style={[styles.h, { color: t.c.foreground, fontWeight: "600" }]}>{machines.length ? "Add a machine" : "Your machines"}</Text>
       <Text style={[styles.p, { color: t.c.idle, fontFamily: t.font.ui }]}>harns reaches each machine's hc over SSH, across your tailnet. Your password is used once, to add harns's own key.</Text>
       <View style={styles.net}>
         <View style={[styles.dot, { backgroundColor: tailnet ? t.c.done : t.c.blocked }]} />
@@ -73,7 +74,7 @@ export function ConnectScreen() {
       {error && <Text accessibilityLabel="Connect error" style={{ color: t.c.blocked, fontSize: 13 }}>{error}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel="Connect this machine" disabled={busy || !name || !user || !password} onPress={() => submit(false)}
         style={[styles.btn, { backgroundColor: t.c.accent, opacity: busy || !name || !user || !password ? 0.5 : 1 }]}>
-        {busy ? <ActivityIndicator color={t.c.onAccent} /> : <Text style={{ color: t.c.onAccent, fontSize: 15, fontFamily: t.font.uiSemibold }}>Connect</Text>}
+        {busy ? <ActivityIndicator color={t.c.onAccent} /> : <Text style={{ color: t.c.onAccent, fontSize: 15, fontWeight: "600" }}>Connect</Text>}
       </Pressable>
       {(__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") && (
         <Pressable accessibilityRole="button" accessibilityLabel="Link with this app's key" disabled={busy || !name || !user} onPress={() => submit(true)} style={[styles.btn, styles.ghost, { borderColor: t.c.border }]}>

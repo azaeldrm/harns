@@ -1,4 +1,5 @@
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { router } from "expo-router";
 import { HarnsSsh } from "harns-ssh";
 import { endpointFor } from "@/dev/endpoints";

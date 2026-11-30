@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { memo, useMemo } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { machineRows } from "@harns/core/model/agents.js";
 import { tree } from "@harns/core/model/terminals.js";
 import type { Machine, MachineState } from "@/stores/machines";
@@ -30,7 +31,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
         {hangs && <View style={[styles.stem, { backgroundColor: t.c.tree }]} />}
         <Pressable onPress={() => router.push({ pathname: "/machine-card", params: { machine: machine.id } })} style={styles.mname} accessibilityLabel={`${machine.name} details`}>
           <View style={[styles.disc, { backgroundColor: t.c.hover }]}><Icon name="server" size={16} /></View>
-          <Text style={[styles.name, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>{machine.name}</Text>
+          <Text style={[styles.name, { color: t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
           {s === "connecting" && <ActivityIndicator size="small" color={t.c.idle} />}
         </Pressable>
         <View style={{ flex: 1 }} />

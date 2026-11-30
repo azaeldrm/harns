@@ -25,4 +25,11 @@ describe("settings store", () => {
     expect(s.colors).toBe("harns");
     expect(s.jellyfish).toBeUndefined();
   });
+  it("keeps a chosen interface font, and falls back to Geist for one it doesn't offer", () => {
+    const b = memoryBacking();
+    createSettingsStore(b).getState().update({ font: "Serif" });
+    expect(createSettingsStore(b).getState().font).toBe("Serif");
+    b.set("settings", JSON.stringify({ font: "Comic Sans" }));
+    expect(createSettingsStore(b).getState().font).toBe("Geist");
+  });
 });

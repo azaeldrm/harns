@@ -1,7 +1,8 @@
 import Constants from "expo-constants";
 import { useState } from "react";
 import { traced } from "./trace";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
 import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
 

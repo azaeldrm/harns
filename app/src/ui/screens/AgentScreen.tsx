@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
 import { useLink } from "@/services/use-link";
@@ -90,7 +91,7 @@ export function AgentScreen() {
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontFamily: t.font.uiSemibold }}>{v.title}</Text>
+          <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontWeight: "600" }}>{v.title}</Text>
           <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}{view?.meta?.model ? ` · ${view.meta.model}` : ""}</Text>
         </View>
         {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
@@ -129,7 +130,7 @@ export function AgentScreen() {
               </View>
             }
           />
-          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={composeAction(state, text, attachments.length) === "interrupt"} />
+          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}
     </KeyboardAvoidingView>

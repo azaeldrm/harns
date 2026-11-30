@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { Chip, ContextBar, PictureCard, Segmented, Toggle } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
 import { Icon } from "@/ui/Icon";
@@ -24,7 +25,7 @@ export default function Gallery({ load }: { load?: boolean }) {
   const [view, setView] = useState<"chat" | "terminal">("chat");
   const [on, setOn] = useState(true);
   const [text, setText] = useState("Make the line follow the accent");
-  const h = (s: string) => <Text style={[styles.h, { color: t.c.idle, fontFamily: t.font.uiMedium }]}>{s}</Text>;
+  const h = (s: string) => <Text style={[styles.h, { color: t.c.idle, fontWeight: "500" }]}>{s}</Text>;
   if (load) {
     return (
       <View style={[styles.grid, { backgroundColor: t.c.background }]} accessibilityLabel="Orb load test">
@@ -37,7 +38,7 @@ export default function Gallery({ load }: { load?: boolean }) {
       <View style={styles.row}>
         <Logo size={40} />
         <Logo size={40} working />
-        <Text style={[styles.title, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>harns · {t.name}</Text>
+        <Text style={[styles.title, { color: t.c.foreground, fontWeight: "600" }]}>harns · {t.name}</Text>
       </View>
       {h("Colours")}
       <View style={styles.row}>
@@ -53,7 +54,7 @@ export default function Gallery({ load }: { load?: boolean }) {
         ))}
       </View>
       {h("Type")}
-      <Text style={{ color: t.c.foreground, fontSize: 19, fontFamily: t.font.uiSemibold }}>harns — Screen title 19</Text>
+      <Text style={{ color: t.c.foreground, fontSize: 19, fontWeight: "600" }}>harns — Screen title 19</Text>
       <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>Explore-effort 0.10.0 — agent title 14.5</Text>
       <Text style={{ color: t.c.idle, fontSize: 12, fontFamily: t.font.ui }}>murmur · main · 17s · 528 tokens</Text>
       <Text style={{ color: t.c.foreground, fontSize: 12, fontFamily: t.font.mono }}>● Read(docs/STATE.md) ⎿ Read 214 lines</Text>
