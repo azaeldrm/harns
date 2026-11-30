@@ -24,9 +24,13 @@ wait_for() {
     s="$(snap 2>/dev/null)"
     if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; sleep 1; continue; fi
     dismiss_dialogs "${s}" && continue
-    if echo "${s}" | grep -qF "YouTube" && echo "${s}" | grep -qF "Gmail" && ! echo "${s}" | grep -qF "harns"; then
-      echo "note: the launcher was in front while waiting for \"${text}\"; reopening harns" >&2
-      open_app; sleep 3; continue
+    if echo "${s}" | grep -qF "YouTube" && echo "${s}" | grep -qF "Gmail"; then
+      # the launcher shows harns's own icon too, so ask which app is in front
+      local front; front="$(ad appstate 2>/dev/null | tr '\n' ' ')"
+      if ! echo "${front}" | grep -qF "${APP_ID}"; then
+        echo "note: harns wasn't in front while waiting for \"${text}\" (${front:0:160}); reopening it" >&2
+        open_app; sleep 3; continue
+      fi
     fi
     echo "${s}" | grep -qiF -- "${text}" && return 0
     sleep 2
