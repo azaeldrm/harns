@@ -34,6 +34,13 @@ object Notifications {
 
   fun notifyId(id: String) = id.hashCode() and 0x3fffffff
 
+  /**
+   * Each notification's own group. Android bundles an app's ungrouped notifications (One UI from two on) under a
+   * summary that shows whichever is on top, which buried a needs-you question under "watching"; a group per
+   * notification keeps every question in the shade on its own.
+   */
+  fun groupFor(channel: String, id: String) = "harns.$channel.$id"
+
   /** Posts (or replaces) notification `id`; `yes`/`no` are button labels, null for none. */
   fun post(ctx: Context, id: String, channel: String, title: String, body: String, link: String, yes: String?, no: String?) {
     val open = PendingIntent.getActivity(ctx, notifyId(id), Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(ctx.packageName),
@@ -47,6 +54,7 @@ object Notifications {
       .setPriority(if (channel == NEEDS_YOU) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE) // the lock screen shows that one needs you, not what it asks
       .setAutoCancel(true)
+      .setGroup(groupFor(channel, id))
       .setContentIntent(open)
     for ((key, label) in listOfNotNull(yes?.let { "yes" to it }, no?.let { "no" to it })) {
       val pi = PendingIntent.getBroadcast(ctx, notifyId(id) * 2 + if (key == "yes") 0 else 1,

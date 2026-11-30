@@ -109,6 +109,8 @@ class WatcherService : Service() {
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      // its own group: ungrouped, Android bundles it with needs-you notifications and shows this one on top
+      .setGroup(Notifications.groupFor(Notifications.WATCHING, "service"))
       .setContentIntent(open)
       .addAction(0, "Stop", stop)
       .build()
