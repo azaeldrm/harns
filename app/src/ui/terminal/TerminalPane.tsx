@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
 import { AttachSession } from "@/services/attach";
 import { useLink } from "@/services/use-link";
@@ -58,22 +58,25 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
         accessibilityLabel="Terminal"
       />
-      <View style={[styles.bar, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} accessibilityLabel="Key bar">
+      {/* one line of keys at their own width, scrolling sideways for the rest (the design: about six in view) */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
+        style={[styles.barScroll, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} contentContainerStyle={styles.bar} accessibilityLabel="Key bar">
         {KEYBAR.map((k) => {
           const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
           return (
             <Pressable key={k} onPress={() => onKey(k)} accessibilityRole="button" accessibilityLabel={`key ${k}`}
               style={[styles.key, { backgroundColor: on ? t.c.selected : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
-              <Text style={{ color: on ? t.c.accent : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
+              <Text numberOfLines={1} style={{ color: on ? t.c.accent : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", gap: 5, paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: 1, flexWrap: "nowrap" },
-  key: { minWidth: 30, height: 36, paddingHorizontal: 6, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 1 },
+  barScroll: { flexGrow: 0, borderTopWidth: 1 },
+  bar: { flexDirection: "row", gap: 6, paddingHorizontal: 8, paddingVertical: 8 },
+  key: { minWidth: 52, height: 36, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });

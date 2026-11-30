@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { dayGroups } from "@harns/core/model/sidebar/past-sessions.js";
 import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-controller";
-import { openKeys, pastView, resume, sidebarTerms } from "@/services/past-sessions";
+import { pastView, resume, runningLogs, sidebarTerms } from "@/services/past-sessions";
 import { links } from "@/services/links";
 import { spaceFor } from "@/services/new-agent";
 import { useMachines, useSessions, useTerminals } from "@/stores";
@@ -12,6 +12,7 @@ import { Chip } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { useTopInset } from "@/ui/insets";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
 const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode" };
@@ -31,6 +32,7 @@ type Item = { kind: "head"; label: string } | { kind: "row"; r: any } | { kind: 
 /** Past sessions (SPEC §5.7): kept per machine and searchable offline; tap one to reopen it where it ran. */
 export function PastScreen() {
   const t = useTheme();
+  const top = useTopInset();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,7 +52,8 @@ export function PastScreen() {
   const names = useMemo(() => Object.fromEntries(machines.map((m) => [m.id, m.name])), [machines]);
   const online = useMemo(() => new Set(Object.entries(states).filter(([, s]) => s?.state === "connected").map(([id]) => id)), [states]);
   const items = useMemo<Item[]>(() => {
-    const live = openKeys(Object.fromEntries(Object.entries(views).map(([k, v]) => [k, v.path])));
+    // sessions still running as agents: from the chats read here, else matched to their terminals
+    const live = runningLogs(kept, byMachine, views);
     const rows = pastView(kept, online, live, lk, sidebarTerms(byMachine), searchPast(q));
     const out: Item[] = [];
     for (const g of dayGroups(rows, Date.now())) {
@@ -119,7 +122,7 @@ export function PastScreen() {
 
   const anyReading = Object.values(reading).some(Boolean);
   return (
-    <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Past sessions">
+    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Past sessions">
       <View style={styles.bar}>
         <Text style={{ color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, flex: 1 }}>Past sessions</Text>
         <Pressable accessibilityLabel="Refresh" onPress={() => void refreshPast()} style={styles.ib}>
@@ -140,7 +143,7 @@ export function PastScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingTop: 34 },
+  screen: { flex: 1 },
   bar: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 18 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   search: { marginHorizontal: 16, marginTop: 4, marginBottom: 10, height: 44, borderRadius: 22, borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 },

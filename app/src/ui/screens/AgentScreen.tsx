@@ -21,6 +21,7 @@ import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
+import { useTopInset } from "@/ui/insets";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
@@ -30,6 +31,7 @@ const NONE: Attachment[] = [];
 
 export function AgentScreen() {
   const t = useTheme();
+  const top = useTopInset();
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
@@ -50,7 +52,7 @@ export function AgentScreen() {
     setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
     useAttachments.getState().takePaste(sessionKey);
   }, [pasted, sessionKey]);
-  if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
+  if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
   const v = agentView(term);
   const state = v.state;
   const conn = linkConn;
@@ -74,7 +76,7 @@ export function AgentScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
         <View style={{ flex: 1 }}>
@@ -119,7 +121,7 @@ export function AgentScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingTop: 34 },
+  screen: { flex: 1 },
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },

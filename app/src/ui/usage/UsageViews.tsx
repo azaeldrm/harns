@@ -9,6 +9,7 @@ import { useUsage } from "@/stores/usage";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { useTopInset } from "@/ui/insets";
 
 const ORDER = HARNESSES.map((h: { id: string }) => h.id);
 
@@ -52,6 +53,7 @@ function QuotaCard({ name, program, q }: { name: string; program: "claude-code" 
 /** The Usage tab (SPEC §7): today's fresh tokens, 14 days of stacked bars by harness with today outlined, quota cards. */
 export function UsageScreen() {
   const t = useTheme();
+  const top = useTopInset();
   const { days, colour, today } = useDays();
   const quota = useUsage((s) => s.quota);
   const at = useUsage((s) => s.at);
@@ -61,7 +63,7 @@ export function UsageScreen() {
   const used = new Set(days.flatMap((d: any) => Object.keys(d.harnesses)));
   const failed = Object.keys(errors).length;
   return (
-    <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="Usage">
+    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Usage">
       <View style={styles.bar}>
         <Text style={{ color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, flex: 1 }}>Usage</Text>
         <Pressable onPress={() => void refreshUsage()} accessibilityLabel="Refresh usage" style={styles.ib}><Icon name="restart" size={20} /></Pressable>
@@ -73,9 +75,13 @@ export function UsageScreen() {
         </Text>
         <View style={styles.stack} accessible accessibilityLabel="Last 14 days">
           {cols.map((c) => (
-            <View key={c.key} testID={c.today ? "bar-today" : `bar-${c.key}`} accessibilityLabel={`${c.key} ${formatTokens(c.total)}`}
-              style={[styles.col, c.today && { borderWidth: 1, borderColor: t.c.accent, borderRadius: 3, padding: 1 }]}>
+            <View key={c.key} testID={`bar-${c.key}`} accessibilityLabel={`${c.key} ${formatTokens(c.total)}`} style={styles.col}>
               {c.parts.map((p) => <View key={p.harness} testID={`part-${c.key}-${p.harness}`} style={{ height: `${p.share * 100}%`, backgroundColor: colour(p.harness), borderRadius: 2 }} />)}
+              {/* today's outline wraps its own bar (the design), not the column's full height */}
+              {c.today && (
+                <View testID="bar-today" pointerEvents="none"
+                  style={[styles.todayRing, { height: `${Math.min(1, c.parts.reduce((n, p) => n + p.share, 0)) * 100}%`, borderColor: t.c.accent }]} />
+              )}
             </View>
           ))}
         </View>
@@ -129,13 +135,14 @@ export function UsageStrip() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingTop: 34 },
+  screen: { flex: 1 },
   bar: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 18 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   pane: { paddingHorizontal: 18, paddingBottom: 24 },
   big: { fontSize: 34, fontWeight: "600", letterSpacing: -0.6 },
   stack: { flexDirection: "row", alignItems: "flex-end", gap: 6, height: 150, marginTop: 14, marginBottom: 6 },
   col: { flex: 1, height: "100%", flexDirection: "column-reverse", gap: 1 },
+  todayRing: { position: "absolute", left: -3, right: -3, bottom: -3, marginTop: -3, borderWidth: 1, borderRadius: 4, minHeight: 8 },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   li: { flexDirection: "row", alignItems: "center", gap: 5 },
   qcard: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },

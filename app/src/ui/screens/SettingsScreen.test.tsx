@@ -4,7 +4,8 @@ import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), router: { push: jest.fn() } }));
-jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn() }));
+jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn(async () => {}), watchPermissionsGranted: jest.fn(async () => true) }));
+const perms = jest.requireMock("@/services/watch-permissions");
 
 beforeEach(() => useSettings.getState().update({ ...DEFAULT_SETTINGS }));
 const press = async (v: any, label: string) => act(async () => fireEvent.press(v.getByLabelText(label)));
@@ -49,5 +50,18 @@ describe("Settings", () => {
     const v = await render(<SettingsScreen />);
     expect(v.getByLabelText("Lively").props.accessibilityState.selected).toBe(true);
     expect(v.getByLabelText("Monochrome").props.accessibilityState.selected).toBe(false);
+  });
+
+  it("offers the notification and background prompts only while one is missing (found on the S24)", async () => {
+    perms.watchPermissionsGranted.mockResolvedValue(true);
+    const granted = await render(<SettingsScreen />);
+    await act(async () => {});
+    expect(granted.queryByLabelText("Allow notifications and background")).toBeNull();
+    granted.unmount();
+    perms.watchPermissionsGranted.mockResolvedValue(false);
+    const missing = await render(<SettingsScreen />);
+    await act(async () => {});
+    expect(await missing.findByLabelText("Allow notifications and background")).toBeTruthy();
+    perms.watchPermissionsGranted.mockResolvedValue(true);
   });
 });

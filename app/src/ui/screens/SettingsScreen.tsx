@@ -1,8 +1,8 @@
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { askWatchPermissions } from "@/services/watch-permissions";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import { useMachines, useSettings } from "@/stores";
 import type { Settings } from "@/stores/settings";
@@ -10,6 +10,7 @@ import { PictureCard, Toggle } from "@/ui/components";
 import { Scene } from "@/ui/motion/Scene";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { themeFor, useTheme } from "@/ui/theme";
+import { useTopInset } from "@/ui/insets";
 
 const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "mono", label: "Monochrome" }, { key: "harns", label: "harns" }, { key: "lively", label: "Lively" }];
 const SCENES: { key: Settings["scene"]; label: string }[] = [{ key: "shark", label: "Sharks" }, { key: "sky", label: "Night sky" }, { key: "rain", label: "Rain" }];
@@ -60,6 +61,11 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
 /** Settings (SPEC §7, §8): colours, chat, notifications and the watcher, machines, about; every change applies at once. */
 export function SettingsScreen() {
   const t = useTheme();
+  const top = useTopInset();
+  // the prompts are offered only while one of them is missing; checked again whenever harns comes back to the front
+  const [granted, setGranted] = useState(true);
+  const recheck = useCallback(async () => setGranted(await watchPermissionsGranted()), []);
+  useEffect(() => { void recheck(); const sub = AppState.addEventListener("change", (st) => { if (st === "active") void recheck(); }); return () => sub.remove(); }, [recheck]);
   const s = useSettings();
   const set = s.update;
   const machines = useMachines((m) => m.machines);
@@ -71,6 +77,7 @@ export function SettingsScreen() {
   }, []));
   const h = (text: string) => <Text style={[styles.h5, { color: t.c.idle }]}>{text}</Text>;
   return (
+    <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
     <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} accessibilityLabel="Settings">
       <Text style={[styles.title, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>Settings</Text>
 
@@ -107,9 +114,11 @@ export function SettingsScreen() {
       <Row label="Watch at most">
         <Choices label="Watch at most" items={MAX_HOURS} value={s.watchMaxHours as (typeof MAX_HOURS)[number]} onChange={(v) => set({ watchMaxHours: v })} format={(v) => `${v}h`} />
       </Row>
-      <Pressable onPress={() => void askWatchPermissions()} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
-        <Text style={{ color: t.c.accent, fontSize: 13.5, paddingVertical: 10 }}>Allow notifications and running in the background…</Text>
-      </Pressable>
+      {!granted && (
+        <Pressable onPress={() => void askWatchPermissions().then(() => setTimeout(() => void recheck(), 1500))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
+          <Text style={{ color: t.c.accent, fontSize: 13.5, paddingVertical: 10 }}>Allow notifications and running in the background…</Text>
+        </Pressable>
+      )}
 
       {h("Usage")}
       <Row label="Usage under the tree"><Toggle label="Usage under the tree" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
@@ -124,11 +133,12 @@ export function SettingsScreen() {
         {machines.map((m) => <Text key={m.id} style={{ color: t.c.idle, fontSize: 12.5 }} accessibilityLabel={`hc on ${m.name}`}>{m.name}: hc {versions[m.id] ?? "—"}</Text>)}
       </View>
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, paddingTop: 56, paddingBottom: 40 },
+  body: { padding: 18, paddingTop: 22, paddingBottom: 40 },
   title: { fontSize: 20, marginBottom: 2 },
   h5: { marginTop: 18, marginBottom: 8, fontSize: 12, fontWeight: "500" },
   cards: { flexDirection: "row", gap: 8, marginVertical: 6 },
