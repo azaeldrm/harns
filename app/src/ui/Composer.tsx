@@ -7,11 +7,11 @@ import { useTheme } from "./theme";
 export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };
 
 /**
- * The box holds only what's typed: it grows a line at a time up to 5, then scrolls. Everything pressed sits on one row
- * under it, 34 px tall: the paperclip, the session's line (model, effort, mode, context) and send at the far right
- * (approved in the design deck, 2026-11-30).
+ * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
+ * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
+ * the right (approved in the design deck, 2026-11-30).
  */
-export const COMPOSER = { slot: 34, box: 44, line: 22, maxLines: 5 } as const;
+export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
 export function Composer({ text, onChangeText, onSend, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line }: {
   text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach: () => void; onRemove?: (name: string) => void; working?: boolean;
@@ -40,19 +40,21 @@ export function Composer({ text, onChangeText, onSend, onAttach, onRemove, worki
           ))}
         </View>
       )}
+      {/* one card: what's typed on top, its buttons inside it at the bottom (attach left; the session's, then send, right) */}
       <View testID="composer-box" style={[styles.box, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <TextInput testID="composer-input" value={text} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
           multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel="Message" />
-      </View>
-      <View testID="composer-row" style={styles.row}>
-        <Pressable testID="composer-attach" onPress={onAttach} accessibilityLabel="Attach" style={[styles.slot, { backgroundColor: t.c.surface, borderColor: t.c.border, borderWidth: 1 }]}>
-          <Icon name="paperclip" size={18} />
-        </Pressable>
-        {line ?? <View style={{ flex: 1 }} />}
-        <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : "Send"} disabled={!working && !canSend}
-          style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
-          <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 18} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />
-        </Pressable>
+        <View testID="composer-row" style={styles.row}>
+          <Pressable testID="composer-attach" onPress={onAttach} accessibilityLabel="Attach" style={styles.slot}>
+            <Icon name="paperclip" size={20} />
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          {line}
+          <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : "Send"} disabled={!working && !canSend}
+            style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
+            <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -62,10 +64,8 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, borderTopWidth: 1 },
   atts: { flexDirection: "row", gap: 8, paddingBottom: 8 },
   att: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1 },
-  box: { minHeight: COMPOSER.box, borderRadius: COMPOSER.box / 2, borderWidth: 1, paddingHorizontal: 16, justifyContent: "center" },
-  input: { minHeight: COMPOSER.box - 2, maxHeight: COMPOSER.line * COMPOSER.maxLines + 22, fontSize: 15, lineHeight: COMPOSER.line,
-    paddingTop: 10, paddingBottom: 10, paddingHorizontal: 0, textAlignVertical: "center" },
-  // the box's 8 px rhythm: 8 above the row, 8 between its items
-  row: { flexDirection: "row", alignItems: "center", gap: 8, height: COMPOSER.slot, marginTop: 8 },
+  box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
+  input: { maxHeight: COMPOSER.line * COMPOSER.maxLines + 12, fontSize: 15, lineHeight: COMPOSER.line, paddingTop: 2, paddingBottom: 8, paddingHorizontal: 12, textAlignVertical: "top" },
+  row: { flexDirection: "row", alignItems: "center", gap: 4, height: COMPOSER.slot },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });

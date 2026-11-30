@@ -11,16 +11,15 @@ describe("Composer", () => {
     ["wrapped", { text: "Why is the last trail's line clipped on my phone? ".repeat(3) }],
     ["with attachment", { text: "see this", attachments: [{ name: "shot.png", path: "~/x/shot.png" }] }],
     ["working", { text: "", working: true }],
-  ])("%s: the box holds only the text; paperclip and send sit on the row under it", async (_name, props) => {
+  ])("%s: one card holds the text and, under it, the row of round buttons", async (_name, props) => {
     const view = await render(<Composer {...base} {...props} />);
-    const box = view.getByTestId("composer-box"), row = view.getByTestId("composer-row");
-    expect(within(box).queryByTestId("composer-send")).toBeNull();
-    expect(within(box).queryByTestId("composer-attach")).toBeNull();
+    const box = view.getByTestId("composer-box"), row = within(box).getByTestId("composer-row");
+    expect(within(box).getByTestId("composer-input")).toBeTruthy();
     for (const id of ["composer-attach", "composer-send"]) {
       expect(within(row).getByTestId(id)).toBeTruthy();
       expect(flat(view.getByTestId(id)).height).toBe(COMPOSER.slot);
     }
-    expect(flat(view.getByTestId("composer-input")).maxHeight).toBe(COMPOSER.line * 5 + 22);
+    expect(flat(view.getByTestId("composer-input")).maxHeight).toBe(COMPOSER.line * 5 + 12);
   });
   it("puts the session's line between the paperclip and send", async () => {
     const { Text } = require("react-native");
