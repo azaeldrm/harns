@@ -11,6 +11,8 @@ android {
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
+    // keep sshlib's reflectively loaded crypto in any app that shrinks with R8 (see consumer-rules.pro)
+    consumerProguardFiles 'consumer-rules.pro'
   }
 }
 
