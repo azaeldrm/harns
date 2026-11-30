@@ -1,12 +1,24 @@
 import { createContext, memo, useContext, useMemo, useState } from "react";
-import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import Markdown from "react-native-markdown-display";
+import Markdown, { MarkdownIt } from "react-native-markdown-display";
+import { linkTarget, splitUrls } from "./links";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
 import { useSettings } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
+
+/** Markdown as the desktop reads it, with bare web addresses made links too. */
+export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
+
+/** Opens a link from chat: a web address in the browser, a file in Files (`onFile`); returns false (handled here). */
+export function openLink(url: string, onFile?: (path: string) => void): boolean {
+  const target = linkTarget(url);
+  if (target?.kind === "web") void Linking.openURL(target.url).catch(() => {});
+  else if (target?.kind === "file") onFile?.(target.path);
+  return false;
+}
 
 /** The machine the chat's session runs on, for fetching the images placed beside it. */
 export const ChatMachine = createContext<string | undefined>(undefined);
@@ -63,7 +75,11 @@ function UserBubble({ text }: { text: string }) {
   const t = useTheme();
   return (
     <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
-      <Text style={[styles.body, { color: t.c.foreground, fontFamily: t.font.ui }]} selectable>{text}</Text>
+      <Text style={[styles.body, { color: t.c.foreground, fontFamily: t.font.ui }]} selectable>
+        {splitUrls(text).map((p, i) => (p.url
+          ? <Text key={i} style={{ color: t.c.accent, textDecorationLine: "underline" }} onPress={() => openLink(p.url!)} accessibilityRole="link">{p.text}</Text>
+          : p.text))}
+      </Text>
     </View>
   );
 }
@@ -95,7 +111,7 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
   const files = linkedFiles(text);
   return (
     <View style={styles.assistant}>
-      <Markdown style={md as never}>{text}</Markdown>
+      <Markdown style={md as never} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>
       {files.length > 0 && (
         <View style={styles.files}>
           {files.map((f) => (
