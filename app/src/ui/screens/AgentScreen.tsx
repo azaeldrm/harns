@@ -13,6 +13,7 @@ import { useMachines, useSettings } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { activityLine, composeAction, restoreAfterFailure } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
+import { SessionRow } from "@/ui/chat/SessionRow";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
@@ -92,14 +93,16 @@ export function AgentScreen() {
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontWeight: "600" }}>{v.title}</Text>
-          <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}{view?.meta?.model ? ` · ${view.meta.model}` : ""}</Text>
+          <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}</Text>
         </View>
-        {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
         <Pressable accessibilityLabel="Files" onPress={() => router.push({ pathname: "/files", params: { machine, address } })} style={styles.ib}><Icon name="files" size={20} /></Pressable>
       </View>
       <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
         <Chip icon="folder" label={v.folder} />
         {state === "blocked" && <Chip label="Needs you" tone="needs" />}
+        <View style={{ flex: 1 }} />
+        {/* chat or terminal, at the row's end: the header keeps only the title, its machine and Files */}
+        {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
       </View>
       {mode === "terminal" ? (
         <TerminalPane machine={machine} address={address} />
@@ -132,7 +135,7 @@ export function AgentScreen() {
             }
           />
           </ChatMachine.Provider>
-          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} working={composeAction(state, text, attachments.length) === "interrupt"} />
+          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}
     </KeyboardAvoidingView>
@@ -143,7 +146,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  chips: { flexDirection: "row", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 14, paddingRight: 10, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12 },
   activity: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },

@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { COMPOSER, Composer } from "./Composer";
 
@@ -8,17 +8,24 @@ const flat = (el: { props: Record<string, unknown> }) => StyleSheet.flatten(el.p
 describe("Composer", () => {
   it.each([
     ["empty", { text: "" }],
-    ["one line", { text: "Make the line follow the accent" }],
     ["wrapped", { text: "Why is the last trail's line clipped on my phone? ".repeat(3) }],
     ["with attachment", { text: "see this", attachments: [{ name: "shot.png", path: "~/x/shot.png" }] }],
     ["working", { text: "", working: true }],
-  ])("%s: paperclip, text slot and send share one bottom edge", async (_name, props) => {
+  ])("%s: the box holds only the text; paperclip and send sit on the row under it", async (_name, props) => {
     const view = await render(<Composer {...base} {...props} />);
-    expect(flat(view.getByTestId("composer-row")).alignItems).toBe("flex-end");
-    for (const id of ["composer-attach", "composer-send"]) expect(flat(view.getByTestId(id)).height).toBe(COMPOSER.slot);
-    const input = flat(view.getByTestId("composer-input"));
-    expect(input.minHeight).toBe(COMPOSER.slot);
-    expect(input.maxHeight).toBe(COMPOSER.line * 5 + 18);
+    const box = view.getByTestId("composer-box"), row = view.getByTestId("composer-row");
+    expect(within(box).queryByTestId("composer-send")).toBeNull();
+    expect(within(box).queryByTestId("composer-attach")).toBeNull();
+    for (const id of ["composer-attach", "composer-send"]) {
+      expect(within(row).getByTestId(id)).toBeTruthy();
+      expect(flat(view.getByTestId(id)).height).toBe(COMPOSER.slot);
+    }
+    expect(flat(view.getByTestId("composer-input")).maxHeight).toBe(COMPOSER.line * 5 + 22);
+  });
+  it("puts the session's line between the paperclip and send", async () => {
+    const { Text } = require("react-native");
+    const view = await render(<Composer {...base} text="" line={<Text>Opus 5.5</Text>} />);
+    expect(within(view.getByTestId("composer-row")).getByText("Opus 5.5")).toBeTruthy();
   });
   it("send turns into stop while the agent works", async () => {
     const view = await render(<Composer {...base} text="" working />);
