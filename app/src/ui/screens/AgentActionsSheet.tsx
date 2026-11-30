@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { agentActions } from "@/services/agent-actions";
 import { links } from "@/services/links";
@@ -48,7 +49,7 @@ export function AgentActionsSheet() {
         <View style={styles.hd}>
           <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine}/${address}`} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: t.c.foreground, fontSize: 16, fontFamily: t.font.uiSemibold }} numberOfLines={1}>{v.title}</Text>
+            <Text style={{ color: t.c.foreground, fontSize: 16, fontWeight: "600" }} numberOfLines={1}>{v.title}</Text>
             <Text style={{ color: t.c.idle, fontSize: 12 }}>{v.program ?? "terminal"} · {m.name}</Text>
           </View>
         </View>

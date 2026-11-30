@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
 import { useLink } from "@/services/use-link";
@@ -67,11 +68,11 @@ export function NewAgentScreen() {
     <View style={[styles.screen, { backgroundColor: t.c.background }]} accessibilityLabel="New agent">
       <View style={styles.bar}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
-        <Text style={{ color: t.c.foreground, fontSize: 17, fontFamily: t.font.uiSemibold }}>New agent</Text>
+        <Text style={{ color: t.c.foreground, fontSize: 17, fontWeight: "600" }}>New agent</Text>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {t.name === "mono" ? <Orb state="shaping" size={76} /> : <Logo size={64} />}
-        <Text style={[styles.h, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>What should it work on?</Text>
+        <Text style={[styles.h, { color: t.c.foreground, fontWeight: "600" }]}>What should it work on?</Text>
         <View style={[styles.box, { borderColor: t.c.border, backgroundColor: t.c.surface }]}>
           <TextInput testID="field-task" accessibilityLabel="Task" value={text} onChangeText={setText} multiline placeholder="Describe the task…" placeholderTextColor={t.c.dim}
             style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} />

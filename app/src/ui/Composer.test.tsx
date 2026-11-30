@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { COMPOSER, Composer } from "./Composer";
 
@@ -45,6 +45,13 @@ describe("Composer attachments", () => {
   });
   it("a failed upload says it wasn't sent", async () => {
     const v = await render(<Composer {...base} attachments={[{ name: "big.mov", error: "too large" }]} />);
-    expect(v.getByLabelText("attachment big.mov").props.children).toBe("big.mov: not sent");
+    expect(v.getByLabelText("attachment big.mov").props.children).toBe("big.mov: not sent (too large)");
+  });
+  it("removes an attachment with its ×, but not one still sending", async () => {
+    const onRemove = jest.fn();
+    const v = await render(<Composer {...base} onRemove={onRemove} attachments={[{ name: "a.png", path: "/w/a.png" }, { name: "b.png", uploading: true }]} />);
+    fireEvent.press(v.getByLabelText("Remove a.png"));
+    expect(onRemove).toHaveBeenCalledWith("a.png");
+    expect(v.queryByLabelText("Remove b.png")).toBeNull();
   });
 });

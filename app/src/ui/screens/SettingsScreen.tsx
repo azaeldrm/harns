@@ -1,11 +1,12 @@
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import { useMachines, useSettings } from "@/stores";
-import type { Settings } from "@/stores/settings";
+import { UI_FONT_CHOICES, type Settings } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
 import { Scene } from "@/ui/motion/Scene";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
@@ -18,12 +19,12 @@ export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
 
-/** One row: a label (and hint) with its control on the right. */
-function Row({ label, hint, children, dim }: { label: string; hint?: string; children: ReactNode; dim?: boolean }) {
+/** One row: a label (and hint) with its control on the right, or below it when `stacked` (a longer set of choices). */
+function Row({ label, hint, children, dim, stacked }: { label: string; hint?: string; children: ReactNode; dim?: boolean; stacked?: boolean }) {
   const t = useTheme();
   return (
-    <View style={[styles.sw, { borderBottomColor: t.c.lineSoft, opacity: dim ? 0.4 : 1 }]}>
-      <View style={{ flex: 1, paddingRight: 12 }}>
+    <View style={[styles.sw, stacked && styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: dim ? 0.4 : 1 }]}>
+      <View style={stacked ? { paddingBottom: 8 } : { flex: 1, paddingRight: 12 }}>
         <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{label}</Text>
         {hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{hint}</Text> : null}
       </View>
@@ -79,7 +80,7 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
     <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} accessibilityLabel="Settings">
-      <Text style={[styles.title, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>Settings</Text>
+      <Text style={[styles.title, { color: t.c.foreground, fontWeight: "600" }]}>Settings</Text>
 
       {h("Colours")}
       <View style={styles.cards}>
@@ -103,7 +104,10 @@ export function SettingsScreen() {
           </PictureCard>
         ))}
       </View>
-      <Row label="Terminal font" hint="Also code in chats; the interface is Geist"><Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} /></Row>
+      <Row label="Interface font" hint="Every label, the tree and chat" stacked>
+        <Choices label="Interface font" items={UI_FONT_CHOICES} value={s.font} onChange={(v) => set({ font: v })} />
+      </Row>
+      <Row label="Terminal font" hint="Also code in chats"><Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} /></Row>
 
       {h("Notifications")}
       <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
@@ -146,6 +150,7 @@ const styles = StyleSheet.create({
   pv: { height: 74, borderRadius: 8, backgroundColor: "#080a0b", padding: 7, gap: 5, overflow: "hidden" },
   scene: { height: 54, borderRadius: 8, overflow: "hidden" },
   sw: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
-  choices: { flexDirection: "row", gap: 6 },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   choice: { height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 });

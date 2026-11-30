@@ -26,6 +26,7 @@
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "harns-share": "file:./modules/harns-share",
     "harns-ssh": "file:./modules/harns-ssh",
     "harns-terminal": "file:./modules/harns-terminal",
     "react": "19.3.0",
@@ -71,6 +72,7 @@
     ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",
+      "^harns-share$": "<rootDir>/src/testing/harns-share-mock.ts",
       "^harns-ssh$": "<rootDir>/src/testing/harns-ssh-mock.ts",
       "^harns-terminal$": "<rootDir>/src/testing/harns-terminal-mock.tsx"
     },

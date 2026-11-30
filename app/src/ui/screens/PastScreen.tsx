@@ -1,6 +1,7 @@
 import { useFocusEffect, router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { dayGroups } from "@harns/core/model/sidebar/past-sessions.js";
 import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-controller";
 import { pastView, resume, runningLogs, sidebarTerms } from "@/services/past-sessions";
@@ -124,7 +125,7 @@ export function PastScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Past sessions">
       <View style={styles.bar}>
-        <Text style={{ color: t.c.foreground, fontSize: 20, fontFamily: t.font.uiSemibold, flex: 1 }}>Past sessions</Text>
+        <Text style={{ color: t.c.foreground, fontSize: 20, fontWeight: "600", flex: 1 }}>Past sessions</Text>
         <Pressable accessibilityLabel="Refresh" onPress={() => void refreshPast()} style={styles.ib}>
           {anyReading ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
         </Pressable>

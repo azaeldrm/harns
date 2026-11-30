@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "@/ui/Text";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { useTheme } from "../theme";
 import { sceneArt, type SceneKind } from "./scene-art";

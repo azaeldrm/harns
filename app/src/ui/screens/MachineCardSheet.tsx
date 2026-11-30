@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import Svg, { Circle } from "react-native-svg";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { links } from "@/services/links";
@@ -30,7 +31,7 @@ export function MachineCardSheet() {
       <View style={[styles.card, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <View style={styles.hd}>
           <View style={[styles.disc, { backgroundColor: t.c.hover }]}><Icon name="server" size={16} /></View>
-          <View><Text style={{ color: t.c.foreground, fontSize: 16, fontFamily: t.font.uiSemibold }}>{m?.name}</Text>
+          <View><Text style={{ color: t.c.foreground, fontSize: 16, fontWeight: "600" }}>{m?.name}</Text>
             <Text style={{ color: t.c.idle, fontSize: 12 }}>{stats?.system || "…"}</Text></View>
         </View>
         <View style={styles.rings}>

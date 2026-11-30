@@ -1,28 +1,15 @@
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { links } from "@/services/links";
-import { shrinkPlan, upload, type Picked } from "@/services/uploads";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
+import { attachFile, prepareImage } from "@/services/attach-files";
+import type { Picked } from "@/services/uploads";
 import { useAttachments } from "@/stores/attachments";
 import { Icon, type IconName } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
-
-/** Shrinks an image over 250 KB (JPEG), else reads it as is; returns it as Base64. */
-async function prepareImage(uri: string, name: string, size: { bytes: number; width?: number; height?: number }): Promise<Picked> {
-  const plan = shrinkPlan(size);
-  if (plan) {
-    const ref = await ImageManipulator.manipulate(uri).resize({ width: plan.width }).renderAsync();
-    const out = await ref.saveAsync({ compress: plan.quality, format: SaveFormat.JPEG, base64: true });
-    const base64 = out.base64 ?? "";
-    return { name: name.replace(/\.\w+$/, "") + ".jpg", base64, bytes: Math.round((base64.length * 3) / 4), isImage: true };
-  }
-  const base64 = await new File(uri).base64();
-  return { name, base64, bytes: size.bytes, isImage: true };
-}
 
 /** The composer's paperclip: photos and screenshots, the camera, any file, or the clipboard; sent beside the agent with hc put. */
 export function AttachSheet() {
@@ -30,17 +17,8 @@ export function AttachSheet() {
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const key = `${machine}/${address}`;
   const send = async (p: Picked) => {
-    const { add, update } = useAttachments.getState();
-    add(key, { name: p.name, uploading: true, bytes: p.bytes });
     router.back();
-    try {
-      const conn = links.service(machine)?.conn;
-      if (!conn) throw new Error("not connected");
-      const r = await upload(conn, address, p);
-      update(key, p.name, { uploading: false, path: r.path, bytes: r.bytes });
-    } catch (e) {
-      update(key, p.name, { uploading: false, error: (e as Error).message });
-    }
+    await attachFile(machine, address, p);
   };
   const photos = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });

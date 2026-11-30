@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { useTheme } from "./theme";
 
@@ -8,8 +9,8 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * one bottom edge, so one line lines up exactly and more lines grow upward (approved in the visual revamp). */
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
-export function Composer({ text, onChangeText, onSend, onAttach, working, attachments = [], placeholder = "Reply…" }: {
-  text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach: () => void; working?: boolean;
+export function Composer({ text, onChangeText, onSend, onAttach, onRemove, working, attachments = [], placeholder = "Reply…" }: {
+  text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
 }) {
   const t = useTheme();
@@ -21,9 +22,14 @@ export function Composer({ text, onChangeText, onSend, onAttach, working, attach
           {attachments.map((a) => (
             <View key={a.name} style={[styles.att, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
               <Icon name="file" size={15} color={a.error ? t.c.blocked : undefined} />
-              <Text numberOfLines={1} accessibilityLabel={`attachment ${a.name}`} style={{ color: a.error ? t.c.blocked : a.uploading ? t.c.idle : t.c.foreground, fontSize: 12.5, fontFamily: t.font.uiMedium, maxWidth: 220 }}>
-                {a.error ? `${a.name}: not sent` : a.uploading ? `${a.name}…` : a.path ?? a.name}
+              <Text numberOfLines={1} accessibilityLabel={`attachment ${a.name}`} style={{ color: a.error ? t.c.blocked : a.uploading ? t.c.idle : t.c.foreground, fontSize: 12.5, fontWeight: "500", maxWidth: 220 }}>
+                {a.error ? `${a.name}: not sent (${a.error})` : a.uploading ? `${a.name}…` : a.path ?? a.name}
               </Text>
+              {onRemove && !a.uploading ? (
+                <Pressable onPress={() => onRemove(a.name)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${a.name}`}>
+                  <Icon name="x" size={14} />
+                </Pressable>
+              ) : null}
             </View>
           ))}
         </View>

@@ -3,6 +3,9 @@ import type { Backing } from "@/storage/backing";
 
 export type ColorTheme = "mono" | "harns" | "lively";
 export type Scene = "shark" | "sky" | "rain";
+/** The interface font: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
+export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
+export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
 
 export type Settings = {
   colors: ColorTheme;
@@ -10,8 +13,9 @@ export type Settings = {
   defaultView: "chat" | "terminal";
   animatedBackground: boolean;
   scene: Scene;
-  font: string;
-  /** The terminal's (and code's) monospace font; the interface is Geist. */
+  /** The interface font: every label, the tree and chat text. */
+  font: UiFont;
+  /** The terminal's (and code's) monospace font. */
   terminalFont: "Geist Mono" | "JetBrains Mono";
   notifyNeedsYou: boolean;
   notifyDone: boolean;
@@ -48,6 +52,8 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
     saved = {};
   }
   const initial = { ...DEFAULT_SETTINGS, ...pick(saved) };
+  // an interface font this version doesn't offer (an old "Chat font" value) falls back to Geist
+  if (!UI_FONT_CHOICES.includes(initial.font)) initial.font = DEFAULT_SETTINGS.font;
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {

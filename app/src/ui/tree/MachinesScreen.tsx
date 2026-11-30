@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "../Icon";
 import { Logo } from "../motion/Logo";
@@ -26,7 +27,7 @@ export function MachinesScreen() {
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Machines">
       <View style={styles.bar}>
         {t.name === "mono" ? <Orb state="listening" size={26} /> : <Logo size={26} working={working} />}
-        <Text style={[styles.brand, { color: t.c.foreground, fontFamily: t.font.uiSemibold }]}>harns</Text>
+        <Text style={[styles.brand, { color: t.c.foreground, fontWeight: "600" }]}>harns</Text>
         <View style={{ flex: 1 }} />
         <Pressable accessibilityLabel="Search" style={styles.ib}><Icon name="search" size={18} /></Pressable>
         <Pressable accessibilityLabel="New agent" onPress={() => router.push("/new")} style={styles.ib}><Icon name="plus" size={22} color={t.c.foreground} /></Pressable>
@@ -35,7 +36,7 @@ export function MachinesScreen() {
         <View style={styles.empty}>
           <Text style={{ color: t.c.idle, fontSize: 14, textAlign: "center" }}>No machines yet. Connect one to see its agents here.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Connect a machine" onPress={() => router.push("/connect")} style={[styles.btn, { backgroundColor: t.c.accent }]}>
-            <Text style={{ color: t.c.onAccent, fontFamily: t.font.uiSemibold, fontSize: 15 }}>Connect a machine</Text>
+            <Text style={{ color: t.c.onAccent, fontWeight: "600", fontSize: 15 }}>Connect a machine</Text>
           </Pressable>
         </View>
       ) : (
