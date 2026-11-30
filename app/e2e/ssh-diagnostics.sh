@@ -11,7 +11,12 @@ KEY_LINE="$(read_key)"
 KEY_FILE="$(mktemp)"; echo "${KEY_LINE} harns-debug" > "${KEY_FILE}"
 "${HARNS_ROOT}/scripts/dev-authorize-key.sh" --target homelab-compute "${KEY_FILE}" || fail "couldn't authorize the key"
 press_label "Link homelab-compute"
-wait_for "homelab-compute hc: hc 0." 60
+# the emulator's tunnel sometimes answers with something that isn't SSH ("server sent a too long line"); press again
+if ! wait_quiet "homelab-compute hc: hc 0." 45; then
+  echo "note: linking failed through the tunnel; pressing Link again" >&2
+  press_label "Link homelab-compute"
+  wait_for "homelab-compute hc: hc 0." 60
+fi
 shot "linked"
 # The key is the same after a restart (sealed seed, Keystore key)
 ad close "dev.azaeldrm.harns" >/dev/null 2>&1 || true
