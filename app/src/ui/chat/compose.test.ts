@@ -11,3 +11,12 @@ describe("composer (R11)", () => {
     expect(restoreAfterFailure("and the tests", "fix it")).toBe("fix it\nand the tests");
   });
 });
+
+describe("working line (found on the S24)", () => {
+  it("says what the agent is doing, as the desktop does", () => {
+    const { activityLine } = require("./compose");
+    expect(activityLine({ status: { state: "working", msg: "Reading /tmp/x.png" } })).toBe("Reading /tmp/x.png…");
+    expect(activityLine({ report: { msg: "Back to Chat; read key bar code…" }, status: { msg: "other" } })).toBe("Back to Chat; read key bar code…");
+    expect(activityLine({ status: { state: "working" } })).toBe("Working…");
+  });
+});

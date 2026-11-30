@@ -2,6 +2,7 @@ package dev.azaeldrm.harns.terminal
 
 import android.content.Context
 import android.graphics.Typeface
+import com.facebook.react.common.assets.ReactFontManager
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
@@ -47,8 +48,11 @@ class HarnsTerminalView(context: Context, appContext: AppContext) : ExpoView(con
 
   fun setFontSize(px: Int) = terminal.setTextSize(px)
 
+  /** A font the app loaded (expo-font registers them with React Native's font manager), else the system monospace. */
   fun setTypefaceName(name: String?) {
-    terminal.setTypeface(if (name.isNullOrBlank()) Typeface.MONOSPACE else Typeface.create(name, Typeface.NORMAL))
+    val face = if (name.isNullOrBlank()) null
+      else try { ReactFontManager.getInstance().getTypeface(name, Typeface.NORMAL, context.assets) } catch (_: Exception) { null }
+    terminal.setTypeface(face ?: Typeface.MONOSPACE)
   }
 
   /** harns's terminal palette: foreground, background, cursor and the 16 ANSI colours (#rrggbb). */

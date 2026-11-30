@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
@@ -10,7 +10,7 @@ import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useMachines, useSettings } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
-import { composeAction, restoreAfterFailure } from "@/ui/chat/compose";
+import { activityLine, composeAction, restoreAfterFailure } from "@/ui/chat/compose";
 import { Row } from "@/ui/chat/rows";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
@@ -44,6 +44,8 @@ export function AgentScreen() {
   const textRef = useRef(text);
   textRef.current = text;
   const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
+  const data = useMemo(() => [...rows].reverse(), [rows]);
+  const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   const sessionKey = `${machine}/${address}`;
   const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
   const pasted = useAttachments((s) => s.paste[sessionKey]);
@@ -52,7 +54,15 @@ export function AgentScreen() {
     setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
     useAttachments.getState().takePaste(sessionKey);
   }, [pasted, sessionKey]);
-  if (!term || !m) return <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent"><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></View>;
+  if (!term || !m) return (
+    // an agent that ended (or a notification for one that's gone): say so, with the way back
+    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
+      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+        <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+      </View>
+      <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
+    </View>
+  );
   const v = agentView(term);
   const state = v.state;
   const conn = linkConn;
@@ -96,16 +106,22 @@ export function AgentScreen() {
         <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
           {settings.animatedBackground && <Scene kind={settings.scene} lively={rows.length === 0} />}
           <FlatList
-            data={[...rows].reverse()}
+            data={data}
             inverted
             keyExtractor={(r: any) => r.key}
-            renderItem={({ item }) => <Row row={item} onFile={(path) => router.push({ pathname: "/files", params: { machine, address, path } })} />}
+            renderItem={({ item }) => <Row row={item} onFile={onFile} />}
+            // rows are memoised by their key (which digests their content); render in small batches, keep a short window
+            initialNumToRender={10}
+            maxToRenderPerBatch={6}
+            windowSize={9}
+            removeClippedSubviews
             contentContainerStyle={styles.list}
             accessibilityLabel="Conversation"
             ListHeaderComponent={
               <View>
                 {state === "working" && (
-                  <View style={styles.activity} accessibilityLabel="Working"><Spinner /><Text style={{ color: t.c.idle, fontSize: 13.5 }}>Working…</Text></View>
+                  // what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests")
+                  <View style={styles.activity} accessibilityLabel="Working"><Spinner /><Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activityLine(term)}</Text></View>
                 )}
                 {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
                 {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}

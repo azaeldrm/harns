@@ -16,4 +16,6 @@ android {
 
 dependencies {
   implementation "androidx.annotation:annotation:1.9.1"
+  // ReactFontManager: the fonts the app loads (Geist Mono, JetBrains Mono) by their family names
+  implementation "com.facebook.react:react-android"
 }

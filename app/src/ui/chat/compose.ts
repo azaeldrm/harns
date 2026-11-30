@@ -7,3 +7,9 @@ export function composeAction(state: string | undefined, text: string, attachmen
 export function restoreAfterFailure(current: string, sent: string): string {
   return current ? `${sent}\n${current}` : sent;
 }
+
+/** The working line: the agent's own activity message (its report, else its status message), as the desktop shows it. */
+export function activityLine(term: any): string {
+  const msg = String(term?.report?.msg ?? term?.status?.msg ?? "").trim();
+  return msg ? `${msg}…`.replace(/……$/, "…").replace(/\.\.\.…$/, "…") : "Working…";
+}

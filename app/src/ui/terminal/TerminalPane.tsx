@@ -4,12 +4,14 @@ import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
 import { AttachSession } from "@/services/attach";
 import { useLink } from "@/services/use-link";
 import { useTerminals } from "@/stores";
-import { useTheme } from "../theme";
+import { MONO_FONTS, useTheme } from "../theme";
+import { useSettings } from "@/stores";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 
 /** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
   const t = useTheme();
+  const terminalFont = useSettings((st) => st.terminalFont);
   const view = useRef<HarnsTerminalHandle>(null);
   const session = useRef<AttachSession | null>(null);
   // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
@@ -54,6 +56,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         style={{ flex: 1 }}
         theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
         fontSize={28}
+        fontFamily={MONO_FONTS[terminalFont]}
         onInput={(e) => onInput(e.nativeEvent.data)}
         onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
         accessibilityLabel="Terminal"

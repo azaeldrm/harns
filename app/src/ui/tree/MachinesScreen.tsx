@@ -8,6 +8,7 @@ import { useTheme } from "../theme";
 import { UsageStrip } from "../usage/UsageViews";
 import { MachineSection } from "./MachineTree";
 import { useBranches } from "./branches";
+import { useContextReader } from "./context";
 import { useTopInset } from "@/ui/insets";
 
 /** The Machines tab: every linked machine's agents, as harns's sidebar shows them, and New agent in the top bar. */
@@ -19,6 +20,7 @@ export function MachinesScreen() {
   const byMachine = useTerminals((s) => s.byMachine);
   const usagePlace = useSettings((s) => s.usagePlace);
   const branches = useBranches();
+  useContextReader();
   const working = Object.values(byMachine).some((m) => Object.values(m.terminals).some((x: any) => x?.status?.state === "working"));
   return (
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Machines">

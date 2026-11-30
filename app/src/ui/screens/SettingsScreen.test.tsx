@@ -17,7 +17,7 @@ describe("Settings", () => {
     ["Open agents as a chat", { openAsChat: false }],
     ["Default view Terminal", { defaultView: "terminal" }],
     ["Animated background", { animatedBackground: false }],
-    ["Chat font JetBrains Mono", { font: "JetBrains Mono" }],
+    ["Terminal font JetBrains Mono", { terminalFont: "JetBrains Mono" }],
     ["When an agent needs you", { notifyNeedsYou: false }],
     ["When an agent finishes", { notifyDone: true }],
     ["Stop watching after 10m", { watchIdleStopMin: 10 }],

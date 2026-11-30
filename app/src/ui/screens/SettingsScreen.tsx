@@ -14,7 +14,7 @@ import { useTopInset } from "@/ui/insets";
 
 const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "mono", label: "Monochrome" }, { key: "harns", label: "harns" }, { key: "lively", label: "Lively" }];
 const SCENES: { key: Settings["scene"]; label: string }[] = [{ key: "shark", label: "Sharks" }, { key: "sky", label: "Night sky" }, { key: "rain", label: "Rain" }];
-export const FONT_CHOICES = ["Inter", "JetBrains Mono"] as const;
+export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
 
@@ -103,7 +103,7 @@ export function SettingsScreen() {
           </PictureCard>
         ))}
       </View>
-      <Row label="Chat font"><Choices label="Chat font" items={FONT_CHOICES} value={(FONT_CHOICES as readonly string[]).includes(s.font) ? (s.font as (typeof FONT_CHOICES)[number]) : "Inter"} onChange={(v) => set({ font: v })} /></Row>
+      <Row label="Terminal font" hint="Also code in chats; the interface is Geist"><Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} /></Row>
 
       {h("Notifications")}
       <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
