@@ -110,10 +110,10 @@ function Pick({ label, onPress, disabled, keep, shrink, children }: { label: str
 }
 
 const styles = StyleSheet.create({
-  row: { flex: 1, flexDirection: "row", alignItems: "center", gap: 2, minWidth: 0 },
-  pick: { flexDirection: "row", alignItems: "center", gap: 4, height: 28, paddingHorizontal: 6, borderRadius: 14, minWidth: 0 },
+  row: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  pick: { flexDirection: "row", alignItems: "center", gap: 5, height: 28, paddingHorizontal: 4, borderRadius: 14, minWidth: 0 },
   txt: { fontSize: 12.5, flexShrink: 1 },
-  sp: { flex: 1, minWidth: 2 },
+  sp: { flex: 1, minWidth: 0 },
   left: { flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 4, flexShrink: 0 },
   scrim: { flex: 1, backgroundColor: "#0008" },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, paddingTop: 16, paddingBottom: 24 },

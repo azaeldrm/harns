@@ -45,7 +45,7 @@ export function Composer({ text, onChangeText, onSend, onAttach, onRemove, worki
           multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel="Message" />
       </View>
       <View testID="composer-row" style={styles.row}>
-        <Pressable testID="composer-attach" onPress={onAttach} accessibilityLabel="Attach" style={styles.slot}>
+        <Pressable testID="composer-attach" onPress={onAttach} accessibilityLabel="Attach" style={[styles.slot, { backgroundColor: t.c.surface, borderColor: t.c.border, borderWidth: 1 }]}>
           <Icon name="paperclip" size={18} />
         </Pressable>
         {line ?? <View style={{ flex: 1 }} />}
@@ -65,6 +65,7 @@ const styles = StyleSheet.create({
   box: { minHeight: COMPOSER.box, borderRadius: COMPOSER.box / 2, borderWidth: 1, paddingHorizontal: 16, justifyContent: "center" },
   input: { minHeight: COMPOSER.box - 2, maxHeight: COMPOSER.line * COMPOSER.maxLines + 22, fontSize: 15, lineHeight: COMPOSER.line,
     paddingTop: 10, paddingBottom: 10, paddingHorizontal: 0, textAlignVertical: "center" },
-  row: { flexDirection: "row", alignItems: "center", gap: 2, height: COMPOSER.slot, marginTop: 6 },
+  // the box's 8 px rhythm: 8 above the row, 8 between its items
+  row: { flexDirection: "row", alignItems: "center", gap: 8, height: COMPOSER.slot, marginTop: 8 },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });
