@@ -44,3 +44,15 @@ test("busy counts working and blocked agents across machines", () => {
   const m = { a: { terminals: { t1: { status: { state: "working" } }, t2: { status: { state: "idle" } } } }, b: { terminals: { t1: { status: { state: "blocked" } } } } };
   assert.equal(busyCount(m), 2);
 });
+
+test("after the cap, a busy agent doesn't start a fresh watch until the app is opened (R9)", () => {
+  const o = { idleStopMs: 600_000, maxMs: 4 * 3_600_000 };
+  let s = watcherStep(WATCHER_IDLE, { now: 0, active: false, busy: 1, ...o });
+  s = watcherStep(s, { now: o.maxMs, active: false, busy: 1, ...o });
+  assert.equal(s.reason, "max");
+  s = watcherStep(s, { now: o.maxMs + 15_000, active: false, busy: 1, ...o });
+  assert.equal(s.running, false);
+  s = watcherStep(s, { now: o.maxMs + 30_000, active: true, busy: 1, ...o });
+  s = watcherStep(s, { now: o.maxMs + 45_000, active: false, busy: 1, ...o });
+  assert.equal(s.running, true);
+});

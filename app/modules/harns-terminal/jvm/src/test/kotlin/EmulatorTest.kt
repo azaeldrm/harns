@@ -62,4 +62,12 @@ class EmulatorTest {
     assertEquals(listOf(40 to 10, 80 to 24), sizes)
     assertTrue(s.emulator.mColumns == 80 && s.emulator.mRows == 24)
   }
+
+  @Test fun pasteHonoursBracketedPasteMode() {
+    val s = session()
+    s.feed("\u001b[?2004h")
+    s.paste("echo one\necho two")
+    val out = sent.joinToString("") { String(it) }
+    assertEquals("\u001b[200~echo one\recho two\u001b[201~", out)
+  }
 }

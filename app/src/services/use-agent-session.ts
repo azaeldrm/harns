@@ -9,7 +9,7 @@ import { READ, SessionReader, sessionKey } from "./reading";
 export function useAgentSession(machineId: string, address: string) {
   const term = useTerminals((s) => s.byMachine[machineId]?.terminals?.[address]);
   const program = term ? programOf(term) : null;
-  const key = term ? sessionKey(address, term.created_ms) : "";
+  const key = term ? sessionKey(machineId, address, term.created_ms) : "";
   const view = useSessions((s) => (key ? s.byKey[key] : undefined));
   const reader = useRef<SessionReader | null>(null);
   const peers = useTerminals((s) => Object.values(s.byMachine[machineId]?.terminals ?? {}).filter((t: any) => programOf(t) === program).length - 1);

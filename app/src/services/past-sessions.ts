@@ -2,6 +2,7 @@ import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
 import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor } from "@harns/core/model/sidebar/past-sessions.js";
 import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
+import { parseSessionKey } from "./session-key";
 import type { Driver } from "@/storage/db";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
@@ -18,6 +19,11 @@ export async function readMachine(conn: Conn, machineId: string, kept: KeptPast,
   const r = await conn.call("machine.exec", { argv: ["python3", "-c", listProgram(PAST_B64), "100", String(sinceFor(kept, machineId))], timeout: 30 }, 40_000);
   const items = parseListing(decode(r?.stdout));
   return items ? keepListing(kept, machineId, items, now) : null;
+}
+
+/** Puts one machine's fresh read into what's kept now, leaving every other machine's entry as it is (reads run concurrently). */
+export function mergeMachine(current: KeptPast, read: KeptPast, machineId: string): KeptPast {
+  return read[machineId] ? { ...current, [machineId]: read[machineId] } : current;
 }
 
 /**
@@ -106,9 +112,20 @@ export function pastView(kept: KeptPast, online: Set<string>, open: Set<string>,
   });
 }
 
-/** Sessions open as agents now (left out of the list): each live terminal's session log, as the chat read it. */
+/** Sessions open as agents now (left out of the list): each live terminal's session log, as the chat read it. Keys are reading's `sessionKey`s. */
 export function openKeys(paths: Record<string, string | undefined>): Set<string> {
-  return new Set(Object.entries(paths).filter(([, p]) => p).map(([k, p]) => openKey(k.split("/")[0], p)));
+  return new Set(Object.entries(paths).flatMap(([k, p]) => { const at = parseSessionKey(k); return at && p ? [openKey(at.machineId, p)] : []; }));
+}
+
+/** Each live terminal's session log, as the chat read it, keyed the way the sidebar model keys terminals (`machine/address:created`). */
+export function knownPaths(views: Record<string, { path?: string }>, byMachine: Record<string, { terminals?: Record<string, any> }>) {
+  const out: Record<string, { path?: string }> = {};
+  for (const [key, v] of Object.entries(views)) {
+    const at = parseSessionKey(key);
+    const t = at && byMachine[at.machineId]?.terminals?.[at.address];
+    if (at && t && t.created_ms === at.createdMs && v.path) out[`${at.machineId}/${at.address}:${t.created_ms}`] = { path: v.path };
+  }
+  return out;
 }
 
 /** Notes which terminal started which (for folding sub-agents), and matches them to their session logs. */

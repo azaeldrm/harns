@@ -12,6 +12,8 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const t = useTheme();
   const view = useRef<HarnsTerminalHandle>(null);
   const session = useRef<AttachSession | null>(null);
+  // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
+  const size = useRef<{ cols: number; rows: number } | null>(null);
   const [mods, setMods] = useState<Modifiers>({ ctrl: false, alt: false });
   const modsRef = useRef(mods);
   modsRef.current = mods;
@@ -20,7 +22,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const conn = useLink(machine);
   useEffect(() => {
     if (!conn) return; // attach once the link is up (and again after it comes back)
-    const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) });
+    const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) }, undefined, size.current);
     session.current = s;
     void s.open();
     return () => { void s.close(); session.current = null; };
@@ -53,7 +55,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
         fontSize={28}
         onInput={(e) => onInput(e.nativeEvent.data)}
-        onResize={(e) => session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows)}
+        onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
         accessibilityLabel="Terminal"
       />
       <View style={[styles.bar, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} accessibilityLabel="Key bar">

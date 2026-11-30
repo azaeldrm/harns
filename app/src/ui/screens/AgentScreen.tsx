@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
@@ -10,6 +10,7 @@ import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useMachines, useSettings } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
+import { composeAction, restoreAfterFailure } from "@/ui/chat/compose";
 import { Row } from "@/ui/chat/rows";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
@@ -37,6 +38,9 @@ export function AgentScreen() {
   const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
+  // what's in the composer now, for a send that finishes after more was typed
+  const textRef = useRef(text);
+  textRef.current = text;
   const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
   const sessionKey = `${machine}/${address}`;
   const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
@@ -52,7 +56,7 @@ export function AgentScreen() {
   const conn = linkConn;
   const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
   const submit = async () => {
-    if (state === "working" && !text.trim()) { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
+    if (composeAction(state, text, attachments.length) === "interrupt") { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
     const landed = attachments.filter((a) => a.path).map((a) => a.path!);
     if (!conn || (!text.trim() && !landed.length)) return;
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
@@ -60,10 +64,11 @@ export function AgentScreen() {
     setText(""); setError(null);
     try {
       await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
-      drafts.set(`${machine}/${address}`, null);
+      drafts.set(`${machine}/${address}`, textRef.current || null); // keep anything typed while it was sending
       useAttachments.getState().clear(sessionKey);
     } catch (e) {
-      setText(sending); // never lose what was typed
+      // never lose what was typed: what was sent comes back, ahead of anything typed since
+      setText((cur) => { const next = restoreAfterFailure(cur, sending); drafts.set(`${machine}/${address}`, next); return next; });
       setError((e as { code?: string }).code === "blocked" ? "It's waiting on a question: answer it first." : "Couldn't send. Your message is still here.");
     }
   };
@@ -106,7 +111,7 @@ export function AgentScreen() {
               </View>
             }
           />
-          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={state === "working" && !text.trim()} />
+          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}
     </KeyboardAvoidingView>

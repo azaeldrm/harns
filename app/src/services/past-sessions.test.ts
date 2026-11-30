@@ -1,8 +1,9 @@
-import { keepListing } from "@harns/core/model/sidebar/past-sessions.js";
+import { keepListing, openKey } from "@harns/core/model/sidebar/past-sessions.js";
 import { migrate } from "@/storage/db";
 import { memoryBacking } from "@/storage/backing";
 import { nodeDriver } from "@/testing/node-sqlite";
-import { PastStore, pastView, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
+import { sessionKey as liveKey } from "./session-key";
+import { PastStore, knownPaths, mergeMachine, openKeys, pastView, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
 
 const H = 3_600_000;
 const items = [
@@ -63,5 +64,31 @@ describe("past sessions", () => {
     expect(resumeArgv(items[1], [])).toEqual(["codex", "resume", "x1"]);
     expect(resumeArgv(items[2], [])).toEqual(["pi", "--session", items[2].path]);
     expect(resumeArgv({ a: "opencode", id: "o1", path: "/x" }, [])).toEqual(["opencode", "--session", "o1"]);
+  });
+});
+
+describe("review fixes", () => {
+  it("live chat views key the same session Past and sub-agent matching expect (R2)", () => {
+    const byMachine = { m1: { terminals: { t1: { address: "t1", created_ms: 10 * H }, t2: { address: "t2", parent: "t1", created_ms: 3 * H } } } };
+    const views = { [liveKey("m1", "t1", 10 * H)]: { path: items[0].path }, [liveKey("m1", "t2", 3 * H)]: { path: items[2].path } };
+    expect(knownPaths(views, byMachine)).toEqual({ [`m1/t1:${10 * H}`]: { path: items[0].path }, [`m1/t2:${3 * H}`]: { path: items[2].path } });
+    // the running session is left out of Past
+    const open = openKeys(Object.fromEntries(Object.entries(views).map(([k, v]: any) => [k, v.path])));
+    expect(open.has(openKey("m1", items[0].path))).toBe(true);
+    const kept = keepListing({}, "m1", items, 20 * H) as KeptPast;
+    const rows = pastView(kept, new Set(["m1"]), open, {}, sidebarTerms(byMachine), null);
+    expect(rows.flatMap((r: any) => (r.kind === "group" ? [r.head, ...r.kids] : [r.s])).map((s: any) => s.id)).toEqual(["x1"]);
+  });
+
+  it("a stale view (a terminal re-created at the same address) doesn't match", () => {
+    expect(knownPaths({ [liveKey("m1", "t1", 5)]: { path: "/p" } }, { m1: { terminals: { t1: { address: "t1", created_ms: 6 } } } })).toEqual({});
+  });
+
+  it("two machines read at once both keep their sessions (R7)", () => {
+    const before = {} as KeptPast;
+    const a = keepListing(before, "m1", items.slice(0, 1), 20 * H) as KeptPast; // both reads started from `before`
+    const b = keepListing(before, "m2", items.slice(1, 2), 20 * H) as KeptPast;
+    const kept = mergeMachine(mergeMachine(before, a, "m1"), b, "m2");
+    expect(Object.keys(kept).sort()).toEqual(["m1", "m2"]);
   });
 });

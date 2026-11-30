@@ -30,6 +30,9 @@ export class MachineService {
   /** Whether `timer` is the background close (rather than a reconnect). */
   private closing = false;
   private state: TerminalsState = { seq: 0, terminals: {} };
+  /** Bumped by every attempt and by stop(): an attempt that is no longer the current one abandons itself. */
+  private gen = 0;
+  private connecting = false;
 
   constructor(private readonly open: OpenTransport, private readonly events: MachineEvents,
               private readonly clock = { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (t: any) => clearTimeout(t) }) {}
@@ -41,6 +44,8 @@ export class MachineService {
 
   stop() {
     this.stopped = true;
+    this.gen++;
+    this.connecting = false;
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = null;
     this.transport?.close();
@@ -62,7 +67,7 @@ export class MachineService {
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.timer = null;
     this.closing = false;
-    if (!this.conn) this.start();
+    if (!this.conn && !this.connecting) this.start();
   }
 
   /** The watcher holds (or lets go of) this link; let go while in the background, it closes in a minute as usual. */
@@ -75,39 +80,50 @@ export class MachineService {
   }
 
   private async connect() {
+    if (this.connecting) return;
+    const gen = ++this.gen;
+    this.connecting = true;
+    // a new link starts with a clean event parser: a half line from the last link must not prefix this one's first event
+    this.lineBuf = "";
+    this.dec = new TextDecoder();
     this.events.onState("connecting");
     let conn: HcConnection | null = null;
     let dead = false; // this attempt's transport closed: abandon the attempt wherever it is
+    const stale = () => dead || gen !== this.gen;
+    let transport: Transport | null = null;
     try {
-      const transport = await this.open({
+      transport = await this.open({
         onData: (b) => conn?.receive(b),
-        onClosed: (reason) => { dead = true; if (this.transport === transport || !conn) this.lost(reason); },
+        onClosed: (reason) => { dead = true; if (gen === this.gen) this.lost(reason); },
       });
-      if (dead || this.stopped) { transport.close(); return; }
+      if (stale() || this.stopped) { transport.close(); if (gen === this.gen) this.connecting = false; return; }
       this.transport = transport;
       conn = new HcConnection(transport);
       this.conn = conn;
       const hello = await conn.hello();
-      if (dead) return;
+      if (stale()) return;
       const missing = NEEDED.filter((f) => !hello.features?.includes(f));
       if (hello.generation !== 1 || missing.length) {
         this.events.onState("incompatible", `hc ${hello.version}: needs ${missing.join(", ") || "protocol generation 1"}`);
         this.stopped = true;
+        this.connecting = false;
         this.transport.close();
         return;
       }
       this.events.onHello?.(hello);
       const sub = await conn.open("events.subscribe", {}, {
         onData: (bytes: Uint8Array) => this.onEvents(bytes),
-        onClose: () => this.lost("events closed"),
+        onClose: () => { if (gen === this.gen) this.lost("events closed"); },
       });
-      if (dead) return;
+      if (stale()) return;
+      this.connecting = false;
       this.state = fromSnapshot(sub.result);
       this.attempt = 0;
       this.events.onTerminals(this.state);
       this.events.onState("connected");
     } catch (e) {
-      if (!dead) this.lost((e as { code?: string; kind?: string }).code ?? (e as { kind?: string }).kind ?? "error");
+      if (!stale()) this.lost((e as { code?: string; kind?: string }).code ?? (e as { kind?: string }).kind ?? "error");
+      else if (gen !== this.gen) transport?.close();
     }
   }
 
@@ -121,22 +137,26 @@ export class MachineService {
       const line = this.lineBuf.slice(0, nl);
       this.lineBuf = this.lineBuf.slice(nl + 1);
       if (!line.trim()) continue;
-      const msg = JSON.parse(line);
-      if (msg.method === "event" && msg.params) { this.state = applyEvent(this.state, msg.params); changed = true; }
+      let msg: any;
+      try { msg = JSON.parse(line); } catch { continue; } // a malformed line is dropped, never thrown out of the native callback
+      if (msg?.method === "event" && msg.params) { this.state = applyEvent(this.state, msg.params); changed = true; }
     }
     if (changed) this.events.onTerminals(this.state);
   }
 
   private lost(reason: string) {
+    this.connecting = false;
     if (this.stopped) return;
     if (reason === "host_key_changed" || reason === "auth_failed") {
       this.stopped = true;
       this.events.onState(reason === "host_key_changed" ? "incompatible" : "offline", reason);
       return;
     }
-    const conn = this.conn;
+    const conn = this.conn, transport = this.transport;
     this.conn = null; // detach first: failing it notifies the events stream, which reports the loss again
     this.transport = null;
+    this.gen++; // whatever this attempt was still awaiting is abandoned
+    transport?.close(); // release the SSH link: a lost hc stream can leave the session open
     conn?.fail();
     if (this.timer) return; // a reconnect is already scheduled for this loss
     const wait = BACKOFF_S[Math.min(this.attempt, BACKOFF_S.length - 1)];

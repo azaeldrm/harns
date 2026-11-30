@@ -36,4 +36,20 @@ describe("QuestionCard", () => {
     await act(async () => { fireEvent.press(view.getAllByLabelText(/^option /)[0]); });
     expect(conn.call.mock.calls.some((c) => c[0] === "terminal.keys")).toBe(false);
   });
+
+  it("after answering, the next question of a multi-step prompt can be answered (R10)", async () => {
+    const next = screen.replace("Do you want to proceed?", "Do you want to make this edit?");
+    let pressed = false; // the screen shows the next question once the first is answered
+    const conn = { call: jest.fn(async (method: string, _params?: unknown) => { if (method === "terminal.keys") { pressed = true; return {}; } return method === "terminal.read" ? { text: pressed ? next : screen } : {}; }) };
+    jest.useFakeTimers();
+    try {
+      const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" />);
+      await act(async () => {});
+      await act(async () => { fireEvent.press(view.getAllByLabelText(/^option /)[0]); });
+      await act(async () => { jest.advanceTimersByTime(1600); });
+      await act(async () => {});
+      expect(view.getByText("Do you want to make this edit?")).toBeTruthy();
+      expect(view.getAllByLabelText(/^option /)[0].props.accessibilityState?.disabled ?? false).toBe(false);
+    } finally { jest.useRealTimers(); }
+  });
 });

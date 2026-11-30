@@ -38,26 +38,32 @@ export class HcConnection {
   /** The handshake; resolves with hc's hello result (generation, version, core, framed, methods, features). */
   async hello(params = {}) {
     const id = this.nextId++;
-    const reply = this.wait(id, "hello");
+    // framed is switched while the reply is parsed: frames right behind it in the same chunk decode as frames
+    const reply = this.wait(id, "hello", this.timeoutMs, (result) => { this.framed = Boolean(result?.framed); });
     this.transport.write(new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id, method: "hello", params: { generation: 1, framed: true, ...params } }) + "\n"));
     const result = await reply;
     this.framed = Boolean(result?.framed);
     return result;
   }
 
-  call(method, params = {}, timeoutMs = this.timeoutMs) {
+  /** `onResult(result)` runs synchronously while the reply is parsed, before any later frame is dispatched. */
+  call(method, params = {}, timeoutMs = this.timeoutMs, onResult = null) {
     const id = this.nextId++;
-    const reply = this.wait(id, method, timeoutMs);
+    const reply = this.wait(id, method, timeoutMs, onResult);
     this.transport.write(encodeFrame(0, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", id, method, params })));
     return reply;
   }
 
   /** Opens a stream (terminal.attach, events.subscribe); `handlers`: { onData(bytes), onClose(reason), credit: "auto"|"manual" }. */
   async open(method, params, handlers) {
-    const result = await this.call(method, params);
+    // the channel is registered while hc's reply is parsed: its first DATA frame can share a chunk with the reply,
+    // and waiting for the await to resume would drop it (and never credit it)
+    let ch = null;
+    const result = await this.call(method, params, this.timeoutMs, (r) => {
+      ch = { id: r.channel, handlers, closing: null };
+      this.channels.set(r.channel, ch);
+    });
     const id = result.channel;
-    const ch = { id, handlers, closing: null };
-    this.channels.set(id, ch);
     const send = (kind, payload) => this.transport.write(encodeFrame(id, kind, payload));
     return {
       result,
@@ -76,10 +82,10 @@ export class HcConnection {
     };
   }
 
-  wait(id, method, timeoutMs = this.timeoutMs) {
+  wait(id, method, timeoutMs = this.timeoutMs, onResult = null) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(id); reject(Object.assign(new Error(`${method} timed out`), { kind: "timeout" })); }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve, reject, timer, onResult });
     });
   }
 
@@ -89,7 +95,7 @@ export class HcConnection {
     this.pending.delete(msg.id);
     clearTimeout(p.timer);
     if (msg.error) p.reject(Object.assign(new Error(msg.error.message), { kind: msg.error.data?.kind ?? "error", code: msg.error.code, data: msg.error.data }));
-    else p.resolve(msg.result);
+    else { p.onResult?.(msg.result); p.resolve(msg.result); }
   }
 
   onFrame({ channel, kind, payload }) {

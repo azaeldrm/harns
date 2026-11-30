@@ -1,5 +1,6 @@
 package dev.azaeldrm.harns.ssh
 
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -49,7 +50,8 @@ object Notifications {
       .setContentIntent(open)
     for ((key, label) in listOfNotNull(yes?.let { "yes" to it }, no?.let { "no" to it })) {
       val pi = PendingIntent.getBroadcast(ctx, notifyId(id) * 2 + if (key == "yes") 0 else 1,
-        Intent(ctx, NotificationActionReceiver::class.java).setAction(ACTION).putExtra("id", id).putExtra("action", key).putExtra("link", link),
+        Intent(ctx, NotificationActionReceiver::class.java).setAction(ACTION).putExtra("id", id).putExtra("action", key).putExtra("link", link)
+          .putExtra("channel", channel).putExtra("title", title),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
       b.addAction(NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true).build())
     }
@@ -60,14 +62,19 @@ object Notifications {
   fun cancel(ctx: Context, id: String) = NotificationManagerCompat.from(ctx).cancel(notifyId(id))
 }
 
-/** Yes / No from a needs-you notification: answered by the running app, or, if it isn't running, opens the chat. */
+/**
+ * Yes / No from a needs-you notification: answered by the running app. The buttons require unlock (minSdk 31), and the
+ * receiver also refuses while the phone is locked. If harns isn't running, Android 12+ won't let a receiver open an
+ * activity (notification trampolines), so the notification is re-posted without buttons: tapping it opens the chat.
+ */
 class NotificationActionReceiver : BroadcastReceiver() {
   override fun onReceive(ctx: Context, intent: Intent) {
     val id = intent.getStringExtra("id") ?: return
     val action = intent.getStringExtra("action") ?: return
+    if (ctx.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true) return
     val handler = Notifications.onAction
     if (handler != null) { handler(id, action); return }
-    Notifications.cancel(ctx, id)
-    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(intent.getStringExtra("link") ?: "harns://")).setPackage(ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    Notifications.post(ctx, id, intent.getStringExtra("channel") ?: Notifications.NEEDS_YOU, intent.getStringExtra("title") ?: "harns",
+      "Open harns to answer", intent.getStringExtra("link") ?: "harns://", null, null)
   }
 }

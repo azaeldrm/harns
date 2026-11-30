@@ -29,6 +29,7 @@ function fakeHc(features = ["framed", "attach", "events", "status"]) {
   return {
     open, opened,
     drop: (reason = "network") => events!.onClosed(reason),
+    pushRaw: (text: string) => events!.onData(encodeFrame(3, KIND.DATA, text)),
     push: (event: object) => events!.onData(encodeFrame(3, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", method: "event", params: event }) + "\n")),
   };
 }
@@ -117,5 +118,65 @@ describe("MachineService", () => {
     jest.advanceTimersByTime(BACKGROUND_CLOSE_MS);
     expect(states.at(-1)).toBe("offline");
     jest.useRealTimers();
+  });
+
+  describe("review fixes (R4)", () => {
+    it("a lost link closes its transport", async () => {
+      const hc = fakeHc();
+      let closed = 0;
+      const open: OpenTransport = async (e) => { const t = await hc.open(e); return { ...t, close: () => { closed++; } }; };
+      const clock = { setTimeout: () => 0 as any, clearTimeout: () => {} };
+      const svc = new MachineService(open, { onState: () => {}, onTerminals: () => {} }, clock);
+      svc.start();
+      await settle();
+      hc.drop("network");
+      expect(closed).toBe(1);
+    });
+
+    it("foregrounding while an attempt is opening doesn't start a second one", async () => {
+      const releases: Array<() => void> = [];
+      const hc = fakeHc();
+      const open: OpenTransport = async (e) => { await new Promise<void>((r) => { releases.push(r); }); return hc.open(e); };
+      const svc = new MachineService(open, { onState: () => {}, onTerminals: () => {} });
+      svc.start();
+      svc.foreground();
+      svc.foreground();
+      releases.forEach((r) => r());
+      await settle();
+      expect(releases.length).toBe(1);
+      svc.stop();
+    });
+
+    it("an attempt that outlives stop() closes what it opened and doesn't connect", async () => {
+      let release: () => void = () => {};
+      const hc = fakeHc();
+      let closed = 0;
+      const open: OpenTransport = async (e) => { await new Promise<void>((r) => { release = r; }); const t = await hc.open(e); return { ...t, close: () => { closed++; } }; };
+      const states: string[] = [];
+      const svc = new MachineService(open, { onState: (s) => states.push(s), onTerminals: () => {} });
+      svc.start();
+      svc.stop();
+      release();
+      await settle();
+      expect(closed).toBe(1);
+      expect(states).not.toContain("connected");
+    });
+
+    it("a half event line from a lost link doesn't prefix the next link's events, and a bad line is dropped", async () => {
+      const hc = fakeHc();
+      let terms: Record<string, any> = {};
+      const clock = { setTimeout: (fn: () => void) => setTimeout(fn, 0), clearTimeout: (t: any) => clearTimeout(t) };
+      const svc = new MachineService(hc.open, { onState: () => {}, onTerminals: (t) => { terms = t.terminals; } }, clock);
+      svc.start();
+      await settle();
+      // a cut-off line, then the link drops
+      hc.pushRaw('{"jsonrpc":"2.0","method":"ev');
+      hc.drop("network");
+      await settle();
+      expect(() => hc.pushRaw("not json\n")).not.toThrow();
+      hc.push({ type: "created", terminal: "t2", seq: 2, data: { address: "t2", created_ms: 3 } });
+      expect(Object.keys(terms).sort()).toEqual(["t1", "t2"]);
+      svc.stop();
+    });
   });
 });

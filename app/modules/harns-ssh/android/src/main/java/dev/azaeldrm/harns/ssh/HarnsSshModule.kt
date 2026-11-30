@@ -95,7 +95,10 @@ class HarnsSshModule : Module() {
 
     // Debug builds use this to prove a secret never reached disk: how many files under the app's data dir contain it.
     AsyncFunction("debugScanDataDir") { needle: String ->
-      val root = appContext.reactContext?.dataDir ?: return@AsyncFunction -1
+      val ctx = appContext.reactContext ?: return@AsyncFunction -1
+      // only in debuggable builds: a release build never scans its own data dir for a caller
+      if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return@AsyncFunction -1
+      val root = ctx.dataDir
       val bytes = needle.toByteArray()
       root.walkTopDown().filter { it.isFile && it.length() < 32L * 1024 * 1024 }.count { f ->
         val data = try { f.readBytes() } catch (_: Exception) { ByteArray(0) }

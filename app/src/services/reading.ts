@@ -3,6 +3,7 @@ import { PROGRAMS } from "@harns/core/model/agents.js";
 import { applyRead, blankSession, compressedReader, parseReader, readerArgs, readerProgram } from "@harns/core/model/chat/session.js";
 import type { Driver } from "@/storage/db";
 import { loadCached, saveRead } from "./transcript-cache";
+import { sessionKey } from "./session-key";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
@@ -12,7 +13,7 @@ export const READ = new Set(["claude-code", "codex", "pi", "opencode"]);
 /** How often the session on screen is read again (agent-chat's cadence). */
 export const ON_SCREEN_MS = 1500;
 
-export const sessionKey = (address: string, createdMs: number) => `${address}@${createdMs}`;
+export { sessionKey, parseSessionKey } from "./session-key";
 const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); };
 
 /** The `python3 -c` command that runs the bundled reader once for `t`, from where its session was last read. */
@@ -27,18 +28,22 @@ export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; h
  */
 export class SessionReader {
   readonly key: string;
+  private readonly cacheKey: string;
   private session = blankSession();
   private timer: ReturnType<typeof setInterval> | null = null;
   private inFlight = false;
   private again = false;
+  private closed = false;
 
   constructor(private readonly t: ReadTarget, private readonly conn: () => Conn | undefined, private readonly db: Driver | null,
               private readonly onUpdate: (s: { messages: any[]; note: string; clipped: boolean; meta: any; path: string; reading: boolean; error?: string }) => void) {
-    this.key = sessionKey(t.address, t.createdMs);
+    this.key = sessionKey(t.machineId, t.address, t.createdMs);
+    // the transcript cache keeps its own per-machine key (unchanged, so cached transcripts survive)
+    this.cacheKey = `${t.address}@${t.createdMs}`;
   }
 
   open() {
-    const cached = this.db ? loadCached(this.db, this.t.machineId, this.key) : null;
+    const cached = this.db ? loadCached(this.db, this.t.machineId, this.cacheKey) : null;
     if (cached) {
       this.session = blankSession(cached.path, cached.hint);
       applyRead(this.session, { path: cached.path, hint: cached.hint, offset: cached.offset, leaf: cached.leaf, reset: true, need: false, meta: cached.meta, note: "", added: cached.entries });
@@ -51,9 +56,11 @@ export class SessionReader {
   /** hc reported a change in this terminal (status, turn, title): read now. */
   poke() { void this.read(); }
 
-  close() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  /** Stops reading; a read still on its way when the view closes saves and shows nothing. */
+  close() { this.closed = true; if (this.timer) clearInterval(this.timer); this.timer = null; }
 
   async read(): Promise<boolean> {
+    if (this.closed) return false;
     if (this.inFlight) { this.again = true; return false; }
     const conn = this.conn();
     if (!conn) return false;
@@ -61,18 +68,19 @@ export class SessionReader {
     try {
       const s = this.session;
       const r = await conn.call("machine.exec", { argv: readerArgv(this.t, { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf }), timeout: 20 }, 25_000);
+      if (this.closed) return false;
       const update = parseReader(decode(r?.stdout));
       if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });
       const changed = applyRead(s, update);
-      if (this.db && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.key, update);
+      if (this.db && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.cacheKey, update);
       if (changed) this.emit(false);
       return changed;
     } catch (e) {
-      this.emit(false, (e as Error).message);
+      if (!this.closed) this.emit(false, (e as Error).message);
       return false;
     } finally {
       this.inFlight = false;
-      if (this.again) { this.again = false; void this.read(); }
+      if (this.again && !this.closed) { this.again = false; void this.read(); }
     }
   }
 

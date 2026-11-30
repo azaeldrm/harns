@@ -48,7 +48,7 @@ export function transition(before: string | undefined, after: string | undefined
  * Posts and clears notifications as agents change state, while the app isn't in the foreground; answers Yes / No from
  * them through the same path as the in-app card.
  */
-class Notifier {
+export class Notifier {
   private last = new Map<string, string | undefined>();
   private posted = new Map<string, { machine: string; address: string; program: string | null; expect?: string }>();
   private started = false;
@@ -88,6 +88,8 @@ class Notifier {
     const conn = links.service(mid)?.conn;
     const program = programOf(t);
     const prompt = conn ? await Promise.race([readPrompt(conn, t.address, program).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]) : null;
+    // the agent may have moved on while its prompt was read (answered elsewhere, or it unblocked): post nothing then
+    if (this.last.get(`${mid}/${t.address}`) !== "blocked") return;
     const n = needsYouNotice(mid, name, t, prompt);
     if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier post ${n.id} "${n.title}" yes/no ${Boolean(n.yes)}`);
     this.post(n, mid, t);
