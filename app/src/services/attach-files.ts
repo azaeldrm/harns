@@ -2,6 +2,7 @@ import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { links } from "@/services/links";
 import { shrinkPlan, upload, MAX_IMAGE_BYTES, type Picked } from "@/services/uploads";
+import { keepSent } from "@/services/sent-images";
 import { useAttachments } from "@/stores/attachments";
 
 /** Shrinks an image over 250 KB (JPEG), else reads it as is; returns it as Base64. Without a width, it's measured first. */
@@ -31,6 +32,7 @@ export async function attachFile(machine: string, address: string, p: Picked): P
     if (!conn) throw new Error("not connected");
     const r = await upload(conn, address, p);
     update(key, p.name, { uploading: false, path: r.path, bytes: r.bytes });
+    if (p.isImage) void keepSent(machine, r.path, p.base64); // its message shows it without fetching it back
   } catch (e) {
     update(key, p.name, { uploading: false, error: (e as Error).message });
   }
