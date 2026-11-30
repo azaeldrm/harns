@@ -32,7 +32,9 @@ export function mix(a: string, b: string, share: number): string {
   return "#" + x.map((v, i) => Math.round(v * share + y[i] * (1 - share)).toString(16).padStart(2, "0")).join("");
 }
 
-export const FONTS = { ui: "Inter_400Regular", uiMedium: "Inter_500Medium", uiSemibold: "Inter_600SemiBold", mono: "JetBrainsMono_400Regular" };
+export const FONTS = { ui: "Geist_400Regular", uiMedium: "Geist_500Medium", uiSemibold: "Geist_600SemiBold", mono: "GeistMono_400Regular" };
+/** The loaded font for each Terminal font choice (Settings), used by the terminal and code in chat. */
+export const MONO_FONTS = { "Geist Mono": "GeistMono_400Regular", "JetBrains Mono": "JetBrainsMono_400Regular" } as const;
 
 export function themeFor(name: ColorTheme): Theme {
   const t = themes.themes[name] ?? themes.themes.mono;

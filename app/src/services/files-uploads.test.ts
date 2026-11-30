@@ -29,3 +29,24 @@ describe("uploads", () => {
     expect(withAttachments(null, ["/tmp/hc/a.png"], "why?")).toBe("/tmp/hc/a.png why?");
   });
 });
+
+describe("Files from the S24 walkthrough", () => {
+  const { parseDiff, parseListing } = require("./files");
+  it("diff lines carry their old and new line numbers", () => {
+    const hunks = parseDiff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -10,3 +10,3 @@ fn\n keep\n-old\n+new\n keep2\n");
+    expect(hunks[0].lines).toEqual([
+      { kind: " ", text: "keep", old: 10, new: 10 },
+      { kind: "-", text: "old", old: 11 },
+      { kind: "+", text: "new", new: 11 },
+      { kind: " ", text: "keep2", old: 12, new: 12 },
+    ]);
+  });
+  it("a folder lists folders first, without .git", () => {
+    expect(parseListing("/srv/x/", "b.md\n.git/\nsrc/\na.txt\n.github/\n")).toEqual([
+      { name: ".github", path: "/srv/x/.github", dir: true },
+      { name: "src", path: "/srv/x/src", dir: true },
+      { name: "a.txt", path: "/srv/x/a.txt", dir: false },
+      { name: "b.md", path: "/srv/x/b.md", dir: false },
+    ]);
+  });
+});

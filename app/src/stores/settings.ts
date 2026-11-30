@@ -11,6 +11,8 @@ export type Settings = {
   animatedBackground: boolean;
   scene: Scene;
   font: string;
+  /** The terminal's (and code's) monospace font; the interface is Geist. */
+  terminalFont: "Geist Mono" | "JetBrains Mono";
   notifyNeedsYou: boolean;
   notifyDone: boolean;
   watchIdleStopMin: number;
@@ -25,7 +27,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultView: "chat",
   animatedBackground: true,
   scene: "shark",
-  font: "Inter",
+  font: "Geist",
+  terminalFont: "Geist Mono",
   notifyNeedsYou: true,
   notifyDone: false,
   watchIdleStopMin: 5,

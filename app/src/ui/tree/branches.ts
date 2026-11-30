@@ -33,7 +33,7 @@ export function useBranches() {
   const terminals = useTerminals((s) => s.byMachine);
   useEffect(() => {
     const tick = () => {
-      for (const [m, st] of Object.entries(terminals)) {
+      for (const [m, st] of Object.entries(useTerminals.getState().byMachine)) { // the current terminals, not the first render's
         const dirs = [...new Set(Object.values(st.terminals).map((t: any) => t?.foreground?.cwd ?? t?.cwd).filter(Boolean))] as string[];
         void readBranches(m, dirs);
       }

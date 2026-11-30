@@ -1,4 +1,5 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
+import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold } from "@expo-google-fonts/geist";
+import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import { useFonts } from "expo-font";
 import { useEffect } from "react";
@@ -17,7 +18,7 @@ import { ThemeProvider, themeFor } from "@/ui/theme";
 /** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
 export default function RootLayout() {
   const colors = useSettings((s) => s.colors);
-  const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, JetBrainsMono_400Regular });
+  const [fontsLoaded] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, GeistMono_400Regular, JetBrainsMono_400Regular });
   const bg = themeFor(colors).c.background;
   useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); }, []);
   if (!fontsLoaded) return null;
