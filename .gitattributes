@@ -1,0 +1,11 @@
+# ─── Line endings ───
+# Shell scripts run on Linux and macOS: LF on every checkout.
+*.sh text eol=lf
+# core is copied byte for byte into the desktop mods and hashed by staleness checks: LF on every checkout, so a
+# Windows build matches a Linux one.
+core/readers/** text eol=lf
+core/scripts/** text eol=lf
+core/hc/** text eol=lf
+core/bundles/** text eol=lf
+# The vendored thinking-orbs engine (as under harns-layout's vendor folders): kept byte for byte, no conversion.
+core/orbs/thinking-orbs/** -text linguist-vendored

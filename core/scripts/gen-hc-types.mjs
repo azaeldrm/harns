@@ -1,9 +1,10 @@
 // Turns hc's OpenRPC schema (core/hc/hc-schema.json, from `hc schema`) into core/hc/hc-api.generated.d.ts:
 // each method's params and result as TypeScript, plus the component schemas. `--check` fails if the file is stale.
 // Refresh the schema after an hc upgrade: hc schema > core/hc/hc-schema.json && node core/scripts/gen-hc-types.mjs
+import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const schema = JSON.parse(readFileSync(`${root}hc/hc-schema.json`, "utf8"));
 const out = `${root}hc/hc-api.generated.d.ts`;
 

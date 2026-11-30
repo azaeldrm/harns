@@ -15,7 +15,7 @@ describe("routes", () => {
   ])("%s renders %s", async (url, label) => {
     const view = await renderRouter(APP, { initialUrl: url });
     expect((await view.findAllByLabelText(label)).length).toBeGreaterThan(0);
-  });
+  }, 20_000); // the first route pays the cold load of every screen module (over 5 s on a slower Windows laptop)
 
   it("the diagnostics route renders in debug builds", async () => {
     const view = await renderRouter(APP, { initialUrl: "/dev/diagnostics" });
