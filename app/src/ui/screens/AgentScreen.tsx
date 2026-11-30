@@ -12,7 +12,7 @@ import { Kept } from "@/storage/kept";
 import { useMachines, useSettings } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { activityLine, composeAction, restoreAfterFailure } from "@/ui/chat/compose";
-import { Row } from "@/ui/chat/rows";
+import { ChatMachine, Row } from "@/ui/chat/rows";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
@@ -106,6 +106,7 @@ export function AgentScreen() {
       ) : (
         <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
           {settings.animatedBackground && <Scene kind={settings.scene} lively={rows.length === 0} />}
+          <ChatMachine.Provider value={machine}>
           <FlatList
             data={data}
             inverted
@@ -130,6 +131,7 @@ export function AgentScreen() {
               </View>
             }
           />
+          </ChatMachine.Provider>
           <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}

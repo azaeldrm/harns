@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -76,6 +77,7 @@ class HarnsShareModule : Module() {
     } catch (_: Exception) {}
     name = name.replace(Regex("[/\\\\\u0000]"), "_").ifBlank { "shared" }
     val mime = ctx.contentResolver.getType(uri)
+    name = named(name, mime)
     if (size > MAX_BYTES) return mapOf("name" to name, "mime" to mime, "bytes" to size.toDouble(), "error" to "too large")
     return try {
       val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
@@ -89,6 +91,16 @@ class HarnsShareModule : Module() {
     } catch (_: Exception) {
       mapOf("name" to name, "mime" to mime, "error" to "unreadable")
     }
+  }
+
+  /**
+   * A name an agent can tell apart: some providers (Samsung's gallery) give only a media id ("1000243597"), so a bare
+   * number becomes "photo-…" / "file-…", and a name without an extension gets the one its type has.
+   */
+  private fun named(name: String, mime: String?): String {
+    val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+    val base = if (name.matches(Regex("\\d+"))) "${if (mime?.startsWith("image/") == true) "photo" else "file"}-$name" else name
+    return if (ext != null && !base.contains('.')) "$base.$ext" else base
   }
 
   companion object {

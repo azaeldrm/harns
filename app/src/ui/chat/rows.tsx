@@ -1,19 +1,63 @@
-import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { createContext, memo, useContext, useMemo, useState } from "react";
+import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { Icon, type IconName } from "../Icon";
+import { useSentImage } from "@/services/sent-images";
 import { useSettings } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 
+/** The machine the chat's session runs on, for fetching the images placed beside it. */
+export const ChatMachine = createContext<string | undefined>(undefined);
+
 /** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
 export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
-  if (row.kind === "message") return row.role === "user" ? <UserBubble text={row.text} /> : <Assistant text={row.text} onFile={onFile} />;
+  if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} /> : <Assistant text={row.text} onFile={onFile} />;
   if (row.kind === "tools") return <Steps calls={row.calls} />;
   if (row.kind === "stats") return <Stats row={row} />;
   return null;
 }, (a, b) => a.row.key === b.row.key && a.onFile === b.onFile); // a row's key digests its content
+
+/** The person's message: its images above it (as the desktop), then the bubble. */
+function UserMessage({ text, images }: { text: string; images?: string[] }) {
+  if (!images?.length) return <UserBubble text={text} />;
+  return (
+    <View style={styles.sent}>
+      <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
+      {text ? <UserBubble text={text} /> : null}
+    </View>
+  );
+}
+
+/** An image placed beside the agent: its preview (tap for the whole image), else a chip with its name. */
+function SentImage({ path }: { path: string }) {
+  const t = useTheme();
+  const uri = useSentImage(useContext(ChatMachine), path);
+  const [open, setOpen] = useState(false);
+  const name = path.split(/[\\/]/).pop() || "Pasted image";
+  if (uri === null) return (
+    <View style={[styles.imgChip, { backgroundColor: t.c.raised }]} accessibilityLabel={`image ${name}`}>
+      <Icon name="image" size={14} />
+      <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 12.5, maxWidth: 200 }}>{name}</Text>
+    </View>
+  );
+  return (
+    <>
+      <Pressable onPress={() => uri && setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={`image ${name}`}
+        style={[styles.thumb, { backgroundColor: t.c.raised, borderColor: t.c.border }]}>
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      </Pressable>
+      {open && uri ? (
+        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
+          <Pressable style={styles.viewer} onPress={() => setOpen(false)} accessibilityLabel="Close image">
+            <Image source={{ uri }} style={styles.full} resizeMode="contain" />
+          </Pressable>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
 
 function UserBubble({ text }: { text: string }) {
   const t = useTheme();
@@ -98,6 +142,12 @@ function Stats({ row }: { row: { secs: number | null; out: number; tps: number |
 }
 
 const styles = StyleSheet.create({
+  sent: { alignItems: "flex-end", gap: 8, marginVertical: 6 },
+  thumbs: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, maxWidth: "86%" },
+  thumb: { width: 120, height: 120, borderRadius: 12, borderWidth: 1, overflow: "hidden" },
+  imgChip: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8 },
+  viewer: { flex: 1, backgroundColor: "#000e", justifyContent: "center" },
+  full: { width: "100%", height: "100%" },
   user: { alignSelf: "flex-end", maxWidth: "86%", borderRadius: 18, borderBottomRightRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14, marginVertical: 6 },
   body: { fontSize: 14.5, lineHeight: 21 },
   assistant: { marginVertical: 4 },
