@@ -6,3 +6,9 @@ mods/**/vendor/** -text linguist-vendored linguist-generated
 
 # Shell scripts run on Linux and macOS, so they keep LF line endings on every checkout.
 *.sh text eol=lf
+
+# Built copies of core files that check out LF (the root .gitattributes): LF here too, or a Windows build marks them
+# modified after every package.py run.
+layouts/**/readers/** text eol=lf
+mods/**/readers/** text eol=lf
+layouts/**/machine-sidebar/past_sessions.py text eol=lf
