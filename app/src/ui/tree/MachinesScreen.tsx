@@ -29,7 +29,6 @@ export function MachinesScreen() {
         {t.name === "mono" ? <Orb state="listening" size={26} /> : <Logo size={26} working={working} />}
         <Text style={[styles.brand, { color: t.c.foreground, fontWeight: "600" }]}>harns</Text>
         <View style={{ flex: 1 }} />
-        <Pressable accessibilityLabel="Search" style={styles.ib}><Icon name="search" size={18} /></Pressable>
         <Pressable accessibilityLabel="New agent" onPress={() => router.push("/new")} style={styles.ib}><Icon name="plus" size={22} color={t.c.foreground} /></Pressable>
       </View>
       {machines.length === 0 ? (
