@@ -33,3 +33,12 @@ test("the session model: a notice is a row of its own, a sent message keeps its 
   assert.deepEqual([sent.kind, sent.role, sent.text, sent.from.name], ["message", "user", "Done", "sdk57-impl"]);
   assert.equal(lastUserMessage(s.messages), mine, "a notice or another agent's message isn't the person's latest");
 });
+
+test("a transcript kept from before (raw <hc> text) reads the same once applied", () => {
+  const s = blankSession();
+  applyRead(s, { path: "p", reset: true, added: [
+    { kind: "message", role: "user", phase: "", text: "<hc>t1pm exited (signal 1). Read: hc read t1pm</hc>" },
+    { kind: "message", role: "user", phase: "", text: '<hc from="t3h">steer</hc>' },
+  ], note: "" });
+  assert.deepEqual(s.messages.map((m) => [m.kind, m.text, m.from?.address ?? null]), [["notice", "t1pm exited (signal 1)", null], ["message", "steer", "t3h"]]);
+});
