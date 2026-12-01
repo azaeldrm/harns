@@ -1,5 +1,6 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo } from "react";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { useEffect, useMemo } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { HARNESSES, dailyUsage, formatTokens } from "@harns/core/model/token-usage.js";
@@ -10,7 +11,6 @@ import { useUsage } from "@/stores/usage";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
-import { useTopInset } from "@/ui/insets";
 
 const ORDER = HARNESSES.map((h: { id: string }) => h.id);
 
@@ -51,56 +51,55 @@ function QuotaCard({ name, program, q }: { name: string; program: "claude-code" 
   );
 }
 
-/** The Usage tab (SPEC §7): today's fresh tokens, 14 days of stacked bars by harness with today outlined, quota cards. */
-export function UsageScreen() {
+/** Usage as a sheet over the tree (long-press the strip): today's fresh tokens, 14 days of stacked bars by harness with
+ * today outlined, and the quota cards; it rises to fit them and swipes down like the machine card. */
+export function UsageSheet() {
   const t = useTheme();
-  const top = useTopInset();
   const { days, colour, today } = useDays();
   const quota = useUsage((s) => s.quota);
   const at = useUsage((s) => s.at);
   const errors = useUsage((s) => s.errors);
-  useFocusEffect(useCallback(() => { if (!at || Date.now() - at > 60_000) void refreshUsage(); }, [at]));
+  useEffect(() => { if (!at || Date.now() - at > 60_000) void refreshUsage(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cols = bars(days, ORDER);
   const used = new Set(days.flatMap((d: any) => Object.keys(d.harnesses)));
   const failed = Object.keys(errors).length;
   return (
-    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Usage">
+    <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} contentContainerStyle={styles.pane} accessibilityLabel="Usage">
       <View style={styles.bar}>
-        <Text style={{ color: t.c.foreground, fontSize: 20, fontWeight: "600", flex: 1 }}>Usage</Text>
+        <Text style={{ color: t.c.foreground, fontSize: 18, fontWeight: "600", flex: 1 }}>Usage</Text>
         <Pressable onPress={() => void refreshUsage()} accessibilityLabel="Refresh usage" style={styles.ib}><Icon name="restart" size={20} /></Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.pane}>
-        <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Today, every machine</Text>
-        <Text style={[styles.big, { color: t.c.foreground }]} accessibilityLabel="Today's tokens">
-          {formatTokens(today?.fresh ?? 0)} <Text style={{ fontSize: 14, fontWeight: "400", color: t.c.idle }}>fresh tokens</Text>
-        </Text>
-        <View style={styles.stack} accessible accessibilityLabel="Last 14 days">
-          {cols.map((c) => (
-            <View key={c.key} testID={`bar-${c.key}`} accessibilityLabel={`${c.key} ${formatTokens(c.total)}`} style={styles.col}>
-              {c.parts.map((p) => <View key={p.harness} testID={`part-${c.key}-${p.harness}`} style={{ height: `${p.share * 100}%`, backgroundColor: colour(p.harness), borderRadius: 2 }} />)}
-              {/* today's outline wraps its own bar (the design), not the column's full height */}
-              {c.today && (
-                <View testID="bar-today" pointerEvents="none"
-                  style={[styles.todayRing, { height: `${Math.min(1, c.parts.reduce((n, p) => n + p.share, 0)) * 100}%`, borderColor: t.c.accent }]} />
-              )}
-            </View>
-          ))}
-        </View>
-        <View style={styles.legend}>
-          {HARNESSES.filter((h: any) => used.has(h.id)).map((h: any) => (
-            <View key={h.id} style={styles.li}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colour(h.id) }} /><Text style={{ color: t.c.idle, fontSize: 11.5 }}>{h.name}</Text></View>
-          ))}
-        </View>
-        <QuotaCard name="Claude Code" program="claude-code" q={quota.Claude} />
-        <QuotaCard name="Codex" program="codex" q={quota.Codex} />
-        {failed ? <Text style={{ color: t.c.dim, fontSize: 12, marginTop: 12 }}>Showing the last reading for {failed} machine{failed === 1 ? "" : "s"} that didn't answer.</Text> : null}
-        {!at && <ActivityIndicator color={t.c.idle} style={{ marginTop: 16 }} />}
-      </ScrollView>
-    </View>
+      <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Today, every machine</Text>
+      <Text style={[styles.big, { color: t.c.foreground }]} accessibilityLabel="Today's tokens">
+        {formatTokens(today?.fresh ?? 0)} <Text style={{ fontSize: 14, fontWeight: "400", color: t.c.idle }}>fresh tokens</Text>
+      </Text>
+      <View style={styles.stack} accessible accessibilityLabel="Last 14 days">
+        {cols.map((c) => (
+          <View key={c.key} testID={`bar-${c.key}`} accessibilityLabel={`${c.key} ${formatTokens(c.total)}`} style={styles.col}>
+            {c.parts.map((p) => <View key={p.harness} testID={`part-${c.key}-${p.harness}`} style={{ height: `${p.share * 100}%`, backgroundColor: colour(p.harness), borderRadius: 2 }} />)}
+            {/* today's outline wraps its own bar (the design), not the column's full height */}
+            {c.today && (
+              <View testID="bar-today" pointerEvents="none"
+                style={[styles.todayRing, { height: `${Math.min(1, c.parts.reduce((n, p) => n + p.share, 0)) * 100}%`, borderColor: t.c.accent }]} />
+            )}
+          </View>
+        ))}
+      </View>
+      <View style={styles.legend}>
+        {HARNESSES.filter((h: any) => used.has(h.id)).map((h: any) => (
+          <View key={h.id} style={styles.li}><View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: colour(h.id) }} /><Text style={{ color: t.c.idle, fontSize: 11.5 }}>{h.name}</Text></View>
+        ))}
+      </View>
+      <QuotaCard name="Claude Code" program="claude-code" q={quota.Claude} />
+      <QuotaCard name="Codex" program="codex" q={quota.Codex} />
+      {failed ? <Text style={{ color: t.c.dim, fontSize: 12, marginTop: 12 }}>Showing the last reading for {failed} machine{failed === 1 ? "" : "s"} that didn't answer.</Text> : null}
+      {!at && <ActivityIndicator color={t.c.idle} style={{ marginTop: 16 }} />}
+    </ScrollView>
   );
 }
 
-/** Under the tree: today's tokens, the 14 days as small columns (today in the accent), and both quotas at a glance. */
+/** Under the tree: today's tokens, the 14 days as small columns (today in the accent), and both quotas at a glance;
+ * a long press (with a haptic tick) opens the full reading as a sheet. */
 export function UsageStrip() {
   const t = useTheme();
   const { days, today } = useDays();
@@ -108,7 +107,8 @@ export function UsageStrip() {
   const top = Math.max(1, ...days.map((d: any) => d.fresh));
   const fiveHourLeft = (x?: Quota) => (x && !x.error ? percentLeft(x.fiveHour) : null);
   return (
-    <View style={[styles.strip, { borderTopColor: t.c.lineSoft }]} accessibilityLabel="Usage strip">
+    <Pressable onLongPress={openUsage} delayLongPress={350} accessibilityRole="button" accessibilityLabel="Usage strip" accessibilityHint="Long press for usage details"
+      style={[styles.strip, { borderTopColor: t.c.lineSoft }]}>
       <View style={{ gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="coins" size={14} /><Text style={{ color: t.c.idle, fontSize: 13, fontWeight: "500" }}>Usage</Text></View>
         <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Tokens today">{formatTokens(today?.fresh ?? 0)} today</Text>
@@ -131,13 +131,18 @@ export function UsageStrip() {
           );
         })}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
+function openUsage() {
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  router.push("/usage");
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  bar: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 18 },
+  sheet: { flex: 1, paddingTop: 8 },
+  bar: { height: 48, flexDirection: "row", alignItems: "center" },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   pane: { paddingHorizontal: 18, paddingBottom: 24 },
   big: { fontSize: 34, fontWeight: "600", letterSpacing: -0.6 },
