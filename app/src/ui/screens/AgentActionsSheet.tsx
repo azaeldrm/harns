@@ -8,6 +8,7 @@ import { age } from "@harns/core/model/time.js";
 import * as Clipboard from "expo-clipboard";
 import { views } from "@/ui/terminal/views";
 import { agentActions } from "@/services/agent-actions";
+import { refreshPast } from "@/services/past-controller";
 import { links } from "@/services/links";
 import { useMachines, useTerminals } from "@/stores";
 import { Icon, type IconName } from "@/ui/Icon";
@@ -52,7 +53,10 @@ export function AgentActionsSheet() {
     close: () => {
       const plan = actionOf("close", { address, name: v.title }, {}) as { confirm?: { title: string; detail: string } };
       Alert.alert(plan.confirm?.title ?? `Close ${v.title}?`, plan.confirm?.detail ?? "", [
-        { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: run(act?.close) }]);
+        { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: run(async () => {
+          await act?.close(useTerminals.getState().byMachine[machine]?.terminals ?? {});
+          void refreshPast(machine); // it lists under Past now it isn't running
+        }) }]);
     },
   };
   const rows = groups.map((g: any[]) => g.filter((it) => doIt[it.id]).map((it) => ({ id: it.id, icon: it.glyph as IconName, label: String(it.label).replace(/…$/, ""), danger: Boolean(it.danger), onPress: doIt[it.id] })));

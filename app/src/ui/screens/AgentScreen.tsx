@@ -69,6 +69,12 @@ export function AgentScreen() {
     setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
     useAttachments.getState().takePaste(sessionKey);
   }, [pasted, sessionKey]);
+  // closed while open (it and its terminal removed): the chat closes too, back to where it was opened from
+  const hadTerm = useRef(false);
+  useEffect(() => {
+    if (term) { hadTerm.current = true; return; }
+    if (hadTerm.current) { hadTerm.current = false; if (router.canGoBack()) router.back(); else router.replace("/"); }
+  }, [term]);
   if (!term || !m) return (
     // an agent that ended (or a notification for one that's gone): say so, with the way back
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
