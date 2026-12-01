@@ -2,6 +2,7 @@ import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold } from "@expo-goog
 import { GeistMono_400Regular, GeistMono_500Medium, GeistMono_600SemiBold } from "@expo-google-fonts/geist-mono";
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_600SemiBold } from "@expo-google-fonts/jetbrains-mono";
 import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -15,8 +16,13 @@ import { startUsage } from "@/services/usage-controller";
 import { askWatchPermissionsOnce } from "@/services/watch-permissions";
 import { watcher } from "@/services/watcher";
 import { useSettings } from "@/stores";
+import { Splash } from "@/ui/motion/Splash";
 import { ShareSheet } from "@/ui/screens/ShareSheet";
 import { ThemeProvider, themeFor } from "@/ui/theme";
+
+// Android's still splash stays until the animated one is drawn over it (fonts loaded), so there's no blank frame
+SplashScreen.preventAutoHideAsync().catch(() => {});
+const hideNativeSplash = () => { SplashScreen.hide(); };
 
 /** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
 export default function RootLayout() {
@@ -47,6 +53,7 @@ export default function RootLayout() {
           <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
         </Stack>
         <ShareSheet />
+        <Splash onShown={hideNativeSplash} />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

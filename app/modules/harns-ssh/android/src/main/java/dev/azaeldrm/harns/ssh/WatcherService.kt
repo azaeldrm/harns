@@ -104,6 +104,7 @@ class WatcherService : Service() {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     return NotificationCompat.Builder(this, Notifications.WATCHING)
       .setSmallIcon(R.drawable.harns_notification)
+      .setColor(Notifications.ICON_GRAY)
       .setContentTitle(watchingTitle(state.machines))
       .setContentText("Tells you when an agent needs you")
       .setOngoing(true)

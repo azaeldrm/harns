@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react-native";
 import { AccessibilityInfo, Text } from "react-native";
-import { bobPose, fadePose } from "./logo-keyframes";
+import { bobPose, fadePose, introPose, INTRO_STAGGER } from "./logo-keyframes";
+import { Splash, SPLASH, SPLASH_FADE_MS, SPLASH_MS } from "./Splash";
 import { ink, loopFor, presetFor } from "./orb-model";
 import { SCENES, sceneArt } from "./scene-art";
 import { useMotion } from "./useMotion";
@@ -17,6 +18,24 @@ describe("motion", () => {
   it("logo bob: each panel peaks 18 units up half a period after its delay", () => {
     expect(bobPose(-1000 + 1500, 0).dy).toBeCloseTo(-18, 3);
     expect(bobPose(-1000, 0).dy).toBeCloseTo(0, 5);
+  });
+  it("logo intro: every panel starts flat, then each rises in turn back to front", () => {
+    for (let i = 0; i < 5; i++) expect(introPose(0, i).dy).toBeCloseTo(0, 5);
+    expect(introPose(INTRO_STAGGER, 0).dy).toBeLessThan(0);
+    expect(introPose(INTRO_STAGGER, 1).dy).toBeCloseTo(0, 5);
+    expect(introPose(4 * INTRO_STAGGER + 1500, 4).dy).toBeCloseTo(-18, 3);
+  });
+  it("splash matches app.json's native splash and hands over once laid out, then goes", async () => {
+    const plugin = require("../../../app.json").expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-splash-screen")[1];
+    expect(plugin).toMatchObject({ backgroundColor: SPLASH.background, imageWidth: SPLASH.logo });
+    jest.useFakeTimers();
+    const shown = jest.fn();
+    const view = await render(<Splash onShown={shown} />);
+    view.getByTestId("splash").props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 1, height: 1 } } });
+    expect(shown).toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(SPLASH_MS + SPLASH_FADE_MS + 50); });
+    expect(view.queryByTestId("splash")).toBeNull();
+    jest.useRealTimers();
   });
   it("logo fade: in by 19%, held at 50%, gone in the pause at 80%", () => {
     expect(fadePose(0.5 * 2350, 0)).toEqual({ dx: 0, dy: 0, opacity: 1 });

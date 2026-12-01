@@ -22,6 +22,14 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#080a0b",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
       "expo-sqlite",
       [
         "expo-image-picker",
@@ -34,7 +42,8 @@
       [
         "expo-notifications",
         {
-          "color": "#5ccfcb"
+          "icon": "./assets/notification-icon.png",
+          "color": "#9a9fa2"
         }
       ],
       [

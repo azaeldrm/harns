@@ -34,6 +34,13 @@ export function bobPose(ms: number, i: number): Pose {
   return { dx: 0, dy: -18 * half, opacity: 1 };
 }
 
+/** The bob started from rest: every panel flat at 0, then each joins in turn, back (teal) to front, 0.2 s apart. */
+export const INTRO_STAGGER = 200;
+export function introPose(ms: number, i: number): Pose {
+  "worklet";
+  return bobPose(Math.max(0, ms - i * INTRO_STAGGER) + BOB.delays[i], i);
+}
+
 /** Panel `i` at time `ms` of the fade: in by 19%, held to 54%, out by 73%, then an empty pause. */
 export function fadePose(ms: number, i: number): Pose {
   "worklet";

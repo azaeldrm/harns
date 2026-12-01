@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useFrameCallback, useSharedValue, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
-import { bobPose, fadePose } from "./logo-keyframes";
+import { bobPose, fadePose, introPose } from "./logo-keyframes";
 import { useMotion } from "./useMotion";
 
 /** The harns logo's panel and its five placements and gradients (harness-logo.svg), back (teal) to front (orange). */
@@ -15,27 +15,28 @@ const LAYERS = [
   { at: [0, 0], from: "#FFA422", to: "#FDAA2C" },
 ];
 
-/** The animated harns logo: bobbing when idle, fading in and out while agents work; still with reduced motion. */
-export function Logo({ size = 26, working = false }: { size?: number; working?: boolean }) {
+/** The animated harns logo: bobbing when idle, fading in and out while agents work; still with reduced motion.
+ * `intro` starts the bob from rest, panels joining back to front, so it can take over from the still splash. */
+export function Logo({ size = 26, working = false, intro = false }: { size?: number; working?: boolean; intro?: boolean }) {
   const animate = useMotion();
   const clock = useSharedValue(0);
   useFrameCallback((f) => { clock.value = f.timeSinceFirstFrame; }, animate);
   return (
     <View style={{ width: size, height: size }} accessibilityLabel={working ? "harns, agents working" : "harns"}>
       {LAYERS.map((layer, i) => (
-        <Layer key={i} i={i} size={size} layer={layer} clock={clock} working={working} animate={animate} />
+        <Layer key={i} i={i} size={size} layer={layer} clock={clock} working={working} intro={intro} animate={animate} />
       ))}
     </View>
   );
 }
 
-function Layer({ i, size, layer, clock, working, animate }: { i: number; size: number; layer: (typeof LAYERS)[number]; clock: SharedValue<number>; working: boolean; animate: boolean }) {
+function Layer({ i, size, layer, clock, working, intro, animate }: { i: number; size: number; layer: (typeof LAYERS)[number]; clock: SharedValue<number>; working: boolean; intro: boolean; animate: boolean }) {
   const k = size / VIEW.side;
   const style = useAnimatedStyle(() => {
     if (!animate) return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }] };
-    const pose = working ? fadePose(clock.value, i) : bobPose(clock.value, i);
+    const pose = working ? fadePose(clock.value, i) : intro ? introPose(clock.value, i) : bobPose(clock.value, i);
     return { opacity: pose.opacity, transform: [{ translateX: pose.dx * k }, { translateY: pose.dy * k }] };
-  }, [working, animate, k]);
+  }, [working, intro, animate, k]);
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]} testID={`logo-layer-${i}`}>
       <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.side} ${VIEW.side}`}>
