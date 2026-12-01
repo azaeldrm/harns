@@ -20,7 +20,6 @@ import { Chip, Segmented } from "@/ui/components";
 import { Composer, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
-import { Scene } from "@/ui/motion/Scene";
 import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
@@ -160,7 +159,6 @@ export function AgentScreen() {
         <TerminalPane machine={machine} address={address} />
       ) : (
         <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
-          {settings.animatedBackground && <Scene kind={settings.scene} lively={rows.length === 0} />}
           <ChatMachine.Provider value={machine}>
           <FlatList
             data={data}

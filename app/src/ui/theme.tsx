@@ -17,7 +17,6 @@ export type Theme = {
     onAccent: string;
     barLow: string;
     barHigh: string;
-    scene: string;
   };
   ansi: string[];
   cursor: string;
@@ -82,7 +81,6 @@ export function themeFor(name: ColorTheme, uiFont: UiFont = "Geist"): Theme {
       onAccent: t.app.onAccent,
       barLow: t.app.barLow,
       barHigh: t.app.barHigh,
-      scene: t.app.scene,
     },
     ansi: t.ansi,
     cursor: t.cursor,

@@ -8,13 +8,11 @@ import { links } from "@/services/links";
 import { useMachines, useSettings } from "@/stores";
 import { UI_FONT_CHOICES, type Settings } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
-import { Scene } from "@/ui/motion/Scene";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { themeFor, useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
 
 const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "mono", label: "Monochrome" }, { key: "harns", label: "harns" }, { key: "lively", label: "Lively" }];
-const SCENES: { key: Settings["scene"]; label: string }[] = [{ key: "shark", label: "Sharks" }, { key: "sky", label: "Night sky" }, { key: "rain", label: "Rain" }];
 export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
@@ -96,14 +94,6 @@ export function SettingsScreen() {
       <Row label="Default view" hint="For agents harns can read" dim={!s.openAsChat}>
         <Choices label="Default view" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
       </Row>
-      <Row label="Animated background"><Toggle label="Animated background" value={s.animatedBackground} onChange={(v) => set({ animatedBackground: v })} /></Row>
-      <View style={styles.cards}>
-        {SCENES.map((c) => (
-          <PictureCard key={c.key} selected={s.animatedBackground && s.scene === c.key} label={c.label} onPress={() => set({ scene: c.key, animatedBackground: true })} style={styles.card}>
-            <View style={[styles.scene, { backgroundColor: t.c.canvas }]}><Scene kind={c.key} preview /></View>
-          </PictureCard>
-        ))}
-      </View>
       <Row label="Interface font" hint="Every label, the tree and chat" stacked>
         <Choices label="Interface font" items={UI_FONT_CHOICES} value={s.font} onChange={(v) => set({ font: v })} />
       </Row>
@@ -148,7 +138,6 @@ const styles = StyleSheet.create({
   cards: { flexDirection: "row", gap: 8, marginVertical: 6 },
   card: { flex: 1 },
   pv: { height: 74, borderRadius: 8, backgroundColor: "#080a0b", padding: 7, gap: 5, overflow: "hidden" },
-  scene: { height: 54, borderRadius: 8, overflow: "hidden" },
   sw: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
   stacked: { flexDirection: "column", alignItems: "stretch" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

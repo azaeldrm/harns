@@ -3,7 +3,6 @@ import { AccessibilityInfo, Text } from "react-native";
 import { bobPose, fadePose, introPose, INTRO_STAGGER } from "./logo-keyframes";
 import { Splash, SPLASH, SPLASH_FADE_MS, SPLASH_MS } from "./Splash";
 import { ink, loopFor, presetFor } from "./orb-model";
-import { SCENES, sceneArt } from "./scene-art";
 import { useMotion } from "./useMotion";
 
 describe("motion", () => {
@@ -54,16 +53,6 @@ describe("motion", () => {
   it("orb ink mirrors the paper value as a gray with its alpha", () => {
     expect(ink(1, 0.5)).toBe("rgba(255,255,255,0.5)");
     expect(ink(0, 2)).toBe("rgba(0,0,0,1)");
-  });
-
-  it("only the three approved scenes exist (no Jellyfish)", () => {
-    expect([...SCENES]).toEqual(["shark", "sky", "rain"]);
-  });
-  it("scenes are deterministic and fill their grid", () => {
-    const a = sceneArt("shark", 40, 30, 3);
-    expect(a).toBe(sceneArt("shark", 40, 30, 3));
-    expect(a.split("\n")).toHaveLength(30);
-    expect(a.replace(/\s/g, "").length).toBeGreaterThan(20);
   });
 });
 

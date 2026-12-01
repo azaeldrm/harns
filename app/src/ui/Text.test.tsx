@@ -19,7 +19,7 @@ describe("the interface font", () => {
     expect(face("Serif", { fontWeight: "600" })).toMatchObject({ fontFamily: "serif", fontWeight: "bold" });
   });
 
-  it("leaves text in another font (code, the scenes) alone", () => {
+  it("leaves text in another font (code) alone", () => {
     expect(face("Serif", { fontFamily: "GeistMono_400Regular" })).toMatchObject({ fontFamily: "GeistMono_400Regular" });
   });
 
