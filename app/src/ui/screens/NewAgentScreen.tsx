@@ -22,13 +22,13 @@ const decode = (b64?: string) => { try { return b64 ? atob(b64) : ""; } catch { 
 export function NewAgentScreen() {
   const t = useTheme();
   const top = useTopInset();
-  const params = useLocalSearchParams<{ machine?: string }>();
+  const params = useLocalSearchParams<{ machine?: string; folder?: string }>();
   const machines = useMachines((s) => s.machines);
   const states = useMachines((s) => s.states);
   const byMachine = useTerminals((s) => s.byMachine);
   const [text, setText] = useState("");
   const [machine, setMachine] = useState(params.machine ?? machines.find((m) => states[m.id]?.state === "connected")?.id ?? machines[0]?.id);
-  const [folder, setFolder] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(params.folder ?? null);
   const [program, setProgram] = useState<Startable>("claude-code");
   const [installed, setInstalled] = useState<Set<Startable> | null>(null);
   const [picker, setPicker] = useState<"machine" | "folder" | "agent" | null>(null);
@@ -39,7 +39,7 @@ export function NewAgentScreen() {
 
   const probeConn = useLink(machine);
   useEffect(() => {
-    setInstalled(null); setFolder(null);
+    setInstalled(null); setFolder((f) => (machine === params.machine && f === params.folder ? f : null));
     const conn = probeConn;
     conn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 }).then((r: any) => setInstalled(installedPrograms(decode(r?.stdout)))).catch(() => setInstalled(new Set()));
   }, [machine, probeConn]);

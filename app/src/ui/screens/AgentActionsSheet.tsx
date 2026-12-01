@@ -3,6 +3,9 @@ import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
+import { actionOf, menuItems } from "@harns/core/model/agent-menu.js";
+import * as Clipboard from "expo-clipboard";
+import { views } from "@/ui/terminal/views";
 import { agentActions } from "@/services/agent-actions";
 import { links } from "@/services/links";
 import { useMachines, useTerminals } from "@/stores";
@@ -17,6 +20,9 @@ const since = (ms?: number | null) => {
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
 };
 
+/** What the phone leaves out of the desktop's agent menu. */
+export const PHONE_WITHOUT = ["peek", "message"];
+
 /** Long-press an agent: its card (status, space, folder, branch) and what you can do to it. */
 export function AgentActionsSheet() {
   const t = useTheme();
@@ -29,14 +35,29 @@ export function AgentActionsSheet() {
   const v = agentView(term);
   const act = conn ? agentActions(conn, address) : null;
   const run = (fn?: () => Promise<unknown>) => async () => { await fn?.().catch(() => {}); router.back(); };
-  const rows: { icon: IconName; label: string; onPress: () => void; danger?: boolean }[] = [
-    { icon: "message", label: "Message", onPress: () => router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } }) },
-    { icon: "stop", label: "Interrupt", onPress: run(act?.interrupt) },
-    { icon: v.pinned ? "pin-off" : "pin", label: v.pinned ? "Unpin" : "Pin to top", onPress: run(() => act!.pin(!v.pinned)) },
-    { icon: "square-pen", label: "Rename", onPress: () => setRenaming(v.title) },
-    { icon: "x", label: "Close session", danger: true, onPress: () => Alert.alert(`Close ${v.title}?`, "This ends the agent's program on its machine.", [
-      { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: run(act?.close) }]) },
-  ];
+  // the desktop's right-click menu (core/model/agent-menu.js), less what the phone can't offer: peek, and a message
+  // box of its own (its chat is where it messages). The phone renames by label, so any agent can be renamed.
+  const folder = v.cwd || null;
+  const groups = menuItems({ sub: Boolean(term.parent), pinned: v.pinned, folder, canRename: true, without: PHONE_WITHOUT });
+  const open = (view: "chat" | "terminal") => () => {
+    views.set(`${machine}/${address}`, view);
+    router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
+  };
+  const doIt: Record<string, () => void> = {
+    chat: open("chat"),
+    terminal: open("terminal"),
+    interrupt: run(act?.interrupt),
+    pin: run(() => act!.pin(!v.pinned)),
+    rename: () => setRenaming(v.title),
+    copy: run(() => Clipboard.setStringAsync(folder ?? "")),
+    new: () => router.replace({ pathname: "/new", params: { machine, ...(folder ? { folder } : {}) } }),
+    close: () => {
+      const plan = actionOf("close", { address, name: v.title }, {}) as { confirm?: { title: string; detail: string } };
+      Alert.alert(plan.confirm?.title ?? `Close ${v.title}?`, plan.confirm?.detail ?? "", [
+        { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: run(act?.close) }]);
+    },
+  };
+  const rows = groups.map((g: any[]) => g.filter((it) => doIt[it.id]).map((it) => ({ id: it.id, icon: it.glyph as IconName, label: String(it.label).replace(/…$/, ""), danger: Boolean(it.danger), onPress: doIt[it.id] })));
   const kv: [string, string][] = [
     ["Status", `${v.state === "blocked" ? "Needs you" : v.state[0].toUpperCase() + v.state.slice(1)}${term.status_ms ? ` · ${since(term.status_ms)}` : ""} · turn ${v.turn}`],
     ["Space", term.labels?.where ?? term.labels?.["herdr.space"] ?? "—"],
@@ -65,11 +86,15 @@ export function AgentActionsSheet() {
           <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus style={[styles.input, { color: t.c.foreground, borderColor: t.c.border }]} />
           <Pressable accessibilityLabel="Save name" onPress={run(() => act!.rename(renaming))} style={[styles.save, { backgroundColor: t.c.accent }]}><Text style={{ color: t.c.onAccent }}>Save</Text></Pressable>
         </View>
-      ) : rows.map((r) => (
-        <Pressable key={r.label} accessibilityRole="button" accessibilityLabel={r.label} onPress={r.onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
-          <Icon name={r.icon} size={20} color={r.danger ? t.c.blocked : t.c.idle} />
-          <Text style={{ color: r.danger ? t.c.blocked : t.c.foreground, fontSize: 15 }}>{r.label}</Text>
-        </Pressable>
+      ) : rows.map((g: any[], i: number) => (
+        <View key={i} style={i > 0 ? [styles.group, { borderTopColor: t.c.lineSoft }] : undefined}>
+          {g.map((r) => (
+            <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} onPress={r.onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
+              <Icon name={r.icon} size={20} color={r.danger ? t.c.blocked : t.c.idle} />
+              <Text style={{ color: r.danger ? t.c.blocked : t.c.foreground, fontSize: 15 }}>{r.label}</Text>
+            </Pressable>
+          ))}
+        </View>
       ))}
     </ScrollView>
   );
@@ -81,6 +106,7 @@ const styles = StyleSheet.create({
   hd: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
   kv: { flexDirection: "row" },
   row: { flexDirection: "row", alignItems: "center", gap: 14, height: 50, paddingHorizontal: 20 },
+  group: { borderTopWidth: 1, marginTop: 4, paddingTop: 4 },
   rename: { flexDirection: "row", gap: 8, paddingHorizontal: 16 },
   input: { flex: 1, height: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12 },
   save: { height: 44, paddingHorizontal: 16, borderRadius: 10, alignItems: "center", justifyContent: "center" },

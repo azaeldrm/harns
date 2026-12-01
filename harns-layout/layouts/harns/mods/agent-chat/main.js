@@ -5,7 +5,7 @@ import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
-import { runsWith, switchCommand, tokens } from "./model/runs-with.js";
+import { runsWith, tokens } from "./model/runs-with.js";
 import { screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";

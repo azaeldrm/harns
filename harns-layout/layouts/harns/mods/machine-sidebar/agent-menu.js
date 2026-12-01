@@ -4,9 +4,17 @@ export const machineOf = address => address.includes("/") ? address.split("/")[0
 /**
  * The right-click menu of an agent in the sidebar, as groups of items ({ id, label, glyph, keys?, danger? }): getting to
  * it, talking to it, organising it and closing it. A sub-agent (`sub`), which has no tab of its own, gets only
- * peeking, talking and closing. `pinned`, `tab` (its tab's id) and `folder` (its working folder) decide the rest.
+ * peeking, talking and closing. `pinned`, `tab` (its tab's id) and `folder` (its working folder) decide the rest;
+ * `canRename` (default: it has a tab) whether it can be renamed (the phone renames by label, tab or not), and `without`
+ * the items a client can't offer (the phone has no peek, and messages from its chat). Shared by the desktop's sidebar
+ * and the phone's long-press sheet.
  */
-export function menuItems({ sub = false, pinned = false, tab = null, folder = null } = {}) {
+export function menuItems({ sub = false, pinned = false, tab = null, folder = null, canRename = Boolean(tab), without = [] } = {}) {
+  const groups = allItems({ sub, pinned, tab, folder, canRename });
+  return groups.map((g) => g.filter((it) => !without.includes(it.id))).filter((g) => g.length);
+}
+
+function allItems({ sub, pinned, folder, canRename }) {
   const talk = [
     { id: "message", label: "Send a message…", glyph: "arrow-up" },
     { id: "interrupt", label: "Interrupt", glyph: "stop", keys: "Esc" },
@@ -22,7 +30,7 @@ export function menuItems({ sub = false, pinned = false, tab = null, folder = nu
     talk,
     [
       { id: "pin", label: pinned ? "Unpin" : "Pin to top", glyph: pinned ? "pin-off" : "pin" },
-      ...(tab ? [{ id: "rename", label: "Rename…", glyph: "square-pen" }] : []),
+      ...(canRename ? [{ id: "rename", label: "Rename…", glyph: "square-pen" }] : []),
       ...(folder ? [{ id: "copy", label: "Copy folder path", glyph: "copy" }] : []),
       { id: "new", label: "New session here", glyph: "plus" },
     ],
