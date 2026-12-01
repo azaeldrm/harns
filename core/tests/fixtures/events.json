@@ -16,7 +16,7 @@
     { "type": "status", "terminal": "t3", "seq": 103, "data": { "status": { "app": "codex", "state": "blocked", "kind": "permission", "msg": "Allow git push?" }, "status_ms": 6000 } },
     { "type": "labels", "terminal": "t5", "seq": 104, "data": { "labels": { "harns.test": "1" } } },
     { "type": "created", "terminal": "homelab/t11", "seq": 105, "data": { "address": "homelab/t11", "state": "live" } },
-    { "type": "finished", "terminal": "t5", "seq": 106, "data": { "exit_code": null, "finished_ms": 7000, "reason": "killed", "signal": 1, "state": "finished" } },
+    { "type": "finished", "terminal": "t5", "seq": 106, "data": { "exit_code": null, "finished_ms": 7000, "reason": "killed", "signal": 1 } },
     { "type": "removed", "terminal": "t5", "seq": 107, "data": {} },
     { "type": "title", "terminal": "t1", "seq": 103, "data": { "title": "stale (older seq)" } }
   ]

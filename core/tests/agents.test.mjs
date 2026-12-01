@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { agentView, machineRows, programOf } from "../model/agents.js";
-import { applyEvent, fromSnapshot, tree } from "../model/terminals.js";
+import { applyEvent, fromMissed, fromSnapshot, tree } from "../model/terminals.js";
 
 test("the program comes from the agent's status, else what runs in the terminal", () => {
   assert.equal(programOf({ status: { app: "claude-code" } }), "claude-code");
@@ -54,4 +54,22 @@ test("finished terminals leave the tree; a live child of a finished one takes it
     t({ address: "s2", state: "live", foreground: { name: "bash" } }),
   ]);
   assert.deepEqual(rows.map((r) => [r.view.address, r.kind]), [["a1", "agent"], ["a3", "agent"], ["s2", "terminal"]]);
+});
+
+test("hc's finished event (no state in it) finishes the terminal; a stray state value can't hide a live one", () => {
+  let s = fromSnapshot({ seq: 1, terminals: [
+    { address: "p", created_ms: 1, state: "live", status: { app: "claude-code" } },
+    { address: "c", created_ms: 2, state: "live", parent: "p", status: { app: "claude-code" } },
+    { address: "x", created_ms: 3, state: "live" },
+  ] });
+  s = applyEvent(s, { type: "finished", terminal: "x", seq: 2, data: { exit_code: null, finished_ms: 9, reason: "killed", signal: 1 } });
+  assert.equal(s.terminals.x.state, "finished");
+  s = applyEvent(s, { type: "doc", terminal: "p", seq: 3, data: { state: "draft" } });
+  assert.equal(s.terminals.p.state, "live");
+  assert.deepEqual(machineRows(tree(s)).map((r) => [r.view.address, r.kind]), [["p", "agent"], ["c", "sub"]]);
+});
+
+test("a missed notice's snapshot replaces the state; one without terminals asks to resubscribe", () => {
+  assert.deepEqual(Object.keys(fromMissed({ seq: 5, terminals: [{ address: "t1" }, { address: "m/t2" }] }).terminals), ["t1"]);
+  assert.equal(fromMissed({ seq: 5 }), null);
 });
