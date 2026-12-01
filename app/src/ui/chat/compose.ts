@@ -13,3 +13,11 @@ export function activityLine(term: any): string {
   const msg = String(term?.report?.msg ?? term?.status?.msg ?? "").trim();
   return msg ? `${msg}…`.replace(/……$/, "…").replace(/\.\.\.…$/, "…") : "Working…";
 }
+
+/** How long the phone shows a sent message before its log has it: longer than the desktop's minute, for slow links. */
+export const PENDING_ON_PHONE_MS = 120_000;
+
+/** Whether a sent text is shown at once (the desktop's rule): not a slash command, not an answer to a question. */
+export function shouldShowPending(text: string, status: string): boolean {
+  return Boolean(text.trim()) && status !== "blocked" && !text.trim().startsWith("/");
+}

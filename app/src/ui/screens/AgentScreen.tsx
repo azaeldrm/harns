@@ -4,6 +4,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet,
 import { Text } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { startPending, withPending } from "@harns/core/model/chat/pending.js";
 import { useLink } from "@/services/use-link";
 import { send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
@@ -11,7 +12,7 @@ import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useMachines, useSettings } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
-import { activityLine, composeAction, restoreAfterFailure } from "@/ui/chat/compose";
+import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
@@ -48,7 +49,16 @@ export function AgentScreen() {
   // what's in the composer now, for a send that finishes after more was typed
   const textRef = useRef(text);
   textRef.current = text;
-  const rows = useMemo(() => keyRows((view?.messages ?? []).map((r: any) => ({ ...r }))), [view?.messages]);
+  // the message just sent, shown at once until the log has it (core/model/chat/pending.js, as the desktop)
+  const [pending, setPending] = useState<any>(null);
+  const shown = useMemo(() => withPending(view?.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [view?.messages, pending]);
+  useEffect(() => { if (shown.done) setPending(null); }, [shown.done]);
+  useEffect(() => {
+    if (!pending) return;
+    const id = setTimeout(() => setPending((p: any) => (p === pending ? null : p)), PENDING_ON_PHONE_MS);
+    return () => clearTimeout(id);
+  }, [pending]);
+  const rows = useMemo(() => keyRows(shown.rows.map((r: any) => ({ ...r }))), [shown.rows]);
   const data = useMemo(() => [...rows].reverse(), [rows]);
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   const sessionKey = `${machine}/${address}`;
@@ -79,14 +89,28 @@ export function AgentScreen() {
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
     const sending = text;
     setText(""); setError(null);
+    // shown at once, as the desktop: not a slash command (it isn't a message) nor an answer to a question
+    const mark = shouldShowPending(sending, state) ? startPending(view?.messages ?? [], sending, { state: "sending", images: landed }) : null;
+    if (mark) setPending(mark);
+    const update = (next: any) => setPending((p: any) => (p && p.at === mark?.at ? next(p) : p));
     try {
       await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
+      if (mark) update((p: any) => ({ ...p, state: "sent" }));
       drafts.set(`${machine}/${address}`, textRef.current || null); // keep anything typed while it was sending
       useAttachments.getState().clear(sessionKey);
     } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "unconfirmed" && mark) {
+        // most likely typed: it stays in the chat, marked, rather than back in the box to be sent twice
+        update((p: any) => ({ ...p, state: "unconfirmed" }));
+        drafts.set(`${machine}/${address}`, textRef.current || null);
+        useAttachments.getState().clear(sessionKey);
+        setError("No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again.");
+        return;
+      }
+      if (mark) update(() => null);
       // never lose what was typed: what was sent comes back, ahead of anything typed since
       setText((cur) => { const next = restoreAfterFailure(cur, sending); drafts.set(`${machine}/${address}`, next); return next; });
-      const code = (e as { code?: string }).code;
       setError(code === "blocked" ? "It's waiting on a question: answer it first."
         : code === "unconfirmed" ? "No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again."
         : "Couldn't send. Your message is still here.");

@@ -6,6 +6,7 @@ import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, cha
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, switchCommand, tokens } from "./model/runs-with.js";
+import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
@@ -353,8 +354,7 @@ export default class HerdrChat extends View {
 
   /** The message just sent from the chat, shown at once until the log has it (withPending). */
   showPending(key, text) {
-    const after = [...this.reader.session.messages].reverse().find(m => m.kind === "message" && m.role === "user") ?? null;
-    this.pending = { key, text, after, at: Date.now() };
+    this.pending = startPending(this.reader.session.messages, text, { key });
     this.list.follow();
   }
 
@@ -371,11 +371,10 @@ export default class HerdrChat extends View {
   withPending(messages) {
     const p = this.pending;
     if (!p || p.key !== this.key) return messages;
-    const last = [...messages].reverse().find(m => m.kind === "message" && m.role === "user") ?? null;
-    if (last !== p.after || Date.now() - p.at > 60000) { this.pending = null; return messages; }
     const c = this.pendingRows;
-    if (c?.messages === messages && c.pending === p) return c.rows;
-    const rows = [...messages, { kind: "message", role: "user", phase: "", text: p.text }];
+    if (c?.messages === messages && c.pending === p && Date.now() - p.at <= PENDING_MS) return c.rows;
+    const { rows, done } = withPending(messages, p);
+    if (done) { this.pending = null; return messages; }
     this.pendingRows = { messages, pending: p, rows };
     return rows;
   }
