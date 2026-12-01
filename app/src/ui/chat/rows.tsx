@@ -5,6 +5,7 @@ import Markdown, { MarkdownIt } from "react-native-markdown-display";
 import { fileLinks, linkTarget, splitUrls } from "./links";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { tokens } from "@harns/core/model/chat/runs-with.js";
+import { turnDuration } from "@harns/core/model/time.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
 import { useSettings } from "@/stores";
@@ -182,13 +183,8 @@ function Steps({ calls }: { calls: any[] }) {
   );
 }
 
-/** "8s", "42s", "3m 05s", "1h 02m", as the desktop. */
-export function duration(secs: number): string {
-  const n = Math.round(secs);
-  if (n < 60) return `${n}s`;
-  if (n < 3600) return `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`;
-  return `${Math.floor(n / 3600)}h ${String(Math.floor((n % 3600) / 60)).padStart(2, "0")}m`;
-}
+/** "8s", "42s", "3m 05s", "1h 02m" (core's turnDuration, as the desktop). */
+export const duration = (secs: number): string => turnDuration(secs);
 
 /** A turn's numbers under the reply, each with its icon as on the desktop: time, output tokens, tokens per second. */
 function Stats({ row }: { row: { secs: number | null; out: number; tps: number | null } }) {

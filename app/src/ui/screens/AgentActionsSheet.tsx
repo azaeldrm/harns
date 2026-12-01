@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { actionOf, menuItems } from "@harns/core/model/agent-menu.js";
+import { age } from "@harns/core/model/time.js";
 import * as Clipboard from "expo-clipboard";
 import { views } from "@/ui/terminal/views";
 import { agentActions } from "@/services/agent-actions";
@@ -14,11 +15,8 @@ import { useTheme } from "@/ui/theme";
 import { AgentIcon } from "@/ui/tree/marks";
 import type { Program } from "@/ui/ProgramLogo";
 
-const since = (ms?: number | null) => {
-  if (!ms) return "";
-  const m = Math.floor((Date.now() - ms) / 60000);
-  return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
-};
+/** How long it has been in its state: "<1m", "5m", "3h", "2d" (core's age, as the desktop). */
+const since = (ms?: number | null) => (ms ? age(Date.now() - ms) : "");
 
 /** What the phone leaves out of the desktop's agent menu. */
 export const PHONE_WITHOUT = ["peek", "message"];

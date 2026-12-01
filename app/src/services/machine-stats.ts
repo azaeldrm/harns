@@ -1,4 +1,4 @@
-import { gpuLines, gpuQueries } from "@harns/core/probes/gpus.js";
+import { gpuLines, gpuLoad, gpuQueries } from "@harns/core/probes/gpus.js";
 import { linuxProbe } from "@harns/core/probes/probes.js";
 
 export type Stats = { cpu: number | null; memory: number | null; gpus: { id: string; load: number }[]; disks: { mount: string; used: number; size: number }[]; system: string };
@@ -16,7 +16,7 @@ export function parseProbe(out: string): Pick<Stats, "cpu" | "memory" | "gpus"> 
     return {
       cpu: typeof d.cpu === "number" ? d.cpu : null,
       memory: typeof d.memory === "number" ? d.memory : null,
-      gpus: gpuLines(d.gpus).map((l: string) => { const [id, load] = l.split(",").map((s) => s.trim()); return { id, load: Number(load) }; }),
+      gpus: gpuLines(d.gpus).map((l: string) => { const g = gpuLoad(l); return { id: g.id, load: g.load ?? 0 }; }),
     };
   } catch {
     return { cpu: null, memory: null, gpus: [] };

@@ -8,6 +8,7 @@ export const machineOf = address => address.includes("/") ? address.split("/")[0
  * `canRename` (default: it has a tab) whether it can be renamed (the phone renames by label, tab or not), and `without`
  * the items a client can't offer (the phone has no peek, and messages from its chat). Shared by the desktop's sidebar
  * and the phone's long-press sheet.
+ * @param {{ sub?: boolean, pinned?: boolean, tab?: string | null, folder?: string | null, canRename?: boolean, without?: string[] }} [opts]
  */
 export function menuItems({ sub = false, pinned = false, tab = null, folder = null, canRename = Boolean(tab), without = [] } = {}) {
   const groups = allItems({ sub, pinned, tab, folder, canRename });

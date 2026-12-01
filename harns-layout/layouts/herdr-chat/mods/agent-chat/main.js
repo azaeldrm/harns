@@ -29,16 +29,14 @@ import { fileLink, fileLinks } from "./model/links.js";
 import { Home } from "./home.js";
 import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";
-import { rangeColor } from "./tones.js";
+import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
 import { OrbPool, orbsOn, workState } from "./orbs.js";
 import { LiveOrb } from "./live-orb.js";
 
 function inputHighlight(cx) {
   const t = theme(), th = cx.theme();
-  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const a = rgb(t.accent), b = rgb(t.surface), k = th.is_dark ? 0.32 : 0.28;
-  const want = "#" + a.map((v, i) => Math.round(v * k + b[i] * (1 - k)).toString(16).padStart(2, "0")).join("");
+  const want = overlay(t.accent.slice(0, 7), t.surface.slice(0, 7), th.is_dark ? 0.32 : 0.28).toLowerCase();
   const see = `${t.accent.slice(0, 7)}${th.is_dark ? "47" : "40"}`;
   if (th.colors.accent.slice(0, 7).toLowerCase() === want && th.colors.selection.slice(0, 7).toLowerCase() === see.slice(0, 7).toLowerCase()) return;
   set_theme({ appearance: th.appearance, tokens: { colors: { ...th.colors, accent: want, selection: see }, spacing: th.spacing, radius: th.radius } });

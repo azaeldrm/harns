@@ -1,4 +1,5 @@
 import { COMMANDS, normalized } from "@harns/core/probes/details-probe.js";
+import { uptime } from "@harns/core/model/time.js";
 
 /** A machine's details, as the desktop's machine card reads them (core/probes/details-probe.js), plus its tailnet address and hc version. */
 export type Details = {
@@ -31,12 +32,8 @@ export async function readDetails(conn: Conn): Promise<Details | null> {
   return d && { ...d, ip: decode(ip?.stdout).trim(), hc: status?.version ? String(status.version) : "" };
 }
 
-/** "up 3d 4h", "up 5h 12m", "up 9m". */
-export function upFor(sec: number | null): string {
-  if (sec == null || !Number.isFinite(sec)) return "";
-  const m = Math.floor(sec / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  return d ? `up ${d}d ${h % 24}h` : h ? `up ${h}h ${m % 60}m` : `up ${m}m`;
-}
+/** "up 3d 4h", "up 5h 12m", "up 9m" (core's uptime, as the desktop's card). */
+export const upFor = (sec: number | null): string => uptime(sec);
 
 /** "NVIDIA GeForce RTX 4090" as "RTX 4090", for a ring's label. */
 export function gpuShort(name: string): string {

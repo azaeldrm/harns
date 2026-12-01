@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
+import { folderName } from "@harns/core/model/paths.js";
 import { Composer, GUTTER } from "@/ui/Composer";
 import { useTopInset } from "@/ui/insets";
 import { loginShell } from "@/services/launch";
@@ -82,7 +83,7 @@ export function NewAgentScreen() {
       </ScrollView>
       <View style={styles.chips} testID="new-agent-pick">
         <Chip icon="server" label={m?.name ?? "Machine"} a11y="Choose machine" onPress={() => setPicker("machine")} />
-        <Chip icon="folder" label={folder ? folder.split("/").pop() || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} shrink />
+        <Chip icon="folder" label={folder ? folderName(folder) || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} shrink />
         <Chip label={programName(program)} a11y="Choose agent" onPress={() => setPicker("agent")} />
       </View>
       <Composer text={text} onChangeText={setText} onSend={() => void start()} ready={ready} busy={busy} sendLabel="Start" inputLabel="Task" placeholder="Describe the task…" />
