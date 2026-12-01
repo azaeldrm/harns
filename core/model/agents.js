@@ -81,3 +81,17 @@ export function machineRows(roots) {
   rows.forEach((r, i) => { r.trunk = i > lastTop ? "" : r.kind === "sub" ? "│" : i === lastTop ? "└" : "├"; });
   return rows;
 }
+
+/** How urgent each state is, as the desktop ranks a folded group's mark (needs you, done, working, idle). */
+export const STATUS_RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+
+/**
+ * The most urgent state among a machine's rows (a folded machine shows it beside its count), or null when none is
+ * more than idle.
+ * @returns {string | null}
+ */
+export function topStatus(rows) {
+  let top = null;
+  for (const r of rows) if ((STATUS_RANK[r.view.state] ?? 0) > (STATUS_RANK[top] ?? 0)) top = r.view.state;
+  return top === "idle" ? null : top;
+}

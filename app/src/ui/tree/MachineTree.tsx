@@ -1,8 +1,9 @@
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { memo, useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import { machineRows } from "@harns/core/model/agents.js";
+import { machineRows, topStatus } from "@harns/core/model/agents.js";
 import { tree } from "@harns/core/model/terminals.js";
 import type { Machine, MachineState } from "@/stores/machines";
 import type { TerminalsState } from "@/services/machine-service";
@@ -24,23 +25,39 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
   const selected = useUi((st) => st.selected);
   const s = state?.state ?? "connecting";
   const note = s === "offline" || s === "incompatible" ? (s === "incompatible" ? "hc version not supported" : "Offline") : s === "connecting" && !terminals ? "Connecting…" : rows.length ? null : "No agents";
-  const hangs = rows.length > 0;
+  const folded = useUi((st) => Boolean(st.folded[machine.id]));
+  const hangs = rows.length > 0 && !folded;
+  const agents = rows.filter((r: Row) => r.kind !== "terminal").length;
+  const top = folded ? topStatus(rows) : null;
+  const details = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    router.push({ pathname: "/machine-card", params: { machine: machine.id } });
+  };
   return (
     <View style={[styles.machine, (s === "offline" || s === "incompatible") && { opacity: 0.55 }]} accessibilityLabel={`machine ${machine.name}`}>
       <View style={styles.mrow}>
         {hangs && <View style={[styles.stem, { backgroundColor: t.c.tree }]} />}
-        <Pressable onPress={() => router.push({ pathname: "/machine-card", params: { machine: machine.id } })} style={styles.mname} accessibilityLabel={`${machine.name} details`}>
+        {/* tap folds the machine's agents (as the desktop), long press opens its details */}
+        <Pressable onPress={() => useUi.getState().toggleFold(machine.id)} onLongPress={details} delayLongPress={350} style={styles.mname}
+          accessibilityRole="button" accessibilityLabel={machine.name} accessibilityState={{ expanded: !folded }} accessibilityHint="Tap to fold its agents, long press for its details">
           <View style={[styles.disc, { backgroundColor: t.c.hover }]}><Icon name="server" size={16} /></View>
           <Text style={[styles.name, { color: t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
+          <Icon name={folded ? "chevron-right" : "chevron-down"} size={14} color={t.c.dim} />
+          {folded && rows.length > 0 && (
+            <View style={styles.count} accessibilityLabel={`${agents} agent${agents === 1 ? "" : "s"}`}>
+              <Icon name="bot" size={13} color={t.c.dim} />
+              <Text style={{ color: t.c.dim, fontSize: 12, fontWeight: "500" }}>{agents}</Text>
+            </View>
+          )}
+          {top && <StatusMark state={top} />}
           {s === "connecting" && <ActivityIndicator size="small" color={t.c.idle} />}
         </Pressable>
-        <View style={{ flex: 1 }} />
         <Pressable accessibilityLabel={`New agent on ${machine.name}`} onPress={() => router.push({ pathname: "/new", params: { machine: machine.id } })} style={styles.ib}>
           <Icon name="plus" size={20} />
         </Pressable>
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
-      {rows.map((r: Row, i: number) => (
+      {!folded && rows.map((r: Row, i: number) => (
         <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20}>
           {r.kind === "agent" ? <AgentCard machine={machine} row={r} branch={branches?.[r.view.cwd]} context={context?.[r.view.address]} selected={selected === `${machine.id}/${r.view.address}`} />
             : r.kind === "sub" ? <SubRow machine={machine} row={r} selected={selected === `${machine.id}/${r.view.address}`} />
@@ -147,7 +164,8 @@ const styles = StyleSheet.create({
   machine: { paddingTop: 4, paddingBottom: 10 },
   mrow: { height: 48, flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 6, marginBottom: 2 },
   stem: { position: "absolute", left: 32, top: 24, bottom: -2, width: 1 },
-  mname: { flexDirection: "row", alignItems: "center", gap: 12 },
+  mname: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch" },
+  count: { flexDirection: "row", alignItems: "center", gap: 3 },
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   name: { fontSize: 14 },
   ib: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
