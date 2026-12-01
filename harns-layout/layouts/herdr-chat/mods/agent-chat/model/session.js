@@ -58,18 +58,23 @@ function parseTagged(r, line) {
     r.added.push({ kind: "out", id: decodeURIComponent(id), text: decodeURIComponent(text.join("|")) });
   } else if (tag === "M") {
     const [role, phase, text = "", images] = rest.split("|");
-    let body = decodeURIComponent(text);
-    // what hc typed rather than the person: hc's notice (a terminal exited, is blocked) is a line of its own; a message
-    // another agent sent keeps its sender (hc-notes.js)
-    const notice = role === "user" ? hcNotice(body) : null;
-    if (notice) { r.added.push({ kind: "notice", text: notice.text, terminal: notice.terminal }); return; }
-    const sent = role === "user" ? hcFrom(body) : null;
-    if (sent) body = sent.text;
-    const m = { kind: "message", role, phase, text: body };
-    if (sent) m.from = sent.from;
+    const m = { kind: "message", role, phase, text: decodeURIComponent(text) };
     if (images) m.images = JSON.parse(decodeURIComponent(images));
-    r.added.push(m);
+    r.added.push(classified(m));
   }
+}
+
+/**
+ * What hc typed rather than the person, told apart (hc-notes.js): hc's notice (a terminal exited, is blocked) as a row
+ * of its own; a message another agent sent with its sender. Applied as entries arrive, whether read now or kept from
+ * before (a cached transcript saved before this existed reads the same); anything else as it is.
+ */
+export function classified(e) {
+  if (e?.kind !== "message" || e.role !== "user" || e.from) return e;
+  const notice = hcNotice(e.text);
+  if (notice) return { kind: "notice", text: notice.text, terminal: notice.terminal };
+  const sent = hcFrom(e.text);
+  return sent ? { ...e, text: sent.text, from: sent.from } : e;
 }
 
 /**
@@ -91,7 +96,7 @@ export function applyRead(s, r) {
   for (const e of r.added) {
     if (e.kind === "call") { s.raw.push(e); if (e.id) s.calls.set(e.id, e.call); }
     else if (e.kind === "out") { const c = s.calls.get(e.id); if (c) c.o = e.text; }
-    else s.raw.push(e);
+    else s.raw.push(classified(e));
   }
   if (s.raw.length > 1200) s.raw = s.raw.slice(-1000);
   if (changed) s.messages = shapeRows(s.raw);
