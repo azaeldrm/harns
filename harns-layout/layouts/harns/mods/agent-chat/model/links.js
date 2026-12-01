@@ -62,7 +62,7 @@ export function linkTarget(raw) {
   const path = linkPath(s);
   if (!path) return null;
   const absolute = path.startsWith("/") || /^[a-z]:\//i.test(path);
-  return { kind: "file", path: absolute ? fileLink(path) : path };
+  return { kind: "file", path: (absolute ? fileLink(path) : null) ?? path };
 }
 
 /** Text with its bare web addresses picked out (trailing punctuation and an unmatched ")" left outside), in order. */
