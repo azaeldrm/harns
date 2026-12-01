@@ -6,6 +6,10 @@ import { codexThread } from "@harns/core/model/harnesses/codex-daemon.js";
 import opencode from "@harns/core/model/harnesses/opencode.js";
 import pi from "@harns/core/model/harnesses/pi.js";
 import { viaDaemon, withImages } from "@harns/core/model/harnesses/routing.js";
+import { execKept } from "./remote-script";
+
+/** How long a send may take to be confirmed before it is reported as unconfirmed. */
+export const SEND_TIMEOUT_MS = 45_000;
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
@@ -26,7 +30,7 @@ const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder()
 /** Codex with its app-server daemon: the reader sends the message as a new turn (or into the running one). */
 async function sendViaDaemon(conn: Conn, thread: string, text: string, images: string[]): Promise<boolean> {
   const req = JSON.stringify({ op: "send", thread, text, images });
-  const r = await conn.call("machine.exec", { argv: ["python3", "-c", readerProgram(compressedReader(READER_ZLIB_B64)), "--app", "codex", "--daemon", req], timeout: 20 }, 25_000);
+  const r = await execKept(conn, "reader", readerProgram(compressedReader(READER_ZLIB_B64)), ["--app", "codex", "--daemon", req], 20, 45_000);
   const line = decode(r?.stdout).split("\n").find((l) => l.startsWith("DAEMON|"));
   try { return Boolean(line && JSON.parse(decodeURIComponent(line.slice(7))).sent); } catch { return false; }
 }
@@ -46,10 +50,13 @@ export async function send(conn: Conn, m: Outgoing): Promise<"daemon" | "typed">
   }
   const text = m.program ? messageFor(m.program, m.imagePaths, m.text) : m.text;
   try {
-    await conn.call("terminal.send", { terminal: m.terminal, text });
+    // a slow link (a phone on a relayed tailnet path: seconds per round trip) can take well past hc's usual 10 s
+    await conn.call("terminal.send", { terminal: m.terminal, text }, SEND_TIMEOUT_MS);
   } catch (e) {
     const kind = (e as { kind?: string }).kind;
-    throw Object.assign(new Error(kind === "blocked" ? "The agent is waiting on a question" : (e as Error).message), { code: kind === "blocked" ? "blocked" : "send_failed" });
+    // a timeout isn't a refusal: the text may well have been typed, and sending it again would type it twice
+    const code = kind === "blocked" ? "blocked" : kind === "timeout" ? "unconfirmed" : "send_failed";
+    throw Object.assign(new Error(kind === "blocked" ? "The agent is waiting on a question" : (e as Error).message), { code });
   }
   return "typed";
 }

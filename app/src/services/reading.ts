@@ -4,6 +4,7 @@ import { applyRead, blankSession, compressedReader, parseReader, readerArgs, rea
 import type { Driver } from "@/storage/db";
 import { loadCached, saveRead } from "./transcript-cache";
 import { sessionKey } from "./session-key";
+import { execKept } from "./remote-script";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
@@ -18,8 +19,16 @@ const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); c
 
 /** The `python3 -c` command that runs the bundled reader once for `t`, from where its session was last read. */
 export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
+  return ["python3", "-c", READER_PROGRAM, ...readerArgsFor(t, at)];
+}
+
+/** The reader as a program (kept on the machine by execKept, so a read sends only its arguments). */
+export const READER_PROGRAM = readerProgram(compressedReader(READER_ZLIB_B64));
+
+/** The reader's arguments for `t`, from where its session was last read. */
+export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
   const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, remote: true };
-  return ["python3", "-c", readerProgram(compressedReader(READER_ZLIB_B64)), ...readerArgs(term, { ...at, peers: t.peers })];
+  return readerArgs(term, { ...at, peers: t.peers });
 }
 
 /**
@@ -67,7 +76,7 @@ export class SessionReader {
     this.inFlight = true;
     try {
       const s = this.session;
-      const r = await conn.call("machine.exec", { argv: readerArgv(this.t, { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf }), timeout: 20 }, 25_000);
+      const r = await execKept(conn, "reader", READER_PROGRAM, readerArgsFor(this.t, { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf }), 20, 45_000);
       if (this.closed) return false;
       const update = parseReader(decode(r?.stdout));
       if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });

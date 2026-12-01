@@ -14,7 +14,7 @@ describe("send", () => {
   it("types with terminal.send and no caller", async () => {
     const conn = { call: jest.fn(async () => ({})) };
     expect(await send(conn, { program: "claude-code", terminal: "t7", status: "idle", text: "hi", imagePaths: [] })).toBe("typed");
-    expect(conn.call).toHaveBeenCalledWith("terminal.send", { terminal: "t7", text: "hi" });
+    expect(conn.call).toHaveBeenCalledWith("terminal.send", { terminal: "t7", text: "hi" }, 45_000);
   });
   it("a blocked agent rejects with code blocked, so the composer keeps the draft (AC 17)", async () => {
     const conn = { call: jest.fn(async () => { throw Object.assign(new Error("blocked"), { kind: "blocked" }); }) };
@@ -23,6 +23,10 @@ describe("send", () => {
   it("a lost link rejects with send_failed", async () => {
     const conn = { call: jest.fn(async () => { throw Object.assign(new Error("connection lost"), { kind: "lost" }); }) };
     await expect(send(conn, { program: "pi", terminal: "t1", status: "idle", text: "x", imagePaths: [] })).rejects.toMatchObject({ code: "send_failed" });
+  });
+  it("a send with no answer in time (a slow link) is unconfirmed, not failed: it may have been typed", async () => {
+    const conn = { call: jest.fn(async () => { throw Object.assign(new Error("terminal.send timed out"), { kind: "timeout" }); }) };
+    await expect(send(conn, { program: "claude-code", terminal: "t7", status: "working", text: "hi", imagePaths: [] })).rejects.toMatchObject({ code: "unconfirmed" });
   });
   it("Codex commands and prompt answers stay typed, never through the daemon", async () => {
     const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };

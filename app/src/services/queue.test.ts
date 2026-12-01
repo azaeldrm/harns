@@ -36,4 +36,12 @@ describe("messages queued for after a turn", () => {
     status("idle"); await drain(9000);
     expect(mockSend).not.toHaveBeenCalled();
   });
+
+  it("an unconfirmed send (slow link) isn't queued again, so it can't be typed twice", async () => {
+    mockSend.mockImplementationOnce(async () => { throw Object.assign(new Error("timed out"), { code: "unconfirmed" }); });
+    status("idle");
+    queueMessage("m/7", { text: "once", imagePaths: [], program: null });
+    await drain(20_000);
+    expect(queuedFor("m/7")).toEqual([]);
+  });
 });
