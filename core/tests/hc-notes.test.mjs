@@ -10,7 +10,13 @@ test("a message another agent sent: its sender (address, name, machine) and its 
   assert.deepEqual(hcFrom('<hc from="t8q sdk57-impl">Done: tests pass</hc>'), { from: { address: "t8q", machine: null, name: "sdk57-impl" }, text: "Done: tests pass" });
   assert.deepEqual(hcFrom('<hc from="azael-zenbook/t6v">hi</hc>').from, { address: "azael-zenbook/t6v", machine: "azael-zenbook", name: null });
   assert.equal(hcFrom("plain text"), null);
-  assert.equal(senderName({ address: "t3h", name: null }), "t3h");
+  // named for the person: the session's title (the client's lookup) while it's known, hc's name, else "another agent"
+  const titles = { t3h: "Murmur review", "homelab/t6v": "Skills pull" };
+  const titleOf = (a) => titles[a] ?? null;
+  assert.equal(senderName({ address: "t3h", name: null }, titleOf), "Murmur review");
+  assert.equal(senderName({ address: "t9z", name: "sdk57-impl" }, titleOf), "sdk57-impl");
+  assert.equal(senderName({ address: "t9z", name: null }, titleOf), "another agent");
+  assert.equal(senderName({ address: "t6v", name: null }, titleOf, "homelab"), "Skills pull"); // a bare address on the chat's machine
 });
 
 test("hc's notices: what happened, without its read pointer, and the terminal it's about", () => {

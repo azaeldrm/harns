@@ -1262,6 +1262,13 @@ export default class Agents extends View {
       });
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
+    // each session's title as the tree names it, for the chat to name a message's sender by it (not its terminal id)
+    const titles = Object.fromEntries([
+      ...all.map(k => [k.address, k.name || k.template || k.program?.name || ""]), // sub-agents, as their rows name them
+      ...list.map(a => [a.address, label(a) || a.space_name || ""]),               // agents with a tab, as the tree does
+    ].filter(([address, v]) => address && v));
+    const titlesKey = JSON.stringify(titles);
+    if (titlesKey !== this.titlesKey) { this.titlesKey = titlesKey; setShared("agents.titles", titles); }
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));
 
     /**

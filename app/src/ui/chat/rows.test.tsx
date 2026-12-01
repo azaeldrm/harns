@@ -66,6 +66,11 @@ describe("chat rows", () => {
     expect(view.queryByTestId("pending-sending")).toBeNull();
   });
   it("a message another agent sent is outlined under its sender's name, not drawn as the person's", async () => {
+    const { useTerminals } = require("@/stores");
+    const { ChatMachine } = require("./rows");
+    useTerminals.setState({ byMachine: { m1: { terminals: { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57 implementation", cwd: "/srv/code/murmur" } } } } });
+    const named = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "message", role: "user", text: "Done", from: { address: "t8q", name: null }, key: "f0" }} /></ChatMachine.Provider>);
+    expect(named.getByText("From SDK 57 implementation")).toBeTruthy(); // the session's title, not its terminal id
     const view = await render(<Row row={{ kind: "message", role: "user", text: "Done: tests pass", from: { address: "t8q", name: "sdk57-impl" }, key: "f1" }} />);
     expect(view.getByText("From sdk57-impl")).toBeTruthy();
     expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();

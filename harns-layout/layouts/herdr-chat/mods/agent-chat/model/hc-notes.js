@@ -29,5 +29,17 @@ export function hcNotice(body) {
   return { text, terminal: /^(?:[\w.-]+\/)?t[0-9a-z]+$/.test(first) ? first : null };
 }
 
-/** What a sender is called: its name when hc gave one, else its address ("t3h", "homelab/t6v"). */
-export const senderName = (from) => from?.name || from?.address || "another agent";
+/**
+ * What a sender is called, for the person, who never deals in terminal ids: the session's title as the tree shows it,
+ * from `titleOf(address)` (each client knows its sessions' titles; null when the session is gone); else the name hc
+ * gave it; else "another agent". A bare address is on the chat's machine (`host`); the lookup is tried with the
+ * address as sent, then bare or `host/…`.
+ */
+export function senderName(from, titleOf = () => null, host = null) {
+  if (!from) return "another agent";
+  const bare = from.address.split("/").pop();
+  const machine = from.machine ?? host;
+  const tries = [from.address, machine ? `${machine}/${bare}` : bare];
+  for (const a of tries) { const title = titleOf(a); if (title) return title; }
+  return from.name || "another agent";
+}
