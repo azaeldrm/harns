@@ -1,4 +1,5 @@
 import { foldActivity, CALL_SOURCE } from "./transcript.js";
+import { hcFrom, hcNotice } from "./hc-notes.js";
 
 /** A session's state before anything is read. */
 export function blankSession(path = "", hint = "") {
@@ -58,8 +59,14 @@ function parseTagged(r, line) {
   } else if (tag === "M") {
     const [role, phase, text = "", images] = rest.split("|");
     let body = decodeURIComponent(text);
-    if (role === "user") body = body.replace(/^\s*<hc from="[^"]*"[^>]*>([\s\S]*?)<\/hc>\s*$/, "$1");
+    // what hc typed rather than the person: hc's notice (a terminal exited, is blocked) is a line of its own; a message
+    // another agent sent keeps its sender (hc-notes.js)
+    const notice = role === "user" ? hcNotice(body) : null;
+    if (notice) { r.added.push({ kind: "notice", text: notice.text, terminal: notice.terminal }); return; }
+    const sent = role === "user" ? hcFrom(body) : null;
+    if (sent) body = sent.text;
     const m = { kind: "message", role, phase, text: body };
+    if (sent) m.from = sent.from;
     if (images) m.images = JSON.parse(decodeURIComponent(images));
     r.added.push(m);
   }

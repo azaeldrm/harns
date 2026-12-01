@@ -8,9 +8,11 @@ import { tokens } from "@harns/core/model/chat/runs-with.js";
 import { turnDuration } from "@harns/core/model/time.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
-import { useSettings } from "@/stores";
+import { useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 import { Spinner } from "../motion/Spinner";
+import { senderName } from "@harns/core/model/chat/hc-notes.js";
+import { router } from "expo-router";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
@@ -28,11 +30,50 @@ export const ChatMachine = createContext<string | undefined>(undefined);
 
 /** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
 export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
+  if (row.kind === "message" && row.role === "user" && row.from) return <FromMessage text={row.text} from={row.from} />;
   if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} pending={row.pending ? row.state : undefined} /> : <Assistant text={row.text} onFile={onFile} />;
+  if (row.kind === "notice") return <Notice text={row.text} terminal={row.terminal} />;
   if (row.kind === "tools") return <Steps calls={row.calls} />;
   if (row.kind === "stats") return <Stats row={row} />;
   return null;
 }, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
+
+/**
+ * A message another agent sent with `hc send` (core's hc-notes.js): on the person's side but outlined, under its
+ * sender's name, so it isn't taken for something the person typed.
+ */
+function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null } }) {
+  const t = useTheme();
+  return (
+    <View style={styles.from} accessibilityLabel={`message from ${senderName(from)}`}>
+      <View style={styles.fromHead}>
+        <Icon name="bot-small" size={12} color={t.c.dim} />
+        <Text style={{ color: t.c.dim, fontSize: 11.5 }} numberOfLines={1}>From {senderName(from)}</Text>
+      </View>
+      <View style={[styles.fromBubble, { borderColor: t.c.border }]}>
+        <Text style={[styles.body, { color: t.c.foreground }]} selectable>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * hc's notice about a terminal the agent started (it exited, it's blocked): a quiet centred line; a tap opens that
+ * terminal while it's still there.
+ */
+function Notice({ text, terminal }: { text: string; terminal: string | null }) {
+  const t = useTheme();
+  const machine = useContext(ChatMachine);
+  const address = terminal?.split("/").pop() ?? null;
+  const there = useTerminals((s) => Boolean(machine && address && s.byMachine[machine]?.terminals?.[address]));
+  const open = there ? () => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address: address! } }) : undefined;
+  return (
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? "button" : "text"} accessibilityLabel={`hc: ${text}`} style={styles.notice}>
+      <Icon name="terminal" size={12} color={t.c.dim} />
+      <Text style={{ color: t.c.dim, fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{text}</Text>
+    </Pressable>
+  );
+}
 
 /** What a message just sent from the phone says under it until the session's log has it (core/model/chat/pending.js). */
 export const PENDING_TEXT: Record<string, string> = {
@@ -220,6 +261,10 @@ const styles = StyleSheet.create({
   file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
+  from: { alignItems: "flex-end", gap: 4, marginVertical: 6 },
+  fromHead: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "86%" },
+  fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomRightRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
+  notice: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 4, marginVertical: 4, paddingHorizontal: 24 },
   pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
   stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
   stat: { flexDirection: "row", alignItems: "center", gap: 5 },
