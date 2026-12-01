@@ -104,17 +104,16 @@ export function AgentScreen() {
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontWeight: "600" }}>{v.title}</Text>
-          <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}</Text>
-        </View>
+        {/* the session's name alone, on up to two lines; its machine and folder are on the row below */}
+        <Text numberOfLines={2} style={{ flex: 1, color: t.c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{v.title}</Text>
         <Pressable accessibilityLabel="More" onPress={() => setMore(true)} style={styles.ib}><Icon name="more" size={22} /></Pressable>
       </View>
       <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
-        <Chip icon="folder" label={v.folder} />
+        <Chip icon="server" label={m.name} a11y={`machine ${m.name}`} />
+        <Chip icon="folder" label={v.folder} shrink />
         {state === "blocked" && <Chip label="Needs you" tone="needs" />}
         <View style={{ flex: 1 }} />
-        {/* chat or terminal, at the row's end: the header keeps only the title, its machine and Files */}
+        {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}
         {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
       </View>
       {mode === "terminal" ? (

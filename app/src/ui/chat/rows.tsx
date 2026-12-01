@@ -4,6 +4,7 @@ import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt } from "react-native-markdown-display";
 import { linkTarget, splitUrls } from "./links";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
+import { tokens } from "@harns/core/model/chat/runs-with.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
 import { useSettings } from "@/stores";
@@ -151,10 +152,32 @@ function Steps({ calls }: { calls: any[] }) {
   );
 }
 
+/** "8s", "42s", "3m 05s", "1h 02m", as the desktop. */
+export function duration(secs: number): string {
+  const n = Math.round(secs);
+  if (n < 60) return `${n}s`;
+  if (n < 3600) return `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`;
+  return `${Math.floor(n / 3600)}h ${String(Math.floor((n % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+/** A turn's numbers under the reply, each with its icon as on the desktop: time, output tokens, tokens per second. */
 function Stats({ row }: { row: { secs: number | null; out: number; tps: number | null } }) {
   const t = useTheme();
-  const parts = [row.secs != null ? `${Math.round(row.secs)}s` : null, row.out ? `${row.out.toLocaleString()} tokens` : null, row.tps ? `${Math.round(row.tps)}tk/s` : null].filter(Boolean);
-  return parts.length ? <Text style={[styles.stats, { color: t.c.dim }]} accessibilityLabel={`turn ${parts.join(", ")}`}>{parts.join(" · ")}</Text> : null;
+  const parts: { icon: IconName; text: string }[] = [];
+  if (row.secs != null) parts.push({ icon: "clock", text: duration(row.secs) });
+  if (row.out) parts.push({ icon: "coins", text: `${tokens(row.out)} tokens` });
+  if (row.tps) parts.push({ icon: "circle-gauge", text: `${Math.round(row.tps)}tk/s` });
+  if (!parts.length) return null;
+  return (
+    <View style={styles.stats} accessibilityLabel={`turn ${parts.map((p) => p.text).join(", ")}`}>
+      {parts.map((p) => (
+        <View key={p.icon} style={styles.stat}>
+          <Icon name={p.icon} size={12} color={t.c.dim} />
+          <Text style={[styles.statText, { color: t.c.dim }]}>{p.text}</Text>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -171,5 +194,7 @@ const styles = StyleSheet.create({
   file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
-  stats: { fontSize: 11.5, marginTop: 2, marginBottom: 6 },
+  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
+  stat: { flexDirection: "row", alignItems: "center", gap: 5 },
+  statText: { fontSize: 11.5 },
 });

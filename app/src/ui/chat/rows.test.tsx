@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
-import { Row, linkedFiles } from "./rows";
+import { Row, duration, linkedFiles } from "./rows";
 
 const enc = encodeURIComponent;
 
@@ -36,6 +36,16 @@ describe("chat rows", () => {
   it("the turn's numbers show under the reply", async () => {
     const view = await render(<Row row={session()[3]} />);
     expect(view.getByText(/528 tokens/)).toBeTruthy();
+  });
+  it("each number has its icon, as on the desktop: time, tokens, speed", async () => {
+    const view = await render(<Row row={{ kind: "stats", key: "s", secs: 185, out: 80341, tps: 42.4 }} />);
+    expect(view.getByText("3m 05s")).toBeTruthy();
+    expect(view.getByText("80k tokens")).toBeTruthy();
+    expect(view.getByText("42tk/s")).toBeTruthy();
+    for (const icon of ["clock", "coins", "circle-gauge"]) expect(view.getByLabelText(`icon ${icon}`)).toBeTruthy();
+  });
+  it("durations read as the desktop's", () => {
+    expect([8, 42, 185, 3720].map(duration)).toEqual(["8s", "42s", "3m 05s", "1h 02m"]);
   });
   it("finds the files a reply names, for the chips", () => {
     expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), not `foo`.")).toEqual(["web/main.js", "docs/elevation.md"]);

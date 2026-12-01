@@ -17,14 +17,15 @@ export function ContextBar({ used, width = 14, height = 3 }: { used: number; wid
 }
 
 /** A small rounded label with an optional icon (folder, branch, PR, Needs you). */
-export function Chip({ icon, label, tone = "muted", onPress, a11y }: { icon?: IconName; label: string; tone?: "muted" | "accent" | "needs"; onPress?: () => void; a11y?: string }) {
+/** `shrink`: the chip gives up width when the row is full, its label cut short (a long folder name). */
+export function Chip({ icon, label, tone = "muted", onPress, a11y, shrink }: { icon?: IconName; label: string; tone?: "muted" | "accent" | "needs"; onPress?: () => void; a11y?: string; shrink?: boolean }) {
   const t = useTheme();
   const color = tone === "needs" ? t.c.blocked : t.c.idle;
   return (
     <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={a11y ?? label}
-      style={[styles.chip, { borderColor: tone === "needs" ? t.c.blocked : t.c.border }]}>
+      style={[styles.chip, shrink && styles.shrink, { borderColor: tone === "needs" ? t.c.blocked : t.c.border }]}>
       {icon && <Icon name={icon} size={13} color={tone === "accent" ? t.c.accent : color} />}
-      <Text numberOfLines={1} style={[styles.chipText, { color, fontFamily: t.font.ui }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.chipText, shrink && styles.shrink, { color, fontFamily: t.font.ui }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -92,6 +93,7 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
 const styles = StyleSheet.create({
   chip: { flexDirection: "row", alignItems: "center", gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, flexShrink: 0 },
   chipText: { fontSize: 12 },
+  shrink: { flexShrink: 1, minWidth: 0 },
   seg: { flexDirection: "row", padding: 3, borderRadius: 10, borderWidth: 1 },
   segItem: { paddingVertical: 5, paddingHorizontal: 9, borderRadius: 7 },
   toggle: { width: 40, height: 24, borderRadius: 12, padding: 3 },
