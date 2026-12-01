@@ -40,4 +40,10 @@ npm install && npm test                      # every workspace's tests (+ packag
   build without it fails. minSdk is 31.
 - **Background:** JS timers pause in the background unless the `HarnsWatch` headless task (held by `WatcherService`) runs.
 - **Cloud emulator:** budgeted (20 h total, logged in `.local/cloud-log.md`); always stop sessions.
+- **Readers:** after editing `core/readers/` run `node core/scripts/bundle-readers.mjs` (the app's bundled copy) and
+  `python3 harns-layout/scripts/package.py` (the layouts' copies).
+- **Harness commands:** each harness's built-in `/` commands are a fixed list (`core/model/harnesses/builtin-commands.js`,
+  taken from the versions named there); refresh it when a harness adds commands. What a machine adds is read live.
+- **Terminal states:** hc's `finished` event carries no `state`, and status events nest theirs (`status.state`); a
+  "done" check shows while `status.state` is done and `turn` > `labels["herdr.seen"]`, which viewing an agent raises.
 - Never write the `herdr-app` or `ovis-layout` hc documents. Never persist passwords.
