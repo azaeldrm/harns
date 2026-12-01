@@ -50,4 +50,16 @@ describe("chat rows", () => {
   it("finds the files a reply names, for the chips", () => {
     expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), not `foo`.")).toEqual(["web/main.js", "docs/elevation.md"]);
   });
+  it("a message sent from here shows at once, faded, saying where it is until the log has it", async () => {
+    for (const [state, text] of [["sending", "Sending…"], ["sent", "Waiting for the agent to take it"], ["unconfirmed", "No confirmation yet: check before sending again"]]) {
+      const view = await render(<Row row={{ kind: "message", role: "user", text: "Fix the tests", pending: true, state, key: `p-${state}` }} />);
+      expect(view.getByText("Fix the tests")).toBeTruthy();
+      expect(view.getByText(text)).toBeTruthy();
+      expect(view.getByTestId(`pending-${state}`)).toBeTruthy();
+    }
+  });
+  it("the person's message from the log has no pending note", async () => {
+    const view = await render(<Row row={session()[0]} />);
+    expect(view.queryByTestId("pending-sending")).toBeNull();
+  });
 });

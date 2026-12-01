@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
 import { useSettings } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
+import { Spinner } from "../motion/Spinner";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
@@ -26,19 +27,45 @@ export const ChatMachine = createContext<string | undefined>(undefined);
 
 /** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
 export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
-  if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} /> : <Assistant text={row.text} onFile={onFile} />;
+  if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} pending={row.pending ? row.state : undefined} /> : <Assistant text={row.text} onFile={onFile} />;
   if (row.kind === "tools") return <Steps calls={row.calls} />;
   if (row.kind === "stats") return <Stats row={row} />;
   return null;
-}, (a, b) => a.row.key === b.row.key && a.onFile === b.onFile); // a row's key digests its content
+}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
 
-/** The person's message: its images above it (as the desktop), then the bubble. */
-function UserMessage({ text, images }: { text: string; images?: string[] }) {
-  if (!images?.length) return <UserBubble text={text} />;
-  return (
+/** What a message just sent from the phone says under it until the session's log has it (core/model/chat/pending.js). */
+export const PENDING_TEXT: Record<string, string> = {
+  sending: "Sending…",
+  sent: "Waiting for the agent to take it",
+  unconfirmed: "No confirmation yet: check before sending again",
+};
+
+/**
+ * The person's message: its images above it (as the desktop), then the bubble. One sent from here that the log doesn't
+ * have yet (`pending`) shows at once, faded, with where it is under it.
+ */
+function UserMessage({ text, images, pending }: { text: string; images?: string[]; pending?: string }) {
+  const body = !images?.length ? <UserBubble text={text} /> : (
     <View style={styles.sent}>
       <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
       {text ? <UserBubble text={text} /> : null}
+    </View>
+  );
+  if (!pending) return body;
+  return (
+    <View accessibilityLabel={`not yet received: ${PENDING_TEXT[pending] ?? pending}`}>
+      <View style={{ opacity: 0.6 }}>{body}</View>
+      <PendingNote state={pending} />
+    </View>
+  );
+}
+
+function PendingNote({ state }: { state: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.pending} testID={`pending-${state}`}>
+      {state === "sending" ? <Spinner size={12} color={t.c.dim} /> : <Icon name={state === "unconfirmed" ? "question" : "clock"} size={12} color={state === "unconfirmed" ? t.c.working : t.c.dim} />}
+      <Text style={{ color: state === "unconfirmed" ? t.c.working : t.c.dim, fontSize: 11.5 }}>{PENDING_TEXT[state] ?? state}</Text>
     </View>
   );
 }
@@ -194,6 +221,7 @@ const styles = StyleSheet.create({
   file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
+  pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
   stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
   stat: { flexDirection: "row", alignItems: "center", gap: 5 },
   statText: { fontSize: 11.5 },

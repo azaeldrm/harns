@@ -20,3 +20,13 @@ describe("working line (found on the S24)", () => {
     expect(activityLine({ status: { state: "working" } })).toBe("Working…");
   });
 });
+
+describe("showing a sent message at once (as the desktop)", () => {
+  const { shouldShowPending } = require("./compose");
+  it("shows a message, not a slash command nor an answer to a question", () => {
+    expect(shouldShowPending("Fix the tests", "working")).toBe(true);
+    expect(shouldShowPending("/compact", "idle")).toBe(false);
+    expect(shouldShowPending("yes", "blocked")).toBe(false);
+    expect(shouldShowPending("   ", "idle")).toBe(false);
+  });
+});
