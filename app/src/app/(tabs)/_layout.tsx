@@ -5,11 +5,10 @@ import { useTheme } from "@/ui/theme";
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: "index", title: "Machines", icon: "server" },
   { name: "past", title: "Past", icon: "clock" },
-  { name: "usage", title: "Usage", icon: "coins" },
   { name: "settings", title: "Settings", icon: "settings" },
 ];
 
-/** Bottom navigation: Machines · Past · Usage · Settings, in the theme's surface with harns's icons. */
+/** Bottom navigation: Machines · Past · Settings (usage is a sheet from the strip under the tree), in the theme's surface with harns's icons. */
 export default function TabsLayout() {
   const t = useTheme();
   return (
