@@ -3,6 +3,7 @@ import { readdir, readFile } from 'fs/promises';
 import { hostOf } from './turns.js';
 import { contextProbe } from './context-probe.js';
 import { newestSnapshots } from './snapshots.js';
+import { freshContext } from './context-use.js';
 import { sessionOf } from './sessions.js';
 
 /**
@@ -26,12 +27,7 @@ export function refreshContext(view, cx, only, { footers = true } = {}) {
         const owner = address.includes('/') ? address.split('/')[0] : null;
         if (owner === host) delete all[address];
       }
-      for (const [id, snapshot] of Object.entries(values)) {
-        const address = host ? `${host}/${id}` : id;
-        const terminal = terminals().find(t => t.address === address && t.state === 'live');
-        if (!terminal || snapshot.updatedAt * 1000 < (terminal.created_ms ?? 0)) continue;
-        if (Number.isFinite(snapshot.percent)) all[address] = snapshot;
-      }
+      Object.assign(all, freshContext(values, terminals(), host));
       setShared('agents.context', all);
     };
     if (machine.layout !== 'ready') { publish({}); continue; }
