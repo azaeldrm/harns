@@ -55,11 +55,11 @@ export class HcConnection {
   }
 
   /** Opens a stream (terminal.attach, events.subscribe); `handlers`: { onData(bytes), onClose(reason), credit: "auto"|"manual" }. */
-  async open(method, params, handlers) {
+  async open(method, params, handlers, timeoutMs = this.timeoutMs) {
     // the channel is registered while hc's reply is parsed: its first DATA frame can share a chunk with the reply,
     // and waiting for the await to resume would drop it (and never credit it)
     let ch = null;
-    const result = await this.call(method, params, this.timeoutMs, (r) => {
+    const result = await this.call(method, params, timeoutMs, (r) => {
       ch = { id: r.channel, handlers, closing: null };
       this.channels.set(r.channel, ch);
     });
@@ -91,7 +91,12 @@ export class HcConnection {
 
   settle(msg) {
     const p = this.pending.get(msg.id);
-    if (!p) return;
+    if (!p) {
+      // a stream's reply that came after its caller gave up (a slow link): close the stream hc opened, or it stays open
+      // with nobody reading it
+      if (Number.isInteger(msg.result?.channel) && msg.result.channel > 0) this.transport.write(encodeFrame(msg.result.channel, KIND.CLOSE));
+      return;
+    }
     this.pending.delete(msg.id);
     clearTimeout(p.timer);
     if (msg.error) p.reject(Object.assign(new Error(msg.error.message), { kind: msg.error.data?.kind ?? "error", code: msg.error.code, data: msg.error.data }));

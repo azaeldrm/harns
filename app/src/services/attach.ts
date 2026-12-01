@@ -1,4 +1,4 @@
-type Conn = { open(method: string, params: object, handlers: object): Promise<any> };
+type Conn = { open(method: string, params: object, handlers: object, timeoutMs?: number): Promise<any> };
 export type AttachView = { feed(base64: string): void };
 
 const b64 = {
@@ -32,7 +32,7 @@ export class AttachSession {
     }, {
       onData: (bytes: Uint8Array) => this.view.feed(b64.encode(bytes)),
       onClose: () => { if (this.stream === stream) this.stream = null; },
-    });
+    }, 45_000);
     // left while the attach was on its way: close the stream it opened instead of leaking it
     if (this.closed) { await stream?.close(); return; }
     this.stream = stream;
