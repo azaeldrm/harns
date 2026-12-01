@@ -1,4 +1,5 @@
 import { div, image } from "gpui-kit";
+import { shared } from "herdr";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { COLUMN, icon, mono, disclosure, bubble } from "./primitives.js";
 import { tokens } from "../model/runs-with.js";
@@ -136,7 +137,7 @@ function sentImage(t, id, path, sent, machine) {
 function messageRow(m, { t, width, sent, machine }) {
   if (m.role === "user") {
     const room = Math.min(620, Math.round(Math.min(COLUMN, width - 48) * 0.85));
-    if (m.from) return fromRow(m, t, room);
+    if (m.from) return fromRow(m, t, room, machine);
     const text = m.text ? bubble(t, room, markdown(`body-${m.key}`, m.text, t)) : null;
     if (!m.images?.length) return text;
     return v_flex().w_full().gap(8)
@@ -150,10 +151,10 @@ function messageRow(m, { t, width, sent, machine }) {
  * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, outlined and
  * named for its sender, apart from this agent's own replies (plain text, no bubble).
  */
-function fromRow(m, t, room) {
+function fromRow(m, t, room, machine) {
   return v_flex().w_full().gap(4).items_start()
     .child(h_flex().gap(5).items_center().text_size(11.5).text_color(t.dim)
-      .child(icon("bot-small", 12, t.dim)).child(`From ${senderName(m.from)}`).tooltip(m.from.address))
+      .child(icon("bot-small", 12, t.dim)).child(`From ${senderName(m.from, a => (shared("agents.titles") ?? {})[a] ?? null, machine ?? null)}`))
     .child(div().max_w(room).px(16).py(11).rounded(18).border_1().border_color(t.border).bg(t.background).text_size(15)
       .text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t)));
 }

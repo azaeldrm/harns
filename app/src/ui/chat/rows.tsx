@@ -8,10 +8,11 @@ import { tokens } from "@harns/core/model/chat/runs-with.js";
 import { turnDuration } from "@harns/core/model/time.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
-import { useSettings, useTerminals } from "@/stores";
+import { useMachines, useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 import { Spinner } from "../motion/Spinner";
 import { senderName } from "@harns/core/model/chat/hc-notes.js";
+import { agentView } from "@harns/core/model/agents.js";
 import { router } from "expo-router";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
@@ -42,13 +43,21 @@ export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path
  * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, in an
  * outlined bubble under its sender's name, apart from this agent's own replies (plain text, no bubble).
  */
-function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null } }) {
+function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null; machine?: string | null } }) {
   const t = useTheme();
+  // named as the tree names the session (its title), from the sender's machine: this chat's, or the one it names
+  const here = useContext(ChatMachine);
+  const machineId = useMachines((s) => (from.machine ? s.machines.find((m) => m.name === from.machine)?.id : here));
+  const terminals = useTerminals((s) => (machineId ? s.byMachine[machineId]?.terminals : undefined));
+  const name = useMemo(() => senderName({ ...from, machine: null }, (a: string) => {
+    const term = terminals?.[a.split("/").pop() ?? a];
+    return term ? agentView(term).title : null;
+  }), [from, terminals]);
   return (
-    <View style={styles.from} accessibilityLabel={`message from ${senderName(from)}`}>
+    <View style={styles.from} accessibilityLabel={`message from ${name}`}>
       <View style={styles.fromHead}>
         <Icon name="bot-small" size={12} color={t.c.dim} />
-        <Text style={{ color: t.c.dim, fontSize: 11.5 }} numberOfLines={1}>From {senderName(from)}</Text>
+        <Text style={{ color: t.c.dim, fontSize: 11.5 }} numberOfLines={1}>From {name}</Text>
       </View>
       <View style={[styles.fromBubble, { borderColor: t.c.border }]}>
         <Text style={[styles.body, { color: t.c.foreground }]} selectable>{text}</Text>
