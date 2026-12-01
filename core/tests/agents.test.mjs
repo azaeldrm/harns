@@ -43,3 +43,15 @@ test("the machine's line (trunk): curves into the machine's own rows only, passe
   const rows = machineRows([{ terminal: { address: "a1", status: { app: "claude-code" } }, children: [t({ address: "a2", status: { app: "claude-code" } })] }]);
   assert.deepEqual(rows.map((r) => r.trunk), ["└", ""]);
 });
+
+test("finished terminals leave the tree; a live child of a finished one takes its place", () => {
+  const t = (x, children = []) => ({ terminal: x, children });
+  const claude = { status: { app: "claude-code" } };
+  const rows = machineRows([
+    t({ address: "a1", ...claude, state: "live" }),
+    t({ address: "s1", state: "finished", cwd: "/srv/homelab/docker" }),
+    t({ address: "a2", ...claude, state: "finished" }, [t({ address: "a3", ...claude, state: "live" })]),
+    t({ address: "s2", state: "live", foreground: { name: "bash" } }),
+  ]);
+  assert.deepEqual(rows.map((r) => [r.view.address, r.kind]), [["a1", "agent"], ["a3", "agent"], ["s2", "terminal"]]);
+});

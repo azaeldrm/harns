@@ -44,6 +44,17 @@ export function agentView(t) {
   };
 }
 
+/** Whether a terminal is still running (hc lists finished ones too; a terminal without a state counts as live). */
+export const isLive = (t) => (t?.state ?? "live") === "live";
+
+/**
+ * The tree without finished terminals (nothing to attach to, nothing to close; they're under Past): a live child of a
+ * finished one takes its place, so no live agent goes missing with its parent.
+ */
+export function liveNodes(nodes) {
+  return nodes.flatMap((n) => isLive(n.terminal) ? [{ ...n, children: liveNodes(n.children ?? []) }] : liveNodes(n.children ?? []));
+}
+
 /**
  * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
  * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
@@ -51,7 +62,7 @@ export function agentView(t) {
  * @returns {{ kind: "agent" | "sub" | "terminal", view: any, marks: string[], trunk: string }[]}
  */
 export function machineRows(roots) {
-  const top = roots.map((n) => ({ n, v: agentView(n.terminal) }));
+  const top = liveNodes(roots).map((n) => ({ n, v: agentView(n.terminal) }));
   const agents = top.filter((x) => x.v.program).sort((a, b) => Number(b.v.pinned) - Number(a.v.pinned));
   const shells = top.filter((x) => !x.v.program);
   const rows = [];

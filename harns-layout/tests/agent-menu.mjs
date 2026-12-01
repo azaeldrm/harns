@@ -37,6 +37,9 @@ check('a remote machine without folders has no folder list', machineMenuItems({}
 check('a new chat opens the dialog on that machine', machineActionOf('chat', 'homelab'), { start: { machine: 'homelab' } });
 check('New terminal starts in the home folder', machineActionOf('terminal', 'homelab'), { terminal: { machine: 'homelab', folder: null } });
 check('a listed folder starts a terminal there', machineActionOf('f1', 'homelab', remote), { terminal: { machine: 'homelab', folder: '/srv/code/murmur' } });
+check('a plain terminal gets its own short menu', ids(menuItems({ shell: true, folder: '/srv/homelab/docker' })),
+  [['terminal'], ['copy', 'new'], ['close']]);
+check('closing a plain terminal asks about it, not an agent', actionOf('close', { address: 't1', name: 'shell', shell: true }, {}).confirm.detail, "Ends what's running in it.");
 check('the heading does nothing', machineActionOf('in', 'homelab', remote), null);
 const spaces = [{ id: 's1', machine: null, active: true }, { id: 's2', machine: 'homelab' }, { id: 's3', machine: 'homelab', active: true }];
 check('a home terminal opens as a tab in the machine\'s active space, in its home', homeTerminal('homelab', '/home/azael', spaces), ['tab.new', { space: 's3', folder: '/home/azael' }]);

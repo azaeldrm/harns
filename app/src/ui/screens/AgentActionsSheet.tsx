@@ -37,7 +37,8 @@ export function AgentActionsSheet() {
   // the desktop's right-click menu (core/model/agent-menu.js), less what the phone can't offer: peek, and a message
   // box of its own (its chat is where it messages). The phone renames by label, so any agent can be renamed.
   const folder = v.cwd || null;
-  const groups = menuItems({ sub: Boolean(term.parent), pinned: v.pinned, folder, canRename: true, without: PHONE_WITHOUT });
+  const shell = !v.program; // a plain terminal: its own short menu
+  const groups = menuItems({ sub: Boolean(term.parent), shell, pinned: v.pinned, folder, canRename: true, without: PHONE_WITHOUT });
   const open = (view: "chat" | "terminal") => () => {
     views.set(`${machine}/${address}`, view);
     router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
@@ -51,7 +52,7 @@ export function AgentActionsSheet() {
     copy: run(() => Clipboard.setStringAsync(folder ?? "")),
     new: () => router.replace({ pathname: "/new", params: { machine, ...(folder ? { folder } : {}) } }),
     close: () => {
-      const plan = actionOf("close", { address, name: v.title }, {}) as { confirm?: { title: string; detail: string } };
+      const plan = actionOf("close", { address, name: v.title, shell }, {}) as { confirm?: { title: string; detail: string } };
       Alert.alert(plan.confirm?.title ?? `Close ${v.title}?`, plan.confirm?.detail ?? "", [
         { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: run(async () => {
           await act?.close(useTerminals.getState().byMachine[machine]?.terminals ?? {});
@@ -61,7 +62,7 @@ export function AgentActionsSheet() {
   };
   const rows = groups.map((g: any[]) => g.filter((it) => doIt[it.id]).map((it) => ({ id: it.id, icon: it.glyph as IconName, label: String(it.label).replace(/…$/, ""), danger: Boolean(it.danger), onPress: doIt[it.id] })));
   const kv: [string, string][] = [
-    ["Status", `${v.state === "blocked" ? "Needs you" : v.state[0].toUpperCase() + v.state.slice(1)}${term.status_ms ? ` · ${since(term.status_ms)}` : ""} · turn ${v.turn}`],
+    ["Status", shell ? `Running ${v.title}` : `${v.state === "blocked" ? "Needs you" : v.state[0].toUpperCase() + v.state.slice(1)}${term.status_ms ? ` · ${since(term.status_ms)}` : ""} · turn ${v.turn}`],
     ["Space", term.labels?.where ?? term.labels?.["herdr.space"] ?? "—"],
     ["Folder", v.cwd || "~"],
     ["Machine", m.name],

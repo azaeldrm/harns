@@ -8,11 +8,23 @@ export const machineOf = address => address.includes("/") ? address.split("/")[0
  * `canRename` (default: it has a tab) whether it can be renamed (the phone renames by label, tab or not), and `without`
  * the items a client can't offer (the phone has no peek, and messages from its chat). Shared by the desktop's sidebar
  * and the phone's long-press sheet.
- * @param {{ sub?: boolean, pinned?: boolean, tab?: string | null, folder?: string | null, canRename?: boolean, without?: string[] }} [opts]
+ * @param {{ sub?: boolean, shell?: boolean, pinned?: boolean, tab?: string | null, folder?: string | null, canRename?: boolean, without?: string[] }} [opts]
  */
-export function menuItems({ sub = false, pinned = false, tab = null, folder = null, canRename = Boolean(tab), without = [] } = {}) {
-  const groups = allItems({ sub, pinned, tab, folder, canRename });
+export function menuItems({ sub = false, shell = false, pinned = false, tab = null, folder = null, canRename = Boolean(tab), without = [] } = {}) {
+  const groups = shell ? shellItems({ folder }) : allItems({ sub, pinned, tab, folder, canRename });
   return groups.map((g) => g.filter((it) => !without.includes(it.id))).filter((g) => g.length);
+}
+
+/** A plain terminal (a shell, a server): no chat or messages, just its terminal, its folder, and closing it. */
+function shellItems({ folder }) {
+  return [
+    [{ id: "terminal", label: "Open terminal", glyph: "terminal" }],
+    [
+      ...(folder ? [{ id: "copy", label: "Copy folder path", glyph: "copy" }] : []),
+      { id: "new", label: "New session here", glyph: "plus" },
+    ],
+    [{ id: "close", label: "Close terminal…", glyph: "x", danger: true }],
+  ];
 }
 
 function allItems({ sub, pinned, folder, canRename }) {
@@ -60,7 +72,9 @@ export function actionOf(id, agent, { pinned = false, tabPanes = 0, folder = nul
     case "new": return { start: { machine: machineOf(terminal), folder } };
     case "close": return agent.tab && tabPanes === 1
       ? { run: [["tab.close", { id: agent.tab }]] }
-      : { confirm: { title: `Close ${agent.name || "this session"}?`, detail: "Ends the agent and its sub-agents.", command: { name: "terminal.kill", args: { terminal } } } };
+      : agent.shell
+        ? { confirm: { title: `Close ${agent.name || "this terminal"}?`, detail: "Ends what's running in it.", command: { name: "terminal.kill", args: { terminal } } } }
+        : { confirm: { title: `Close ${agent.name || "this session"}?`, detail: "Ends the agent and its sub-agents.", command: { name: "terminal.kill", args: { terminal } } } };
     default: return null;
   }
 }
