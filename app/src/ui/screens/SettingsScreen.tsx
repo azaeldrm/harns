@@ -97,7 +97,9 @@ export function SettingsScreen() {
       <Row label="Interface font" hint="Every label, the tree and chat" stacked>
         <Choices label="Interface font" items={UI_FONT_CHOICES} value={s.font} onChange={(v) => set({ font: v })} />
       </Row>
-      <Row label="Terminal font" hint="Also code in chats"><Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} /></Row>
+      <Row label="Terminal font" hint="Also code in chats" stacked>
+        <Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} />
+      </Row>
 
       {h("Notifications")}
       <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
