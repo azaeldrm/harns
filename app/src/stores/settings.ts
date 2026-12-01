@@ -19,7 +19,15 @@ export type Settings = {
   watchIdleStopMin: number;
   watchMaxHours: number;
   usagePlace: "strip" | "off";
+  /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
+  version: number;
 };
+
+/**
+ * 2: "When an agent finishes" became on by default (it was off, so a finished agent never notified); settings saved
+ * before it get it turned on once.
+ */
+export const SETTINGS_VERSION = 2;
 
 /** SPEC §8 defaults. */
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,10 +37,11 @@ export const DEFAULT_SETTINGS: Settings = {
   font: "Geist",
   terminalFont: "Geist Mono",
   notifyNeedsYou: true,
-  notifyDone: false,
+  notifyDone: true,
   watchIdleStopMin: 5,
   watchMaxHours: 4,
   usagePlace: "strip",
+  version: SETTINGS_VERSION,
 };
 
 export type SettingsStore = Settings & { update(patch: Partial<Settings>): void };
@@ -47,6 +56,8 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
     saved = {};
   }
   const initial = { ...DEFAULT_SETTINGS, ...pick(saved) };
+  if ((saved.version ?? 1) < 2) initial.notifyDone = true;
+  initial.version = SETTINGS_VERSION;
   // an interface font this version doesn't offer (an old "Chat font" value) falls back to Geist
   if (!UI_FONT_CHOICES.includes(initial.font)) initial.font = DEFAULT_SETTINGS.font;
   return create<SettingsStore>((set, get) => ({

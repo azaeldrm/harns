@@ -109,6 +109,9 @@ class WatcherService : Service() {
       .setContentText("Tells you when an agent needs you")
       .setOngoing(true)
       .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setPriority(NotificationCompat.PRIORITY_MIN)
+      .setShowWhen(false)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       // its own group: ungrouped, Android bundles it with needs-you notifications and shows this one on top
       .setGroup(Notifications.groupFor(Notifications.WATCHING, "service"))

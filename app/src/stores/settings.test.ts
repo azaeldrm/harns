@@ -7,15 +7,24 @@ describe("settings store", () => {
     expect(s.colors).toBe("mono");
     expect(s.watchIdleStopMin).toBe(5);
     expect(s.watchMaxHours).toBe(4);
-    expect(s.notifyDone).toBe(false);
+    expect(s.notifyDone).toBe(true);
   });
   it("persists changes across a new store on the same backing", () => {
     const b = memoryBacking();
-    createSettingsStore(b).getState().update({ colors: "lively", notifyDone: true });
+    createSettingsStore(b).getState().update({ colors: "lively", notifyDone: false });
     const again = createSettingsStore(b).getState();
     expect(again.colors).toBe("lively");
-    expect(again.notifyDone).toBe(true);
+    expect(again.notifyDone).toBe(false);
     expect(again.openAsChat).toBe(DEFAULT_SETTINGS.openAsChat);
+  });
+  it("settings saved before finished-agent notifications defaulted on get them turned on, once", () => {
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ colors: "harns", notifyDone: false }));
+    const s = createSettingsStore(b).getState();
+    expect(s.notifyDone).toBe(true);
+    expect(s.colors).toBe("harns");
+    s.update({ notifyDone: false }); // turned off again afterwards: that choice stays
+    expect(createSettingsStore(b).getState().notifyDone).toBe(false);
   });
   it("ignores unknown keys", () => {
     const b = memoryBacking();
