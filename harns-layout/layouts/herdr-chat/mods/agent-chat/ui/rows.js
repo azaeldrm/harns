@@ -7,6 +7,7 @@ import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
 import { diagramFor } from "../diagrams.js";
 import { fileLink } from "../model/links.js";
 import { turnDuration } from "../time.js";
+import { senderName } from "../model/hc-notes.js";
 
 /**
  * A code block in a box titled with its language; with `copied` set (true once copied), a copy icon sits at the top
@@ -135,6 +136,7 @@ function sentImage(t, id, path, sent, machine) {
 function messageRow(m, { t, width, sent, machine }) {
   if (m.role === "user") {
     const room = Math.min(620, Math.round(Math.min(COLUMN, width - 48) * 0.85));
+    if (m.from) return fromRow(m, t, room);
     const text = m.text ? bubble(t, room, markdown(`body-${m.key}`, m.text, t)) : null;
     if (!m.images?.length) return text;
     return v_flex().w_full().gap(8)
@@ -142,6 +144,24 @@ function messageRow(m, { t, width, sent, machine }) {
       .when(Boolean(text), el => el.child(text));
   }
   return div().w_full().text_size(15).text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t));
+}
+
+/**
+ * A message another agent sent with `hc send` (core's hc-notes.js): on the person's side, but named for its sender and
+ * drawn outlined, so it isn't taken for something the person typed.
+ */
+function fromRow(m, t, room) {
+  return v_flex().w_full().gap(4).items_end()
+    .child(h_flex().gap(5).items_center().text_size(11.5).text_color(t.dim)
+      .child(icon("bot-small", 12, t.dim)).child(`From ${senderName(m.from)}`).tooltip(m.from.address))
+    .child(div().max_w(room).px(16).py(11).rounded(18).border_1().border_color(t.border).bg(t.background).text_size(15)
+      .text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t)));
+}
+
+/** hc's notice about a terminal the agent started (it exited, it's blocked): a quiet line of its own, centred. */
+function noticeRow(m, { t }) {
+  return h_flex().w_full().justify_center().gap(6).items_center().text_size(12).text_color(t.dim)
+    .child(icon("terminal", 12, t.dim)).child(m.text);
 }
 
 /**
@@ -176,6 +196,7 @@ export function row(m, ctx) {
   const body = m.kind === "tools" ? toolsRow(m, ctx)
     : m.kind === "step" ? stepRow(m, ctx)
     : m.kind === "note" ? div().w_full().text_size(12.5).text_color(ctx.t.dim).child(m.text)
+    : m.kind === "notice" ? noticeRow(m, ctx)
     : m.kind === "diagram" ? diagramRow(m, ctx)
     : m.kind === "diagram-tools" ? diagramToolsRow(m, ctx)
     : m.kind === "code" ? codeRow(m, ctx)

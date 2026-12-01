@@ -8,7 +8,7 @@ export const PENDING_MS = 60_000;
 export function lastUserMessage(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m?.kind === "message" && m.role === "user") return m;
+    if (m?.kind === "message" && m.role === "user" && !m.from) return m; // the person's own: not one another agent sent
   }
   return null;
 }
