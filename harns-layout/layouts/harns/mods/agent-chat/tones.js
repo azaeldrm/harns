@@ -11,6 +11,15 @@ const mix = (a, b, f) => {
   return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * f).toString(16).padStart(2, "0")).join("");
 };
 
+/**
+ * Colour `a` laid over `b` at `share` (0..1), as one solid colour, both `#rrggbb`: the blend the desktop's tree lines
+ * and input highlight and the phone's theme use. `b` when either isn't a 6-digit hex.
+ */
+export const overlay = (a, b, share) => {
+  const hex = c => /^#[0-9a-f]{6}/i.test(c ?? "");
+  return hex(a) && hex(b) ? mix(b, a, share) : b;
+};
+
 /** The accent of harns's logo theme, which marks a theme as the logo's. */
 const LOGO_TEAL = "#5ccfcb";
 

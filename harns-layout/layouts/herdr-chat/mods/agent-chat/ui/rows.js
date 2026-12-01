@@ -6,6 +6,7 @@ import { SENT_DIR, previewFile } from "../images.js";
 import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
 import { diagramFor } from "../diagrams.js";
 import { fileLink } from "../model/links.js";
+import { turnDuration } from "../time.js";
 
 /**
  * A code block in a box titled with its language; with `copied` set (true once copied), a copy icon sits at the top
@@ -79,13 +80,8 @@ function fileChip(t, id, f) {
     .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(f.name));
 }
 
-/** "8s", "42s", "3m 05s", "1h 02m". */
-export function duration(secs) {
-  const n = Math.round(secs);
-  if (n < 60) return `${n}s`;
-  if (n < 3600) return `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`;
-  return `${Math.floor(n / 3600)}h ${String(Math.floor(n % 3600 / 60)).padStart(2, "0")}m`;
-}
+/** "8s", "42s", "3m 05s", "1h 02m" (core's turnDuration). */
+export const duration = turnDuration;
 
 /** Markdown with each fenced code block in a titled box of its own. */
 function markdown(id, source, t) {

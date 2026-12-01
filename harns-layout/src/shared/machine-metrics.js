@@ -1,6 +1,7 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex } from 'gpui-base';
 import { shared, theme, props } from 'herdr';
+import { gpuLoad } from './gpus.js';
 
 const valid = n => typeof n === 'number' && Number.isFinite(n);
 
@@ -8,10 +9,7 @@ export function machineMetrics(machine, compact, t = theme()) {
   const name = machine ?? shared('machine.local-label') ?? 'This computer';
   const sample = (shared('machine.stats') ?? {})[machine ?? '@local'];
   const fresh = sample && !sample.error && Date.now() - sample.at <= 15000;
-  const gpus = (sample?.gpu ?? []).map(line => {
-    const load = String(line).split(',')[1]?.trim();
-    return load && Number.isFinite(Number(load)) ? Number(load) : null;
-  });
+  const gpus = (sample?.gpu ?? []).map(line => gpuLoad(line).load);
   const metrics = [
     ['cpu', 'CPU', fresh ? sample.cpu : null],
     ['ram', 'RAM', fresh ? sample.memory : null],

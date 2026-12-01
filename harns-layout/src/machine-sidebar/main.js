@@ -18,7 +18,8 @@ import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from
 import { find, narrow } from "./layout.js";
 import { sessionTitle } from "./session-title.js";
 import { folderName } from "./paths.js";
-import { alertColors, rangeColor, brandIcons, monochrome } from "./tones.js";
+import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
+import { age, uptime } from "./time.js";
 import { OrbPool, orbsOn, workState } from "./orbs.js";
 import { collectUsage, readMachineUsage, usageDays, usageDue, usagePlace } from "./token-usage.js";
 import { usageDetails, usageRailMark, usageStrip } from "./usage-card.js";
@@ -36,13 +37,8 @@ const MACHINE_HOMES = "harness.machine.homes";
 const localMachineLabel = () => shared("machine.local-label") ?? "This computer";
 const statsFor = (machine, t) => machineMetrics(machine, false, t);
 const classic = () => ["classic", "contained"].includes(shared("harness.sidebar"));
-/** Hex color a laid over b at share (0 to 1), as one solid color; b when either isn't a 6-digit hex. */
-const mix = (a, b, share) => {
-  const rgb = c => /^#[0-9a-f]{6}/i.test(c ?? "") ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : null;
-  const [x, y] = [rgb(a), rgb(b)];
-  if (!x || !y) return b;
-  return "#" + x.map((v, i) => Math.round(v * share + y[i] * (1 - share)).toString(16).padStart(2, "0")).join("");
-};
+/** Hex color a laid over b at share (0 to 1), as one solid color (core's overlay). */
+const mix = overlay;
 const treeColor = t => mix(t.dim, t.surface, 0.4);
 /**
  * A tree's lines in a row at x px, starting from px above it: on down past the row, and an elbow reach px into it
@@ -89,13 +85,8 @@ const kidStatus = (k, listed) => {
   return s === "error" ? "blocked" : s === "done" ? "idle" : s;
 };
 
-function duration(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "<1m";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
+/** How long something has been so: "<1m", "5m", "3h", "2d" (core's age). */
+const duration = age;
 
 /** The agent's icon from the app's program table: a one-color glyph or a picture. */
 function icon(p, size, color) {
@@ -510,7 +501,7 @@ export default class Agents extends View {
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(title)))
       .children(rows.filter(Boolean));
     const note = text => div().pl(18).text_size(11).text_color(t.dim).truncate().child(text);
-    const up = sec => { if (!ok(sec)) return ""; const m = Math.floor(sec / 60), h = Math.floor(m / 60), dd = Math.floor(h / 24); return dd ? `up ${dd}d ${h % 24}h` : h ? `up ${h}h ${m % 60}m` : `up ${m}m`; };
+    const up = uptime;
     const card = v_flex().w(340).p(12).gap(10).rounded(10).border_1().border_color(t.border).bg(t.surface).text_size(12).shadow_md()
       .child(h_flex().gap(10).items_center()
         .child(svg(this.machineIcon(machine)).size(26).flex_none().text_color(t.muted))

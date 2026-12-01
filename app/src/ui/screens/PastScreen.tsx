@@ -14,6 +14,7 @@ import { Icon } from "@/ui/Icon";
 import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
+import { folderName } from "@harns/core/model/paths.js";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
 const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode" };
@@ -26,7 +27,7 @@ export function age(at: number, now = Date.now()): string {
   return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`;
 }
 
-const folder = (cwd: string) => cwd.replace(/\/+$/, "").split("/").pop() || cwd;
+const folder = (cwd: string) => folderName(cwd) || cwd;
 
 type Item = { kind: "head"; label: string } | { kind: "row"; r: any } | { kind: "kid"; s: any; key: string };
 

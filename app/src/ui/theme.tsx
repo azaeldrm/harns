@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import themes from "@harns/core/tokens/themes.json";
 import type { ColorTheme, UiFont } from "@/stores/settings";
+import { overlay } from "@harns/core/model/tones.js";
 
 type Colors = (typeof themes.themes.mono)["colors"];
 
@@ -25,12 +26,8 @@ export type Theme = {
   font: UiFontSet & { mono: string };
 };
 
-/** `a` mixed into `b`, `share` of a (0..1), for #rrggbb colours. */
-export function mix(a: string, b: string, share: number): string {
-  const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  const [x, y] = [rgb(a), rgb(b)];
-  return "#" + x.map((v, i) => Math.round(v * share + y[i] * (1 - share)).toString(16).padStart(2, "0")).join("");
-}
+/** `a` laid over `b`, `share` of a (0..1), for #rrggbb colours (core's overlay, as the desktop blends). */
+export const mix = (a: string, b: string, share: number): string => overlay(a, b, share);
 
 type Face = { fontFamily: string; fontWeight: "normal" | "bold" };
 export type UiFontSet = { ui: string; uiMedium: string; uiSemibold: string; faces: Record<Level, Face> };

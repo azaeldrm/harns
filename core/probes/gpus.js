@@ -34,3 +34,9 @@ export function gpuLines(raw) {
   }
   return lines;
 }
+
+/** One `"id, load"` line (gpuLines) as `{ id, load }`, the load a number or null: how both machine cards read them. */
+export function gpuLoad(line) {
+  const [id = "", load] = String(line).split(",").map((s) => s.trim());
+  return { id, load: load && Number.isFinite(Number(load)) ? Number(load) : null };
+}
