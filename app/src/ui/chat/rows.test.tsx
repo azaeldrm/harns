@@ -1,8 +1,9 @@
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
 import { Row, duration, linkedFiles } from "./rows";
 
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 const enc = encodeURIComponent;
 
 describe("chat rows", () => {
@@ -63,5 +64,20 @@ describe("chat rows", () => {
   it("the person's message from the log has no pending note", async () => {
     const view = await render(<Row row={session()[0]} />);
     expect(view.queryByTestId("pending-sending")).toBeNull();
+  });
+  it("a message another agent sent is outlined under its sender's name, not drawn as the person's", async () => {
+    const view = await render(<Row row={{ kind: "message", role: "user", text: "Done: tests pass", from: { address: "t8q", name: "sdk57-impl" }, key: "f1" }} />);
+    expect(view.getByText("From sdk57-impl")).toBeTruthy();
+    expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();
+    expect(view.getByText("Done: tests pass")).toBeTruthy();
+  });
+  it("hc's notice is a quiet line; a tap opens its terminal while it's still there", async () => {
+    const { useTerminals } = require("@/stores");
+    const { ChatMachine } = require("./rows");
+    const { router } = require("expo-router");
+    useTerminals.setState({ byMachine: { m1: { terminals: { t1pm: { address: "t1pm" } } } } });
+    const view = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "notice", text: "t1pm exited (signal 1)", terminal: "t1pm", key: "n1" }} /></ChatMachine.Provider>);
+    fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t1pm" } });
   });
 });

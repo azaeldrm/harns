@@ -36,7 +36,7 @@ placed = readers("pi")["placed_images"]
 check("a bare placed path", placed(f"{PLACED} what is this?"), ("what is this?", [PLACED]))
 check("an @ mention, and a quoted one with spaces", placed(f'@{PLACED} @"{SPACED}" these two'), ("these two", [PLACED, SPACED]))
 check("Codex's image tag and its [Image #1] reference", placed(f'<image name=[Image #1] path="{PLACED}">\n</image>\n[Image #1] what colour?'), ("what colour?", [PLACED]))
-check("inside hc's wrapper", placed(f'<hc from="t2j">{PLACED} what is this?</hc>'), ("what is this?", [PLACED]))
+check("inside hc's wrapper, which stays for the chat to name the sender", placed(f'<hc from="t2j">{PLACED} what is this?</hc>'), ('<hc from="t2j">what is this?</hc>', [PLACED]))
 check("anywhere in the text", placed(f"compare it with {PLACED} please"), ("compare it with please", [PLACED]))
 check("a Windows path", placed(f"{WIN} and this"), ("and this", [WIN]))
 check("paths herdr didn't place, and placed files that aren't images, stay text",
@@ -86,7 +86,7 @@ for seq, data in enumerate([{"text": f'<hc from="t2j">{PLACED} what colour is th
     con.execute("insert into session_message values (?, 's', 'user', ?, ?)", ("m%d" % seq, seq, json.dumps(data)))
 con.commit(); con.close()
 g = readers("opencode"); g["parse_opencode"](db + "#s")
-check("OpenCode: the placed image out of the text; its own attachments aren't translated", said(g), [("what colour is this?", [PLACED]), ("and these", [])])
+check("OpenCode: the placed image out of the text (hc's wrapper kept); its own attachments aren't translated", said(g), [('<hc from="t2j">what colour is this?</hc>', [PLACED]), ("and these", [])])
 
 with tempfile.TemporaryDirectory() as h:
     os.makedirs(os.path.join(h, ".claude", "sessions")); os.makedirs(os.path.join(h, ".claude", "projects", "-work"))

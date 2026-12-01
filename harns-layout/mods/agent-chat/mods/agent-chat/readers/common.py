@@ -84,21 +84,24 @@ PLACED_PATH = r'[^"\s]*' + PLACED + r'[^"\s]*\.(?:png|jpe?g|gif|webp)'
 PLACED_QUOTED = r'[^"]*' + PLACED + r'[^"]*\.(?:png|jpe?g|gif|webp)'
 PLACED_IMAGE = re.compile(r'<image\s+name=(\[Image #\d+\])\s+path="(%s)">(?:\s*</image>)?|@?"(%s)"|@?(%s)' % (PLACED_QUOTED, PLACED_QUOTED, PLACED_PATH), re.I)
 
-def unwrap_hc(text):
-    """The message inside hc's <hc from="…"> wrapper, which `hc send` adds; the text itself when there's none."""
-    m = re.match(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', text)
-    return m.group(1) if m else text
+def split_hc(text):
+    """hc's <hc from="…"> wrapper, which `hc send` adds, apart from its message: (open, message, close); ("", text, "")
+    when there's none. The wrapper is kept on the message the reader gives, so the chat can name the sender."""
+    m = re.match(r'(?s)^\s*(<hc from="[^"]*"[^>]*>)(.*?)(</hc>)\s*$', text)
+    return (m.group(1), m.group(2), m.group(3)) if m else ("", text, "")
 
 def placed_images(text):
-    """The images herdr placed beside the terminal (`hc put`), however the harness wrote their paths, taken out of the text: (text, paths)."""
+    """The images herdr placed beside the terminal (`hc put`), however the harness wrote their paths, taken out of the text (inside hc's wrapper, which stays): (text, paths)."""
     paths, refs = [], []
     def take(m):
         paths.append(m.group(2) or m.group(3) or m.group(4))
         if m.group(1): refs.append(m.group(1))
         return ""
-    text = PLACED_IMAGE.sub(take, unwrap_hc(str(text or "")))
+    opened, text, closed = split_hc(str(text or ""))
+    text = PLACED_IMAGE.sub(take, text)
     for ref in refs: text = text.replace(ref, "")
-    return re.sub(r"[ \t]{2,}", " ", text).strip(), paths
+    text = re.sub(r"[ \t]{2,}", " ", text).strip()
+    return (opened + text + closed if opened else text), paths
 
 def content_text(content):
     if isinstance(content, str): return content
