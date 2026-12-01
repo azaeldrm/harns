@@ -9,7 +9,7 @@ import type { TerminalsState } from "@/services/machine-service";
 import { Icon } from "../Icon";
 import { ProgramLogo, type Program } from "../ProgramLogo";
 import { useTheme } from "../theme";
-import { MACHINE_LINE, SubTreeLines, TreeLine } from "../TreeLines";
+import { MACHINE_LINE, SubTreeLines, TreeLine, markLine } from "../TreeLines";
 import { AgentIcon, StatusMark } from "./marks";
 import { useUi } from "@/stores";
 import { useContextUse } from "./context";
@@ -41,7 +41,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
       {rows.map((r: Row, i: number) => (
-        <Hang key={r.view.address} last={i === rows.length - 1} elbowAt={r.kind === "terminal" ? 18 : 20}>
+        <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20}>
           {r.kind === "agent" ? <AgentCard machine={machine} row={r} branch={branches?.[r.view.cwd]} context={context?.[r.view.address]} selected={selected === `${machine.id}/${r.view.address}`} />
             : r.kind === "sub" ? <SubRow machine={machine} row={r} selected={selected === `${machine.id}/${r.view.address}`} />
             : <TerminalRow machine={machine} row={r} />}
@@ -51,11 +51,11 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
   );
 });
 
-/** A row hung from the machine's line: the line goes on down unless it's the last, and curves into the row. */
-function Hang({ last, elbowAt, children }: { last: boolean; elbowAt: number; children: React.ReactNode }) {
+/** A row hung from the machine's line (its `trunk` mark from core says how). */
+function Hang({ line, elbowAt, children }: { line: { down: boolean; elbow: boolean }; elbowAt: number; children: React.ReactNode }) {
   return (
     <View style={styles.hang}>
-      <TreeLine x={MACHINE_LINE.x} elbowAt={elbowAt} down={!last} elbow reach={MACHINE_LINE.reach} />
+      <TreeLine x={MACHINE_LINE.x} elbowAt={elbowAt} down={line.down} elbow={line.elbow} reach={MACHINE_LINE.reach} />
       {children}
     </View>
   );
