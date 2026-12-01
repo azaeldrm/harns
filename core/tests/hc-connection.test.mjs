@@ -116,3 +116,24 @@ test("frames right behind the hello reply in one chunk decode as frames", async 
   await p;
   assert.equal((await call).ok, 1);
 });
+
+test("a stream reply that comes after its open timed out closes the stream hc opened (slow links)", async () => {
+  const { conn, sent, reply } = fakeHc();
+  conn.framed = true;
+  const p = conn.open("terminal.attach", { terminal: "t1" }, { onData() {} }, 30);
+  const [req] = rpcs(sent);
+  await assert.rejects(p, /timed out/);
+  reply({ jsonrpc: "2.0", id: req.id, result: { channel: 7 } });
+  const close = sent.find((f) => f.channel === 7);
+  assert.equal(close?.kind, KIND.CLOSE);
+});
+
+test("open takes its own timeout", async () => {
+  const { conn, sent, reply } = fakeHc();
+  conn.framed = true;
+  const p = conn.open("terminal.attach", { terminal: "t1" }, { onData() {} }, 2000);
+  await new Promise((r) => setTimeout(r, 700)); // past the connection's 500 ms default
+  const [req] = rpcs(sent);
+  reply({ jsonrpc: "2.0", id: req.id, result: { channel: 3 } });
+  assert.equal((await p).channel, 3);
+});

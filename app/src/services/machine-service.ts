@@ -98,7 +98,9 @@ export class MachineService {
       });
       if (stale() || this.stopped) { transport.close(); if (gen === this.gen) this.connecting = false; return; }
       this.transport = transport;
-      conn = new HcConnection(transport);
+      // 30 s, not hc's usual 10: over a relayed tailnet path a phone sees seconds per round trip, and an answer that comes
+      // after its caller gave up is a request lost (a send reported as failed, a terminal that never opens)
+      conn = new HcConnection(transport, { timeoutMs: 30_000 });
       this.conn = conn;
       const hello = await conn.hello();
       if (stale()) return;
