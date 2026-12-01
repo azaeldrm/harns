@@ -25,10 +25,10 @@ import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
+import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
-const views = new Kept<"chat" | "terminal">("session.views", 200, mmkvBacking());
 
 /** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
 const NONE: Attachment[] = [];
