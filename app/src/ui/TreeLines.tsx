@@ -26,19 +26,27 @@ export const markLine = (m: string) => ({ down: m === "│" || m === "├", elbo
 
 /** Machine level: the line from under the machine's disc at x 32, elbows reaching 14 px. */
 export const MACHINE_LINE = { x: 32, reach: 14 };
-/** Sub-agent levels: lines at 22 + 23·j from the card's left, elbows reaching 12 px, rows 34 px (elbow at 17). */
-export const SUB_LINE = { x0: 22, step: 23, reach: 12, row: 34 };
+/**
+ * Sub-agent levels. A level-n row's icon (18 px) starts at 19 + 23·n from the card's left, so a first sub-agent's icon
+ * is centred on its parent's second line's program logo (where the title starts) and each level steps 23 px. The
+ * level-0 line drops from the parent agent's icon (x 22); a deeper level's from its parent sub-agent's icon centre.
+ * The row's own elbow reaches to 2 px short of its icon. Rows 34 px (elbow at 17).
+ */
+export const SUB_LINE = { x0: 22, step: 23, icon: 19, iconSize: 18, row: 34 };
+export const subLineX = (j: number) => (j === 0 ? SUB_LINE.x0 : SUB_LINE.icon + SUB_LINE.iconSize / 2 + SUB_LINE.step * j);
+export const subIconLeft = (n: number) => SUB_LINE.icon + SUB_LINE.step * n;
 
 /** The lines a sub-agent row draws for its lead marks (│ ├ └ or blank per level), as subRow does. */
-export function subLines(marks: string[]): { x: number; down: boolean; elbow: boolean }[] {
-  return marks.map((m, j) => ({ x: SUB_LINE.x0 + SUB_LINE.step * j, ...markLine(m) }));
+export function subLines(marks: string[]): { x: number; down: boolean; elbow: boolean; reach: number }[] {
+  const n = marks.length;
+  return marks.map((m, j) => ({ x: subLineX(j), ...markLine(m), reach: subIconLeft(n) - 2 - subLineX(j) }));
 }
 
 export function SubTreeLines({ marks }: { marks: string[] }) {
   return (
     <>
       {subLines(marks).map((l, j) => (
-        <TreeLine key={j} x={l.x} elbowAt={SUB_LINE.row / 2} down={l.down} elbow={l.elbow} reach={SUB_LINE.reach} />
+        <TreeLine key={j} x={l.x} elbowAt={SUB_LINE.row / 2} down={l.down} elbow={l.elbow} reach={l.reach} />
       ))}
     </>
   );

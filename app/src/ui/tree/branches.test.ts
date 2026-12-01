@@ -17,3 +17,12 @@ describe("context bars (core's freshContext, as the desktop)", () => {
     expect(parseContext(out, terminals)).toEqual({ t1: 40 });
   });
 });
+
+describe("context bars before the terminal list arrives", () => {
+  const { parseContext } = require("./context");
+  it("counts every reading until the terminals are known (no empty bars on launch)", () => {
+    const out = JSON.stringify({ address: "t1", percent: 40, updatedAt: 200 });
+    expect(parseContext(out, [])).toEqual({ t1: 40 });
+    expect(parseContext(out)).toEqual({ t1: 40 });
+  });
+});

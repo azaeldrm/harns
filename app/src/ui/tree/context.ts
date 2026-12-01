@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { newestSnapshots } from "@harns/core/model/sidebar/snapshots.js";
 import { freshContext } from "@harns/core/model/context-use.js";
@@ -9,7 +9,8 @@ import { useMachines, useTerminals } from "@/stores";
  * Each agent's context use, from the snapshots harns's statusline relay keeps on its machine
  * (~/.config/harness/context/<terminal>.<tool>.json, one JSON object each), as the desktop's context bar reads them.
  */
-type ContextStore = { byMachine: Record<string, Record<string, number>>; set(m: string, v: Record<string, number>): void };
+type Snap = { percent: number; updatedAt: number };
+type ContextStore = { byMachine: Record<string, Record<string, Snap>>; set(m: string, v: Record<string, Snap>): void };
 const useContextStore = create<ContextStore>((set) => ({
   byMachine: {},
   set: (m, v) => set((s) => ({ byMachine: { ...s.byMachine, [m]: v } })),
@@ -26,22 +27,29 @@ const decode = (b64: string) => { try { return decodeURIComponent(escape(atob(b6
  * program's context. Without `terminals`, every snapshot counts.
  */
 export function parseContext(out: string, terminals?: any[]): Record<string, number> {
-  const snaps = newestSnapshots(out.split("\n").filter((l) => l.trim()));
-  const kept = terminals ? freshContext(snaps, terminals) : snaps;
-  return Object.fromEntries(Object.entries(kept).map(([address, s]: [string, any]) => [address, Math.max(0, Math.min(100, Number(s.percent)))]));
+  return percents(newestSnapshots(out.split("\n").filter((l) => l.trim())) as Record<string, Snap>, terminals);
 }
 
 async function readContext(machineId: string) {
   const conn = links.service(machineId)?.conn;
   if (!conn) return;
   const r = await conn.call("machine.exec", { argv: ["sh", "-c", CONTEXT_SCRIPT], timeout: 15 }).catch(() => null);
-  const terminals = Object.values(useTerminals.getState().byMachine[machineId]?.terminals ?? {});
-  if (r?.stdout != null) useContextStore.getState().set(machineId, parseContext(decode(r.stdout), terminals));
+  // the raw readings: which count is decided when drawn, against the terminals known then (a read on launch can come
+  // before the terminal list, and filtering it then left every bar empty until the next read)
+  if (r?.stdout != null) useContextStore.getState().set(machineId, newestSnapshots(decode(r.stdout).split("\n").filter((l) => l.trim())) as Record<string, Snap>);
 }
 
-/** Context used per agent on `machineId`, read every 30 s while the tree is shown. */
+/** Context used per agent on `machineId` (read every 30 s while the tree is shown), counting only fresh readings. */
 export function useContextUse(machineId: string): Record<string, number> | undefined {
-  return useContextStore((s) => s.byMachine[machineId]);
+  const snaps = useContextStore((s) => s.byMachine[machineId]);
+  const terminals = useTerminals((s) => s.byMachine[machineId]?.terminals);
+  return useMemo(() => (snaps ? percents(snaps, terminals ? Object.values(terminals) : undefined) : undefined), [snaps, terminals]);
+}
+
+/** Percent used by address: fresh readings only once the terminals are known (core's freshContext), all before. */
+function percents(snaps: Record<string, Snap>, terminals?: any[]): Record<string, number> {
+  const kept = terminals?.length ? freshContext(snaps, terminals) : snaps;
+  return Object.fromEntries(Object.entries(kept).map(([address, s]: [string, any]) => [address, Math.max(0, Math.min(100, Number(s.percent)))]));
 }
 
 export function useContextReader() {

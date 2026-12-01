@@ -9,7 +9,7 @@ import type { TerminalsState } from "@/services/machine-service";
 import { Icon } from "../Icon";
 import { ProgramLogo, type Program } from "../ProgramLogo";
 import { useTheme } from "../theme";
-import { MACHINE_LINE, SubTreeLines, TreeLine, markLine } from "../TreeLines";
+import { MACHINE_LINE, SubTreeLines, TreeLine, markLine, subIconLeft } from "../TreeLines";
 import { AgentIcon, StatusMark } from "./marks";
 import { useUi } from "@/stores";
 import { useContextUse } from "./context";
@@ -121,7 +121,7 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
   return (
     <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} accessibilityLabel={`sub-agent ${v.title}`}
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.sub, { paddingLeft: 13 + 23 * n }, selected && { backgroundColor: t.c.selected }, pressed && { backgroundColor: t.c.hover }]}>
+      style={({ pressed }) => [styles.sub, { paddingLeft: subIconLeft(n) }, selected && { backgroundColor: t.c.selected }, pressed && { backgroundColor: t.c.hover }]}>
       <SubTreeLines marks={row.marks} />
       <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} size={18} selected={selected} />
       {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={13} color={t.c.idle} />}
