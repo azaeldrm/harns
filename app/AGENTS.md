@@ -53,6 +53,8 @@ Read the `eas-simulator` skill (Expo plugin) first; these are harns's specifics.
   `/home/harnstest/.local/bin/claude`, then `hc run --bg /home/harnstest/.local/bin/claude` in `~/work` and
   `hc label <t> harns.title="Stand-in session"` (the container's hc server lacks ~/.local/bin on its PATH).
 - **Gotchas:** the dev client's developer menu opens over the app on first launch (Back closes it); its floating
-  dev-tools button covers the chat header's ⋯ (tap ⋯'s right edge, around x=700, y=116); an empty composer reports its
+  dev-tools button covers the chat header's ⋯ (a tap at its edge misses: drag the button away or turn it off in the
+  dev menu first; release builds have no button); an empty composer reports its
   placeholder, so select it by `id="composer-input"`; each agent-device call takes seconds, so a quick double tap is
-  one `press … --count 2 --interval-ms 400`.
+  one `press … --count 2 --interval-ms 400`; `record start <path>` resolves the path from the shell's cwd, so give an
+  absolute path under `.local/`.
