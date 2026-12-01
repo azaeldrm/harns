@@ -44,8 +44,8 @@ export function agentView(t) {
   };
 }
 
-/** Whether a terminal is still running (hc lists finished ones too; a terminal without a state counts as live). */
-export const isLive = (t) => (t?.state ?? "live") === "live";
+/** Whether a terminal is still running: anything but finished (hc lists finished ones too). */
+export const isLive = (t) => t?.state !== "finished";
 
 /**
  * The tree without finished terminals (nothing to attach to, nothing to close; they're under Past): a live child of a

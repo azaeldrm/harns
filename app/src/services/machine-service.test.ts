@@ -59,6 +59,18 @@ describe("MachineService", () => {
     expect(Object.keys(terms).sort()).toEqual(["t1", "t2"]);
   });
 
+  it("hc's missed notice replaces the terminals with its fresh snapshot", async () => {
+    const hc = fakeHc();
+    let terms: Record<string, any> = {};
+    const svc = new MachineService(hc.open, { onState: () => {}, onTerminals: (t) => { terms = t.terminals; } });
+    svc.start();
+    await settle();
+    hc.pushRaw(JSON.stringify({ jsonrpc: "2.0", method: "missed", params: { seq: 9, terminals: [{ address: "t5", created_ms: 5, state: "live" }] } }) + "\n");
+    expect(Object.keys(terms)).toEqual(["t5"]);
+    hc.push({ type: "title", terminal: "t5", seq: 8, data: { title: "older than the snapshot" } });
+    expect(terms.t5.title).toBeUndefined();
+  });
+
   it("reconnects after a loss with backoff 1, 2, 5, 10, 30, 30 s", async () => {
     const hc = fakeHc();
     const waits: number[] = [];

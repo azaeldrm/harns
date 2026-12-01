@@ -1,5 +1,5 @@
 import { HcConnection } from "@harns/core/hc/connection.js";
-import { applyEvent, fromSnapshot } from "@harns/core/model/terminals.js";
+import { applyEvent, fromMissed, fromSnapshot } from "@harns/core/model/terminals.js";
 import type { MachineState } from "@/stores/machines";
 import type { OpenTransport, Transport } from "./transport";
 
@@ -113,13 +113,16 @@ export class MachineService {
         return;
       }
       this.events.onHello?.(hello);
+      this.lineBuf = ""; // a partial line from the last link would spoil this one's first
+      this.early = []; // events that arrive before the snapshot's reply wait for it
       const sub = await conn.open("events.subscribe", {}, {
         onData: (bytes: Uint8Array) => this.onEvents(bytes),
         onClose: () => { if (gen === this.gen) this.lost("events closed"); },
       });
       if (stale()) return;
       this.connecting = false;
-      this.state = fromSnapshot(sub.result);
+      this.state = (this.early ?? []).reduce(applyEvent, fromSnapshot(sub.result)); // older ones drop by seq
+      this.early = null;
       this.attempt = 0;
       this.events.onTerminals(this.state);
       this.events.onState("connected");
@@ -130,6 +133,7 @@ export class MachineService {
   }
 
   private lineBuf = "";
+  private early: any[] | null = null;
   private dec = new TextDecoder();
   private onEvents(bytes: Uint8Array) {
     this.lineBuf += this.dec.decode(bytes, { stream: true });
@@ -141,7 +145,16 @@ export class MachineService {
       if (!line.trim()) continue;
       let msg: any;
       try { msg = JSON.parse(line); } catch { continue; } // a malformed line is dropped, never thrown out of the native callback
-      if (msg?.method === "event" && msg.params) { this.state = applyEvent(this.state, msg.params); changed = true; }
+      const missed = msg?.method === "missed" || (msg?.method === "event" && msg.params?.type === "missed");
+      if (missed) {
+        // hc dropped events for us (a slow link): take its fresh snapshot, or subscribe again for one
+        const fresh = fromMissed(msg.params);
+        if (!fresh) { this.lost("missed"); return; }
+        this.state = fresh; this.early = null; changed = true;
+      } else if (msg?.method === "event" && msg.params) {
+        if (this.early) { this.early.push(msg.params); continue; }
+        this.state = applyEvent(this.state, msg.params); changed = true;
+      }
     }
     if (changed) this.events.onTerminals(this.state);
   }
