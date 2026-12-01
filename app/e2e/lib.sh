@@ -22,7 +22,7 @@ wait_for() {
   local text="$1" secs="${2:-30}" i s
   for ((i = 0; i < secs; i += 2)); do
     s="$(snap 2>/dev/null)"
-    if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; sleep 1; continue; fi
+    if echo "${s}" | grep -qE "This is the developer menu|Toggle performance monitor"; then { ad press 'label="Continue"' >/dev/null 2>&1 || ad back >/dev/null 2>&1 || true; }; sleep 1; continue; fi
     dismiss_dialogs "${s}" && continue
     if echo "${s}" | grep -qF "YouTube" && echo "${s}" | grep -qF "Gmail"; then
       # the launcher shows harns's own icon too, so ask which app is in front
@@ -43,8 +43,8 @@ wait_for() {
 clear_menu() {
   local s; s="$(snap 2>/dev/null)"
   dismiss_dialogs "${s}" && return 0
-  echo "${s}" | grep -qF "This is the developer menu" || return 0
-  ad press 'label="Continue"' >/dev/null 2>&1 || true
+  echo "${s}" | grep -qE "This is the developer menu|Toggle performance monitor" || return 0
+  { ad press 'label="Continue"' >/dev/null 2>&1 || ad back >/dev/null 2>&1 || true; }
   sleep 1
 }
 
@@ -74,8 +74,8 @@ open_route() {
   ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
   sleep 2
   local s; s="$(snap 2>/dev/null)"
-  if echo "${s}" | grep -qF "This is the developer menu"; then
-    ad press 'label="Continue"' >/dev/null 2>&1 || true
+  if echo "${s}" | grep -qE "This is the developer menu|Toggle performance monitor"; then
+    { ad press 'label="Continue"' >/dev/null 2>&1 || ad back >/dev/null 2>&1 || true; }
     sleep 1
     ad open "harns://$1" --platform android >/dev/null || fail "couldn't open route $1"
   elif dismiss_dialogs "${s}"; then
@@ -157,7 +157,7 @@ app_ready() {
   local i
   for ((i = 0; i < 60; i += 2)); do
     local s; s="$(snap 2>/dev/null)"
-    if echo "${s}" | grep -qF "This is the developer menu"; then ad press 'label="Continue"' >/dev/null 2>&1 || true; fi
+    if echo "${s}" | grep -qE "This is the developer menu|Toggle performance monitor"; then { ad press 'label="Continue"' >/dev/null 2>&1 || ad back >/dev/null 2>&1 || true; }; fi
     echo "${s}" | grep -qE "No machines yet|machine |Connect a machine|New agent" && return 0
     sleep 2
   done

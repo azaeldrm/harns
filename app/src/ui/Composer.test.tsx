@@ -60,4 +60,12 @@ describe("Composer attachments", () => {
     expect(onRemove).toHaveBeenCalledWith("a.png");
     expect(v.queryByLabelText("Remove b.png")).toBeNull();
   });
+  it("long-pressing send offers to queue the message for after this turn", async () => {
+    const onQueue = jest.fn(), onSend = jest.fn();
+    const v = await render(<Composer {...base} text="later" onSend={onSend} onQueue={onQueue} />);
+    await fireEvent(v.getByLabelText("Send"), "longPress");
+    await fireEvent.press(v.getByLabelText("Queue after this turn"));
+    expect(onQueue).toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
 });

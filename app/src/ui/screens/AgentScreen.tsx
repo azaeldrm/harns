@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
@@ -14,6 +14,7 @@ import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { activityLine, composeAction, restoreAfterFailure } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
+import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
@@ -42,6 +43,8 @@ export function AgentScreen() {
   const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  useQueue((q) => q.rev); // the queued strip follows the queue
   // what's in the composer now, for a send that finishes after more was typed
   const textRef = useRef(text);
   textRef.current = text;
@@ -87,6 +90,16 @@ export function AgentScreen() {
     }
   };
 
+  /** Long-press send → queue: held until this agent's turn ends, then sent (one per turn, oldest first). */
+  const queueIt = () => {
+    const landed = attachments.filter((a) => a.path).map((a) => a.path!);
+    if (!text.trim() && !landed.length) return;
+    if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
+    queueMessage(sessionKey, { text, imagePaths: landed, program, sessionPath: view?.path });
+    setText(""); setError(null); drafts.set(sessionKey, null);
+    useAttachments.getState().clear(sessionKey);
+  };
+
   return (
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
@@ -95,7 +108,7 @@ export function AgentScreen() {
           <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 15, fontWeight: "600" }}>{v.title}</Text>
           <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 11.5 }}>{m.name}</Text>
         </View>
-        <Pressable accessibilityLabel="Files" onPress={() => router.push({ pathname: "/files", params: { machine, address } })} style={styles.ib}><Icon name="files" size={20} /></Pressable>
+        <Pressable accessibilityLabel="More" onPress={() => setMore(true)} style={styles.ib}><Icon name="more" size={22} /></Pressable>
       </View>
       <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
         <Chip icon="folder" label={v.folder} />
@@ -135,10 +148,45 @@ export function AgentScreen() {
             }
           />
           </ChatMachine.Provider>
-          <Composer text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
+          <Queued owner={sessionKey} />
+          <Composer onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}
+      {more && (
+        <Modal transparent animationType="fade" onRequestClose={() => setMore(false)} statusBarTranslucent>
+          <Pressable style={{ flex: 1 }} onPress={() => setMore(false)} accessibilityLabel="Close" />
+          <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="More">
+            {([["files", "files", "Files"], ["changes", "file-text", "Changes"], ["pr", "git-pull-request", "Pull request"]] as const).map(([tab, icon, label]) => (
+              <Pressable key={tab} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}
+                onPress={() => { setMore(false); router.push({ pathname: "/files", params: { machine, address, tab } }); }}>
+                <Icon name={icon} size={18} color={t.c.foreground} />
+                <Text style={{ color: t.c.foreground, fontSize: 15 }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Modal>
+      )}
     </KeyboardAvoidingView>
+  );
+}
+
+/** Messages queued for after this turn (long-press send), oldest first, each with a × to drop it. */
+function Queued({ owner }: { owner: string }) {
+  const t = useTheme();
+  useQueue((q) => q.rev);
+  const list = queuedFor(owner);
+  if (!list.length) return null;
+  return (
+    <View style={[styles.queued, { backgroundColor: t.c.background }]} testID="queued">
+      {list.map((m, i) => (
+        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+          <Icon name="clock" size={14} />
+          <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text>
+          <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
+          <Pressable onPress={() => removeQueued(owner, i)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Don't send ${m.text.slice(0, 30)}`}><Icon name="x" size={14} /></Pressable>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -146,6 +194,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
+  queued: { paddingHorizontal: 12, paddingTop: 6, gap: 6 },
+  queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 12, borderWidth: 1 },
   chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 14, paddingRight: 10, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12 },

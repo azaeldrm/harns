@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { useTheme } from "./theme";
@@ -13,14 +13,17 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  */
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
-export function Composer({ text, onChangeText, onSend, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line }: {
   text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
   line?: ReactNode;
+  /** Long-pressing send offers to hold the message until the agent's turn ends (the desktop's Alt+Enter). */
+  onQueue?: () => void;
 }) {
   const t = useTheme();
   const canSend = text.trim().length > 0 || attachments.some((a) => a.path);
+  const [sendMenu, setSendMenu] = useState(false);
   return (
     <View style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (
@@ -51,11 +54,32 @@ export function Composer({ text, onChangeText, onSend, onAttach, onRemove, worki
           <View style={{ flex: 1 }} />
           {line}
           <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : "Send"} disabled={!working && !canSend}
+            onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
             <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />
           </Pressable>
         </View>
       </View>
+      {sendMenu && (
+        <Modal transparent animationType="fade" onRequestClose={() => setSendMenu(false)} statusBarTranslucent>
+          <Pressable style={styles.scrim} onPress={() => setSendMenu(false)} accessibilityLabel="Close" />
+          <View style={[styles.menu, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Send options">
+            <Pressable onPress={() => { setSendMenu(false); onSend(); }} accessibilityRole="button" accessibilityLabel="Send now"
+              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}>
+              <Icon name="arrow-up" size={18} color={t.c.foreground} />
+              <Text style={{ color: t.c.foreground, fontSize: 15 }}>Send now</Text>
+            </Pressable>
+            <Pressable onPress={() => { setSendMenu(false); onQueue?.(); }} accessibilityRole="button" accessibilityLabel="Queue after this turn"
+              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}>
+              <Icon name="clock" size={18} color={t.c.foreground} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: t.c.foreground, fontSize: 15 }}>Queue after this turn</Text>
+                <Text style={{ color: t.c.idle, fontSize: 12 }}>When the agent is done</Text>
+              </View>
+            </Pressable>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -67,5 +91,9 @@ const styles = StyleSheet.create({
   box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
   input: { maxHeight: COMPOSER.line * COMPOSER.maxLines + 12, fontSize: 15, lineHeight: COMPOSER.line, paddingTop: 2, paddingBottom: 8, paddingHorizontal: 12, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", gap: 4, height: COMPOSER.slot },
+  scrim: { flex: 1 },
+  // above the send button, at the screen's bottom right
+  menu: { position: "absolute", right: 12, bottom: 96, minWidth: 260, borderRadius: 16, borderWidth: 1, paddingVertical: 6, elevation: 8 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });
