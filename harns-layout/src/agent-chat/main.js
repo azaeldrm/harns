@@ -24,7 +24,7 @@ import { sceneFor } from "./backdrop/scenes/index.js";
 import { NO_BACKDROP, nextBackdrop } from "./backdrop-scenes.js";
 import { noticeTerminals } from "./opened.js";
 import { contextText, healthFill } from "./context-bar.js";
-import { fileLink, fileLinks } from "./links.js";
+import { fileLink, fileLinks } from "./model/links.js";
 import { Home } from "./home.js";
 import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";

@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useMemo, useState } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt } from "react-native-markdown-display";
-import { linkTarget, splitUrls } from "./links";
+import { fileLinks, linkTarget, splitUrls } from "./links";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { tokens } from "@harns/core/model/chat/runs-with.js";
 import { Icon, type IconName } from "../Icon";
@@ -112,12 +112,15 @@ function UserBubble({ text }: { text: string }) {
   );
 }
 
-/** File paths a reply names (`web/main.js`, `/srv/x/STORY.md`), for the chips under it. */
-export function linkedFiles(text: string): string[] {
-  const found = new Set<string>();
-  for (const m of text.matchAll(/`([^`\s]+\.(?:md|mmd|ts|tsx|js|py|json|ya?ml|toml|txt|sh|rs|go|css|html))`/g)) found.add(m[1]);
-  for (const m of text.matchAll(/\]\(<?([^)>\s]+\.(?:md|mmd))(?::\d+)?>?\)/g)) found.add(m[1]);
-  return [...found].slice(0, 6);
+/**
+ * The files a reply links to, for the chips under it, chosen as the desktop's copy row does (core's fileLinks: its
+ * `[label](path)` links outside code, each once, at most 4), with the path Files opens (relative ones placed there).
+ */
+export function linkedFiles(text: string): { name: string; path: string }[] {
+  return fileLinks(text).flatMap((f: { name?: string; url: string }) => {
+    const target = linkTarget(f.url);
+    return target?.kind === "file" ? [{ name: f.name ?? target.path, path: target.path }] : [];
+  });
 }
 
 function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => void }) {
@@ -143,9 +146,9 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
       {files.length > 0 && (
         <View style={styles.files}>
           {files.map((f) => (
-            <Pressable key={f} onPress={() => onFile?.(f)} accessibilityLabel={`open ${f}`} style={[styles.file, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
-              <Icon name={f.endsWith(".md") ? "file-text" : "file"} size={15} />
-              <Text style={{ color: t.c.foreground, fontSize: 12.5 }} numberOfLines={1}>{f.split("/").slice(-2).join("/")}</Text>
+            <Pressable key={f.path} onPress={() => onFile?.(f.path)} accessibilityLabel={`open ${f.path}`} style={[styles.file, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+              <Icon name="file-text" size={15} />
+              <Text style={{ color: t.c.foreground, fontSize: 12.5 }} numberOfLines={1}>{f.name}</Text>
             </Pressable>
           ))}
         </View>

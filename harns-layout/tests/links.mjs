@@ -1,6 +1,6 @@
 import { stage } from "./stage.mjs";
 const s = stage();
-const { fileLink, fileLinks } = await s.load("links.js");
+const { fileLink, fileLinks } = await s.load("model/links.js");
 let failed = 0;
 const check = (got, want, what) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);

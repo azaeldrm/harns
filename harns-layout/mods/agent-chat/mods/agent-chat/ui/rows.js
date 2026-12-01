@@ -5,7 +5,7 @@ import { tokens } from "../model/runs-with.js";
 import { SENT_DIR, previewFile } from "../images.js";
 import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
 import { diagramFor } from "../diagrams.js";
-import { fileLink } from "../links.js";
+import { fileLink } from "../model/links.js";
 
 /**
  * A code block in a box titled with its language; with `copied` set (true once copied), a copy icon sits at the top
