@@ -11,11 +11,19 @@ beforeAll(() => { jest.spyOn(AppState, "addEventListener").mockImplementation(((
 beforeEach(() => jest.clearAllMocks());
 
 describe("done notifications (settings.notifyDone)", () => {
-  it("off by default: an agent finishing in the background posts nothing", () => {
+  it("on by default: each agent finishing in the background gets its own notification", () => {
+    expect(useSettings.getState().notifyDone).toBe(true);
     setApp("background");
     state("t1", "working"); state("t1", "done");
-    expect(useSettings.getState().notifyDone).toBe(false);
+    state("t4", "working"); state("t4", "idle");
+    expect(doneCalls().map((c) => c[0])).toEqual(["done:m1/t1", "done:m1/t4"]);
+  });
+  it("turned off, finishing posts nothing", () => {
+    useSettings.getState().update({ notifyDone: false });
+    setApp("background");
+    state("t5", "working"); state("t5", "done");
     expect(doneCalls()).toHaveLength(0);
+    useSettings.getState().update({ notifyDone: true });
   });
   it("on: finishing in the background posts 'finished'; in the foreground it doesn't", () => {
     useSettings.getState().update({ notifyDone: true });
@@ -26,7 +34,6 @@ describe("done notifications (settings.notifyDone)", () => {
     setApp("active");
     state("t3", "working"); state("t3", "idle");
     expect(doneCalls()).toHaveLength(1);
-    useSettings.getState().update({ notifyDone: false });
   });
   it("needs-you is posted in the background and cleared once the agent moves on", async () => {
     setApp("background");

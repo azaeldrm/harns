@@ -18,7 +18,7 @@ describe("Settings", () => {
     ["Default view Terminal", { defaultView: "terminal" }],
     ["Terminal font JetBrains Mono", { terminalFont: "JetBrains Mono" }],
     ["When an agent needs you", { notifyNeedsYou: false }],
-    ["When an agent finishes", { notifyDone: true }],
+    ["When an agent finishes", { notifyDone: false }],
     ["Stop watching after 10m", { watchIdleStopMin: 10 }],
     ["Watch at most 2h", { watchMaxHours: 2 }],
     ["Usage under the tree", { usagePlace: "off" }],

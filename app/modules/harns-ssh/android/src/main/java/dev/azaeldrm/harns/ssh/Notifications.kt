@@ -13,15 +13,22 @@ import androidx.core.app.NotificationManagerCompat
 
 /**
  * harns's notifications (SPEC §5.6): "needs-you" (high importance) when an agent waits on the person, with Yes / No that
- * need the phone unlocked and Open into its chat; "agent-done" when one finishes (off by default); "watching" for the
- * watcher's persistent notification.
+ * need the phone unlocked and Open into its chat; "agent-done" (high, its own notification per agent) when one finishes;
+ * "watching" for the watcher's notification, which Android requires while it runs: minimum importance, so it has no
+ * status-bar icon and sits collapsed at the bottom of the shade, never above an agent's.
  */
 object Notifications {
   /** The small icon's tint in the shade: the theme's muted grey (#9a9fa2), not an accent. */
   val ICON_GRAY: Int = 0xFF9A9FA2.toInt()
   const val NEEDS_YOU = "needs-you"
-  const val DONE = "agent-done"
-  const val WATCHING = "watching"
+  /** Channel ids carry a version: Android fixes a channel's importance when it's first made, so a change needs a new id. */
+  const val DONE = "agent-done.v2"
+  const val WATCHING = "watching.v2"
+  /** Channels earlier versions made, removed so the person's settings list only the current ones. */
+  private val OLD_CHANNELS = listOf("agent-done", "watching")
+
+  /** The channel for what JS asks for ("needs-you", "agent-done"). */
+  fun channelFor(name: String) = when (name) { "agent-done" -> DONE; "watching" -> WATCHING; else -> name }
   const val ACTION = "dev.azaeldrm.harns.notification.ACTION"
 
   /** Told when Yes or No is tapped (after unlock): (notification id, "yes" | "no"). Null when JS isn't running. */
@@ -30,8 +37,9 @@ object Notifications {
   fun channels(ctx: Context) {
     val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
     nm.createNotificationChannel(NotificationChannel(NEEDS_YOU, "Needs you", NotificationManager.IMPORTANCE_HIGH).apply { description = "An agent is waiting on you" })
-    nm.createNotificationChannel(NotificationChannel(DONE, "Agent finished", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "An agent finished its turn" })
-    nm.createNotificationChannel(NotificationChannel(WATCHING, "Watching", NotificationManager.IMPORTANCE_LOW).apply { description = "While harns watches busy agents in the background"; setShowBadge(false) })
+    nm.createNotificationChannel(NotificationChannel(DONE, "Agent finished", NotificationManager.IMPORTANCE_HIGH).apply { description = "An agent finished its turn" })
+    nm.createNotificationChannel(NotificationChannel(WATCHING, "Watching", NotificationManager.IMPORTANCE_MIN).apply { description = "While harns watches busy agents in the background (Android requires it)"; setShowBadge(false) })
+    for (old in OLD_CHANNELS) nm.deleteNotificationChannel(old)
   }
 
   fun notifyId(id: String) = id.hashCode() and 0x3fffffff
@@ -44,7 +52,8 @@ object Notifications {
   fun groupFor(channel: String, id: String) = "harns.$channel.$id"
 
   /** Posts (or replaces) notification `id`; `yes`/`no` are button labels, null for none. */
-  fun post(ctx: Context, id: String, channel: String, title: String, body: String, link: String, yes: String?, no: String?) {
+  fun post(ctx: Context, id: String, asked: String, title: String, body: String, link: String, yes: String?, no: String?) {
+    val channel = channelFor(asked)
     val open = PendingIntent.getActivity(ctx, notifyId(id), Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(ctx.packageName),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val b = NotificationCompat.Builder(ctx, channel)
@@ -54,7 +63,7 @@ object Notifications {
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setCategory(if (channel == NEEDS_YOU) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
-      .setPriority(if (channel == NEEDS_YOU) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+      .setPriority(NotificationCompat.PRIORITY_HIGH) // both surface on their own (Android < 8 reads this; 8+ the channel)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE) // the lock screen shows that one needs you, not what it asks
       .setAutoCancel(true)
       .setGroup(groupFor(channel, id))
