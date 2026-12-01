@@ -71,6 +71,37 @@ describe("MachineService", () => {
     expect(terms.t5.title).toBeUndefined();
   });
 
+  it("a missed notice in the same chunk as the subscribe reply keeps its newer snapshot (and the events after it)", async () => {
+    const hc = fakeHc();
+    let terms: Record<string, any> = {};
+    const real = hc.open;
+    // hc answers events.subscribe and, in the same chunk, says it dropped events: its snapshot is newer than the reply's
+    const open: OpenTransport = async (e) => real({ ...e, onData: (bytes: Uint8Array) => {
+      e.onData(bytes);
+    } });
+    const svc = new MachineService(async (e) => {
+      const t = await open(e);
+      return { ...t, write(bytes: Uint8Array) {
+        const text = new TextDecoder().decode(bytes.subarray(bytes[0] === 0x7b ? 0 : 0));
+        if (text.includes("events.subscribe")) {
+          const id = JSON.parse(text.slice(text.indexOf("{"))).id;
+          const reply = encodeFrame(0, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: 3, seq: 1, terminals: [{ address: "t1", created_ms: 1, state: "live" }] } }));
+          const missed = encodeFrame(3, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", method: "missed", params: { seq: 9, terminals: [{ address: "t5", created_ms: 5, state: "live" }] } }) + "\n");
+          const after = encodeFrame(3, KIND.DATA, JSON.stringify({ jsonrpc: "2.0", method: "event", params: { type: "title", terminal: "t5", seq: 10, data: { title: "after it" } } }) + "\n");
+          const all = new Uint8Array(reply.length + missed.length + after.length);
+          all.set(reply, 0); all.set(missed, reply.length); all.set(after, reply.length + missed.length);
+          queueMicrotask(() => e.onData(all));
+          return;
+        }
+        t.write(bytes);
+      } };
+    }, { onState: () => {}, onTerminals: (st) => { terms = st.terminals; } });
+    svc.start();
+    await settle();
+    expect(Object.keys(terms)).toEqual(["t5"]);
+    expect(terms.t5.title).toBe("after it");
+  });
+
   it("reconnects after a loss with backoff 1, 2, 5, 10, 30, 30 s", async () => {
     const hc = fakeHc();
     const waits: number[] = [];

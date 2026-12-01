@@ -115,14 +115,16 @@ export class MachineService {
       this.events.onHello?.(hello);
       this.lineBuf = ""; // a partial line from the last link would spoil this one's first
       this.early = []; // events that arrive before the snapshot's reply wait for it
+      this.earlyBase = null;
       const sub = await conn.open("events.subscribe", {}, {
         onData: (bytes: Uint8Array) => this.onEvents(bytes),
         onClose: () => { if (gen === this.gen) this.lost("events closed"); },
       });
       if (stale()) return;
       this.connecting = false;
-      this.state = (this.early ?? []).reduce(applyEvent, fromSnapshot(sub.result)); // older ones drop by seq
-      this.early = null;
+      // a missed notice parsed with the reply brought a newer snapshot: it's the base, not the reply's
+      this.state = (this.early ?? []).reduce(applyEvent, this.earlyBase ?? fromSnapshot(sub.result)); // older ones drop by seq
+      this.early = null; this.earlyBase = null;
       this.attempt = 0;
       this.events.onTerminals(this.state);
       this.events.onState("connected");
@@ -134,6 +136,8 @@ export class MachineService {
 
   private lineBuf = "";
   private early: any[] | null = null;
+  /** A missed notice's snapshot that came before the subscribe reply resumed: the state to start from. */
+  private earlyBase: any = null;
   private dec = new TextDecoder();
   private onEvents(bytes: Uint8Array) {
     this.lineBuf += this.dec.decode(bytes, { stream: true });
@@ -150,7 +154,8 @@ export class MachineService {
         // hc dropped events for us (a slow link): take its fresh snapshot, or subscribe again for one
         const fresh = fromMissed(msg.params);
         if (!fresh) { this.lost("missed"); return; }
-        this.state = fresh; this.early = null; changed = true;
+        if (this.early) { this.earlyBase = fresh; this.early = []; continue; } // the reply's snapshot is older: start from this one
+        this.state = fresh; changed = true;
       } else if (msg?.method === "event" && msg.params) {
         if (this.early) { this.early.push(msg.params); continue; }
         this.state = applyEvent(this.state, msg.params); changed = true;

@@ -120,8 +120,10 @@ def config_commands(path, key):
             text = "\n".join(l for l in f.read(262144).splitlines() if not l.lstrip().startswith("//"))
     except OSError:
         return []
-    table = (loads(text) or {}).get(key) or {}
-    return [(n, str((v or {}).get("description", "")) if isinstance(v, dict) else "") for n, v in table.items()] if isinstance(table, dict) else []
+    data = loads(text)
+    table = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(table, dict): return []
+    return [(n, str(v.get("description", "")) if isinstance(v, dict) else "") for n, v in table.items()]
 
 def scan_commands(spec):
     """The commands a project or the person added to the harness, as (name, description, source), a project's first."""

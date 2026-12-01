@@ -115,6 +115,10 @@ check("extension commands are read from their source, dependencies left out", fo
 write(os.path.join(home, "code", "repo", "oc.json"), '{\n  // a comment\n  "command": {"test": {"description": "Run tests", "template": "x"}, "odd": 3}\n}\n')
 found = {n: (d, s) for n, d, s in commands(home, "opencode", work, {"config": {"project": ["oc.json"], "key": "command"}})}
 check("commands a config file defines, comment lines allowed", found, {"test": ("Run tests", "project"), "odd": ("", "project")})
+write(os.path.join(home, "code", "repo", "list.json"), '["not", "an", "object"]\n')
+both = subprocess.run([sys.executable, "-I", reader, "--app", "opencode", "--cwd", work, "--skills", json.dumps(spec), "--commands", json.dumps({"user": ["~/.c/commands"], "config": {"project": ["list.json"], "key": "command"}})],
+    capture_output=True, text=True, env={**os.environ, "HOME": home})
+check("a config that isn't an object is skipped: skills and the other commands still list", (both.returncode, "S|here|" in both.stdout, "C|ship|" in both.stdout), (0, True, True))
 check("no folders, no commands", commands(home, "pi", work, {"user": ["~/.none"], "project": [".none"]}), [])
 
 def readers(app):
