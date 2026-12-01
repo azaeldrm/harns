@@ -21,6 +21,9 @@ export function TreeLine({ x, elbowAt, down, elbow, reach }: { x: number; elbowA
   );
 }
 
+/** How a tree mark (│ ├ └ or blank: core/model/agents.js) is drawn: a line on down, and/or an elbow into the row. */
+export const markLine = (m: string) => ({ down: m === "│" || m === "├", elbow: m === "├" || m === "└" });
+
 /** Machine level: the line from under the machine's disc at x 32, elbows reaching 14 px. */
 export const MACHINE_LINE = { x: 32, reach: 14 };
 /** Sub-agent levels: lines at 22 + 23·j from the card's left, elbows reaching 12 px, rows 34 px (elbow at 17). */
@@ -28,7 +31,7 @@ export const SUB_LINE = { x0: 22, step: 23, reach: 12, row: 34 };
 
 /** The lines a sub-agent row draws for its lead marks (│ ├ └ or blank per level), as subRow does. */
 export function subLines(marks: string[]): { x: number; down: boolean; elbow: boolean }[] {
-  return marks.map((m, j) => ({ x: SUB_LINE.x0 + SUB_LINE.step * j, down: m === "│" || m === "├", elbow: m === "├" || m === "└" }));
+  return marks.map((m, j) => ({ x: SUB_LINE.x0 + SUB_LINE.step * j, ...markLine(m) }));
 }
 
 export function SubTreeLines({ marks }: { marks: string[] }) {

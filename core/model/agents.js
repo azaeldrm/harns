@@ -47,7 +47,8 @@ export function agentView(t) {
 /**
  * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
  * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
- * then its plain terminals.
+ * then its plain terminals. Each row's `trunk` is the machine's line there (see below).
+ * @returns {{ kind: "agent" | "sub" | "terminal", view: any, marks: string[], trunk: string }[]}
  */
 export function machineRows(roots) {
   const top = roots.map((n) => ({ n, v: agentView(n.terminal) }));
@@ -61,5 +62,11 @@ export function machineRows(roots) {
   });
   for (const { n, v } of agents) { rows.push({ kind: "agent", view: v, marks: [] }); subs(n, []); }
   for (const { v } of shells) rows.push({ kind: "terminal", view: v, marks: [] });
+  // the machine's own line, in the same marks: its agents and terminals curve off it (├, └ for the last); a sub-agent
+  // hangs from its parent, so the line only passes it (│), and below the machine's last own row there's none ("").
+  // The desktop draws an agent and its sub-agents as one block, so its line never meets them; flat rows need this.
+  let lastTop = -1;
+  rows.forEach((r, i) => { if (r.kind !== "sub") lastTop = i; });
+  rows.forEach((r, i) => { r.trunk = i > lastTop ? "" : r.kind === "sub" ? "│" : i === lastTop ? "└" : "├"; });
   return rows;
 }

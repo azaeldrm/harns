@@ -31,3 +31,15 @@ test("rows: agents (pinned first) with their sub-agents' lead marks, then plain 
   const t4 = rows.find((r) => r.view.address === "t4");
   assert.deepEqual(t4.marks, ["", "└"], "t4 hangs under t3, the last child, so its first level draws nothing");
 });
+
+test("the machine's line (trunk): curves into the machine's own rows only, passes sub-agents, ends at its last own row", () => {
+  const fx = JSON.parse(readFileSync(new URL("./fixtures/events.json", import.meta.url), "utf8"));
+  const s = fx.events.slice(0, 2).reduce(applyEvent, fromSnapshot(fx.snapshot));
+  assert.deepEqual(machineRows(tree(s)).map((r) => [r.view.address, r.trunk]), [
+    ["t1", "├"], ["t2", "│"], ["t3", "│"], ["t4", "│"], ["t5", "└"],
+  ]);
+  // no plain terminal: the last agent's sub-agents sit below the line's end
+  const t = (x) => ({ terminal: x, children: [] });
+  const rows = machineRows([{ terminal: { address: "a1", status: { app: "claude-code" } }, children: [t({ address: "a2", status: { app: "claude-code" } })] }]);
+  assert.deepEqual(rows.map((r) => r.trunk), ["└", ""]);
+});
