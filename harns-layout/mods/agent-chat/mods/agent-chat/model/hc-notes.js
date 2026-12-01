@@ -22,7 +22,9 @@ export function hcFrom(body) {
 export function hcNotice(body) {
   const m = /^\s*<hc>([\s\S]*?)<\/hc>\s*$/.exec(String(body ?? ""));
   if (!m) return null;
-  const text = m[1].trim().replace(/\.?\s*(?:Read|See):\s*hc read \S+\s*$/i, "").replace(/…$/, "").trim();
+  // what happened, on its first line: hc may add the terminal's last lines and always a "Read: hc read t1px" pointer
+  const text = m[1].trim().replace(/\.?\s*(?:Read|See):\s*hc read \S+\s*$/i, "").replace(/\.?\s*Last lines:[\s\S]*$/i, "")
+    .split("\n")[0].replace(/…$/, "").trim();
   const first = /^(\S+)/.exec(text)?.[1] ?? "";
   return { text, terminal: /^(?:[\w.-]+\/)?t[0-9a-z]+$/.test(first) ? first : null };
 }
