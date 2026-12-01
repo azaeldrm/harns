@@ -17,7 +17,7 @@ import { ChatMachine, Row } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
 import { Chip, Segmented } from "@/ui/components";
-import { Composer } from "@/ui/Composer";
+import { Composer, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
 import { Scene } from "@/ui/motion/Scene";
@@ -218,13 +218,14 @@ function Queued({ owner }: { owner: string }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8, borderBottomWidth: 1 },
+  // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
+  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
   queued: { paddingHorizontal: 12, paddingTop: 6, gap: 6 },
   queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 12, borderWidth: 1 },
-  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 14, paddingRight: 10, paddingVertical: 6, borderBottomWidth: 1 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12 },
   activity: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },

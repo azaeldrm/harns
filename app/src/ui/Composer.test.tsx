@@ -69,3 +69,15 @@ describe("Composer attachments", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 });
+
+describe("the box's spacing", () => {
+  it("sits on the screen's gutter, with the same space above and below it", async () => {
+    const { GUTTER } = require("./Composer");
+    const { StyleSheet } = require("react-native");
+    const view = await render(<Composer text="" onChangeText={() => {}} onSend={() => {}} onAttach={() => {}} />);
+    const wrap = StyleSheet.flatten(view.getByTestId("composer").props.style);
+    expect(GUTTER).toBe(16);
+    expect(wrap.paddingHorizontal).toBe(GUTTER);
+    expect(wrap.paddingTop).toBe(wrap.paddingBottom);
+  });
+});
