@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import { Composer } from "@/ui/Composer";
+import { Composer, GUTTER } from "@/ui/Composer";
 import { useTopInset } from "@/ui/insets";
 import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   ib: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   body: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 18, padding: 20 },
   h: { fontSize: 22, letterSpacing: -0.2 },
-  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingBottom: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingBottom: 8 },
   sheetH: { fontSize: 12, marginHorizontal: 20, marginBottom: 6 },
   pickRow: { flexDirection: "row", alignItems: "center", gap: 14, height: 50, paddingHorizontal: 20 },
 });

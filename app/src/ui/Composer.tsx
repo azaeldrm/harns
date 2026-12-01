@@ -11,6 +11,11 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
  * the right (approved in the design deck, 2026-11-30).
  */
+/**
+ * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
+ */
+export const GUTTER = 16;
+
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
 export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message" }: {
@@ -31,7 +36,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
   const [sendMenu, setSendMenu] = useState(false);
   return (
-    <View style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+    <View testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (
         <View style={styles.atts} testID="composer-attachments">
           {attachments.map((a) => (
@@ -93,7 +98,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, borderTopWidth: 1 },
+  wrap: { paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
   atts: { flexDirection: "row", gap: 8, paddingBottom: 8 },
   att: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1 },
   box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
