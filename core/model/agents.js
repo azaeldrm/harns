@@ -22,6 +22,21 @@ export function programOf(t) {
   return null;
 }
 
+/**
+ * Whether a finished agent's last turn hasn't been looked at: herdr calls an agent done only while its terminal's
+ * `herdr.seen` label is below its turn (seeing its chat or terminal raises it); once seen it's idle.
+ */
+export function unseen(t) {
+  if (t?.status?.state !== "done") return false;
+  const seen = Number(t?.labels?.["herdr.seen"] ?? 0);
+  return (t?.turn ?? 0) > (Number.isFinite(seen) ? seen : 0);
+}
+
+/** The label that marks a finished agent seen at its current turn (as the desktop's chat sets it), or null if it is. */
+export function seenLabels(t) {
+  return unseen(t) && Number.isFinite(t?.turn) ? { "herdr.seen": String(t.turn) } : null;
+}
+
 /** One terminal as a card or row. */
 export function agentView(t) {
   const program = programOf(t);
@@ -35,7 +50,7 @@ export function agentView(t) {
     title,
     folder: folderName(cwd) || "~",
     cwd,
-    state: t?.status?.state ?? (program ? "idle" : "shell"),
+    state: t?.status?.state === "done" && !unseen(t) ? "idle" : t?.status?.state ?? (program ? "idle" : "shell"),
     needsYou: t?.status?.state === "blocked",
     pinned: Boolean(t?.labels?.["herdr.pinned"]),
     turn: t?.turn ?? 0,

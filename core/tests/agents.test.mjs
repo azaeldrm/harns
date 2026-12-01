@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentView, machineRows, programOf } from "../model/agents.js";
+import { agentView, machineRows, programOf, seenLabels } from "../model/agents.js";
 import { applyEvent, fromMissed, fromSnapshot, tree } from "../model/terminals.js";
 
 test("the program comes from the agent's status, else what runs in the terminal", () => {
@@ -72,4 +72,14 @@ test("hc's finished event (no state in it) finishes the terminal; a stray state 
 test("a missed notice's snapshot replaces the state; one without terminals asks to resubscribe", () => {
   assert.deepEqual(Object.keys(fromMissed({ seq: 5, terminals: [{ address: "t1" }, { address: "m/t2" }] }).terminals), ["t1"]);
   assert.equal(fromMissed({ seq: 5 }), null);
+});
+
+test("done shows only until seen: herdr.seen below the turn is unseen; at it, the agent is idle", () => {
+  const t = (turn, seen) => ({ address: "a", status: { app: "claude-code", state: "done" }, turn, labels: seen == null ? {} : { "herdr.seen": String(seen) } });
+  assert.equal(agentView(t(77, 71)).state, "done");
+  assert.equal(agentView(t(77, 77)).state, "idle");
+  assert.equal(agentView(t(1, null)).state, "done");
+  assert.deepEqual(seenLabels(t(77, 71)), { "herdr.seen": "77" });
+  assert.equal(seenLabels(t(77, 77)), null);
+  assert.equal(seenLabels({ status: { state: "working" }, turn: 3 }), null);
 });

@@ -28,7 +28,8 @@ export function AgentIcon({ program, state, keyFor, size = 24, selected }: { pro
   );
 }
 
-/** Right-hand status: a spinner while working (not in Monochrome, where the orb says it), "Needs you", or done's check. */
+/** Right-hand status: a spinner while working (not in Monochrome, where the orb says it), "Needs you", or the check of a
+ * finished agent not yet seen. */
 export function StatusMark({ state }: { state: string }) {
   const t = useTheme();
   if (state === "working") return t.name === "mono" ? null : <Spinner />;
@@ -40,7 +41,8 @@ export function StatusMark({ state }: { state: string }) {
       </View>
     );
   }
-  if (state === "done") return <Icon name="check" size={16} color={t.c.done} />;
+  // finished, not yet seen: the desktop's circled check in its done colour
+  if (state === "done") return <View accessibilityLabel="Done, not yet seen"><Icon name="circle-check" size={16} color={t.c.done} /></View>;
   return null;
 }
 
