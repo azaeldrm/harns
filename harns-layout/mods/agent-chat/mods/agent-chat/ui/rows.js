@@ -159,10 +159,14 @@ function fromRow(m, t, room, machine) {
       .text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t)));
 }
 
-/** hc's notice about a terminal the agent started (it exited, it's blocked): a quiet line of its own, centred. */
+/**
+ * hc's notice about a terminal the agent started (it exited, it's blocked): centred, small, outlined as another
+ * agent's message is (it isn't the person's either).
+ */
 function noticeRow(m, { t }) {
-  return h_flex().w_full().justify_center().gap(6).items_center().text_size(12).text_color(t.dim)
-    .child(icon("terminal", 12, t.dim)).child(m.text);
+  return h_flex().w_full().justify_center()
+    .child(h_flex().gap(6).items_center().px(12).py(6).rounded(14).border_1().border_color(t.border).text_size(12).text_color(t.dim)
+      .child(icon("terminal", 12, t.dim)).child(m.text));
 }
 
 /**
