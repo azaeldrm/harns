@@ -135,7 +135,7 @@ const TerminalRow = memo(function TerminalRow({ machine, row }: { machine: Machi
   const t = useTheme();
   const v = row.view;
   return (
-    <Pressable onPress={() => open(machine, v.address)} accessibilityLabel={`terminal ${v.title}`} style={styles.term}>
+    <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} delayLongPress={350} accessibilityLabel={`terminal ${v.title}`} style={styles.term}>
       <Icon name="terminal" size={18} />
       <Text style={{ color: t.c.foreground, fontFamily: t.font.mono, fontSize: 12.5 }}>{v.title}</Text>
       <Text style={{ color: t.c.idle, fontSize: 13 }}>{v.folder}</Text>
