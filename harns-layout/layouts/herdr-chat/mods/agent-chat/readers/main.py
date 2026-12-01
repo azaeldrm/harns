@@ -1,7 +1,7 @@
 if A.daemon:
     daemon_run(A.daemon)
     sys.exit(0)
-if A.skills:
+if A.skills or A.commands:
     emit_skills()
     sys.exit(0)
 label = A.label or A.app

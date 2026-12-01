@@ -1,3 +1,5 @@
+import { CLAUDE_CODE } from "./builtin-commands.js";
+
 export default {
   id: "claude-code",
   label: "Claude Code",
@@ -21,5 +23,6 @@ export default {
   },
   box: { style: "mark", mark: "❯", stopAtBlank: false },
   skills: { triggers: ["/"], invoke: "/", user: ["~/.claude/skills"], project: [".claude/skills"], skip: ["synced"] },
+  commands: { builtin: CLAUDE_CODE, user: ["~/.claude/commands"], project: [".claude/commands"], nest: ":" },
   reader: "claude-code",
 };

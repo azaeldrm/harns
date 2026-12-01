@@ -46,3 +46,26 @@ describe("queue (core's MessageQueue on the app's Kept)", () => {
     expect(q.take("s", "done", 3000)?.text).toBe("two");
   });
 });
+
+describe("skills that need a second Enter", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  it("Codex: a $skill left open in its list gets Enter again, after the first one chose it", async () => {
+    const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };
+    const sent = send(conn, { program: "codex", terminal: "t2", status: "idle", text: "$imagegen", imagePaths: [] });
+    await jest.advanceTimersByTimeAsync(400);
+    await sent;
+    expect(conn.call.mock.calls.map((c: unknown[]) => c[0])).toEqual(["terminal.send", "terminal.keys"]);
+    expect(conn.call).toHaveBeenLastCalledWith("terminal.keys", { terminal: "t2", keys: ["enter"] });
+  });
+  it("words after it closed the list: one Enter", async () => {
+    const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };
+    await send(conn, { program: "codex", terminal: "t2", status: "idle", text: "$imagegen a cat", imagePaths: [] });
+    expect(conn.call.mock.calls.map((c: unknown[]) => c[0])).toEqual(["terminal.send"]);
+  });
+  it("Claude Code's /skill needs only one", async () => {
+    const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };
+    await send(conn, { program: "claude-code", terminal: "t7", status: "idle", text: "/simplify", imagePaths: [] });
+    expect(conn.call.mock.calls.map((c: unknown[]) => c[0])).toEqual(["terminal.send"]);
+  });
+});

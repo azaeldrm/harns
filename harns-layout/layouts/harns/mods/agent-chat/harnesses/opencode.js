@@ -1,3 +1,5 @@
+import { OPENCODE } from "./builtin-commands.js";
+
 export default {
   id: "opencode",
   label: "OpenCode",
@@ -6,6 +8,7 @@ export default {
   prompt: { byNumber: true },
   box: null,
   skills: { triggers: ["/", "@"], invoke: "@", user: ["~/.config/opencode/skills", "~/.claude/skills", "~/.agents/skills"], project: [".opencode/skills", ".claude/skills", ".agents/skills"], skip: [], enterTwice: true },
+  commands: { builtin: OPENCODE, user: ["~/.config/opencode/command", "~/.config/opencode/commands"], project: [".opencode/command", ".opencode/commands"], nest: "/", config: { user: ["~/.config/opencode/opencode.json", "~/.config/opencode/opencode.jsonc"], project: ["opencode.json", "opencode.jsonc"], key: "command" } },
   reader: "opencode",
   modes: { build: "Build", plan: "Plan" },
   switching: { nextMode: ["tab"], screenMode: { pattern: "\u2503\\s+([A-Z][\\w-]*) \u00b7 " } },

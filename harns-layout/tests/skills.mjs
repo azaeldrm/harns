@@ -1,6 +1,6 @@
 import { stage } from "./stage.mjs";
 
-const { skillToken, matchSkills, withSkill, parseSkills } = await stage().load("model/skills.js");
+const { skillToken, matchSkills, withSkill, parseSkills, menuItems, menuFor, menuTriggers, withItem, menuArgs } = await stage().load("model/skills.js");
 const { HARNESSES } = await stage().load("harnesses/index.js");
 let failed = 0;
 const check = (name, got, want) => {
@@ -41,6 +41,34 @@ check("words before it stay", withSkill("first $im", { start: 6 }, "$", "imagege
 
 const enc = encodeURIComponent;
 check("the reader's lines become skills, odd characters intact",
-  parseSkills(`NOTE|x\nS|${enc("a:b")}|${enc("does 50% | more")}|project\nS|c||\n`), [{ name: "a:b", description: "does 50% | more", source: "project" }, { name: "c", description: "", source: "" }]);
+  parseSkills(`NOTE|x\nS|${enc("a:b")}|${enc("does 50% | more")}|project\nS|c||\n`), [{ name: "a:b", description: "does 50% | more", source: "project", kind: "skill" }, { name: "c", description: "", source: "", kind: "skill" }]);
+check("C lines are commands", parseSkills(`C|ship|Ship%20it|personal\n`), [{ name: "ship", description: "Ship it", source: "personal", kind: "command" }]);
+
+const read = [{ name: "omarchy", description: "bar", source: "personal", kind: "skill" }, { name: "ship", description: "Ship it", source: "project", kind: "command" },
+  { name: "compact", description: "My own compact", source: "personal", kind: "command" }];
+for (const id of Object.keys(HARNESSES)) {
+  const h = HARNESSES[id], items = menuItems(h, read);
+  check(`${id}: / opens its menu`, menuTriggers(h).includes("/"), true);
+  check(`${id}: its own commands are offered`, items.filter(i => i.source === "built-in" && i.kind === "command").length > 10, true);
+  check(`${id}: one text is offered once, the person's own winning`, items.filter(i => i.text === "/compact").map(i => i.description), ["My own compact"]);
+  check(`${id}: an added command is offered as /name`, menuFor(h, items, "/shi")?.items.map(i => i.text), ["/ship"]);
+}
+const cc = HARNESSES["claude-code"], ccItems = menuItems(cc, read);
+check("Claude Code: / lists commands and skills together", ["/omarchy", "/ship", "/model"].every(t => menuFor(cc, ccItems, "/").items.some(i => i.text === t)), true);
+check("a command and a skill match the same way", menuFor(cc, ccItems, "/mod").items[0].text, "/model");
+check("commands open only at the message's start", menuFor(cc, ccItems, "see /mod"), null);
+const cx = HARNESSES.codex, cxItems = menuItems(cx, read);
+check("Codex: $ lists only skills", menuFor(cx, cxItems, "$").items.map(i => i.text), ["$omarchy"]);
+check("Codex: / lists its commands and skills too", ["/review", "$omarchy"].every(t => menuFor(cx, cxItems, "/").items.some(i => i.text === t)), true);
+check("Codex: a prompt typed in full still matches", menuFor(cx, menuItems(cx, [{ name: "prompts:fix", description: "", source: "personal", kind: "command" }]), "/prompts:f").items.map(i => i.text), ["/prompts:fix"]);
+const pi = HARNESSES.pi, piItems = menuItems(pi, read);
+check("Pi: a skill is offered in its /skill: form", menuFor(pi, piItems, "/omar").items.map(i => i.text), ["/skill:omarchy"]);
+check("Pi: its own form typed in full", menuFor(pi, piItems, "/skill:om").items[0].text, "/skill:omarchy");
+check("OpenCode: @ lists skills, not commands", menuFor(HARNESSES.opencode, menuItems(HARNESSES.opencode, read), "@").items.map(i => i.text), ["@omarchy"]);
+check("choosing one puts its text in the box", withItem("/mo", { start: 0 }, { text: "/model" }), "/model ");
+check("no reader yet: built-ins still show", menuFor(cc, menuItems(cc), "/comp").items[0].text, "/compact");
+const args = menuArgs(cx);
+check("the reader is asked for skills and added commands, not the built-in list", [args[0], args[2], JSON.parse(args[3]).builtin], ["--skills", "--commands", undefined]);
+check("Codex's prompts come with their prefix", JSON.parse(args[3]).prefix, "prompts:");
 
 process.exit(failed ? 1 : 0);
