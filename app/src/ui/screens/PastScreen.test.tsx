@@ -14,6 +14,10 @@ const mockPast = new PastStore(db, memoryBacking(), () => ({ m1: "homelab-comput
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: (fn: () => void) => { const { useEffect } = require("react"); useEffect(fn, []); } }));
 jest.mock("@/services/past-controller", () => ({ refreshPast: jest.fn(async () => {}), PAST_REFRESH_MS: 30000, searchPast: (q: string) => mockPast.search(q) }));
 
+// a fixed midday, so "5 hours ago" is today whatever time the tests run (just after midnight it was yesterday); only
+// the clock is faked, timers run as usual
+const NOON = new Date(); NOON.setHours(12, 0, 0, 0);
+jest.useFakeTimers({ now: NOON, doNotFake: ["hrtime", "nextTick", "performance", "queueMicrotask", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
 const now = Date.now(), H = 3_600_000;
 const items = [
   { a: "claude", id: "c1", title: "Explore-effort 0.9.0", cwd: "/srv/code/murmur", start: now - 6 * H, at: now - 5 * H, path: "/p/c1.jsonl" },
