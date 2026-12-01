@@ -34,11 +34,19 @@ Detail: `Knowledge Base/harns/0.1.0/` (STORY, SPEC, TASKS) and the branch histor
   paste, reconnect leaks/overlap, several state races (transcript cache, Past merge, stale needs-you, watcher cap,
   question card, composer), unbounded stderr and an unbounded `run()`, minSdk raised to 31, a notification fallback for
   Android 12+, release builds refusing the debug key.
-- **Verification:** core 44, app 279, harns-layout 34 unit tests; 16 integration tests against real hc on
+- **Owner requests after sign-off (Steps 20–21):** an Interface font setting applied app-wide (a themed Text that maps
+  weights to font files); sharing files and photos into harns from any app (Android share target → a sheet of active
+  sessions); image previews and clickable links in chat, as on the desktop; the composer as one card with icon buttons
+  (attach, effort bolt that cycles levels, the mode's icon, a context heart that drains, send; each tap names its new
+  value) and long-press send to queue a message for after the turn; the chat header's ⋯ menu (Files, Changes, Pull
+  request). The desktop layout's reply box likewise holds only text, with send ending the row beneath it.
+- **Verification:** core 44, app 279 (319 after Steps 20–21), harns-layout 34 unit tests; 16 integration tests against real hc on
   homelab-compute; harns-ssh 29 and harns-terminal 5 JVM tests; all 16 cloud-emulator flows (run 23) and a release smoke
-  (run 24) pass. 606 of 1200 budgeted cloud minutes used.
+  (run 24) pass; the composer controls and queue checked against a stand-in Claude Code (`dev/test-sshd/fake/claude`).
+  645 of 1200 budgeted cloud minutes used.
 - **Known gaps carried forward:** lock-screen unlock, One UI background behaviour, the notification fallback and
-  device performance are checked on the S24 only (TASKS Step 18). Answering a prompt is two hc calls (no conditional
+  device performance were waived by the owner (expected to work, not checked on the S24). The desktop reply-box change
+  is unit-tested but not yet seen on the desktop. Answering a prompt is two hc calls (no conditional
   send), so another client can answer in between. harns-layout's prompt parser doesn't read Claude Code's "trust this
   folder" prompt (the card shows the message without options).
 
@@ -49,19 +57,22 @@ Earlier harns-layout work: its git history (PRs up to #70) in `harns-layout/`.
 ```
 AGENTS.md, CLAUDE.md, README.md, package.json   npm workspaces core, harns-layout, app; `npm test` → scripts/test-all.mjs
 app/
-  app.json, eas.json, plugins/                  with-gradle-memory.js, with-release-signing.js
+  app.json, eas.json, plugins/                  with-gradle-memory.js, with-release-signing.js, with-share-target.js
   src/app/                                      Expo Router screens (below)
   src/services/                                 links, machine-service, connect, reading, attach, launch, new-agent,
-                                                needs-you, watcher, past-*, usage*, files, uploads, answer, send, session-key
+                                                needs-you, watcher, past-*, usage*, files, uploads, answer, send, session-key,
+                                                share, attach-files, sent-images, queue
   src/stores/                                   Zustand: machines, terminals, sessions, past, usage, attachments, settings, ui
   src/storage/                                  SQLite (schema.ts, db.ts), MMKV backing, kept lists
   src/ui/                                       theme, components, chat/, terminal/, tree/, usage/, motion/, screens/
   src/dev/                                      debug-only: endpoint map, trace ring, diagnostics/gallery support
   modules/harns-ssh/                            Kotlin: SshCore (+ jvm/ tests), WatcherService, Notifications, Tailnet
+  modules/harns-share/                          Kotlin: share-intent intake (copies shared content URIs to cache)
   modules/harns-terminal/                       vendored Termux emulator/view, HarnsTerminalView (+ jvm/ tests)
   e2e/                                          agent-device flows: smoke, gallery, ssh-diagnostics, bootstrap-container,
                                                 connect-container, connect-debug, tree, terminal, new-agent, files, watcher,
-                                                past, usage, settings, reduced-motion, perf-tree, release-smoke
+                                                past, usage, settings, reduced-motion, perf-tree, release-smoke,
+                                                composer, open-standin
   scripts/                                      cloud-validate.sh, cloud-log.mjs, release-check.sh, same-screen.mjs, gen-icons.mjs
 core/
   hc/                                           connection.js (framed JSON-RPC + streams), frames.js, hc-schema.json, generated types
@@ -70,7 +81,7 @@ core/
   icons/, orbs/, tokens/                        one icon set, thinking-orbs engine, theme tokens
   tests/
 harns-layout/                                   layouts/, mods/, src/, scripts/ (package.py, install.py), tests/, demo/, docs/
-dev/test-sshd/                                  throwaway sshd + hc container (127.0.0.1:2222)
+dev/test-sshd/                                  throwaway sshd + hc container (127.0.0.1:2222), fake/claude stand-in agent
 scripts/                                        dev-forward.{sh,mjs}, dev-authorize-key.sh, test-all.mjs
 docs/STATE.md                                   this file
 ```
@@ -90,7 +101,7 @@ SQLite `harns.db`, forward-only migrations by `PRAGMA user_version` (`app/src/st
 | `usage_days` | machine_id, day, harness | token usage per day (fresh, cached) |
 | `machine_snapshots` | machine_id | last terminals/stats JSON for instant display |
 
-MMKV: `settings`, `past.links` (sub-agent links), `past.meta` (per-machine read time), drafts, machines. The transcript
+MMKV: `settings` (incl. interface font), `queue` (queued messages, 24 h), `past.links` (sub-agent links), `past.meta` (per-machine read time), drafts, machines. The transcript
 cache keys sessions per machine as `address@created`; live views use `machine/address@created`.
 
 ## Interfaces
@@ -107,7 +118,7 @@ terminal); sheets `new`, `attach`, `files`, `agent-actions`, `machine-card`; `co
 `startWatcher`, `updateWatcher`, `stopWatcher`, `isWatching`, `notify`, `clearNotification`,
 `isIgnoringBatteryOptimizations`, `requestIgnoreBatteryOptimizations`, `debugScanDataDir` (debuggable builds only);
 events `onData`, `onClosed`, `onWatcherStopped`, `onNotificationAction`. **`harns-terminal`:** `HarnsTerminalView`
-(`feed`, `onInput`, `onResize`).
+(`feed`, `onInput`, `onResize`). **`harns-share`:** `take` (pending shared files and text), event `onShare`.
 
 ## Tech stack
 
