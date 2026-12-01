@@ -2,7 +2,6 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { Backing } from "@/storage/backing";
 
 export type ColorTheme = "mono" | "harns" | "lively";
-export type Scene = "shark" | "sky" | "rain";
 /** The interface font: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
 export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
@@ -11,8 +10,6 @@ export type Settings = {
   colors: ColorTheme;
   openAsChat: boolean;
   defaultView: "chat" | "terminal";
-  animatedBackground: boolean;
-  scene: Scene;
   /** The interface font: every label, the tree and chat text. */
   font: UiFont;
   /** The terminal's (and code's) monospace font. */
@@ -29,8 +26,6 @@ export const DEFAULT_SETTINGS: Settings = {
   colors: "mono",
   openAsChat: true,
   defaultView: "chat",
-  animatedBackground: true,
-  scene: "shark",
   font: "Geist",
   terminalFont: "Geist Mono",
   notifyNeedsYou: true,

@@ -59,7 +59,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
-/** A choice drawn as a picture (Settings' colours, scenes): outlined in the accent with a check when chosen. */
+/** A choice drawn as a picture (Settings' colours): outlined in the accent with a check when chosen. */
 export function PictureCard({ selected, label, onPress, children, style }: { selected: boolean; label: string; onPress: () => void; children: ReactNode; style?: ViewStyle }) {
   const t = useTheme();
   return (

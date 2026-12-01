@@ -8,8 +8,6 @@ import { ICONS, type IconName } from "@/ui/icons.generated";
 import { Logo } from "@/ui/motion/Logo";
 import { Orb } from "@/ui/motion/Orb";
 import type { OrbState } from "@/ui/motion/orb-model";
-import { Scene } from "@/ui/motion/Scene";
-import { SCENES, SCENE_NAMES } from "@/ui/motion/scene-art";
 import { Spinner } from "@/ui/motion/Spinner";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useSettings } from "@/stores";
@@ -77,8 +75,6 @@ export default function Gallery({ load }: { load?: boolean }) {
       <View style={styles.row}>{(["claude-code", "codex", "pi", "hermes", "opencode", "cursor"] as const).map((p) => <ProgramLogo key={p} program={p} size={22} />)}</View>
       {h("Orbs, spinner")}
       <View style={styles.row}>{STATES.map((s) => <View key={s} style={styles.orbCell}><Orb state={s} size={s === "shaping" ? 64 : 36} /><Text style={{ color: t.c.idle, fontSize: 10 }}>{s}</Text></View>)}<Spinner size={28} /></View>
-      {h("Scenes")}
-      <View style={styles.row}>{SCENES.map((k) => <View key={k} style={[styles.scene, { borderColor: t.c.border, backgroundColor: t.c.canvas }]}><Scene kind={k} lively /><Text style={{ color: t.c.foreground, fontSize: 11, position: "absolute", left: 6, bottom: 4 }}>{SCENE_NAMES[k]}</Text></View>)}</View>
       {h("Icons")}
       <View style={styles.icons}>{(Object.keys(ICONS) as IconName[]).map((n) => <Icon key={n} name={n} size={22} color={t.c.foreground} />)}</View>
     </ScrollView>
@@ -96,7 +92,6 @@ const styles = StyleSheet.create({
   tree: { borderWidth: 1, borderRadius: 14, paddingVertical: 6 },
   treeText: { position: "absolute", left: 60, top: 12, color: "#80868b", fontSize: 12 },
   orbCell: { alignItems: "center", gap: 4 },
-  scene: { width: 104, height: 70, borderRadius: 8, borderWidth: 1, overflow: "hidden" },
   icons: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   grid: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16, paddingTop: 60 },
 });
