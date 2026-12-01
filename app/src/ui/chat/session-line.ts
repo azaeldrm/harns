@@ -1,4 +1,5 @@
-import { runsWith, switchCommand, tokens } from "@harns/core/model/chat/runs-with.js";
+import { tokens } from "@harns/core/model/chat/runs-with.js";
+import { sessionLine as coreLine } from "@harns/core/model/chat/session-line.js";
 
 /** One entry of a picker: what it shows, whether it's current, and the line that switches to it. */
 export type Choice = { key: string; text: string; on: boolean; line: string | null };
@@ -24,54 +25,25 @@ export type SessionLine = {
 export const shortMode = (text: string) => text.replace(/ mode$/i, "");
 
 /**
- * The line under the composer, as the desktop's (agent-chat sessionLine): the model (a list when the harness switches
- * models by command), the effort (a list, or a tap for the next one), the mode (a tap for the next one) and the
- * context left. `seen` holds what the screen showed after a tap, until the log catches up.
+ * The line under the composer, from core's sessionLine (the same data the desktop's line draws): the model (a list when
+ * the harness switches models by command), the effort (a list, or a tap for the next one), the mode (a tap for the
+ * next one, shown by its short name) and the context left. `seen` holds what the screen showed after a tap.
  */
 export function sessionLine(meta: any, harness: any, seen: { effort?: Seen; mode?: Seen } = {}): SessionLine {
-  const look = runsWith(meta, harness ?? {});
-  const sw = harness?.switching ?? {};
-  const model = look.model ? {
-    text: look.model.name,
-    choices: look.models.length && sw.model
-      ? look.models.map((m: any) => ({ key: m.id, text: m.name, on: look.model!.id === m.id || String(look.model!.id).startsWith(m.id), line: switchCommand(harness, "model", { model: m.switchTo }) }))
-      : [],
-  } : null;
-  const effortSeen = seen.effort && seen.effort.logged === look.effort ? seen.effort.text : null;
-  const effortText = effortSeen ?? look.effort;
-  const effortChoices: Choice[] = !sw.nextEffort && sw.effort ? look.efforts.map((e: string) => ({ key: e, text: e, on: e === effortText, line: switchCommand(harness, "effort", { effort: e, model: look.model?.id }) })) : [];
-  const at = look.efforts.indexOf(effortText);
-  const effort = effortText ? {
-    text: effortText,
-    cycle: sw.nextEffort ?? null,
-    choices: effortChoices,
-    // how full the bolt is: the level's place in the harness's list (outline at the lowest, solid at the highest)
-    level: at < 0 || look.efforts.length < 2 ? 0.5 : at / (look.efforts.length - 1),
-    next: effortChoices.length ? effortChoices[(Math.max(0, at) + 1) % effortChoices.length] : null,
-  } : null;
-  const modeSeen = seen.mode && seen.mode.logged === (look.mode?.key ?? null) ? seen.mode.text : null;
-  const modeText = modeSeen ?? look.mode?.text;
-  const mode = modeText ? { text: shortMode(modeText), full: modeText, key: modeKey(harness, modeText, modeSeen ? null : look.mode?.key), logged: look.mode?.key ?? null, cycle: sw.nextMode ?? null } : null;
-  const c = look.context;
-  const left = c ? (c.share != null ? `${100 - c.share}%` : tokens(c.used)) : null;
-  return { model, effort, mode, left, share: c?.share != null ? 100 - c.share : null, screen: { effort: sw.screenEffort, mode: sw.screenMode } };
+  const line = coreLine(meta, harness, seen);
+  const c = line.context;
+  const share = c?.share != null ? 100 - c.share : null;
+  return {
+    model: line.model ? { text: line.model.text, choices: line.model.choices } : null,
+    effort: line.effort ? { text: line.effort.text, choices: line.effort.choices, cycle: line.effort.cycle, level: line.effort.level, next: line.effort.next } : null,
+    mode: line.mode ? { text: shortMode(line.mode.text), full: line.mode.text, key: line.mode.key, logged: line.mode.logged, cycle: line.mode.cycle } : null,
+    left: c ? (share != null ? `${share}%` : tokens(c.used)) : null,
+    share,
+    screen: line.screen,
+  };
 }
 
-/** The value a harness shows on its screen for a mode or effort (its pattern's first group, by display name), or null. */
-export function screenValue(read: { pattern: string; names?: Record<string, string>; none?: string } | undefined, screen: string, last = false): string | null {
-  if (!read) return null;
-  const tail = screen.split("\n").slice(-12).join("\n");
-  const found = [...tail.matchAll(new RegExp(read.pattern, "gi"))].at(-1)?.[1];
-  if (found) return read.names?.[found] ?? read.names?.[found.toLowerCase()] ?? found;
-  return last ? read.none ?? null : null;
-}
-
-/** A mode's key from its display name (the harness's own names: "Accept edits" → "acceptEdits"), or the logged key. */
-export function modeKey(harness: any, text: string, logged?: string | null): string {
-  if (logged) return logged;
-  const found = Object.entries(harness?.modes ?? {}).find(([, name]) => String(name).toLowerCase() === text.toLowerCase());
-  return found?.[0] ?? text.toLowerCase().replace(/ mode$/, "");
-}
+export { modeKey, screenValue } from "@harns/core/model/chat/session-line.js";
 
 /** The icon for each mode: ask (a question), edits (a pen), plan (a page), auto (play), bypass (a shield, in red). */
 export const MODE_ICONS: Record<string, string> = {

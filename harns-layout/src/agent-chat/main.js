@@ -5,7 +5,8 @@ import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
-import { runsWith, switchCommand, tokens } from "./model/runs-with.js";
+import { runsWith, tokens } from "./model/runs-with.js";
+import { screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
@@ -338,12 +339,16 @@ export default class HerdrChat extends View {
       const waits = [200, 400, 800];
       for (const [i, wait] of waits.entries()) {
         await new Promise(done => cx.timer.after(wait, () => done()));
-        const screen = ((await readScreen(active, 0)) ?? "").split("\n").slice(-12).join("\n");
-        const found = [...screen.matchAll(new RegExp(read.pattern, "gi"))].at(-1)?.[1];
-        const text = found ? (read.names?.[found] ?? read.names?.[found.toLowerCase()] ?? found) : i === waits.length - 1 ? read.none : null;
+        const text = screenValue(read, (await readScreen(active, 0)) ?? "", i === waits.length - 1);
         if (text) { this.screenSeen[what] = { key, logged, text }; cx.notify(); return; }
       }
     });
+  }
+
+  /** What the screen showed after a click, for core's sessionLine ({ effort, mode }: { logged, text }), this chat's only. */
+  seen() {
+    const s = this.screenSeen ?? {}, mine = x => (x && x.key === this.key ? { logged: x.logged, text: x.text } : undefined);
+    return { effort: mine(s.effort), mode: mine(s.mode) };
   }
 
   /** The mode or effort read off the screen after a click, while the log still has what it had then. */
@@ -505,7 +510,8 @@ export default class HerdrChat extends View {
   modelChip(t, active) {
     const look = active ? runsWith(this.reader.session.meta, active.harness) : null;
     if (!look?.model) return null;
-    const canSwitch = look.models.length > 0 && Boolean(active.harness?.switching?.model);
+    const { model } = sessionLine(this.reader.session.meta, active.harness, this.seen());
+    const canSwitch = model.choices.length > 0;
     const chip = h_flex().id("model-chip").h(22).px(6).gap(5).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.foreground)
       .tooltip(look.model.id)
       .when(canSwitch, el => el.cursor_pointer().hover(s => s.bg(t.hover))
@@ -514,9 +520,7 @@ export default class HerdrChat extends View {
       .child(look.model.name)
       .when(canSwitch, el => el.child(icon("chevron-down", 11, t.dim)));
     if (!canSwitch) return chip;
-    return this.menuButton(t, "model", this.menu === "model", chip,
-      look.models.map(m => ({ key: m.id, text: m.name, on: look.model.id === m.id || String(look.model.id).startsWith(m.id), switchTo: m.switchTo })),
-      (item, cx) => this.switchTo(active, switchCommand(active.harness, "model", { model: item.switchTo }), cx));
+    return this.menuButton(t, "model", this.menu === "model", chip, model.choices, (item, cx) => this.switchTo(active, item.line, cx));
   }
 
   /**
@@ -531,7 +535,8 @@ export default class HerdrChat extends View {
     const item = (id, glyph, text, tip) => h_flex().id(id).h(22).px(6).gap(5).items_center().rounded(6).text_size(11.5).text_color(t.muted)
       .tooltip(tip).child(icon(glyph, 12, t.dim)).child(text);
     const sw = active.harness?.switching ?? {};
-    const switchEffort = look.efforts.length > 0 && Boolean(sw.effort);
+    const line = sessionLine(this.reader.session.meta, active.harness, this.seen());
+    const switchEffort = Boolean(line.effort?.choices.length);
     const clickable = el => el.cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground));
     const effortText = this.seenOnScreen("effort", look.effort) ?? look.effort;
     const effort = effortText ? item("session-effort", "zap", effortText, sw.nextEffort ? "Effort · click for the next one" : switchEffort ? "Effort · click to change" : "Effort")
@@ -553,9 +558,7 @@ export default class HerdrChat extends View {
       .child(h_flex().flex_1().min_w(0).gap(2).items_center()
         .when(Boolean(chip), el => el.child(chip))
         .when(Boolean(effort), el => el.child(switchEffort && !sw.nextEffort
-          ? this.menuButton(t, "effort", this.menu === "effort", effort,
-            look.efforts.map(e => ({ key: e, text: e, on: e === look.effort })),
-            (picked, cx) => this.switchTo(active, switchCommand(active.harness, "effort", { effort: picked.key, model: look.model?.id }), cx), 140)
+          ? this.menuButton(t, "effort", this.menu === "effort", effort, line.effort.choices, (picked, cx) => this.switchTo(active, picked.line, cx), 140)
           : effort))
         .when(Boolean(mode), el => el.child(mode)))
       .when(Boolean(gauge), el => el.child(gauge));
