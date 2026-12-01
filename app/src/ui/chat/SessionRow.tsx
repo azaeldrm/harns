@@ -35,7 +35,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   const say = (at: "effort" | "mode" | "left", text: string) => {
     setTip({ at, text });
     if (tipTimer.current) clearTimeout(tipTimer.current);
-    tipTimer.current = setTimeout(() => setTip(null), 1600);
+    tipTimer.current = setTimeout(() => setTip(null), 2000);
   };
   const typeLine = (text: string | null) => {
     if (!text || !conn) return;

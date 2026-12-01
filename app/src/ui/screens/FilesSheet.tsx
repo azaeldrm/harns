@@ -21,14 +21,15 @@ const isMarkdown = (p: string) => /\.(md|mmd|markdown)$/i.test(p);
 export function FilesSheet() {
   const t = useTheme();
   const mono = MONO_FONTS[useSettings((s) => s.terminalFont)] ?? t.font.mono;
-  const { machine, address, path } = useLocalSearchParams<{ machine: string; address: string; path?: string }>();
+  const { machine, address, path, tab: asked } = useLocalSearchParams<{ machine: string; address: string; path?: string; tab?: Tab }>();
   const term = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]);
   const cwd = term?.foreground?.cwd ?? term?.cwd ?? "~";
   // re-render when the link comes up (the connection itself isn't reactive)
   const linked = useMachines((st) => st.states[machine]?.state === "connected");
   const conn = linked ? links.service(machine)?.conn : undefined;
   const known = Boolean(conn && term);
-  const [tab, setTab] = useState<Tab>(path ? "files" : "changes");
+  // opened on the tab picked from the chat's ⋯ menu; a file link opens Files
+  const [tab, setTab] = useState<Tab>(path ? "files" : asked === "files" || asked === "pr" ? asked : "changes");
 
   // ── Files: the folder tree and an opened file ──
   const [entries, setEntries] = useState<Record<string, Entry[] | "error">>({});

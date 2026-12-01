@@ -39,3 +39,20 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Checking on a cloud emulator (Expo Simulators)
+
+Read the `eas-simulator` skill (Expo plugin) first; these are harns's specifics. Sessions bill per minute.
+- **One session per round of checks.** Start it once (`app/scripts/cloud-validate.sh --apk …` or the expo-cloud-device
+  helper with `--idle 5`), install once, sign in once, then check each change step by step with screenshots. JS changes
+  load from Metro: never restart a session to retry a step. Stop it when the round is done.
+- **Build for the emulator only:** `cd android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`
+  (a debug build: the dev client loads JS from Metro on :8090, and "harns-test" resolves to 10.0.2.2:2222 only in debug).
+- **A machine with an agent:** `dev/test-sshd` (password in its `.env`) runs `dev/test-sshd/fake/claude`, a stand-in
+  Claude Code (session log, model/effort/mode, Shift+Tab modes, `/model`, `/effort`). Copy it to
+  `/home/harnstest/.local/bin/claude`, then `hc run --bg /home/harnstest/.local/bin/claude` in `~/work` and
+  `hc label <t> harns.title="Stand-in session"` (the container's hc server lacks ~/.local/bin on its PATH).
+- **Gotchas:** the dev client's developer menu opens over the app on first launch (Back closes it); its floating
+  dev-tools button covers the chat header's ⋯ (tap ⋯'s right edge, around x=700, y=116); an empty composer reports its
+  placeholder, so select it by `id="composer-input"`; each agent-device call takes seconds, so a quick double tap is
+  one `press … --count 2 --interval-ms 400`.

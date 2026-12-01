@@ -10,6 +10,7 @@ import { links } from "@/services/links";
 import { notifier } from "@/services/needs-you";
 import { startPast } from "@/services/past-controller";
 import { startShareIntake } from "@/services/share";
+import { startQueue } from "@/services/queue";
 import { startUsage } from "@/services/usage-controller";
 import { askWatchPermissionsOnce } from "@/services/watch-permissions";
 import { watcher } from "@/services/watcher";
@@ -27,7 +28,7 @@ export default function RootLayout() {
     JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_600SemiBold,
   });
   const bg = themeFor(colors).c.background;
-  useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); }, []);
+  useEffect(() => { links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); const stopQueue = startQueue(); return stopQueue; }, []);
   // shares wait for the fonts (the sheet draws in them), so start after they load
   useEffect(() => (fontsLoaded ? startShareIntake() : undefined), [fontsLoaded]);
   if (!fontsLoaded) return null;
