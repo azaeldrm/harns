@@ -76,8 +76,8 @@ export function agentTitle(terminals: Record<string, any> | undefined, address: 
 }
 
 /**
- * hc's notice about a terminal the agent started (it exited, it's blocked): a quiet centred line; a tap opens that
- * terminal while it's still there.
+ * hc's notice about a terminal the agent started (it exited, it's blocked): centred, small, outlined as another agent's
+ * message is; a tap opens that terminal while it's still there.
  */
 function Notice({ text, terminal }: { text: string; terminal: string | null }) {
   const t = useTheme();
@@ -86,7 +86,7 @@ function Notice({ text, terminal }: { text: string; terminal: string | null }) {
   const there = useTerminals((s) => Boolean(machine && address && s.byMachine[machine]?.terminals?.[address]));
   const open = there ? () => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address: address! } }) : undefined;
   return (
-    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? "button" : "text"} accessibilityLabel={`hc: ${text}`} style={styles.notice}>
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? "button" : "text"} accessibilityLabel={`hc: ${text}`} style={[styles.notice, { borderColor: t.c.border }]}>
       <Icon name="terminal" size={12} color={t.c.dim} />
       <Text style={{ color: t.c.dim, fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{text}</Text>
     </Pressable>
@@ -282,7 +282,8 @@ const styles = StyleSheet.create({
   from: { alignItems: "flex-start", gap: 4, marginVertical: 6 },
   fromHead: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "86%" },
   fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
-  notice: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 4, marginVertical: 4, paddingHorizontal: 24 },
+  // outlined as another agent's message is (it isn't the person's either), but centred: it's hc's, about a terminal
+  notice: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "86%", paddingVertical: 6, paddingHorizontal: 12, marginVertical: 6, borderWidth: 1, borderRadius: 14 },
   pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
   stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
   stat: { flexDirection: "row", alignItems: "center", gap: 5 },
