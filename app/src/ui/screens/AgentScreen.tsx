@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import { agentView } from "@harns/core/model/agents.js";
+import { agentView, seenLabels } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
 import { startPending, withPending } from "@harns/core/model/chat/pending.js";
 import { useLink } from "@/services/use-link";
@@ -69,6 +69,13 @@ export function AgentScreen() {
     setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
     useAttachments.getState().takePaste(sessionKey);
   }, [pasted, sessionKey]);
+  // looking at a finished agent (chat or terminal, the app in front) is seeing it, as on the desktop: raise herdr.seen
+  // to its turn so its check goes, here and there
+  const seen = term ? seenLabels(term) : null;
+  useEffect(() => {
+    if (!seen || !linkConn || AppState.currentState !== "active") return;
+    void linkConn.call("terminal.label", { terminal: address, labels: seen }).catch(() => {});
+  }, [seen?.["herdr.seen"], linkConn, address]); // eslint-disable-line react-hooks/exhaustive-deps
   // closed while open (it and its terminal removed): the chat closes too, back to where it was opened from
   const hadTerm = useRef(false);
   useEffect(() => {

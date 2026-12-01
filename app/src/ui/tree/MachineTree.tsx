@@ -114,7 +114,7 @@ const AgentCard = memo(function AgentCard({ machine, row, branch, context, selec
       <View style={styles.cardTop}>
         <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} selected={selected} />
         <Text numberOfLines={1} style={[styles.title, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
-        {v.state === "blocked" && <StatusMark state={v.state} />}
+        {(v.state === "blocked" || v.state === "done") && <StatusMark state={v.state} />}
       </View>
       {/* as the desktop: the bar in the icon's column, under it; the folder and branch start where the title does */}
       <View style={styles.meta}>
@@ -143,7 +143,7 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
       <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} size={18} selected={selected} />
       {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={13} color={t.c.idle} />}
       <Text numberOfLines={1} style={[styles.subName, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
-      {v.state === "blocked" && <StatusMark state={v.state} />}
+      {(v.state === "blocked" || v.state === "done") && <StatusMark state={v.state} />}
     </Pressable>
   );
 }, (a, b) => sameRow(a, b) && a.selected === b.selected && a.machine === b.machine);
