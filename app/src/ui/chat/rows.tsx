@@ -49,10 +49,7 @@ function FromMessage({ text, from }: { text: string; from: { address: string; na
   const here = useContext(ChatMachine);
   const machineId = useMachines((s) => (from.machine ? s.machines.find((m) => m.name === from.machine)?.id : here));
   const terminals = useTerminals((s) => (machineId ? s.byMachine[machineId]?.terminals : undefined));
-  const name = useMemo(() => senderName({ ...from, machine: null }, (a: string) => {
-    const term = terminals?.[a.split("/").pop() ?? a];
-    return term ? agentView(term).title : null;
-  }), [from, terminals]);
+  const name = useMemo(() => senderName({ ...from, machine: null }, (a: string) => agentTitle(terminals, a.split("/").pop() ?? a)), [from, terminals]);
   return (
     <View style={styles.from} accessibilityLabel={`message from ${name}`}>
       <View style={styles.fromHead}>
@@ -64,6 +61,18 @@ function FromMessage({ text, from }: { text: string; from: { address: string; na
       </View>
     </View>
   );
+}
+
+/**
+ * An agent session's title as the tree shows it, for naming a sender: the terminal's own when it's an agent, else its
+ * parent agent's (a helper terminal an agent started); null for anything else (a plain or finished shell says nothing).
+ */
+export function agentTitle(terminals: Record<string, any> | undefined, address: string): string | null {
+  const term = terminals?.[address];
+  if (!term) return null;
+  const v = agentView(term);
+  if (v.program) return v.title;
+  return term.parent && term.parent !== address ? agentTitle(terminals, String(term.parent).split("/").pop()!) : null;
 }
 
 /**

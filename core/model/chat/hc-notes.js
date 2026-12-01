@@ -34,6 +34,9 @@ export function hcNotice(body) {
  * from `titleOf(address)` (each client knows its sessions' titles; null when the session is gone); else the name hc
  * gave it; else "another agent". A bare address is on the chat's machine (`host`); the lookup is tried with the
  * address as sent, then bare or `host/…`.
+ * @param {{ address: string, name?: string | null, machine?: string | null } | null} from
+ * @param {(address: string) => string | null} [titleOf]
+ * @param {string | null} [host]
  */
 export function senderName(from, titleOf = () => null, host = null) {
   if (!from) return "another agent";
