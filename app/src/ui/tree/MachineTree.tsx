@@ -99,13 +99,15 @@ const AgentCard = memo(function AgentCard({ machine, row, branch, context, selec
         <Text numberOfLines={1} style={[styles.title, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
         {v.state === "blocked" && <StatusMark state={v.state} />}
       </View>
+      {/* as the desktop: the bar in the icon's column, under it; the folder and branch start where the title does */}
       <View style={styles.meta}>
-        <View style={{ width: 2 }} />
-        <ContextBar percent={context} />
-        {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={14} color={t.c.idle} />}
-        <Icon name="folder" size={13} /><Text style={[styles.metaText, { color: t.c.idle }]} numberOfLines={1}>{v.folder}</Text>
-        {branch ? <><Icon name="branch" size={13} /><Text style={[styles.metaText, { color: t.c.idle }]} numberOfLines={1}>{branch}</Text></> : null}
-        {v.pinned ? <Icon name="pin" size={12} /> : null}
+        <View style={styles.barCol}>{context != null && <ContextBar percent={context} />}</View>
+        <View style={styles.where}>
+          {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={14} color={t.c.idle} />}
+          <View style={styles.place}><Icon name="folder" size={13} /><Text style={[styles.metaText, { color: t.c.idle }]} numberOfLines={1}>{v.folder}</Text></View>
+          {branch ? <View style={[styles.place, styles.shrink]}><Icon name="branch" size={13} /><Text style={[styles.metaText, styles.shrink, { color: t.c.idle }]} numberOfLines={1}>{branch}</Text></View> : null}
+          {v.pinned ? <Icon name="pin" size={12} /> : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -154,8 +156,12 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 8, paddingLeft: 8, paddingRight: 10, borderRadius: 8, borderLeftWidth: 2, borderLeftColor: "transparent" },
   cardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { flex: 1, fontSize: 14.5 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 5, paddingLeft: 2 },
-  ctx: { width: 30, height: 3, borderRadius: 2, overflow: "hidden", marginRight: 4 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 5 },
+  barCol: { width: 24, alignItems: "center" },
+  ctx: { width: 20, height: 3, borderRadius: 2, overflow: "hidden" },
+  where: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10, overflow: "hidden" },
+  place: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, maxWidth: "60%" },
+  shrink: { flexShrink: 1, minWidth: 0 },
   metaText: { fontSize: 12, flexShrink: 1 },
   sub: { height: 34, flexDirection: "row", alignItems: "center", gap: 10, paddingRight: 10, borderRadius: 8 },
   subName: { flex: 1, fontSize: 14 },

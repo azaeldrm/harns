@@ -164,7 +164,7 @@ def build_mod(name, dest):
     if name == 'machine-sidebar':
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):
-            shutil.copy2(SHARED / icon, dest / 'stats' / icon)
+            shutil.copy2(CORE / 'icons' / 'app' / icon, dest / 'stats' / icon)
         probe = (REPO / 'scripts' / 'context-relay.py').read_text(encoding='utf-8')
         write(dest / 'context-probe.js', 'export const contextProbe = ' + json.dumps(probe) + ';\n')
 

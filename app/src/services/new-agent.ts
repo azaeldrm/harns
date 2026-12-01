@@ -52,4 +52,10 @@ export async function startAgent(conn: Conn, o: { program: Startable; cwd: strin
   return address;
 }
 
+/** Opens a plain terminal in the person's home folder, in their login shell; returns its address. */
+export async function startTerminal(conn: Conn, space: string): Promise<string> {
+  const run = await conn.call("terminal.run", { line: 'cd && exec "${SHELL:-/bin/sh}" -l', labels: { "herdr.space": space }, no_parent: true });
+  return run.address as string;
+}
+
 export const programName = (p: Startable) => PROGRAMS[p].name;
