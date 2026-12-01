@@ -115,14 +115,14 @@ export function AgentScreen() {
       await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
       if (mark) update((p: any) => ({ ...p, state: "sent" }));
       drafts.set(`${machine}/${address}`, textRef.current || null); // keep anything typed while it was sending
-      useAttachments.getState().clear(sessionKey);
+      useAttachments.getState().sent(sessionKey, landed); // and anything attached meanwhile
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === "unconfirmed" && mark) {
         // most likely typed: it stays in the chat, marked, rather than back in the box to be sent twice
         update((p: any) => ({ ...p, state: "unconfirmed" }));
         drafts.set(`${machine}/${address}`, textRef.current || null);
-        useAttachments.getState().clear(sessionKey);
+        useAttachments.getState().sent(sessionKey, landed);
         setError("No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again.");
         return;
       }
