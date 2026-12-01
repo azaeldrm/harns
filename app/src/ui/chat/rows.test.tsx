@@ -47,8 +47,10 @@ describe("chat rows", () => {
   it("durations read as the desktop's", () => {
     expect([8, 42, 185, 3720].map(duration)).toEqual(["8s", "42s", "3m 05s", "1h 02m"]);
   });
-  it("finds the files a reply names, for the chips", () => {
-    expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), not `foo`.")).toEqual(["web/main.js", "docs/elevation.md"]);
+  it("picks the chips as the desktop does: the files a reply links to, each once, not names in code", () => {
+    expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), [again](docs/elevation.md), [site](https://x.y), not `foo`."))
+      .toEqual([{ name: "elevation.md", path: "docs/elevation.md" }]);
+    expect(linkedFiles("[a](/srv/a.md) [b](/srv/b.md:3-9) [c](../c.md) [d](d.md) [e](e.md)").map((f) => f.path)).toEqual(["/srv/a.md", "/srv/b.md", "../c.md", "d.md"]);
   });
   it("a message sent from here shows at once, faded, saying where it is until the log has it", async () => {
     for (const [state, text] of [["sending", "Sending…"], ["sent", "Waiting for the agent to take it"], ["unconfirmed", "No confirmation yet: check before sending again"]]) {

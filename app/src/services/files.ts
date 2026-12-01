@@ -1,15 +1,16 @@
 /** Files and changes on an agent's machine (SPEC §5.7, §6.1): read with file.read, git through machine.exec. */
+import { fileLink } from "@harns/core/model/chat/links.js";
+
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
-/** A path a reply names, made absolute against the session's folder (`web/main.js` → `/srv/code/trailhead/web/main.js`). */
+/**
+ * A path a reply names, made absolute against the session's folder (`web/main.js` → `/srv/code/trailhead/web/main.js`),
+ * the desktop's way (core's fileLink: a line or range after it dropped, `..` kept inside the root); `~` paths as written.
+ */
 export function resolvePath(cwd: string, path: string): string {
-  const p = path.replace(/:\d+(:\d+)?$/, "");
-  if (p.startsWith("/") || p.startsWith("~")) return p;
-  const parts = [...cwd.replace(/\/+$/, "").split("/"), ...p.split("/")];
-  const out: string[] = [];
-  for (const s of parts) { if (s === "..") out.pop(); else if (s !== "." && s !== "") out.push(s); }
-  return "/" + out.join("/");
+  if (path.startsWith("~")) return path.replace(/:\d+(?::\d+)?(?:-\d+)?$/, "");
+  return fileLink(path, cwd) ?? path;
 }
 
 export type Change = { path: string; status: string; added: number; removed: number };
