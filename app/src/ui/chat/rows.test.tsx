@@ -71,6 +71,11 @@ describe("chat rows", () => {
     useTerminals.setState({ byMachine: { m1: { terminals: { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57 implementation", cwd: "/srv/code/murmur" } } } } });
     const named = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "message", role: "user", text: "Done", from: { address: "t8q", name: null }, key: "f0" }} /></ChatMachine.Provider>);
     expect(named.getByText("From SDK 57 implementation")).toBeTruthy(); // the session's title, not its terminal id
+    // a finished plain shell names nothing ("shell"); a helper terminal an agent started takes its parent's title
+    const { agentTitle } = require("./rows");
+    const terms = { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57", cwd: "/x" }, t1q1: { address: "t1q1", state: "finished", title: "" }, t1q2: { address: "t1q2", parent: "t8q" } };
+    expect(agentTitle(terms, "t1q1")).toBeNull();
+    expect(agentTitle(terms, "t1q2")).toBe("SDK 57");
     const view = await render(<Row row={{ kind: "message", role: "user", text: "Done: tests pass", from: { address: "t8q", name: "sdk57-impl" }, key: "f1" }} />);
     expect(view.getByText("From sdk57-impl")).toBeTruthy();
     expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();
