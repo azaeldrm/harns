@@ -17,6 +17,8 @@ test("hc's notices: what happened, without its read pointer, and the terminal it
   assert.deepEqual(hcNotice("<hc>t1pm exited (signal 1). Read: hc read t1pm</hc>"), { text: "t1pm exited (signal 1)", terminal: "t1pm" });
   assert.deepEqual(hcNotice("<hc>t9x explore-20b is blocked (question). See: hc read t9x</hc>"), { text: "t9x explore-20b is blocked (question)", terminal: "t9x" });
   assert.equal(hcNotice('<hc from="t3h">x</hc>'), null);
+  // with the terminal's last lines: the line says what happened, nothing more
+  assert.deepEqual(hcNotice("<hc>t1px harns-hc-test exited (exit 0). Last lines:\nsh: 1: hc: not found\nRead: hc read t1px</hc>"), { text: "t1px harns-hc-test exited (exit 0)", terminal: "t1px" });
 });
 
 test("the session model: a notice is a row of its own, a sent message keeps its sender, neither counts as the person's", () => {
