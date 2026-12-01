@@ -70,6 +70,9 @@ describe("chat rows", () => {
     expect(view.getByText("From sdk57-impl")).toBeTruthy();
     expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();
     expect(view.getByText("Done: tests pass")).toBeTruthy();
+    // on the left: it isn't the person's
+    const { StyleSheet } = require("react-native");
+    expect(StyleSheet.flatten(view.getByLabelText("message from sdk57-impl").props.style).alignItems).toBe("flex-start");
   });
   it("hc's notice is a quiet line; a tap opens its terminal while it's still there", async () => {
     const { useTerminals } = require("@/stores");

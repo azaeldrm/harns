@@ -39,8 +39,8 @@ export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path
 }, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
 
 /**
- * A message another agent sent with `hc send` (core's hc-notes.js): on the person's side but outlined, under its
- * sender's name, so it isn't taken for something the person typed.
+ * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, in an
+ * outlined bubble under its sender's name, apart from this agent's own replies (plain text, no bubble).
  */
 function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null } }) {
   const t = useTheme();
@@ -261,9 +261,9 @@ const styles = StyleSheet.create({
   file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
-  from: { alignItems: "flex-end", gap: 4, marginVertical: 6 },
+  from: { alignItems: "flex-start", gap: 4, marginVertical: 6 },
   fromHead: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "86%" },
-  fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomRightRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
+  fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
   notice: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 4, marginVertical: 4, paddingHorizontal: 24 },
   pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
   stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },

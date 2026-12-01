@@ -147,11 +147,11 @@ function messageRow(m, { t, width, sent, machine }) {
 }
 
 /**
- * A message another agent sent with `hc send` (core's hc-notes.js): on the person's side, but named for its sender and
- * drawn outlined, so it isn't taken for something the person typed.
+ * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, outlined and
+ * named for its sender, apart from this agent's own replies (plain text, no bubble).
  */
 function fromRow(m, t, room) {
-  return v_flex().w_full().gap(4).items_end()
+  return v_flex().w_full().gap(4).items_start()
     .child(h_flex().gap(5).items_center().text_size(11.5).text_color(t.dim)
       .child(icon("bot-small", 12, t.dim)).child(`From ${senderName(m.from)}`).tooltip(m.from.address))
     .child(div().max_w(room).px(16).py(11).rounded(18).border_1().border_color(t.border).bg(t.background).text_size(15)
