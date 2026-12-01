@@ -47,7 +47,9 @@ export async function drain(now = Date.now()): Promise<void> {
       useQueue.getState().bump();
       try {
         await send(conn, { program: next.program, terminal, status, text: next.text, imagePaths: next.imagePaths, sessionPath: next.sessionPath });
-      } catch {
+      } catch (e) {
+        // unconfirmed over a slow link: it was most likely typed, so it isn't queued again (that would send it twice)
+        if ((e as { code?: string }).code === "unconfirmed") continue;
         queue.put(owner, [next, ...queue.list(owner)]); // not sent: back at the front, tried after the next change
         useQueue.getState().bump();
       }

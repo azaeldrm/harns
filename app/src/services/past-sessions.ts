@@ -1,4 +1,5 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
+import { execKept } from "./remote-script";
 import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
 import { agentView, programOf } from "@harns/core/model/agents.js";
 import type { Backing } from "@/storage/backing";
@@ -17,7 +18,7 @@ export const sessionKey = (machineId: string, s: { a: string; id: string }) => `
 
 /** Reads one machine's sessions (past_sessions.py through machine.exec, from what's already kept); null when it fails. */
 export async function readMachine(conn: Conn, machineId: string, kept: KeptPast, now = Date.now()): Promise<KeptPast | null> {
-  const r = await conn.call("machine.exec", { argv: ["python3", "-c", listProgram(PAST_B64), "100", String(sinceFor(kept, machineId))], timeout: 30 }, 40_000);
+  const r = await execKept(conn, "past", listProgram(PAST_B64), ["100", String(sinceFor(kept, machineId))], 30, 60_000);
   const items = parseListing(decode(r?.stdout));
   return items ? keepListing(kept, machineId, items, now) : null;
 }

@@ -86,7 +86,10 @@ export function AgentScreen() {
     } catch (e) {
       // never lose what was typed: what was sent comes back, ahead of anything typed since
       setText((cur) => { const next = restoreAfterFailure(cur, sending); drafts.set(`${machine}/${address}`, next); return next; });
-      setError((e as { code?: string }).code === "blocked" ? "It's waiting on a question: answer it first." : "Couldn't send. Your message is still here.");
+      const code = (e as { code?: string }).code;
+      setError(code === "blocked" ? "It's waiting on a question: answer it first."
+        : code === "unconfirmed" ? "No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again."
+        : "Couldn't send. Your message is still here.");
     }
   };
 
