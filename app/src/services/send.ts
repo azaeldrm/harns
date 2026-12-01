@@ -6,10 +6,13 @@ import { codexThread } from "@harns/core/model/harnesses/codex-daemon.js";
 import opencode from "@harns/core/model/harnesses/opencode.js";
 import pi from "@harns/core/model/harnesses/pi.js";
 import { viaDaemon, withImages } from "@harns/core/model/harnesses/routing.js";
+import { skillToken } from "@harns/core/model/chat/skills.js";
 import { execKept } from "./remote-script";
 
 /** How long a send may take to be confirmed before it is reported as unconfirmed. */
 export const SEND_TIMEOUT_MS = 45_000;
+/** The pause before the second Enter a skill needs in Codex and OpenCode. */
+export const ENTER_AGAIN_MS = 400;
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
@@ -57,6 +60,11 @@ export async function send(conn: Conn, m: Outgoing): Promise<"daemon" | "typed">
     // a timeout isn't a refusal: the text may well have been typed, and sending it again would type it twice
     const code = kind === "blocked" ? "blocked" : kind === "timeout" ? "unconfirmed" : "send_failed";
     throw Object.assign(new Error(kind === "blocked" ? "The agent is waiting on a question" : (e as Error).message), { code });
+  }
+  // Codex and OpenCode take the first Enter on a skill as choosing it from their list; a second one sends (agent-chat's rule)
+  if (h?.skills?.enterTwice && skillToken(m.text, [h.skills.invoke[0]])) {
+    await new Promise((r) => setTimeout(r, ENTER_AGAIN_MS));
+    await conn.call("terminal.keys", { terminal: m.terminal, keys: ["enter"] }).catch(() => {});
   }
   return "typed";
 }

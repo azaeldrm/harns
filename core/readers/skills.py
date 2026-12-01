@@ -68,13 +68,92 @@ def log_lines(path, marker):
         return []
     return [l.decode("utf-8", "replace") for chunk in (head, tail) for l in chunk.split(b"\n") if marker in l]
 
+def md_files(root, nest):
+    """A commands folder's .md files as (path, name): its own only, or with `nest` its subfolders' too, joined by it."""
+    if not os.path.isdir(root): return
+    top = root.count(os.sep)
+    for at, dirs, files in os.walk(root, followlinks=True):
+        dirs[:] = sorted(d for d in dirs if nest and not d.startswith(".") and at.count(os.sep) - top < 3)
+        for f in sorted(files):
+            if f.endswith(".md"):
+                rel = os.path.relpath(os.path.join(at, f[:-3]), root)
+                yield os.path.join(at, f), rel.replace(os.sep, nest or "")
+        if not nest: return
+
+def body_line(path):
+    """A command file's first line of text past its frontmatter, which harnesses show when it has no description."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read(8192)
+    except OSError:
+        return ""
+    text = re.sub(r"(?s)\A---\r?\n.*?\r?\n---\r?\n?", "", text)
+    return next((l.strip().lstrip("#").strip() for l in text.splitlines() if l.strip()), "")
+
+def code_files(root):
+    """An extensions folder's TypeScript and JavaScript files, its packages' dependencies left out."""
+    if not os.path.isdir(root): return
+    top = root.count(os.sep)
+    for at, dirs, files in os.walk(root, followlinks=True):
+        dirs[:] = [d for d in dirs if d != "node_modules" and not d.startswith(".") and at.count(os.sep) - top < 3]
+        for f in files:
+            if f.endswith((".ts", ".js", ".mjs")) and not f.endswith(".d.ts"): yield os.path.join(at, f)
+
+def registered_commands(path):
+    """The commands an extension registers in its source (`registerCommand("name", { description: "…" })`)."""
+    try:
+        if os.path.getsize(path) > 512 * 1024: return []
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return []
+    found = []
+    for m in re.finditer(r"registerCommand\(\s*([\"'`])([\w:./-]+)\1", text):
+        d = re.search(r"description:\s*([\"'`])((?:(?!\1).)*)\1", text[m.end():m.end() + 600])
+        found.append((m.group(2), d.group(2) if d else ""))
+    return found
+
+def config_commands(path, key):
+    """The commands a harness's config file defines under `key` ({name: {description, …}}), comment lines allowed."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = "\n".join(l for l in f.read(262144).splitlines() if not l.lstrip().startswith("//"))
+    except OSError:
+        return []
+    table = (loads(text) or {}).get(key) or {}
+    return [(n, str((v or {}).get("description", "")) if isinstance(v, dict) else "") for n, v in table.items()] if isinstance(table, dict) else []
+
+def scan_commands(spec):
+    """The commands a project or the person added to the harness, as (name, description, source), a project's first."""
+    found, prefix, nest = {}, spec.get("prefix") or "", spec.get("nest")
+    def add(name, desc, source):
+        name = prefix + name
+        if name not in found and len(found) < SKILLS_MOST: found[name] = (name, desc, source)
+    def places(kind):
+        return [(os.path.join(cwd, r), "project") for cwd in project_folders() for r in (kind.get("project") or [])] + \
+               [(os.path.expanduser(r), "personal") for r in (kind.get("user") or [])]
+    for root, source in places(spec):
+        for path, name in md_files(root, nest):
+            add(name, frontmatter(path).get("description") or body_line(path), source)
+    for root, source in places(spec.get("extensions") or {}):
+        for path in code_files(root):
+            for name, desc in registered_commands(path): add(name, desc, source)
+    config = spec.get("config") or {}
+    for path, source in places(config):
+        for name, desc in config_commands(path, config.get("key", "command")): add(name, desc, source)
+    return list(found.values())
+
 def emit_skills():
-    """Writes the harness's skills: what its own log lists, then its folders' others."""
-    spec = loads(A.skills) or {}
-    listed = SKILL_LOGS[A.app](A.known) if A.app in SKILL_LOGS and A.known else []
-    scanned = scan_skills(spec)
-    sources = {n: s for n, _, s in scanned}
-    names = {n for n, _, _ in listed}
-    for name, desc, source in [(n, d, sources.get(n, "built-in")) for n, d, _ in listed] + [s for s in scanned if s[0] not in names]:
-        emit("S|" + esc(name) + "|" + esc(short(desc, 240)) + "|" + esc(source))
+    """Writes the harness's skills (what its own log lists, then its folders' others) and the commands added to it."""
+    if A.skills:
+        spec = loads(A.skills) or {}
+        listed = SKILL_LOGS[A.app](A.known) if A.app in SKILL_LOGS and A.known else []
+        scanned = scan_skills(spec)
+        sources = {n: s for n, _, s in scanned}
+        names = {n for n, _, _ in listed}
+        for name, desc, source in [(n, d, sources.get(n, "built-in")) for n, d, _ in listed] + [s for s in scanned if s[0] not in names]:
+            emit("S|" + esc(name) + "|" + esc(short(desc, 240)) + "|" + esc(source))
+    if A.commands:
+        for name, desc, source in scan_commands(loads(A.commands) or {}):
+            emit("C|" + esc(name) + "|" + esc(short(desc, 240)) + "|" + esc(source))
     flush()

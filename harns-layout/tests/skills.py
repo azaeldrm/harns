@@ -87,6 +87,36 @@ listed = {n: d for n, d, _ in run(home, "codex", work, {"user": [], "project": [
 check("Codex's newest list, the file path left out", listed, {"imagegen": "Make images: now"})
 check("other harnesses' sessions need no log", {n for n, _, _ in run(home, "opencode", work, spec, os.path.join(home, "x.db#id"))} >= {"here"}, True)
 
+def commands(home, app, cwd, spec):
+    """The commands the reader lists, as (name, description, source)."""
+    args = [sys.executable, "-I", reader, "--app", app, "--cwd", cwd, "--commands", json.dumps(spec)]
+    out = subprocess.run(args, capture_output=True, text=True, env={**os.environ, "HOME": home}).stdout
+    return [tuple(urllib.parse.unquote(x) for x in l.split("|")[1:]) for l in out.splitlines() if l.startswith("C|")]
+
+def write(path, text):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(text)
+
+write(os.path.join(home, ".c", "commands", "ship.md"), "---\ndescription: Ship it\nargument-hint: <x>\n---\nbody\n")
+write(os.path.join(home, ".c", "commands", "git", "commit.md"), "\n# Commit everything\n\nmore\n")
+write(os.path.join(home, ".c", "commands", "notes.txt"), "not a command\n")
+write(os.path.join(home, "code", "repo", ".c", "commands", "ship.md"), "---\ndescription: The project's ship\n---\n")
+cspec = {"user": ["~/.c/commands"], "project": [".c/commands"], "nest": ":"}
+found = {n: (d, s) for n, d, s in commands(home, "claude-code", work, cspec)}
+check("a command's description is read, a project's winning", found["ship"], ("The project's ship", "project"))
+check("subfolders join with the harness's separator; no description: its first line", found["git:commit"], ("Commit everything", "personal"))
+check("only .md files are commands", "notes" in found, False)
+check("without a separator subfolders aren't commands", "git:commit" in {n for n, _, _ in commands(home, "pi", work, {"user": ["~/.c/commands"]})}, False)
+check("a prefix goes before the name (Codex's prompts:)", {n for n, _, _ in commands(home, "codex", work, {"user": ["~/.c/commands"], "prefix": "prompts:"})}, {"prompts:ship"})
+write(os.path.join(home, ".x", "ext", "a", "index.ts"), 'pi.registerCommand("hello", {\n  description: "Say hi",\n  handler: () => {},\n});\npi.registerCommand(\'bare\', { handler() {} });\n')
+write(os.path.join(home, ".x", "ext", "a", "node_modules", "dep", "index.js"), 'pi.registerCommand("dep", { description: "no" });\n')
+found = {n: d for n, d, _ in commands(home, "pi", work, {"extensions": {"user": ["~/.x/ext"]}})}
+check("extension commands are read from their source, dependencies left out", found, {"hello": "Say hi", "bare": ""})
+write(os.path.join(home, "code", "repo", "oc.json"), '{\n  // a comment\n  "command": {"test": {"description": "Run tests", "template": "x"}, "odd": 3}\n}\n')
+found = {n: (d, s) for n, d, s in commands(home, "opencode", work, {"config": {"project": ["oc.json"], "key": "command"}})}
+check("commands a config file defines, comment lines allowed", found, {"test": ("Run tests", "project"), "odd": ("", "project")})
+check("no folders, no commands", commands(home, "pi", work, {"user": ["~/.none"], "project": [".none"]}), [])
+
 def readers(app):
     """The reader's functions, loaded without running its main part, as if started for `app`."""
     order = [f for f in json.loads((READERS / "manifest.json").read_text()) if f != "main.py"]

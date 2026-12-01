@@ -8,6 +8,7 @@ import { justOpened } from "../opened.js";
 import { Kept } from "../kept.js";
 import { openedStore } from "../draft.js";
 import { blankSession, parseReaderInSlices, applyRead, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, splitBatch } from "../model/session.js";
+import { menuArgs } from "../model/skills.js";
 
 const SESSIONS_KEPT = 32;
 const READ_AFTER = [1000, 4000];
@@ -69,11 +70,10 @@ export async function askDaemon(t, request) {
   try { return JSON.parse(decodeURIComponent(line.slice(7))); } catch { return { error: "an answer in an unknown form" }; }
 }
 
-/** The reader's list of an agent's skills, run on the agent's machine. */
+/** The reader's list of an agent's skills and the commands added to its harness, run on the agent's machine. */
 export async function readSkills(t, path) {
-  const { user, project, skip } = t.harness.skills;
   const boot = readerProgram(await readerCode(t.machine));
-  const args = ["--app", t.harness.reader, "--pid", String(t.pid), "--skills", JSON.stringify({ user, project, skip })];
+  const args = ["--app", t.harness.reader, "--pid", String(t.pid), ...menuArgs(t.harness)];
   if (t.cwd) args.push("--cwd", t.cwd);
   if (path) args.push("--known", path);
   return python(["-c", boot, ...args], t.machine ? { on: t.machine } : undefined);

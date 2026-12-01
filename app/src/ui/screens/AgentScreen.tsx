@@ -15,6 +15,9 @@ import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
+import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
+import { menuTriggers, skillToken } from "@harns/core/model/chat/skills.js";
+import { HARNESSES } from "@/services/send";
 import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
 import { Chip, Segmented } from "@/ui/components";
 import { Composer, GUTTER } from "@/ui/Composer";
@@ -75,6 +78,9 @@ export function AgentScreen() {
     if (!seen || !linkConn || AppState.currentState !== "active") return;
     void linkConn.call("terminal.label", { terminal: address, labels: seen }).catch(() => {});
   }, [seen?.["herdr.seen"], linkConn, address]); // eslint-disable-line react-hooks/exhaustive-deps
+  // its skills and commands, for the menu above the box: read when a trigger is typed (and kept fresh while it's up)
+  const typing = Boolean(program && HARNESSES[program] && skillToken(text, menuTriggers(HARNESSES[program])));
+  const menuItems = useMenuItems(key, linkConn, program, term?.pid, term?.foreground?.cwd ?? term?.cwd, view?.path, typing);
   // closed while open (it and its terminal removed): the chat closes too, back to where it was opened from
   const hadTerm = useRef(false);
   useEffect(() => {
@@ -160,6 +166,7 @@ export function AgentScreen() {
       ) : (
         <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
           <ChatMachine.Provider value={machine}>
+          <View style={styles.chat}>
           <FlatList
             data={data}
             inverted
@@ -184,6 +191,8 @@ export function AgentScreen() {
               </View>
             }
           />
+          <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
+          </View>
           </ChatMachine.Provider>
           <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
