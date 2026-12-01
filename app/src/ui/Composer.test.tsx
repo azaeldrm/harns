@@ -81,3 +81,15 @@ describe("the box's spacing", () => {
     expect(wrap.paddingTop).toBe(wrap.paddingBottom);
   });
 });
+
+describe("what sits inside the box", () => {
+  it("shows `top` (the queued messages) inside the box, above the text", async () => {
+    const { Text } = require("react-native");
+    const view = await render(<Composer text="" onChangeText={() => {}} onSend={() => {}} top={<Text testID="queued-row">later</Text>} />);
+    const box = view.getByTestId("composer-box");
+    expect(within(box).getByTestId("queued-row")).toBeTruthy();
+    const kids = box.children as any[];
+    const order = (id: string) => kids.findIndex((k) => k?.props?.testID === id || (k?.findAllByProps && k.findAllByProps({ testID: id }).length));
+    expect(order("queued-row")).toBeLessThan(order("composer-input"));
+  });
+});

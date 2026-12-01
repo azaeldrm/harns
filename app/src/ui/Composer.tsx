@@ -18,7 +18,7 @@ export const GUTTER = 16;
 
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message" }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top }: {
   text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
@@ -31,6 +31,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   busy?: boolean;
   sendLabel?: string;
   inputLabel?: string;
+  /** Shown inside the box above the text (the messages queued for after this turn). */
+  top?: ReactNode;
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
@@ -56,6 +58,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       )}
       {/* one card: what's typed on top, its buttons inside it at the bottom (attach left; the session's, then send, right) */}
       <View testID="composer-box" style={[styles.box, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+        {top}
         <TextInput testID="composer-input" value={text} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
           multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel={inputLabel} />
         <View testID="composer-row" style={styles.row}>

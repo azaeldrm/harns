@@ -174,8 +174,7 @@ export function AgentScreen() {
             }
           />
           </ChatMachine.Provider>
-          <Queued owner={sessionKey} />
-          <Composer onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
+          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
         </View>
       )}
       {more && (
@@ -196,16 +195,16 @@ export function AgentScreen() {
   );
 }
 
-/** Messages queued for after this turn (long-press send), oldest first, each with a × to drop it. */
+/** Messages queued for after this turn (long-press send), inside the box above the text, oldest first, each with a × to drop it. */
 function Queued({ owner }: { owner: string }) {
   const t = useTheme();
   useQueue((q) => q.rev);
   const list = queuedFor(owner);
   if (!list.length) return null;
   return (
-    <View style={[styles.queued, { backgroundColor: t.c.background }]} testID="queued">
+    <View style={styles.queued} testID="queued">
       {list.map((m, i) => (
-        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }]}>
           <Icon name="clock" size={14} />
           <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text>
           <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
@@ -223,8 +222,9 @@ const styles = StyleSheet.create({
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
-  queued: { paddingHorizontal: 12, paddingTop: 6, gap: 6 },
-  queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 12, borderWidth: 1 },
+  // inside the box, above the text: rows inset like its buttons, rounded to sit inside its corners
+  queued: { gap: 6, paddingBottom: 8 },
+  queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 18 },
   chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12 },
