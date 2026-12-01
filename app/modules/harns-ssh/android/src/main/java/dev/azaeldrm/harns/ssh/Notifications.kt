@@ -17,6 +17,8 @@ import androidx.core.app.NotificationManagerCompat
  * watcher's persistent notification.
  */
 object Notifications {
+  /** The small icon's tint in the shade: the theme's muted grey (#9a9fa2), not an accent. */
+  val ICON_GRAY: Int = 0xFF9A9FA2.toInt()
   const val NEEDS_YOU = "needs-you"
   const val DONE = "agent-done"
   const val WATCHING = "watching"
@@ -47,6 +49,7 @@ object Notifications {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val b = NotificationCompat.Builder(ctx, channel)
       .setSmallIcon(R.drawable.harns_notification)
+      .setColor(ICON_GRAY)
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
