@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import { HarnsSsh } from "harns-ssh";
 import { useSettings, useTerminals } from "@/stores";
 import { notifier } from "./needs-you";
+import { viewing } from "./viewing";
 
 const setApp = (s: "active" | "background") => Object.defineProperty(AppState, "currentState", { value: s, configurable: true });
 const state = (address: string, s: string) => useTerminals.getState().set("m1", { seq: Date.now(), terminals: { [address]: { address, labels: { "harns.title": "Docs pass" }, cwd: "/srv/code/x", status: { state: s } } } } as never);
@@ -25,15 +26,39 @@ describe("done notifications (settings.notifyDone)", () => {
     expect(doneCalls()).toHaveLength(0);
     useSettings.getState().update({ notifyDone: true });
   });
-  it("on: finishing in the background posts 'finished'; in the foreground it doesn't", () => {
+  it("on: finishing in the background posts 'finished'; in front, only while its own conversation isn't open", () => {
     useSettings.getState().update({ notifyDone: true });
     setApp("background");
     state("t2", "working"); state("t2", "done");
     expect(doneCalls()).toHaveLength(1);
     expect(doneCalls()[0][2]).toBe("Docs pass finished");
     setApp("active");
+    viewing.set("m1/t3");
     state("t3", "working"); state("t3", "idle");
     expect(doneCalls()).toHaveLength(1);
+    viewing.set(null);
+  });
+  it("the app open on another screen (home, another conversation): finishing posts, and opening it clears it", () => {
+    setApp("active");
+    viewing.set(null);
+    state("t6", "working"); state("t6", "done");
+    viewing.set("m1/t9");
+    state("t7", "working"); state("t7", "idle");
+    expect(doneCalls().map((c) => c[0])).toEqual(["done:m1/t6", "done:m1/t7"]);
+    viewing.set("m1/t6");
+    expect(HarnsSsh.clearNotification).toHaveBeenCalledWith("done:m1/t6");
+    expect(HarnsSsh.clearNotification).not.toHaveBeenCalledWith("done:m1/t7");
+    viewing.set(null);
+  });
+  it("needs-you is posted in front while another conversation is open, not while its own is", async () => {
+    setApp("active");
+    viewing.set("m1/t9");
+    state("t8", "working"); state("t8", "blocked");
+    viewing.set("m1/t10");
+    state("t10", "working"); state("t10", "blocked");
+    await new Promise((r) => setTimeout(r, 20));
+    expect((HarnsSsh.notify as jest.Mock).mock.calls.filter((c) => c[1] === "needs-you").map((c) => c[0])).toEqual(["needs:m1/t8"]);
+    viewing.set(null);
   });
   it("needs-you is posted in the background and cleared once the agent moves on", async () => {
     setApp("background");
