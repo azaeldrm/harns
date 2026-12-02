@@ -1,0 +1,7 @@
+{
+  "name": "harns-terminal",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.tsx",
+  "description": "Termux terminal-view + terminal-emulator (Apache-2.0, vendored) showing a remote hc terminal."
+}

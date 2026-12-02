@@ -1,30 +1,32 @@
-/*
-!/.gitignore
-!/.gitattributes
-!/README.md
-!/AGENTS.md
-!/CLAUDE.md
-!/LICENSE
-!/install.sh
-!/package.json
-!/package-lock.json
-!/docs/
-!/scripts/
-!/tests/
-# Each mod's source: the one copy to edit.
-!/src/
-# Share folders: what herdr.dev lists and an agent installs from. Their mods/ are built from src/
-# by scripts/package.py; the rest of each folder (RECIPE.md, preview.png, layouts/, themes/...) is edited here.
-!/layouts/
-!/mods/
-# trailhead, the demo project for screenshots, as files; scripts/demo.py builds it as a git checkout.
-!/demo/
+# ─── Local working files ───
+.local/
 
-gpui-kit.d.ts
-jsconfig.json
-*.error
+# ─── Dependencies & builds ───
+node_modules/
+.expo/
+dist/
+*.log
 __pycache__/
 *.pyc
-node_modules/
+# The Expo app's generated native projects (expo prebuild); module sources under app/modules/*/android stay tracked
+/app/android/
+/app/ios/
+app/modules/*/android/build/
+app/modules/*/android/.gradle/
+app/modules/*/android/.cxx/
+
+# ─── Signing ───
+/app/android-keys/
+*.jks
+*.keystore
+
+# ─── Secrets ───
 .env
-*.log
+.env.*
+!.env.example
+
+# ─── Expo generated ───
+app/expo-env.d.ts
+app/modules/*/jvm/.gradle/
+app/modules/*/jvm/build/
+app/modules/*/jvm/.kotlin/

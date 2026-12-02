@@ -1,0 +1,17 @@
+# Flows run by `cloud-validate.sh all`, in order (one session). Add each new flow here.
+smoke
+gallery
+ssh-diagnostics
+bootstrap-container
+connect-container
+connect-debug
+tree
+terminal
+new-agent
+files
+watcher
+past
+usage
+settings
+reduced-motion
+perf-tree

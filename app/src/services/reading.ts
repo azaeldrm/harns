@@ -1,0 +1,100 @@
+import { READER_ZLIB_B64 } from "@harns/core/bundles/reader.generated.js";
+import { PROGRAMS } from "@harns/core/model/agents.js";
+import { applyRead, blankSession, compressedReader, parseReader, readerArgs, readerProgram } from "@harns/core/model/chat/session.js";
+import type { Driver } from "@/storage/db";
+import { loadCached, saveRead } from "./transcript-cache";
+import { sessionKey } from "./session-key";
+import { execKept } from "./remote-script";
+
+type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
+
+/** Programs whose sessions harns reads (the readers in core/readers); the rest show their terminal only. */
+export const READ = new Set(["claude-code", "codex", "pi", "opencode"]);
+/** How often the session on screen is read again (agent-chat's cadence). */
+export const ON_SCREEN_MS = 1500;
+
+export { sessionKey, parseSessionKey } from "./session-key";
+const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); };
+
+/** The `python3 -c` command that runs the bundled reader once for `t`, from where its session was last read. */
+export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
+  return ["python3", "-c", READER_PROGRAM, ...readerArgsFor(t, at)];
+}
+
+/** The reader as a program (kept on the machine by execKept, so a read sends only its arguments). */
+export const READER_PROGRAM = readerProgram(compressedReader(READER_ZLIB_B64));
+
+/** The reader's arguments for `t`, from where its session was last read. */
+export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
+  const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, remote: true };
+  return readerArgs(term, { ...at, peers: t.peers });
+}
+
+/**
+ * One open session: shows the cached transcript at once, then reads from its machine with the bundled reader —
+ * every ON_SCREEN_MS while on screen, and at once when hc reports a change in that terminal.
+ */
+export class SessionReader {
+  readonly key: string;
+  private readonly cacheKey: string;
+  private session = blankSession();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private inFlight = false;
+  private again = false;
+  private closed = false;
+
+  constructor(private readonly t: ReadTarget, private readonly conn: () => Conn | undefined, private readonly db: Driver | null,
+              private readonly onUpdate: (s: { messages: any[]; note: string; clipped: boolean; meta: any; path: string; reading: boolean; error?: string }) => void) {
+    this.key = sessionKey(t.machineId, t.address, t.createdMs);
+    // the transcript cache keeps its own per-machine key (unchanged, so cached transcripts survive)
+    this.cacheKey = `${t.address}@${t.createdMs}`;
+  }
+
+  open() {
+    const cached = this.db ? loadCached(this.db, this.t.machineId, this.cacheKey) : null;
+    if (cached) {
+      this.session = blankSession(cached.path, cached.hint);
+      applyRead(this.session, { path: cached.path, hint: cached.hint, offset: cached.offset, leaf: cached.leaf, reset: true, need: false, meta: cached.meta, note: "", added: cached.entries });
+      this.emit(true);
+    }
+    void this.read();
+    this.timer = setInterval(() => void this.read(), ON_SCREEN_MS);
+  }
+
+  /** hc reported a change in this terminal (status, turn, title): read now. */
+  poke() { void this.read(); }
+
+  /** Stops reading; a read still on its way when the view closes saves and shows nothing. */
+  close() { this.closed = true; if (this.timer) clearInterval(this.timer); this.timer = null; }
+
+  async read(): Promise<boolean> {
+    if (this.closed) return false;
+    if (this.inFlight) { this.again = true; return false; }
+    const conn = this.conn();
+    if (!conn) return false;
+    this.inFlight = true;
+    try {
+      const s = this.session;
+      const r = await execKept(conn, "reader", READER_PROGRAM, readerArgsFor(this.t, { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf }), 20, 45_000);
+      if (this.closed) return false;
+      const update = parseReader(decode(r?.stdout));
+      if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });
+      const changed = applyRead(s, update);
+      if (this.db && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.cacheKey, update);
+      if (changed) this.emit(false);
+      return changed;
+    } catch (e) {
+      if (!this.closed) this.emit(false, (e as Error).message);
+      return false;
+    } finally {
+      this.inFlight = false;
+      if (this.again && !this.closed) { this.again = false; void this.read(); }
+    }
+  }
+
+  private emit(fromCache: boolean, error?: string) {
+    const s = this.session;
+    this.onUpdate({ messages: s.messages, note: s.note, clipped: s.clipped, meta: s.meta, path: s.path, reading: fromCache, error });
+  }
+}

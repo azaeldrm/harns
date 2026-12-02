@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- harns's logo as a status-bar icon: its five panels (harness-logo.svg), back to front, one colour by opacity
+     (Android draws only the alpha). Viewport 920 keeps the 763-unit logo inside the 20dp live area of the 24dp icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="920" android:viewportHeight="920">
+  <group android:translateX="132" android:translateY="282.5">
+    <group android:translateX="294" android:translateY="-204">
+      <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.35" android:pathData="M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z" />
+    </group>
+    <group android:translateX="220.5" android:translateY="-153">
+      <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.5" android:pathData="M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z" />
+    </group>
+    <group android:translateX="147" android:translateY="-102">
+      <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.65" android:pathData="M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z" />
+    </group>
+    <group android:translateX="73.5" android:translateY="-51">
+      <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.8" android:pathData="M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z" />
+    </group>
+    <group android:translateX="0" android:translateY="0">
+      <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:pathData="M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z" />
+    </group>
+  </group>
+</vector>

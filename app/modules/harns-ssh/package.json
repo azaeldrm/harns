@@ -1,0 +1,7 @@
+{
+  "name": "harns-ssh",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "description": "harns's SSH: the phone's ed25519 key (sealed by the Android Keystore), host-key pinning, password-once bootstrap and exec links, on ConnectBot sshlib."
+}

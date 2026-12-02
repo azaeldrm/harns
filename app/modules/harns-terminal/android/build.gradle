@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.azaeldrm.harns'
+version = '0.1.0'
+
+android {
+  namespace "dev.azaeldrm.harns.terminal"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  implementation "androidx.annotation:annotation:1.9.1"
+  // ReactFontManager: the fonts the app loads (Geist Mono, JetBrains Mono) by their family names
+  implementation "com.facebook.react:react-android"
+}

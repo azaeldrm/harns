@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- The background watcher (SPEC §5.6): a dataSync foreground service holding a partial wake lock while watching. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <application>
+    <service android:name="dev.azaeldrm.harns.ssh.WatcherService" android:exported="false" android:foregroundServiceType="dataSync" />
+    <receiver android:name="dev.azaeldrm.harns.ssh.NotificationActionReceiver" android:exported="false" />
+  </application>
+</manifest>
