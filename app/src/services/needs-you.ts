@@ -5,6 +5,7 @@ import { useMachines, useSettings, useTerminals } from "@/stores";
 import { answer, previewKey, readPrompt, yesNoIndex } from "./answer";
 import { trace } from "@/dev/trace";
 import { links } from "./links";
+import { viewing } from "./viewing";
 
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
@@ -45,8 +46,9 @@ export function transition(before: string | undefined, after: string | undefined
 }
 
 /**
- * Posts and clears notifications as agents change state, while the app isn't in the foreground; answers Yes / No from
- * them through the same path as the in-app card.
+ * Posts and clears notifications as agents change state, whenever the person isn't looking at that agent's conversation
+ * (the app in the background, or open on another screen); answers Yes / No from them through the same path as the in-app
+ * card. Opening a conversation clears its notifications.
  */
 export class Notifier {
   private last = new Map<string, string | undefined>();
@@ -58,16 +60,14 @@ export class Notifier {
     this.started = true;
     useTerminals.subscribe((s) => this.onTerminals(s.byMachine));
     HarnsSsh.addListener("onNotificationAction", (e) => void this.onAction(e.id, e.action));
-    AppState.addEventListener("change", (s) => {
-      if (s !== "active") return;
-      for (const id of this.posted.keys()) if (id.startsWith("done:")) { HarnsSsh.clearNotification(id); this.posted.delete(id); }
-    });
+    AppState.addEventListener("change", (s) => { if (s === "active") this.seen(viewing.get()); });
+    viewing.subscribe((key) => { if (AppState.currentState === "active") this.seen(key); });
   }
 
   private onTerminals(byMachine: Record<string, { terminals?: Record<string, any> }>) {
     const settings = useSettings.getState();
     const machines = useMachines.getState().machines;
-    const background = AppState.currentState !== "active";
+    const active = AppState.currentState === "active", on = viewing.get();
     for (const [mid, m] of Object.entries(byMachine)) {
       for (const t of Object.values(m?.terminals ?? {})) {
         const key = `${mid}/${t.address}`;
@@ -75,10 +75,11 @@ export class Notifier {
         this.last.set(key, after); // first sight of an agent already waiting counts: harns hasn't told anyone yet
         const change = transition(before, after);
         if (change) { if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier ${key} ${before}→${after}: ${change}; app ${AppState.currentState}, needs-you ${settings.notifyNeedsYou}`); }
+        const away = !active || on !== key; // not looking at this conversation
         const name = machines.find((x) => x.id === mid)?.name ?? mid;
-        if (change === "blocked" && background && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
+        if (change === "blocked" && away && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
         else if (change === "unblocked") this.clear(`needs:${key}`);
-        else if (change === "done" && background && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
+        else if (change === "done" && away && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
       }
     }
   }
@@ -90,6 +91,7 @@ export class Notifier {
     const prompt = conn ? await Promise.race([readPrompt(conn, t.address, program).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]) : null;
     // the agent may have moved on while its prompt was read (answered elsewhere, or it unblocked): post nothing then
     if (this.last.get(`${mid}/${t.address}`) !== "blocked") return;
+    if (AppState.currentState === "active" && viewing.get() === `${mid}/${t.address}`) return; // opened meanwhile: the card shows it
     const n = needsYouNotice(mid, name, t, prompt);
     if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier post ${n.id} "${n.title}" yes/no ${Boolean(n.yes)}`);
     this.post(n, mid, t);
@@ -98,6 +100,13 @@ export class Notifier {
   private post(n: Notice, mid: string, t: any) {
     HarnsSsh.notify(n.id, n.channel, n.title, n.body, n.link, n.yes, n.no);
     this.posted.set(n.id, { machine: mid, address: t.address, program: programOf(t), expect: n.expect });
+  }
+
+  /** The conversation now in front: its notifications have been seen. */
+  private seen(key: string | null) {
+    if (!key) return;
+    this.clear(`done:${key}`);
+    this.clear(`needs:${key}`);
   }
 
   private clear(id: string) {
