@@ -83,3 +83,9 @@ test("done shows only until seen: herdr.seen below the turn is unseen; at it, th
   assert.equal(seenLabels(t(77, 77)), null);
   assert.equal(seenLabels({ status: { state: "working" }, turn: 3 }), null);
 });
+
+test("a finished sub-session shows no check: it reports to the agent that started it", () => {
+  const sub = { address: "s", parent: "a", status: { app: "claude-code", state: "done" }, turn: 5, labels: {} };
+  assert.equal(agentView(sub).state, "idle");
+  assert.equal(agentView({ ...sub, status: { app: "claude-code", state: "blocked" } }).state, "blocked");
+});

@@ -50,7 +50,8 @@ export function agentView(t) {
     title,
     folder: folderName(cwd) || "~",
     cwd,
-    state: t?.status?.state === "done" && !unseen(t) ? "idle" : t?.status?.state ?? (program ? "idle" : "shell"),
+    // a sub-session reports to the agent that started it, so its finishing shows no check (as the desktop's sidebar)
+    state: t?.status?.state === "done" && (t?.parent || !unseen(t)) ? "idle" : t?.status?.state ?? (program ? "idle" : "shell"),
     needsYou: t?.status?.state === "blocked",
     pinned: Boolean(t?.labels?.["herdr.pinned"]),
     turn: t?.turn ?? 0,
