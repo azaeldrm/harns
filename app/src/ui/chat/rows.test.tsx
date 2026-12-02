@@ -1,0 +1,99 @@
+import { fireEvent, render } from "@testing-library/react-native";
+import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
+import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { Row, duration, linkedFiles } from "./rows";
+
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+const enc = encodeURIComponent;
+
+describe("chat rows", () => {
+  const session = () => {
+    const s = blankSession();
+    applyRead(s, parseReader([
+      `PATH|${enc("/x.jsonl")}`,
+      `S|${enc(JSON.stringify({ at: 1, p: 1 }))}`,
+      `M|user|final|${enc("What does the elevation chart draw?")}`,
+      `C|c1|${enc(JSON.stringify({ k: "shell", t: "Bash", d: "rg elevationChart" }))}`,
+      `O|c1|${enc("web/main.js:12")}`,
+      `M|assistant|final|${enc("It draws a sparkline in `web/main.js`. See [notes](<docs/elevation.md>).")}`,
+      `S|${enc(JSON.stringify({ at: 18, id: "r1", out: 528 }))}`,
+    ].join("\n") + "\n"));
+    return keyRows(s.messages);
+  };
+
+  it("renders every row kind the session model makes", async () => {
+    const rows = session();
+    expect(rows.map((r: any) => r.kind)).toEqual(["message", "tools", "message", "stats"]);
+    for (const r of rows) await render(<Row row={r} />);
+  });
+  it("the user's message shows as their bubble", async () => {
+    const view = await render(<Row row={session()[0]} />);
+    expect(view.getByText("What does the elevation chart draw?")).toBeTruthy();
+  });
+  it("a group of steps reads as one line", async () => {
+    const view = await render(<Row row={session()[1]} />);
+    expect(view.getByLabelText("Ran 1 command")).toBeTruthy();
+  });
+  it("the turn's numbers show under the reply", async () => {
+    const view = await render(<Row row={session()[3]} />);
+    expect(view.getByText(/528 tokens/)).toBeTruthy();
+  });
+  it("each number has its icon, as on the desktop: time, tokens, speed", async () => {
+    const view = await render(<Row row={{ kind: "stats", key: "s", secs: 185, out: 80341, tps: 42.4 }} />);
+    expect(view.getByText("3m 05s")).toBeTruthy();
+    expect(view.getByText("80k tokens")).toBeTruthy();
+    expect(view.getByText("42tk/s")).toBeTruthy();
+    for (const icon of ["clock", "coins", "circle-gauge"]) expect(view.getByLabelText(`icon ${icon}`)).toBeTruthy();
+  });
+  it("durations read as the desktop's", () => {
+    expect([8, 42, 185, 3720].map(duration)).toEqual(["8s", "42s", "3m 05s", "1h 02m"]);
+  });
+  it("picks the chips as the desktop does: the files a reply links to, each once, not names in code", () => {
+    expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), [again](docs/elevation.md), [site](https://x.y), not `foo`."))
+      .toEqual([{ name: "elevation.md", path: "docs/elevation.md" }]);
+    expect(linkedFiles("[a](/srv/a.md) [b](/srv/b.md:3-9) [c](../c.md) [d](d.md) [e](e.md)").map((f) => f.path)).toEqual(["/srv/a.md", "/srv/b.md", "../c.md", "d.md"]);
+  });
+  it("a message sent from here shows at once, faded, saying where it is until the log has it", async () => {
+    for (const [state, text] of [["sending", "Sending…"], ["sent", "Waiting for the agent to take it"], ["unconfirmed", "No confirmation yet: check before sending again"]]) {
+      const view = await render(<Row row={{ kind: "message", role: "user", text: "Fix the tests", pending: true, state, key: `p-${state}` }} />);
+      expect(view.getByText("Fix the tests")).toBeTruthy();
+      expect(view.getByText(text)).toBeTruthy();
+      expect(view.getByTestId(`pending-${state}`)).toBeTruthy();
+    }
+  });
+  it("the person's message from the log has no pending note", async () => {
+    const view = await render(<Row row={session()[0]} />);
+    expect(view.queryByTestId("pending-sending")).toBeNull();
+  });
+  it("a message another agent sent is outlined under its sender's name, not drawn as the person's", async () => {
+    const { useTerminals } = require("@/stores");
+    const { ChatMachine } = require("./rows");
+    useTerminals.setState({ byMachine: { m1: { terminals: { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57 implementation", cwd: "/srv/code/murmur" } } } } });
+    const named = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "message", role: "user", text: "Done", from: { address: "t8q", name: null }, key: "f0" }} /></ChatMachine.Provider>);
+    expect(named.getByText("From SDK 57 implementation")).toBeTruthy(); // the session's title, not its terminal id
+    // a finished plain shell names nothing ("shell"); a helper terminal an agent started takes its parent's title
+    const { agentTitle } = require("./rows");
+    const terms = { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57", cwd: "/x" }, t1q1: { address: "t1q1", state: "finished", title: "" }, t1q2: { address: "t1q2", parent: "t8q" } };
+    expect(agentTitle(terms, "t1q1")).toBeNull();
+    expect(agentTitle(terms, "t1q2")).toBe("SDK 57");
+    const view = await render(<Row row={{ kind: "message", role: "user", text: "Done: tests pass", from: { address: "t8q", name: "sdk57-impl" }, key: "f1" }} />);
+    expect(view.getByText("From sdk57-impl")).toBeTruthy();
+    expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();
+    expect(view.getByText("Done: tests pass")).toBeTruthy();
+    // on the left: it isn't the person's
+    const { StyleSheet } = require("react-native");
+    expect(StyleSheet.flatten(view.getByLabelText("message from sdk57-impl").props.style).alignItems).toBe("flex-start");
+  });
+  it("hc's notice is a quiet line; a tap opens its terminal while it's still there", async () => {
+    const { useTerminals } = require("@/stores");
+    const { ChatMachine } = require("./rows");
+    const { router } = require("expo-router");
+    useTerminals.setState({ byMachine: { m1: { terminals: { t1pm: { address: "t1pm" } } } } });
+    const view = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "notice", text: "t1pm exited (signal 1)", terminal: "t1pm", key: "n1" }} /></ChatMachine.Provider>);
+    const { StyleSheet } = require("react-native");
+    const style = StyleSheet.flatten(view.getByLabelText("hc: t1pm exited (signal 1)").props.style);
+    expect([style.alignSelf, style.borderWidth]).toEqual(["center", 1]); // centred and outlined, as another agent's message
+    fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t1pm" } });
+  });
+});

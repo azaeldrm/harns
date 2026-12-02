@@ -1,0 +1,61 @@
+import { PROGRAMS } from "@harns/core/model/agents.js";
+import { startIn } from "./launch";
+
+type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes"] as const;
+export type Startable = (typeof STARTABLE)[number];
+const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes" };
+/** Programs that take the first message on their command line; the others get it typed once they're up. */
+const MESSAGE_AS_ARGUMENT = new Set<Startable>(["claude-code", "codex"]);
+
+/** The folders an agent can start in on a machine: where its terminals and past sessions worked, newest first, then ~. */
+export function folderOptions(terminals: any[], pastCwds: { cwd: string; at: number }[] = []): string[] {
+  const seen = new Map<string, number>();
+  for (const t of terminals) { const cwd = t?.foreground?.cwd ?? t?.cwd; if (cwd) seen.set(cwd, Math.max(seen.get(cwd) ?? 0, t.status_ms ?? t.created_ms ?? 0)); }
+  for (const p of pastCwds) if (p.cwd) seen.set(p.cwd, Math.max(seen.get(p.cwd) ?? 0, p.at));
+  const sorted = [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([cwd]) => cwd).filter((c) => c !== "~");
+  return [...sorted, "~"];
+}
+
+/** One line run on the machine that names the agent programs installed there. */
+export const PROGRAMS_PROBE = `for p in ${STARTABLE.map((p) => COMMAND[p]).join(" ")}; do command -v "$p" >/dev/null 2>&1 && echo "$p"; done; true`;
+
+export function installedPrograms(out: string): Set<Startable> {
+  const found = new Set(out.split(/\s+/).filter(Boolean));
+  return new Set(STARTABLE.filter((p) => found.has(COMMAND[p])));
+}
+
+/** The command that starts a program, with the first message when it takes one on its command line. */
+export function startArgv(program: Startable, message: string): string[] {
+  const m = message.trim();
+  return m && MESSAGE_AS_ARGUMENT.has(program) ? [COMMAND[program], m] : [COMMAND[program]];
+}
+
+/** The herdr space a new agent joins: the machine's most recent one (so the desktop groups it with them), else a new one. */
+export function spaceFor(terminals: any[], random = () => Math.random().toString(16).slice(2, 14)): string {
+  const latest = [...terminals].filter((t) => t?.labels?.["herdr.space"]).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0))[0];
+  return latest?.labels["herdr.space"] ?? `sp${random()}`;
+}
+
+/** Starts the agent and delivers its first message (SPEC §5.8); returns the new terminal's address. */
+export async function startAgent(conn: Conn, o: { program: Startable; cwd: string; message: string; space: string }): Promise<string> {
+  const run = await conn.call("terminal.run", { ...startIn(o.cwd, startArgv(o.program, o.message)), labels: { "herdr.space": o.space }, no_parent: true });
+  const address = run.address as string;
+  if (o.message.trim() && !MESSAGE_AS_ARGUMENT.has(o.program)) {
+    for (let i = 0; i < 40; i++) {
+      const t = await conn.call("terminal.get", { terminal: address });
+      if (t?.status) break; // it reported in: ready for typing
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await conn.call("terminal.send", { terminal: address, text: o.message.trim() });
+  }
+  return address;
+}
+
+/** Opens a plain terminal in the person's home folder, in their login shell; returns its address. */
+export async function startTerminal(conn: Conn, space: string): Promise<string> {
+  const run = await conn.call("terminal.run", { line: 'cd && exec "${SHELL:-/bin/sh}" -l', labels: { "herdr.space": space }, no_parent: true });
+  return run.address as string;
+}
+
+export const programName = (p: Startable) => PROGRAMS[p].name;

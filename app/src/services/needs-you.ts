@@ -1,0 +1,117 @@
+import { AppState } from "react-native";
+import { agentView, programOf } from "@harns/core/model/agents.js";
+import { HarnsSsh } from "harns-ssh";
+import { useMachines, useSettings, useTerminals } from "@/stores";
+import { answer, previewKey, readPrompt, yesNoIndex } from "./answer";
+import { trace } from "@/dev/trace";
+import { links } from "./links";
+
+export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
+
+const link = (machine: string, address: string) => `harns://agent/${encodeURIComponent(machine)}/${encodeURIComponent(address)}`;
+const firstLine = (s: unknown) => String(s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+
+/**
+ * The needs-you notification for a blocked agent (SPEC §5.6): "<title> needs you", the status message or the prompt's
+ * question as the body, and Yes / No when the prompt on its screen offers both.
+ */
+export function needsYouNotice(machineId: string, machineName: string, t: any, prompt: any): Notice {
+  const v = agentView(t);
+  const question = firstLine([].concat(prompt?.question ?? []).at(-1));
+  const yes = yesNoIndex(prompt, "yes"), no = yesNoIndex(prompt, "no");
+  const both = yes != null && no != null;
+  return {
+    id: `needs:${machineId}/${t.address}`, channel: "needs-you",
+    title: `${v.title} needs you`,
+    body: [firstLine(t?.status?.msg) || question || "It's waiting on you.", machineName].filter(Boolean).join(" · "),
+    link: link(machineId, t.address),
+    yes: both ? "Yes" : null, no: both ? "No" : null,
+    expect: both ? previewKey(prompt) : undefined,
+  };
+}
+
+/** The optional "done" notification when an agent finishes its turn (settings.notifyDone). */
+export function doneNotice(machineId: string, machineName: string, t: any): Notice {
+  const v = agentView(t);
+  return { id: `done:${machineId}/${t.address}`, channel: "agent-done", title: `${v.title} finished`, body: [v.folder, machineName].join(" · "), link: link(machineId, t.address), yes: null, no: null };
+}
+
+/** What changed for one agent between two status updates: it started waiting, stopped waiting, or finished. */
+export function transition(before: string | undefined, after: string | undefined): "blocked" | "unblocked" | "done" | null {
+  if (after === "blocked" && before !== "blocked") return "blocked";
+  if (before === "blocked" && after !== "blocked") return "unblocked";
+  if (before === "working" && (after === "done" || after === "idle")) return "done";
+  return null;
+}
+
+/**
+ * Posts and clears notifications as agents change state, while the app isn't in the foreground; answers Yes / No from
+ * them through the same path as the in-app card.
+ */
+export class Notifier {
+  private last = new Map<string, string | undefined>();
+  private posted = new Map<string, { machine: string; address: string; program: string | null; expect?: string }>();
+  private started = false;
+
+  start() {
+    if (this.started) return;
+    this.started = true;
+    useTerminals.subscribe((s) => this.onTerminals(s.byMachine));
+    HarnsSsh.addListener("onNotificationAction", (e) => void this.onAction(e.id, e.action));
+    AppState.addEventListener("change", (s) => {
+      if (s !== "active") return;
+      for (const id of this.posted.keys()) if (id.startsWith("done:")) { HarnsSsh.clearNotification(id); this.posted.delete(id); }
+    });
+  }
+
+  private onTerminals(byMachine: Record<string, { terminals?: Record<string, any> }>) {
+    const settings = useSettings.getState();
+    const machines = useMachines.getState().machines;
+    const background = AppState.currentState !== "active";
+    for (const [mid, m] of Object.entries(byMachine)) {
+      for (const t of Object.values(m?.terminals ?? {})) {
+        const key = `${mid}/${t.address}`;
+        const before = this.last.get(key), after = t?.status?.state;
+        this.last.set(key, after); // first sight of an agent already waiting counts: harns hasn't told anyone yet
+        const change = transition(before, after);
+        if (change) { if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier ${key} ${before}→${after}: ${change}; app ${AppState.currentState}, needs-you ${settings.notifyNeedsYou}`); }
+        const name = machines.find((x) => x.id === mid)?.name ?? mid;
+        if (change === "blocked" && background && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
+        else if (change === "unblocked") this.clear(`needs:${key}`);
+        else if (change === "done" && background && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
+      }
+    }
+  }
+
+  /** Reads the prompt (briefly) for Yes / No, then posts; a slow read posts without the buttons (AC 20: within 3 s). */
+  private async postNeedsYou(mid: string, name: string, t: any) {
+    const conn = links.service(mid)?.conn;
+    const program = programOf(t);
+    const prompt = conn ? await Promise.race([readPrompt(conn, t.address, program).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]) : null;
+    // the agent may have moved on while its prompt was read (answered elsewhere, or it unblocked): post nothing then
+    if (this.last.get(`${mid}/${t.address}`) !== "blocked") return;
+    const n = needsYouNotice(mid, name, t, prompt);
+    if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier post ${n.id} "${n.title}" yes/no ${Boolean(n.yes)}`);
+    this.post(n, mid, t);
+  }
+
+  private post(n: Notice, mid: string, t: any) {
+    HarnsSsh.notify(n.id, n.channel, n.title, n.body, n.link, n.yes, n.no);
+    this.posted.set(n.id, { machine: mid, address: t.address, program: programOf(t), expect: n.expect });
+  }
+
+  private clear(id: string) {
+    if (!this.posted.delete(id)) return;
+    HarnsSsh.clearNotification(id);
+  }
+
+  private async onAction(id: string, action: "yes" | "no") {
+    const p = this.posted.get(id);
+    const conn = p ? links.service(p.machine)?.conn : undefined;
+    this.clear(id);
+    if (!p || !conn || !p.expect) return;
+    await answer(conn, p.address, p.program, p.expect, (prompt) => yesNoIndex(prompt, action)).catch(() => {});
+  }
+}
+
+export const notifier = new Notifier();

@@ -1,0 +1,14 @@
+# Pele, copied from npm by scripts/vendor-pele.mjs. Kept byte for byte (no line-ending
+# conversion), so `npm run check:pele` compares it exactly; collapsed in GitHub diffs.
+src/**/vendor/** -text linguist-vendored linguist-generated
+layouts/**/vendor/** -text linguist-vendored linguist-generated
+mods/**/vendor/** -text linguist-vendored linguist-generated
+
+# Shell scripts run on Linux and macOS, so they keep LF line endings on every checkout.
+*.sh text eol=lf
+
+# Built copies of core files that check out LF (the root .gitattributes): LF here too, or a Windows build marks them
+# modified after every package.py run.
+layouts/**/readers/** text eol=lf
+mods/**/readers/** text eol=lf
+layouts/**/machine-sidebar/past_sessions.py text eol=lf

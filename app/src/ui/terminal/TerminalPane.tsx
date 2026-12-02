@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
+import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
+import { AttachSession } from "@/services/attach";
+import { useLink } from "@/services/use-link";
+import { useTerminals } from "@/stores";
+import { MONO_FONTS, useTheme } from "../theme";
+import { useSettings } from "@/stores";
+import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
+
+/** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
+export function TerminalPane({ machine, address }: { machine: string; address: string }) {
+  const t = useTheme();
+  const terminalFont = useSettings((st) => st.terminalFont);
+  const view = useRef<HarnsTerminalHandle>(null);
+  const session = useRef<AttachSession | null>(null);
+  // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
+  const size = useRef<{ cols: number; rows: number } | null>(null);
+  const [mods, setMods] = useState<Modifiers>({ ctrl: false, alt: false });
+  const modsRef = useRef(mods);
+  modsRef.current = mods;
+  const restarts = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]?.restarts ?? 0);
+
+  const conn = useLink(machine);
+  useEffect(() => {
+    if (!conn) return; // attach once the link is up (and again after it comes back)
+    const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) }, undefined, size.current);
+    session.current = s;
+    void s.open();
+    return () => { void s.close(); session.current = null; };
+  }, [machine, address, conn]);
+
+  useEffect(() => { if (restarts) void session.current?.restarted(); }, [restarts]);
+
+  const release = () => setMods({ ctrl: false, alt: false });
+  const onKey = (k: BarKey) => {
+    if (STICKY.has(k)) { setMods((m) => ({ ...m, [k]: !m[k as "ctrl" | "alt"] })); return; }
+    const bytes = barKey(k, modsRef.current);
+    if (bytes) session.current?.input(bytes);
+    release();
+  };
+  /** Keyboard/IME input from the native view; a sticky ctrl/alt applies to the next character typed. */
+  const onInput = (b64: string) => {
+    const m = modsRef.current;
+    if (m.ctrl || m.alt) {
+      const text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      session.current?.input(withModifiers(text, m));
+      release();
+    } else session.current?.inputBase64(b64);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.c.canvas }}>
+      <HarnsTerminalView
+        ref={view}
+        style={{ flex: 1 }}
+        theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
+        fontSize={28}
+        fontFamily={MONO_FONTS[terminalFont]}
+        onInput={(e) => onInput(e.nativeEvent.data)}
+        onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
+        accessibilityLabel="Terminal"
+      />
+      {/* one line of keys at their own width, scrolling sideways for the rest (the design: about six in view) */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
+        style={[styles.barScroll, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} contentContainerStyle={styles.bar} accessibilityLabel="Key bar">
+        {KEYBAR.map((k) => {
+          const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
+          return (
+            <Pressable key={k} onPress={() => onKey(k)} accessibilityRole="button" accessibilityLabel={`key ${k}`}
+              style={[styles.key, { backgroundColor: on ? t.c.selected : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
+              <Text numberOfLines={1} style={{ color: on ? t.c.accent : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  barScroll: { flexGrow: 0, borderTopWidth: 1 },
+  bar: { flexDirection: "row", gap: 6, paddingHorizontal: 8, paddingVertical: 8 },
+  key: { minWidth: 52, height: 36, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+});

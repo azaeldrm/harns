@@ -1,0 +1,39 @@
+import { useEffect, useState } from "react";
+import { StyleSheet } from "react-native";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Logo } from "./Logo";
+import { useMotion } from "./useMotion";
+
+/** The native splash's background and logo width (app.json's expo-splash-screen `backgroundColor` / `imageWidth`). */
+export const SPLASH = { background: "#080a0b", logo: 120 };
+/** How long the logo plays before the app shows (the first rise of its panels), and the fade out. */
+export const SPLASH_MS = 1200;
+export const SPLASH_FADE_MS = 300;
+
+/**
+ * The launch splash, animated: drawn exactly over Android's still splash (same background, same logo at the same size,
+ * centred), it calls `onShown` once laid out so the native one can hide without a seam, then plays the logo's intro and
+ * fades out to the app. With reduced motion it fades out straight away.
+ */
+export function Splash({ onShown }: { onShown: () => void }) {
+  const animate = useMotion();
+  const [done, setDone] = useState(false);
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      opacity.value = withTiming(0, { duration: SPLASH_FADE_MS }, (finished) => { if (finished) runOnJS(setDone)(true); });
+    }, animate ? SPLASH_MS : 0);
+    return () => clearTimeout(t);
+  }, [animate, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  if (done) return null;
+  return (
+    <Animated.View testID="splash" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.wrap, style]} onLayout={onShown}>
+      <Logo size={SPLASH.logo} intro />
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { backgroundColor: SPLASH.background, alignItems: "center", justifyContent: "center" },
+});

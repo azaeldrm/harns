@@ -1,0 +1,32 @@
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { useAttachments } from "@/stores/attachments";
+import { useMachines, useTerminals } from "@/stores";
+import { AgentScreen } from "./AgentScreen";
+
+jest.mock("expo-router", () => ({ router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
+const mockConn = { call: jest.fn(async () => ({})) };
+jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
+// a send that stays on its way until the test lets it finish (a slow link)
+let mockFinish: () => void = () => {};
+jest.mock("@/services/send", () => ({ ...jest.requireActual("@/services/send"), send: jest.fn(() => new Promise<string>((r) => { mockFinish = () => r("typed"); })) }));
+jest.mock("@/services/use-agent-session", () => ({
+  useAgentSession: () => ({ term: { address: "t7", created_ms: 1, state: "live", status: { state: "idle" }, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: "m1/t7@1", view: { messages: [], meta: {} }, readable: true }),
+}));
+
+describe("sending from the chat", () => {
+  beforeEach(() => {
+    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
+    useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
+    useAttachments.setState({ bySession: { "m1/t7": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
+  });
+
+  it("a file attached while a send is on its way stays for the next message", async () => {
+    const v = await render(<AgentScreen />);
+    fireEvent.changeText(v.getByLabelText("Message"), "look at this");
+    await act(async () => { fireEvent.press(v.getByLabelText("Send")); });
+    // attached during the slow send
+    act(() => useAttachments.getState().add("m1/t7", { name: "b.png", path: "/up/b.png", uploading: false }));
+    await act(async () => { mockFinish(); });
+    expect((useAttachments.getState().bySession["m1/t7"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
+  });
+});

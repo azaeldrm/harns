@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import claudeCode from "../model/harnesses/claude-code.js";
+import { modeKey, screenValue, sessionLine } from "../model/chat/session-line.js";
+
+const meta = { model: "claude-opus-5-5", effort: "high", mode: "acceptEdits", usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 0 } };
+
+test("the model with the models to switch to, each with the line that switches", () => {
+  const { model } = sessionLine(meta, claudeCode);
+  assert.ok(model.choices.length > 1);
+  const on = model.choices.filter((c) => c.on);
+  assert.equal(on.length, 1);
+  assert.ok(model.choices.every((c) => typeof c.line === "string" && c.line.startsWith("/model")));
+});
+
+test("the effort menu ticks what the screen showed after a tap, until the log catches up", () => {
+  const plain = sessionLine(meta, claudeCode).effort;
+  if (!plain.choices.length) return; // a harness that cycles efforts by key has no list
+  assert.equal(plain.choices.find((c) => c.on).key, "high");
+  const seen = sessionLine(meta, claudeCode, { effort: { logged: "high", text: "xhigh" } }).effort;
+  assert.equal(seen.text, "xhigh");
+  assert.equal(seen.choices.find((c) => c.on)?.key, "xhigh");
+  // the log moved on: what the screen showed no longer applies
+  assert.equal(sessionLine({ ...meta, effort: "low" }, claudeCode, { effort: { logged: "high", text: "xhigh" } }).effort.text, "low");
+});
+
+test("reading a value off the screen, and a mode's key from its name", () => {
+  const read = { pattern: "⏵⏵ (\\w[\\w ]*?) on", names: { "accept edits": "Accept edits" }, none: "Default" };
+  assert.equal(screenValue(read, "lots\n⏵⏵ accept edits on (shift+tab to cycle)"), "Accept edits");
+  assert.equal(screenValue(read, "nothing here"), null);
+  assert.equal(screenValue(read, "nothing here", true), "Default");
+  assert.equal(modeKey({ modes: { acceptEdits: "Accept edits" } }, "accept edits"), "acceptEdits");
+  assert.equal(modeKey({}, "Auto mode", "auto"), "auto");
+});

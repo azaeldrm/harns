@@ -1,0 +1,291 @@
+import { createContext, memo, useContext, useMemo, useState } from "react";
+import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
+import Markdown, { MarkdownIt } from "react-native-markdown-display";
+import { fileLinks, linkTarget, splitUrls } from "./links";
+import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
+import { tokens } from "@harns/core/model/chat/runs-with.js";
+import { turnDuration } from "@harns/core/model/time.js";
+import { Icon, type IconName } from "../Icon";
+import { useSentImage } from "@/services/sent-images";
+import { useMachines, useSettings, useTerminals } from "@/stores";
+import { MONO_FONTS, useTheme } from "../theme";
+import { Spinner } from "../motion/Spinner";
+import { senderName } from "@harns/core/model/chat/hc-notes.js";
+import { agentView } from "@harns/core/model/agents.js";
+import { router } from "expo-router";
+
+/** Markdown as the desktop reads it, with bare web addresses made links too. */
+export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
+
+/** Opens a link from chat: a web address in the browser, a file in Files (`onFile`); returns false (handled here). */
+export function openLink(url: string, onFile?: (path: string) => void): boolean {
+  const target = linkTarget(url);
+  if (target?.kind === "web") void Linking.openURL(target.url).catch(() => {});
+  else if (target?.kind === "file") onFile?.(target.path);
+  return false;
+}
+
+/** The machine the chat's session runs on, for fetching the images placed beside it. */
+export const ChatMachine = createContext<string | undefined>(undefined);
+
+/** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
+export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
+  if (row.kind === "message" && row.role === "user" && row.from) return <FromMessage text={row.text} from={row.from} />;
+  if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} pending={row.pending ? row.state : undefined} /> : <Assistant text={row.text} onFile={onFile} />;
+  if (row.kind === "notice") return <Notice text={row.text} terminal={row.terminal} />;
+  if (row.kind === "tools") return <Steps calls={row.calls} />;
+  if (row.kind === "stats") return <Stats row={row} />;
+  return null;
+}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
+
+/**
+ * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, in an
+ * outlined bubble under its sender's name, apart from this agent's own replies (plain text, no bubble).
+ */
+function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null; machine?: string | null } }) {
+  const t = useTheme();
+  // named as the tree names the session (its title), from the sender's machine: this chat's, or the one it names
+  const here = useContext(ChatMachine);
+  const machineId = useMachines((s) => (from.machine ? s.machines.find((m) => m.name === from.machine)?.id : here));
+  const terminals = useTerminals((s) => (machineId ? s.byMachine[machineId]?.terminals : undefined));
+  const name = useMemo(() => senderName({ ...from, machine: null }, (a: string) => agentTitle(terminals, a.split("/").pop() ?? a)), [from, terminals]);
+  return (
+    <View style={styles.from} accessibilityLabel={`message from ${name}`}>
+      <View style={styles.fromHead}>
+        <Icon name="bot-small" size={12} color={t.c.dim} />
+        <Text style={{ color: t.c.dim, fontSize: 11.5 }} numberOfLines={1}>From {name}</Text>
+      </View>
+      <View style={[styles.fromBubble, { borderColor: t.c.border }]}>
+        <Text style={[styles.body, { color: t.c.foreground }]} selectable>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * An agent session's title as the tree shows it, for naming a sender: the terminal's own when it's an agent, else its
+ * parent agent's (a helper terminal an agent started); null for anything else (a plain or finished shell says nothing).
+ */
+export function agentTitle(terminals: Record<string, any> | undefined, address: string): string | null {
+  const term = terminals?.[address];
+  if (!term) return null;
+  const v = agentView(term);
+  if (v.program) return v.title;
+  return term.parent && term.parent !== address ? agentTitle(terminals, String(term.parent).split("/").pop()!) : null;
+}
+
+/**
+ * hc's notice about a terminal the agent started (it exited, it's blocked): centred, small, outlined as another agent's
+ * message is; a tap opens that terminal while it's still there.
+ */
+function Notice({ text, terminal }: { text: string; terminal: string | null }) {
+  const t = useTheme();
+  const machine = useContext(ChatMachine);
+  const address = terminal?.split("/").pop() ?? null;
+  const there = useTerminals((s) => Boolean(machine && address && s.byMachine[machine]?.terminals?.[address]));
+  const open = there ? () => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address: address! } }) : undefined;
+  return (
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? "button" : "text"} accessibilityLabel={`hc: ${text}`} style={[styles.notice, { borderColor: t.c.border }]}>
+      <Icon name="terminal" size={12} color={t.c.dim} />
+      <Text style={{ color: t.c.dim, fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{text}</Text>
+    </Pressable>
+  );
+}
+
+/** What a message just sent from the phone says under it until the session's log has it (core/model/chat/pending.js). */
+export const PENDING_TEXT: Record<string, string> = {
+  sending: "Sending…",
+  sent: "Waiting for the agent to take it",
+  unconfirmed: "No confirmation yet: check before sending again",
+};
+
+/**
+ * The person's message: its images above it (as the desktop), then the bubble. One sent from here that the log doesn't
+ * have yet (`pending`) shows at once, faded, with where it is under it.
+ */
+function UserMessage({ text, images, pending }: { text: string; images?: string[]; pending?: string }) {
+  const body = !images?.length ? <UserBubble text={text} /> : (
+    <View style={styles.sent}>
+      <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
+      {text ? <UserBubble text={text} /> : null}
+    </View>
+  );
+  if (!pending) return body;
+  return (
+    <View accessibilityLabel={`not yet received: ${PENDING_TEXT[pending] ?? pending}`}>
+      <View style={{ opacity: 0.6 }}>{body}</View>
+      <PendingNote state={pending} />
+    </View>
+  );
+}
+
+function PendingNote({ state }: { state: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.pending} testID={`pending-${state}`}>
+      {state === "sending" ? <Spinner size={12} color={t.c.dim} /> : <Icon name={state === "unconfirmed" ? "question" : "clock"} size={12} color={state === "unconfirmed" ? t.c.working : t.c.dim} />}
+      <Text style={{ color: state === "unconfirmed" ? t.c.working : t.c.dim, fontSize: 11.5 }}>{PENDING_TEXT[state] ?? state}</Text>
+    </View>
+  );
+}
+
+/** An image placed beside the agent: its preview (tap for the whole image), else a chip with its name. */
+function SentImage({ path }: { path: string }) {
+  const t = useTheme();
+  const uri = useSentImage(useContext(ChatMachine), path);
+  const [open, setOpen] = useState(false);
+  const name = path.split(/[\\/]/).pop() || "Pasted image";
+  if (uri === null) return (
+    <View style={[styles.imgChip, { backgroundColor: t.c.raised }]} accessibilityLabel={`image ${name}`}>
+      <Icon name="image" size={14} />
+      <Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 12.5, maxWidth: 200 }}>{name}</Text>
+    </View>
+  );
+  return (
+    <>
+      <Pressable onPress={() => uri && setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={`image ${name}`}
+        style={[styles.thumb, { backgroundColor: t.c.raised, borderColor: t.c.border }]}>
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      </Pressable>
+      {open && uri ? (
+        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
+          <Pressable style={styles.viewer} onPress={() => setOpen(false)} accessibilityLabel="Close image">
+            <Image source={{ uri }} style={styles.full} resizeMode="contain" />
+          </Pressable>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function UserBubble({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
+      <Text style={[styles.body, { color: t.c.foreground, fontFamily: t.font.ui }]} selectable>
+        {splitUrls(text).map((p, i) => (p.url
+          ? <Text key={i} style={{ color: t.c.accent, textDecorationLine: "underline" }} onPress={() => openLink(p.url!)} accessibilityRole="link">{p.text}</Text>
+          : p.text))}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The files a reply links to, for the chips under it, chosen as the desktop's copy row does (core's fileLinks: its
+ * `[label](path)` links outside code, each once, at most 4), with the path Files opens (relative ones placed there).
+ */
+export function linkedFiles(text: string): { name: string; path: string }[] {
+  return fileLinks(text).flatMap((f: { name?: string; url: string }) => {
+    const target = linkTarget(f.url);
+    return target?.kind === "file" ? [{ name: f.name ?? target.path, path: target.path }] : [];
+  });
+}
+
+function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => void }) {
+  const t = useTheme();
+  const mono = MONO_FONTS[useSettings((s) => s.terminalFont)] ?? t.font.mono;
+  const md = useMemo(() => ({
+    body: { color: t.c.foreground, fontFamily: t.font.ui, fontSize: 14.5, lineHeight: 22 },
+    code_inline: { fontFamily: mono, fontSize: 12.5, backgroundColor: t.c.codeBg, color: t.c.codeFg, borderRadius: 4, paddingHorizontal: 4 },
+    code_block: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
+    fence: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
+    link: { color: t.c.accent },
+    heading1: { fontSize: 18, ...t.font.faces.semibold, color: t.c.foreground },
+    heading2: { fontSize: 16, ...t.font.faces.semibold, color: t.c.foreground },
+    strong: t.font.faces.semibold,
+    bullet_list_icon: { color: t.c.idle },
+    blockquote: { backgroundColor: t.c.surface, borderLeftColor: t.c.border },
+    table: { borderColor: t.c.border }, tr: { borderColor: t.c.border },
+  }), [t, mono]);
+  const files = linkedFiles(text);
+  return (
+    <View style={styles.assistant}>
+      <Markdown style={md as never} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>
+      {files.length > 0 && (
+        <View style={styles.files}>
+          {files.map((f) => (
+            <Pressable key={f.path} onPress={() => onFile?.(f.path)} accessibilityLabel={`open ${f.path}`} style={[styles.file, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+              <Icon name="file-text" size={15} />
+              <Text style={{ color: t.c.foreground, fontSize: 12.5 }} numberOfLines={1}>{f.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** A run of tool calls and thoughts as one line ("Ran 2 commands, edited main.js"); tap for the steps. */
+function Steps({ calls }: { calls: any[] }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const icon = ((KINDS as any)[calls.find((c) => c.k !== "think")?.k]?.icon ?? "brain") as IconName;
+  return (
+    <View>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={summary(calls)} style={styles.stepsHead}>
+        <Icon name={icon} size={15} />
+        <Text style={{ color: t.c.idle, fontSize: 13, flex: 1 }} numberOfLines={1}>{summary(calls)}</Text>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+      </Pressable>
+      {open && calls.map((c, i) => {
+        const { text } = stepText(c, false);
+        return (
+          <View key={i} style={[styles.step, { borderLeftColor: t.c.border }]}>
+            <Text style={{ color: t.c.foreground, fontSize: 12.5, fontWeight: "500" }} numberOfLines={2}>{c.k === "think" ? "Thought" : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`}</Text>
+            {text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: t.font.mono }} numberOfLines={8}>{text}</Text> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "8s", "42s", "3m 05s", "1h 02m" (core's turnDuration, as the desktop). */
+export const duration = (secs: number): string => turnDuration(secs);
+
+/** A turn's numbers under the reply, each with its icon as on the desktop: time, output tokens, tokens per second. */
+function Stats({ row }: { row: { secs: number | null; out: number; tps: number | null } }) {
+  const t = useTheme();
+  const parts: { icon: IconName; text: string }[] = [];
+  if (row.secs != null) parts.push({ icon: "clock", text: duration(row.secs) });
+  if (row.out) parts.push({ icon: "coins", text: `${tokens(row.out)} tokens` });
+  if (row.tps) parts.push({ icon: "circle-gauge", text: `${Math.round(row.tps)}tk/s` });
+  if (!parts.length) return null;
+  return (
+    <View style={styles.stats} accessibilityLabel={`turn ${parts.map((p) => p.text).join(", ")}`}>
+      {parts.map((p) => (
+        <View key={p.icon} style={styles.stat}>
+          <Icon name={p.icon} size={12} color={t.c.dim} />
+          <Text style={[styles.statText, { color: t.c.dim }]}>{p.text}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sent: { alignItems: "flex-end", gap: 8, marginVertical: 6 },
+  thumbs: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, maxWidth: "86%" },
+  thumb: { width: 120, height: 120, borderRadius: 12, borderWidth: 1, overflow: "hidden" },
+  imgChip: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8 },
+  viewer: { flex: 1, backgroundColor: "#000e", justifyContent: "center" },
+  full: { width: "100%", height: "100%" },
+  user: { alignSelf: "flex-end", maxWidth: "86%", borderRadius: 18, borderBottomRightRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14, marginVertical: 6 },
+  body: { fontSize: 14.5, lineHeight: 21 },
+  assistant: { marginVertical: 4 },
+  files: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
+  stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
+  step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
+  from: { alignItems: "flex-start", gap: 4, marginVertical: 6 },
+  fromHead: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "86%" },
+  fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
+  // outlined as another agent's message is (it isn't the person's either), but centred: it's hc's, about a terminal
+  notice: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "86%", paddingVertical: 6, paddingHorizontal: 12, marginVertical: 6, borderWidth: 1, borderRadius: 14 },
+  pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
+  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
+  stat: { flexDirection: "row", alignItems: "center", gap: 5 },
+  statText: { fontSize: 11.5 },
+});

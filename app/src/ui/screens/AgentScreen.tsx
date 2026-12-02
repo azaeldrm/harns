@@ -1,0 +1,252 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/ui/Text";
+import { agentView, seenLabels } from "@harns/core/model/agents.js";
+import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { startPending, withPending } from "@harns/core/model/chat/pending.js";
+import { useLink } from "@/services/use-link";
+import { send } from "@/services/send";
+import { useAgentSession } from "@/services/use-agent-session";
+import { mmkvBacking } from "@/storage/mmkv";
+import { Kept } from "@/storage/kept";
+import { useMachines, useSettings } from "@/stores";
+import { QuestionCard } from "@/ui/chat/QuestionCard";
+import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
+import { ChatMachine, Row } from "@/ui/chat/rows";
+import { SessionRow } from "@/ui/chat/SessionRow";
+import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
+import { menuTriggers, skillToken } from "@harns/core/model/chat/skills.js";
+import { HARNESSES } from "@/services/send";
+import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
+import { Chip, Segmented } from "@/ui/components";
+import { Composer, GUTTER } from "@/ui/Composer";
+import { useAttachments, type Attachment } from "@/stores/attachments";
+import { Icon } from "@/ui/Icon";
+import { Spinner } from "@/ui/motion/Spinner";
+import { useTheme } from "@/ui/theme";
+import { TerminalPane } from "@/ui/terminal/TerminalPane";
+import { useViewMode } from "@/ui/terminal/useViewMode";
+import { views } from "@/ui/terminal/views";
+import { useTopInset } from "@/ui/insets";
+
+const drafts = new Kept<string>("drafts", 200, mmkvBacking());
+
+/** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
+const NONE: Attachment[] = [];
+
+export function AgentScreen() {
+  const t = useTheme();
+  const top = useTopInset();
+  const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
+  const m = useMachines((s) => s.machines.find((x) => x.id === machine));
+  const settings = useSettings();
+  const { term, program, key, view, readable } = useAgentSession(machine, address);
+  const linkConn = useLink(machine);
+  const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
+  const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  useQueue((q) => q.rev); // the queued strip follows the queue
+  // what's in the composer now, for a send that finishes after more was typed
+  const textRef = useRef(text);
+  textRef.current = text;
+  // the message just sent, shown at once until the log has it (core/model/chat/pending.js, as the desktop)
+  const [pending, setPending] = useState<any>(null);
+  const shown = useMemo(() => withPending(view?.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [view?.messages, pending]);
+  useEffect(() => { if (shown.done) setPending(null); }, [shown.done]);
+  useEffect(() => {
+    if (!pending) return;
+    const id = setTimeout(() => setPending((p: any) => (p === pending ? null : p)), PENDING_ON_PHONE_MS);
+    return () => clearTimeout(id);
+  }, [pending]);
+  const rows = useMemo(() => keyRows(shown.rows.map((r: any) => ({ ...r }))), [shown.rows]);
+  const data = useMemo(() => [...rows].reverse(), [rows]);
+  const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
+  const sessionKey = `${machine}/${address}`;
+  const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
+  const pasted = useAttachments((s) => s.paste[sessionKey]);
+  useEffect(() => {
+    if (!pasted) return;
+    setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
+    useAttachments.getState().takePaste(sessionKey);
+  }, [pasted, sessionKey]);
+  // looking at a finished agent (chat or terminal, the app in front) is seeing it, as on the desktop: raise herdr.seen
+  // to its turn so its check goes, here and there
+  const seen = term ? seenLabels(term) : null;
+  useEffect(() => {
+    if (!seen || !linkConn || AppState.currentState !== "active") return;
+    void linkConn.call("terminal.label", { terminal: address, labels: seen }).catch(() => {});
+  }, [seen?.["herdr.seen"], linkConn, address]); // eslint-disable-line react-hooks/exhaustive-deps
+  // its skills and commands, for the menu above the box: read when a trigger is typed (and kept fresh while it's up)
+  const typing = Boolean(program && HARNESSES[program] && skillToken(text, menuTriggers(HARNESSES[program])));
+  const menuItems = useMenuItems(key, linkConn, program, term?.pid, term?.foreground?.cwd ?? term?.cwd, view?.path, typing);
+  // closed while open (it and its terminal removed): the chat closes too, back to where it was opened from
+  const hadTerm = useRef(false);
+  useEffect(() => {
+    if (term) { hadTerm.current = true; return; }
+    if (hadTerm.current) { hadTerm.current = false; if (router.canGoBack()) router.back(); else router.replace("/"); }
+  }, [term]);
+  if (!term || !m) return (
+    // an agent that ended (or a notification for one that's gone): say so, with the way back
+    <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
+      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+        <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+      </View>
+      <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
+    </View>
+  );
+  const v = agentView(term);
+  const state = v.state;
+  const conn = linkConn;
+  const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
+  const submit = async () => {
+    if (composeAction(state, text, attachments.length) === "interrupt") { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
+    const landed = attachments.filter((a) => a.path).map((a) => a.path!);
+    if (!conn || (!text.trim() && !landed.length)) return;
+    if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
+    const sending = text;
+    setText(""); setError(null);
+    // shown at once, as the desktop: not a slash command (it isn't a message) nor an answer to a question
+    const mark = shouldShowPending(sending, state) ? startPending(view?.messages ?? [], sending, { state: "sending", images: landed }) : null;
+    if (mark) setPending(mark);
+    const update = (next: any) => setPending((p: any) => (p && p.at === mark?.at ? next(p) : p));
+    try {
+      await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
+      if (mark) update((p: any) => ({ ...p, state: "sent" }));
+      drafts.set(`${machine}/${address}`, textRef.current || null); // keep anything typed while it was sending
+      useAttachments.getState().sent(sessionKey, landed); // and anything attached meanwhile
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "unconfirmed" && mark) {
+        // most likely typed: it stays in the chat, marked, rather than back in the box to be sent twice
+        update((p: any) => ({ ...p, state: "unconfirmed" }));
+        drafts.set(`${machine}/${address}`, textRef.current || null);
+        useAttachments.getState().sent(sessionKey, landed);
+        setError("No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again.");
+        return;
+      }
+      if (mark) update(() => null);
+      // never lose what was typed: what was sent comes back, ahead of anything typed since
+      setText((cur) => { const next = restoreAfterFailure(cur, sending); drafts.set(`${machine}/${address}`, next); return next; });
+      setError(code === "blocked" ? "It's waiting on a question: answer it first."
+        : code === "unconfirmed" ? "No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again."
+        : "Couldn't send. Your message is still here.");
+    }
+  };
+
+  /** Long-press send → queue: held until this agent's turn ends, then sent (one per turn, oldest first). */
+  const queueIt = () => {
+    const landed = attachments.filter((a) => a.path).map((a) => a.path!);
+    if (!text.trim() && !landed.length) return;
+    if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
+    queueMessage(sessionKey, { text, imagePaths: landed, program, sessionPath: view?.path });
+    setText(""); setError(null); drafts.set(sessionKey, null);
+    useAttachments.getState().clear(sessionKey);
+  };
+
+  return (
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
+      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+        <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+        {/* the session's name alone, on up to two lines; its machine and folder are on the row below */}
+        <Text numberOfLines={2} style={{ flex: 1, color: t.c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{v.title}</Text>
+        <Pressable accessibilityLabel="More" onPress={() => setMore(true)} style={styles.ib}><Icon name="more" size={22} /></Pressable>
+      </View>
+      <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
+        <Chip icon="server" label={m.name} a11y={`machine ${m.name}`} />
+        <Chip icon="folder" label={v.folder} shrink />
+        {state === "blocked" && <Chip label="Needs you" tone="needs" />}
+        <View style={{ flex: 1 }} />
+        {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}
+        {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
+      </View>
+      {mode === "terminal" ? (
+        <TerminalPane machine={machine} address={address} />
+      ) : (
+        <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
+          <ChatMachine.Provider value={machine}>
+          <View style={styles.chat}>
+          <FlatList
+            data={data}
+            inverted
+            keyExtractor={(r: any) => r.key}
+            renderItem={({ item }) => <Row row={item} onFile={onFile} />}
+            // rows are memoised by their key (which digests their content); render in small batches, keep a short window
+            initialNumToRender={10}
+            maxToRenderPerBatch={6}
+            windowSize={9}
+            removeClippedSubviews
+            contentContainerStyle={styles.list}
+            accessibilityLabel="Conversation"
+            ListHeaderComponent={
+              <View>
+                {state === "working" && (
+                  // what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests")
+                  <View style={styles.activity} accessibilityLabel="Working"><Spinner /><Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activityLine(term)}</Text></View>
+                )}
+                {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
+                {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
+                {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginVertical: 6 }}>{error}</Text> : null}
+              </View>
+            }
+          />
+          <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
+          </View>
+          </ChatMachine.Provider>
+          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
+        </View>
+      )}
+      {more && (
+        <Modal transparent animationType="fade" onRequestClose={() => setMore(false)} statusBarTranslucent>
+          <Pressable style={{ flex: 1 }} onPress={() => setMore(false)} accessibilityLabel="Close" />
+          <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="More">
+            {([["files", "files", "Files"], ["changes", "file-text", "Changes"], ["pr", "git-pull-request", "Pull request"]] as const).map(([tab, icon, label]) => (
+              <Pressable key={tab} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}
+                onPress={() => { setMore(false); router.push({ pathname: "/files", params: { machine, address, tab } }); }}>
+                <Icon name={icon} size={18} color={t.c.foreground} />
+                <Text style={{ color: t.c.foreground, fontSize: 15 }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Modal>
+      )}
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Messages queued for after this turn (long-press send), inside the box above the text, oldest first, each with a × to drop it. */
+function Queued({ owner }: { owner: string }) {
+  const t = useTheme();
+  useQueue((q) => q.rev);
+  const list = queuedFor(owner);
+  if (!list.length) return null;
+  return (
+    <View style={styles.queued} testID="queued">
+      {list.map((m, i) => (
+        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }]}>
+          <Icon name="clock" size={14} />
+          <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text>
+          <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
+          <Pressable onPress={() => removeQueued(owner, i)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Don't send ${m.text.slice(0, 30)}`}><Icon name="x" size={14} /></Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
+  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
+  ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
+  // inside the box, above the text: rows inset like its buttons, rounded to sit inside its corners
+  queued: { gap: 6, paddingBottom: 8 },
+  queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 18 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingVertical: 6, borderBottomWidth: 1 },
+  chat: { flex: 1 },
+  list: { paddingHorizontal: 16, paddingVertical: 12 },
+  activity: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },
+});

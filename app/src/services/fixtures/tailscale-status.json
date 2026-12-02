@@ -1,0 +1,145 @@
+{
+ "Self": {
+  "HostName": "homelab-compute"
+ },
+ "Peer": {
+  "nodekey:04a9": {
+   "HostName": "AZAEL-PC",
+   "DNSName": "azael-pc-win.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:08c6": {
+   "HostName": "AZAEL-HIBREAK",
+   "DNSName": "azael-hibreak.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:15e2": {
+   "HostName": "localhost",
+   "DNSName": "hericka-ipad.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "iOS"
+  },
+  "nodekey:1af0": {
+   "HostName": "homeassistant",
+   "DNSName": "homelab-haos.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:229e": {
+   "HostName": "azael-zenbook",
+   "DNSName": "azael-zenbook.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "linux"
+  },
+  "nodekey:36ce": {
+   "HostName": "glkvm",
+   "DNSName": "glkvm.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:3ab3": {
+   "HostName": "Portable TV",
+   "DNSName": "azael-onn.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:3fd8": {
+   "HostName": "homelab-nas",
+   "DNSName": "homelab-nas.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:4263": {
+   "HostName": "homelab-media",
+   "DNSName": "homelab-media.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:450c": {
+   "HostName": "GoogleTV0815",
+   "DNSName": "hericka-googletv.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:5d1a": {
+   "HostName": "localhost",
+   "DNSName": "azael-fire10.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:6fe1": {
+   "HostName": "homelab",
+   "DNSName": "homelab.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:856a": {
+   "HostName": "DESKTOP-HL1VR17",
+   "DNSName": "azael-workbench.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:86e4": {
+   "HostName": "AZAEL-S24U",
+   "DNSName": "azael-s24u.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:87e6": {
+   "HostName": "azael-pc",
+   "DNSName": "azael-pc.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "linux"
+  },
+  "nodekey:8819": {
+   "HostName": "Jean's S20+",
+   "DNSName": "jeans-s20.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:8dbb": {
+   "HostName": "DESKTOP-TOI4QAQ",
+   "DNSName": "hericka-laptop-apple.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:9743": {
+   "HostName": "pihole2",
+   "DNSName": "pihole2.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:a2bd": {
+   "HostName": "Lenovo Tab Extreme",
+   "DNSName": "azael-extreme.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:b1d6": {
+   "HostName": "Hericka's S22",
+   "DNSName": "herickas-s22.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "android"
+  },
+  "nodekey:b4c7": {
+   "HostName": "pihole1",
+   "DNSName": "pihole1.tailnet-example.ts.net.",
+   "Online": true,
+   "OS": "linux"
+  },
+  "nodekey:d961": {
+   "HostName": "AZAEL-SP11",
+   "DNSName": "azael-sp11.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  },
+  "nodekey:eb61": {
+   "HostName": "DESKTOP-IL3UU6F",
+   "DNSName": "azael-zenbook-win.tailnet-example.ts.net.",
+   "Online": false,
+   "OS": "windows"
+  }
+ }
+}

@@ -2,18 +2,19 @@
   "name": "harns",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "description": "harns: Herdr layouts and mods (harns, herdr-chat, and the mods they share as listings). npm is tooling only: Pele is pinned here and copied into src/harness-files/vendor/pele and src/herdr-chat/vendor/pele by `npm run vendor:pele`.",
-  "devDependencies": {
-    "pele": "1.13.0",
-    "thinking-orbs": "0.3.2"
-  },
+  "description": "harns: the Android app, the harns herdr layouts (published on herdr.dev) and the core they share.",
+  "workspaces": [
+    "core",
+    "harns-layout",
+    "app"
+  ],
   "scripts": {
-    "test": "node scripts/test.mjs",
-    "vendor:pele": "node scripts/vendor-pele.mjs",
-    "check:pele": "node scripts/vendor-pele.mjs --check",
-    "package": "python scripts/package.py",
-    "previews": "node scripts/scene-previews.mjs",
-    "vendor:orbs": "node scripts/vendor-orbs.mjs"
+    "test": "node scripts/test-all.mjs"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-gesture-handler": "3.3.0",
+    "react-native-worklets": "0.13.0"
   }
 }

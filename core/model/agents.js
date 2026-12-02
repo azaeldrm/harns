@@ -1,0 +1,112 @@
+/**
+ * What the phone's machine tree shows for each terminal, from hc's facts: which program runs (an agent harns can read,
+ * or a plain terminal), the card's title, folder, state and pin, and the tree flattened into rows with the lead marks
+ * (│ ├ └) its lines are drawn from.
+ */
+import { sessionTitle } from "./session-title.js";
+import { folderName } from "./paths.js";
+
+export const PROGRAMS = {
+  "claude-code": { name: "Claude Code", match: ["claude", "claude-code"] },
+  codex: { name: "Codex", match: ["codex"] },
+  pi: { name: "Pi", match: ["pi"] },
+  opencode: { name: "OpenCode", match: ["opencode"] },
+  hermes: { name: "Hermes", match: ["hermes"] },
+};
+
+/** The agent program a terminal runs, from its status (the agent reports itself) or what runs in it now; null for a plain terminal. */
+export function programOf(t) {
+  const names = [t?.status?.app, t?.foreground?.name, t?.foreground?.argv?.[0], t?.argv?.at?.(-1), t?.argv?.[0]]
+    .filter(Boolean).map((s) => String(s).split("/").at(-1).toLowerCase());
+  for (const [key, p] of Object.entries(PROGRAMS)) if (names.some((n) => p.match.includes(n))) return key;
+  return null;
+}
+
+/**
+ * Whether a finished agent's last turn hasn't been looked at: herdr calls an agent done only while its terminal's
+ * `herdr.seen` label is below its turn (seeing its chat or terminal raises it); once seen it's idle.
+ */
+export function unseen(t) {
+  if (t?.status?.state !== "done") return false;
+  const seen = Number(t?.labels?.["herdr.seen"] ?? 0);
+  return (t?.turn ?? 0) > (Number.isFinite(seen) ? seen : 0);
+}
+
+/** The label that marks a finished agent seen at its current turn (as the desktop's chat sets it), or null if it is. */
+export function seenLabels(t) {
+  return unseen(t) && Number.isFinite(t?.turn) ? { "herdr.seen": String(t.turn) } : null;
+}
+
+/** One terminal as a card or row. */
+export function agentView(t) {
+  const program = programOf(t);
+  const cwd = t?.foreground?.cwd ?? t?.cwd ?? "";
+  const title = t?.labels?.["harns.title"] ? t.labels["harns.title"] : program
+    ? sessionTitle({ program: { name: PROGRAMS[program].name, key: program }, title: t.title, app: t.status?.app, cwd }) || t.name || PROGRAMS[program].name
+    : t?.foreground?.name ?? t?.name ?? "shell";
+  return {
+    address: t.address,
+    program,
+    title,
+    folder: folderName(cwd) || "~",
+    cwd,
+    state: t?.status?.state === "done" && !unseen(t) ? "idle" : t?.status?.state ?? (program ? "idle" : "shell"),
+    needsYou: t?.status?.state === "blocked",
+    pinned: Boolean(t?.labels?.["herdr.pinned"]),
+    turn: t?.turn ?? 0,
+    statusMs: t?.status_ms ?? null,
+    createdMs: t?.created_ms ?? 0,
+  };
+}
+
+/** Whether a terminal is still running: anything but finished (hc lists finished ones too). */
+export const isLive = (t) => t?.state !== "finished";
+
+/**
+ * The tree without finished terminals (nothing to attach to, nothing to close; they're under Past): a live child of a
+ * finished one takes its place, so no live agent goes missing with its parent.
+ */
+export function liveNodes(nodes) {
+  return nodes.flatMap((n) => isLive(n.terminal) ? [{ ...n, children: liveNodes(n.children ?? []) }] : liveNodes(n.children ?? []));
+}
+
+/**
+ * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
+ * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
+ * then its plain terminals. Each row's `trunk` is the machine's line there (see below).
+ * @returns {{ kind: "agent" | "sub" | "terminal", view: any, marks: string[], trunk: string }[]}
+ */
+export function machineRows(roots) {
+  const top = liveNodes(roots).map((n) => ({ n, v: agentView(n.terminal) }));
+  const agents = top.filter((x) => x.v.program).sort((a, b) => Number(b.v.pinned) - Number(a.v.pinned));
+  const shells = top.filter((x) => !x.v.program);
+  const rows = [];
+  const subs = (node, lead) => node.children.forEach((c, i) => {
+    const last = i === node.children.length - 1;
+    rows.push({ kind: "sub", view: agentView(c.terminal), marks: [...lead, last ? "└" : "├"] });
+    subs(c, [...lead, last ? "" : "│"]);
+  });
+  for (const { n, v } of agents) { rows.push({ kind: "agent", view: v, marks: [] }); subs(n, []); }
+  for (const { v } of shells) rows.push({ kind: "terminal", view: v, marks: [] });
+  // the machine's own line, in the same marks: its agents and terminals curve off it (├, └ for the last); a sub-agent
+  // hangs from its parent, so the line only passes it (│), and below the machine's last own row there's none ("").
+  // The desktop draws an agent and its sub-agents as one block, so its line never meets them; flat rows need this.
+  let lastTop = -1;
+  rows.forEach((r, i) => { if (r.kind !== "sub") lastTop = i; });
+  rows.forEach((r, i) => { r.trunk = i > lastTop ? "" : r.kind === "sub" ? "│" : i === lastTop ? "└" : "├"; });
+  return rows;
+}
+
+/** How urgent each state is, as the desktop ranks a folded group's mark (needs you, done, working, idle). */
+export const STATUS_RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+
+/**
+ * The most urgent state among a machine's rows (a folded machine shows it beside its count), or null when none is
+ * more than idle.
+ * @returns {string | null}
+ */
+export function topStatus(rows) {
+  let top = null;
+  for (const r of rows) if ((STATUS_RANK[r.view.state] ?? 0) > (STATUS_RANK[top] ?? 0)) top = r.view.state;
+  return top === "idle" ? null : top;
+}

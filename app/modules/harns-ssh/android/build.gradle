@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.azaeldrm.harns'
+version = '0.1.0'
+
+android {
+  namespace "dev.azaeldrm.harns.ssh"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    // keep sshlib's reflectively loaded crypto in any app that shrinks with R8 (see consumer-rules.pro)
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+}
+
+dependencies {
+  // ConnectBot's maintained SSH library (also used by Ovis's Android app); the core in core/ is plain JVM on top of it.
+  implementation "org.connectbot:sshlib:2.2.51"
+  // Notifications and the foreground service (NotificationCompat, ServiceCompat).
+  implementation "androidx.core:core-ktx:1.16.0"
+  // HeadlessJsTaskContext: keeps JS timers running while the watcher runs (version from the app's React Native).
+  implementation "com.facebook.react:react-android"
+}

@@ -1,0 +1,23 @@
+{
+  "$comment": "Shapes as hc 0.1.18 sends them (recorded on homelab-compute, paths generalised): an events.subscribe snapshot, then event notifications' params.",
+  "snapshot": {
+    "channel": null, "seq": 100,
+    "terminals": [
+      { "address": "t1", "argv": ["claude"], "cwd": "/srv/code/murmur", "created_ms": 1000, "labels": { "herdr.space": "sp1" }, "name": null, "parent": null, "state": "live", "status": { "app": "claude-code", "state": "working" }, "title": "Explore-effort 0.10.0", "turn": 73 },
+      { "address": "t2", "argv": ["claude"], "cwd": "/srv/code/murmur", "created_ms": 2000, "labels": {}, "name": "kb", "parent": "t1", "state": "live", "status": { "app": "claude-code", "state": "done" }, "title": "Read the 0.9 KB", "turn": 4 },
+      { "address": "t3", "argv": ["codex"], "cwd": "/srv/code/murmur", "created_ms": 3000, "labels": {}, "name": "models", "parent": "t1", "state": "live", "status": { "app": "codex", "state": "working" }, "title": "Diarization models", "turn": 2 },
+      { "address": "t4", "argv": ["pi"], "cwd": "/srv/code/murmur", "created_ms": 4000, "labels": {}, "name": "bench", "parent": "t3", "state": "live", "status": { "app": "pi", "state": "working" }, "title": "Benchmark pyannote", "turn": 1 },
+      { "address": "homelab/t10", "argv": ["claude"], "cwd": "/home/azael", "created_ms": 500, "labels": {}, "parent": null, "state": "live", "status": { "app": "claude-code", "state": "done" }, "turn": 29 }
+    ]
+  },
+  "events": [
+    { "type": "created", "terminal": "t5", "seq": 101, "data": { "address": "t5", "argv": ["bash", "--norc"], "cwd": "/tmp", "created_ms": 5000, "labels": {}, "name": "harns-test-ev", "parent": null, "state": "live", "status": null, "title": "", "turn": 0 } },
+    { "type": "foreground", "terminal": "t5", "seq": 102, "data": { "argv": ["bash", "--norc"], "cwd": "/tmp", "name": "bash", "pid": 830709 } },
+    { "type": "status", "terminal": "t3", "seq": 103, "data": { "status": { "app": "codex", "state": "blocked", "kind": "permission", "msg": "Allow git push?" }, "status_ms": 6000 } },
+    { "type": "labels", "terminal": "t5", "seq": 104, "data": { "labels": { "harns.test": "1" } } },
+    { "type": "created", "terminal": "homelab/t11", "seq": 105, "data": { "address": "homelab/t11", "state": "live" } },
+    { "type": "finished", "terminal": "t5", "seq": 106, "data": { "exit_code": null, "finished_ms": 7000, "reason": "killed", "signal": 1 } },
+    { "type": "removed", "terminal": "t5", "seq": 107, "data": {} },
+    { "type": "title", "terminal": "t1", "seq": 103, "data": { "title": "stale (older seq)" } }
+  ]
+}
