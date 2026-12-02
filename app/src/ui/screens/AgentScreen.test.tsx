@@ -1,9 +1,10 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { useAttachments } from "@/stores/attachments";
 import { useMachines, useTerminals } from "@/stores";
+import { viewing } from "@/services/viewing";
 import { AgentScreen } from "./AgentScreen";
 
-jest.mock("expo-router", () => ({ router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
 const mockConn = { call: jest.fn(async () => ({})) };
 jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
 // a send that stays on its way until the test lets it finish (a slow link)
@@ -20,6 +21,13 @@ describe("sending from the chat", () => {
     useAttachments.setState({ bySession: { "m1/t7": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
   });
 
+  it("marks its conversation as on screen while open, so no notification is posted for it", async () => {
+    const v = await render(<AgentScreen />);
+    expect(viewing.get()).toBe("m1/t7");
+    await act(async () => { await v.unmount(); });
+    expect(viewing.get()).toBeNull();
+  });
+
   it("a file attached while a send is on its way stays for the next message", async () => {
     const v = await render(<AgentScreen />);
     fireEvent.changeText(v.getByLabelText("Message"), "look at this");
@@ -29,4 +37,5 @@ describe("sending from the chat", () => {
     await act(async () => { mockFinish(); });
     expect((useAttachments.getState().bySession["m1/t7"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
   });
+
 });

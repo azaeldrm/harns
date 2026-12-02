@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
@@ -8,6 +8,7 @@ import { startPending, withPending } from "@harns/core/model/chat/pending.js";
 import { useLink } from "@/services/use-link";
 import { send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
+import { viewing } from "@/services/viewing";
 import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useMachines, useSettings } from "@/stores";
@@ -64,6 +65,8 @@ export function AgentScreen() {
   const data = useMemo(() => [...rows].reverse(), [rows]);
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   const sessionKey = `${machine}/${address}`;
+  // this conversation is on screen while it's in front: its notifications go, and none are posted for it meanwhile
+  useFocusEffect(useCallback(() => { viewing.set(sessionKey); return () => { if (viewing.get() === sessionKey) viewing.set(null); }; }, [sessionKey]));
   const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
   const pasted = useAttachments((s) => s.paste[sessionKey]);
   useEffect(() => {
