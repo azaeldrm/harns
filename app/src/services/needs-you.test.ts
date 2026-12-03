@@ -3,7 +3,7 @@ import path from "path";
 import { parsePrompt } from "@harns/core/model/chat/prompts.js";
 import { HARNESSES } from "./send";
 import { doneNotice, needsYouNotice, transition } from "./needs-you";
-import { yesNoIndex } from "./answer";
+import { answer, yesNoIndex } from "./answer";
 
 const screen = readFileSync(path.join(__dirname, "../ui/chat/fixtures/claude-perm.txt"), "utf8");
 const prompt = parsePrompt(HARNESSES["claude-code"], screen);
@@ -31,6 +31,36 @@ describe("needs-you notifications", () => {
   it("Yes and No map to the prompt's options", () => {
     expect(yesNoIndex(prompt, "yes")).toBe(0);
     expect(yesNoIndex(prompt, "no")).toBe(prompt!.options.length - 1);
+  });
+  describe("a program harns has no prompt rules for (Hermes)", () => {
+    const hermesScreen = readFileSync(path.join(__dirname, "../ui/chat/fixtures/hermes-approval.txt"), "utf8");
+    const hermes = { address: "t1b", name: "hermes", cwd: "/home/azael", foreground: { name: "docker", cwd: "/home/azael" }, labels: {}, status: { state: "blocked", kind: "permission", app: "hermes" } };
+    const p = parsePrompt(null, hermesScreen);
+    it("its boxed approval menu is read: the options, the one selected, the title and command as the question", () => {
+      expect(p?.options.map((o: any) => o.label)).toEqual(["Allow once", "Allow for this session", "Add to permanent allowlist", "Deny"]);
+      expect(p?.options[0].selected).toBe(true);
+      expect(p?.question.join(" ")).toContain("rm -rf /srv/data/old-backups");
+    });
+    it("its notification offers Yes (Allow once) and No (Deny)", () => {
+      const n = needsYouNotice("m1", "homelab", hermes, p);
+      expect([n.yes, n.no]).toEqual(["Yes", "No"]);
+      expect([yesNoIndex(p, "yes"), yesNoIndex(p, "no")]).toEqual([0, 3]);
+    });
+    it("No presses down to Deny and Enter; Yes presses Enter on Allow once", async () => {
+      const calls: any[] = [];
+      const conn = { call: async (m: string, a: any) => { calls.push([m, a]); return m === "terminal.read" ? { text: hermesScreen } : {}; } };
+      expect(await answer(conn, "t1b", "hermes", n0().expect!, (q) => yesNoIndex(q, "no"))).toBe("answered");
+      expect(calls.at(-1)).toEqual(["terminal.keys", { terminal: "t1b", keys: ["down", "down", "down", "enter"] }]);
+      await answer(conn, "t1b", "hermes", n0().expect!, (q) => yesNoIndex(q, "yes"));
+      expect(calls.at(-1)).toEqual(["terminal.keys", { terminal: "t1b", keys: ["enter"] }]);
+    });
+    const n0 = () => needsYouNotice("m1", "homelab", hermes, p);
+    it("a box with no numbered, selected list isn't a prompt", () => {
+      expect(parsePrompt(null, "╭──────────╮\n│ Welcome to Hermes │\n│ 1. Read the docs │\n╰──────────╯\n")).toBeNull();
+    });
+    it("a harness with its own prompt rules isn't read for boxes", () => {
+      expect(parsePrompt(HARNESSES["claude-code"], hermesScreen)).toBeNull();
+    });
   });
   it("transitions: started waiting, stopped waiting, finished", () => {
     expect(transition("working", "blocked")).toBe("blocked");
