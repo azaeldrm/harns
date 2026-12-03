@@ -13,6 +13,9 @@ export type ReadTarget = { machineId: string; address: string; program: string; 
 export const READ = new Set(["claude-code", "codex", "pi", "opencode", "hermes"]);
 /** How often the session on screen is read again (agent-chat's cadence). */
 export const ON_SCREEN_MS = 1500;
+/** When the reader can't tell this terminal's session from others of its program without the screen (NEED|screen), how
+ * often the screen is sent to it: a few seconds, so a fresh conversation shows soon after its first message. */
+export const SCREEN_EVERY_MS = 3000;
 
 export { sessionKey, parseSessionKey } from "./session-key";
 const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); };
@@ -26,7 +29,7 @@ export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; h
 export const READER_PROGRAM = readerProgram(compressedReader(READER_ZLIB_B64));
 
 /** The reader's arguments for `t`, from where its session was last read. */
-export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
+export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string; screen?: string }): string[] {
   const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, remote: true };
   return readerArgs(term, { ...at, peers: t.peers });
 }
@@ -43,6 +46,7 @@ export class SessionReader {
   private inFlight = false;
   private again = false;
   private closed = false;
+  private screenAskedAt = 0;
 
   constructor(private readonly t: ReadTarget, private readonly conn: () => Conn | undefined, private readonly db: Driver | null,
               private readonly onUpdate: (s: { messages: any[]; note: string; clipped: boolean; meta: any; path: string; reading: boolean; error?: string }) => void) {
@@ -63,7 +67,7 @@ export class SessionReader {
   }
 
   /** hc reported a change in this terminal (status, turn, title): read now. */
-  poke() { void this.read(); }
+  poke() { this.screenAskedAt = 0; void this.read(); }
 
   /** Stops reading; a read still on its way when the view closes saves and shows nothing. */
   close() { this.closed = true; if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -76,8 +80,17 @@ export class SessionReader {
     this.inFlight = true;
     try {
       const s = this.session;
-      const r = await execKept(conn, "reader", READER_PROGRAM, readerArgsFor(this.t, { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf }), 20, 45_000);
+      const at = { offset: s.offset, path: s.path, hint: s.hint, leaf: s.leaf };
+      let r = await execKept(conn, "reader", READER_PROGRAM, readerArgsFor(this.t, at), 20, 45_000);
       if (this.closed) return false;
+      // Several sessions could be this terminal's: the reader tells them apart by what the screen shows.
+      if (r?.code === 0 && /^NEED\|screen/m.test(decode(r.stdout)) && Date.now() - this.screenAskedAt >= SCREEN_EVERY_MS) {
+        this.screenAskedAt = Date.now();
+        const shown = (await conn.call("terminal.read", { terminal: this.t.address, lines: 40 }).catch(() => null))?.text ?? "";
+        if (this.closed) return false;
+        r = await execKept(conn, "reader", READER_PROGRAM, readerArgsFor(this.t, { ...at, screen: String(shown).slice(-3000) }), 20, 45_000);
+        if (this.closed) return false;
+      }
       const update = parseReader(decode(r?.stdout));
       if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });
       const changed = applyRead(s, update);

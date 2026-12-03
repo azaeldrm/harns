@@ -91,8 +91,8 @@ def hermes_texts(con, sid, count=3):
 
 def find_hermes():
     """This terminal's Hermes session: one Hermes started or wrote to since the terminal started, in a Hermes home on this
-    machine (a container's too). A known one is kept while it's still the newest written; with several, the one the
-    screen shows (pick_session)."""
+    machine (a container's too). A known one is kept while it's still the newest written, or while other Hermes terminals
+    run here; with several, the one the screen shows (pick_session)."""
     since = A.created / 1000 - 10 if A.created else 0
     marks = ",".join("?" * len(HERMES_TERMINAL_SOURCES))
     found = []
@@ -107,7 +107,9 @@ def find_hermes():
         if not hermes_homes(): state["waiting"] = "Couldn't find where this Hermes keeps its sessions."
         return None
     found.sort(key=lambda r: r[0], reverse=True)
-    if A.known and A.known == found[0][1] + "#" + found[0][2]: return A.known
+    paths = [db + "#" + sid for _, db, sid, _ in found]
+    # Alone, a newer session is this Hermes's /new; with other Hermes terminals here it's likelier theirs, so keep it.
+    if A.known and (A.known == paths[0] or (A.peers and A.known in paths)): return A.known
     cons = {db + "#" + sid: con for _, db, sid, con in found}
     path = pick_session(list(cons), lambda p: hermes_texts(cons[p], p.split("#", 1)[1]))
     return path

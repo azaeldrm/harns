@@ -58,6 +58,8 @@ check("messages, a tool call with its output, and reasoning come through in orde
 check("its model comes with it", [json.loads(f[0]).get("model") for t, f in out if t == "META"], ["Maya-XS"])
 check("every read is whole", [t for t, f in out if t == "RESET"], ["RESET"])
 check("a known session is kept while it's the newest written", [f for t, f in read(home, 990 * 1000, known=db + "#new") if t == "PATH"], [[db + "#new"]])
+check("another Hermes terminal writing its own session doesn't take this one's away",
+      [f for t, f in run(home, "--created", str(50 * 1000), "--known", db + "#old", "--peers", "1") if t == "PATH"], [[db + "#old"]])
 check("started before both: two candidates, so the screen decides", [t for t, f in read(home, 50 * 1000) if t == "NEED"], ["NEED"])
 check("the one the screen shows", [f for t, f in read(home, 50 * 1000, screen="The disk is 40% full.") if t == "PATH"], [[db + "#new"]])
 check("none since the terminal started: waiting", [f for t, f in read(home, 5000 * 1000) if t == "NOTE"], [["Waiting for this Hermes conversation to start."]])
