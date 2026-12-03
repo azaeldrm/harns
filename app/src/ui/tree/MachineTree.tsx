@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { memo, useMemo } from "react";
+import { createContext, memo, useContext, useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { machineRows, topStatus } from "@harns/core/model/agents.js";
@@ -78,10 +78,13 @@ function Hang({ line, elbowAt, children }: { line: { down: boolean; elbow: boole
   );
 }
 
-function open(machine: Machine, address: string) {
+function pushAgent(machine: Machine, address: string) {
   useUi.getState().select(`${machine.id}/${address}`); // back on the tree, the last chat opened stays selected
   router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine.id, address } });
 }
+/** How a tap on an agent opens it: pushed from the home screen; the drawer in a conversation swaps to it instead. */
+export const TreeOpen = createContext<(machine: Machine, address: string) => void>(pushAgent);
+const useOpen = () => useContext(TreeOpen);
 function actions(machine: Machine, address: string) {
   router.push({ pathname: "/agent-actions", params: { machine: machine.id, address } });
 }
@@ -105,6 +108,7 @@ function ContextBar({ percent }: { percent?: number }) {
 
 const AgentCard = memo(function AgentCard({ machine, row, branch, context, selected }: { machine: Machine; row: Row; branch?: string; context?: number; selected: boolean }) {
   const t = useTheme();
+  const open = useOpen();
   const v = row.view;
   const lit = selected || v.state === "working" || v.state === "blocked";
   return (
@@ -132,6 +136,7 @@ const AgentCard = memo(function AgentCard({ machine, row, branch, context, selec
 
 const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machine; row: Row; selected: boolean }) {
   const t = useTheme();
+  const open = useOpen();
   const v = row.view;
   const n = row.marks.length;
   const lit = selected || v.state === "working" || v.state === "blocked";
@@ -150,6 +155,7 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
 
 const TerminalRow = memo(function TerminalRow({ machine, row }: { machine: Machine; row: Row }) {
   const t = useTheme();
+  const open = useOpen();
   const v = row.view;
   return (
     <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} delayLongPress={350} accessibilityLabel={`terminal ${v.title}`} style={styles.term}>
