@@ -10,7 +10,8 @@
     "claude-code": "#d97757",
     "codex": "#8b9cf7",
     "pi": "#d4b85c",
-    "opencode": "#6cc4a1"
+    "opencode": "#6cc4a1",
+    "hermes": "#c9a6f0"
   },
   "themes": {
     "mono": {

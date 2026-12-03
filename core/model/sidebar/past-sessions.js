@@ -20,10 +20,11 @@ const RESUME = {
   codex: s => ["resume", s.id],
   pi: s => ["--session", s.path],
   opencode: s => ["--session", s.id],
+  hermes: s => ["--resume", s.id],
 };
 
 /** The harnesses Past sessions lists, by the program key herdr gives each, with the name people know it by. */
-export const PAST_HARNESSES = { claude: "Claude Code", codex: "Codex", pi: "Pi", opencode: "OpenCode" };
+export const PAST_HARNESSES = { claude: "Claude Code", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" };
 
 /**
  * The `python3 -c` program that runs past_sessions.py's source (`source`, base64 of its UTF-8 text) on a machine, kept
