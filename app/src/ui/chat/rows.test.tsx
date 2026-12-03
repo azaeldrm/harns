@@ -26,6 +26,15 @@ describe("chat rows", () => {
     expect(rows.map((r: any) => r.kind)).toEqual(["message", "tools", "message", "stats"]);
     for (const r of rows) await render(<Row row={r} />);
   });
+  it("the agent's reply can be selected and copied: its paragraphs, headings, lists and code blocks", async () => {
+    const reply = { kind: "message", role: "assistant", key: "a1", text: "# Plan\n\nRun **this** first.\n\n- one item\n\n```\nnpm test\n```" };
+    const view = await render(<Row row={reply} />);
+    const selectable: string[] = [];
+    const walk = (n: any): string => typeof n === "string" ? n : (n?.children ?? []).map(walk).join("");
+    const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.selectable) selectable.push(walk(n)); (n.children ?? []).forEach(visit); };
+    visit(view.toJSON());
+    expect(selectable).toEqual(expect.arrayContaining(["Plan", "Run this first.", "one item", "npm test"]));
+  });
   it("the user's message shows as their bubble", async () => {
     const view = await render(<Row row={session()[0]} />);
     expect(view.getByText("What does the elevation chart draw?")).toBeTruthy();

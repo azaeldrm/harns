@@ -5,6 +5,8 @@ import { viewing } from "@/services/viewing";
 import { AgentScreen } from "./AgentScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
+// the drawer's gesture needs the native gesture root; its own tests cover where a drag settles
+jest.mock("@/ui/tree/AgentDrawer", () => ({ AgentDrawer: ({ children }: any) => children }));
 const mockConn = { call: jest.fn(async () => ({})) };
 jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
 // a send that stays on its way until the test lets it finish (a slow link)
@@ -28,6 +30,16 @@ describe("sending from the chat", () => {
     expect(viewing.get()).toBeNull();
   });
 
+  it("⋯ has its pages, then what a long press on the home screen offers, less Open chat / Open terminal", async () => {
+    const v = await render(<AgentScreen />);
+    await act(async () => { fireEvent.press(v.getByLabelText("More")); });
+    for (const label of ["Files", "Changes", "Pull request", "Interrupt", "Pin to top", "Rename", "Copy folder path", "New session here", "Close session"]) expect(v.getByLabelText(label)).toBeTruthy();
+    expect(v.queryByLabelText("Open chat")).toBeNull();
+    expect(v.queryByLabelText("Open terminal")).toBeNull();
+    await act(async () => { fireEvent.press(v.getByLabelText("Rename")); });
+    expect(v.getByLabelText("New name").props.value).toBeTruthy();
+  });
+
   it("a file attached while a send is on its way stays for the next message", async () => {
     const v = await render(<AgentScreen />);
     fireEvent.changeText(v.getByLabelText("Message"), "look at this");
@@ -37,5 +49,6 @@ describe("sending from the chat", () => {
     await act(async () => { mockFinish(); });
     expect((useAttachments.getState().bySession["m1/t7"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
   });
+
 
 });
