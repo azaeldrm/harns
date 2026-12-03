@@ -74,9 +74,36 @@ export function fullPreview(harness, screen, shown) {
   return seen?.preview && !seen.preview.hidden && previewKey(seen) === previewKey(shown) ? seen.preview.text : null;
 }
 
-/** The prompt on an agent's screen, read the way its harness draws it. */
+/**
+ * The prompt on an agent's screen, read the way its harness draws it. A program harns has no prompt rules for (Hermes)
+ * is also read for a menu drawn in a rounded box with nothing under it to say how to choose (boxedMenu).
+ */
 export function parsePrompt(harness, screen) {
-  return parseChoices(screen, harness?.prompt ?? {});
+  return parseChoices(screen, harness?.prompt ?? {}) ?? (harness?.prompt ? null : boxedMenu(screen));
+}
+
+const BOX_TOP = /^\s*╭/;
+const BOX_BOTTOM = /^\s*╰─+╯\s*$/;
+const BOX_OPTION = /^(?:[❯›>▸➤]\s+|\s*)\d+[.)]\s+\S/;
+
+/**
+ * The menu in the last rounded box on the screen (`╭ … ╰─╯`): the box's rows up to its last numbered option, read as a
+ * prompt the usual way, its title and text above the options as the question. Hermes draws its approval this way
+ * (`❯ 1. Allow once` … `4. Deny`, a description under them, and the keys to press outside the box). Null when the
+ * last box holds no numbered list with one option selected.
+ */
+function boxedMenu(screen) {
+  const lines = screen.replace(/\u00a0/g, " ").split("\n");
+  let bottom = lines.length - 1;
+  while (bottom >= 0 && !BOX_BOTTOM.test(lines[bottom])) bottom--;
+  let top = bottom - 1;
+  while (top >= 0 && bottom - top < 60 && !BOX_TOP.test(lines[top])) top--;
+  if (bottom < 0 || top < 0 || !BOX_TOP.test(lines[top])) return null;
+  const rows = lines.slice(top + 1, bottom).map(l => l.replace(/^\s*│ ?/, "").replace(/ ?│\s*$/, "").trimEnd());
+  let last = rows.length - 1;
+  while (last >= 0 && !BOX_OPTION.test(rows[last])) last--;
+  if (last < 0) return null;
+  return parseChoices(["─".repeat(8), ...rows.slice(0, last + 1), "enter to select"].join("\n"));
 }
 
 /**

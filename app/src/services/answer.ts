@@ -9,9 +9,12 @@ export async function readPrompt(conn: Conn, terminal: string, program: string |
   return parsePrompt(program ? HARNESSES[program] : null, screen);
 }
 
+/** The words an option's label starts with to mean Yes or No: Claude Code's "Yes, and…", Hermes's "Allow once" and "Deny". */
+const MEANS = { yes: /^(yes|allow|approve)\b/i, no: /^(no|deny|reject)\b/i };
+
 /** Which option is Yes or No in a prompt (the first whose label starts with it), or null. */
 export function yesNoIndex(prompt: any, which: "yes" | "no"): number | null {
-  const i = (prompt?.options ?? []).findIndex((o: any) => new RegExp(`^${which}\\b`, "i").test(String(o.label ?? "").trim()));
+  const i = (prompt?.options ?? []).findIndex((o: any) => MEANS[which].test(String(o.label ?? "").trim()));
   return i < 0 ? null : i;
 }
 
