@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "@/ui/Text";
+import { Text, TextInput } from "@/ui/Text";
 import { agentView, seenLabels } from "@harns/core/model/agents.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
 import { startPending, withPending } from "@harns/core/model/chat/pending.js";
@@ -9,9 +9,11 @@ import { useLink } from "@/services/use-link";
 import { send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
 import { viewing } from "@/services/viewing";
+import { AgentDrawer } from "@/ui/tree/AgentDrawer";
+import { agentMenu, renameAgent } from "@/ui/agent-menu";
 import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
-import { useMachines, useSettings } from "@/stores";
+import { useMachines, useSettings, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
@@ -48,6 +50,7 @@ export function AgentScreen() {
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   useQueue((q) => q.rev); // the queued strip follows the queue
   // what's in the composer now, for a send that finishes after more was typed
   const textRef = useRef(text);
@@ -66,7 +69,7 @@ export function AgentScreen() {
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   const sessionKey = `${machine}/${address}`;
   // this conversation is on screen while it's in front: its notifications go, and none are posted for it meanwhile
-  useFocusEffect(useCallback(() => { viewing.set(sessionKey); return () => { if (viewing.get() === sessionKey) viewing.set(null); }; }, [sessionKey]));
+  useFocusEffect(useCallback(() => { viewing.set(sessionKey); useUi.getState().select(sessionKey); return () => { if (viewing.get() === sessionKey) viewing.set(null); }; }, [sessionKey]));
   const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
   const pasted = useAttachments((s) => s.paste[sessionKey]);
   useEffect(() => {
@@ -149,6 +152,7 @@ export function AgentScreen() {
   };
 
   return (
+    <AgentDrawer enabled={mode !== "terminal"}>
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
@@ -201,20 +205,37 @@ export function AgentScreen() {
         </View>
       )}
       {more && (
-        <Modal transparent animationType="fade" onRequestClose={() => setMore(false)} statusBarTranslucent>
-          <Pressable style={{ flex: 1 }} onPress={() => setMore(false)} accessibilityLabel="Close" />
+        <Modal transparent animationType="fade" onRequestClose={() => { setMore(false); setRenaming(null); }} statusBarTranslucent>
+          <Pressable style={{ flex: 1 }} onPress={() => { setMore(false); setRenaming(null); }} accessibilityLabel="Close" />
           <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="More">
-            {([["files", "files", "Files"], ["changes", "file-text", "Changes"], ["pr", "git-pull-request", "Pull request"]] as const).map(([tab, icon, label]) => (
-              <Pressable key={tab} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}
-                onPress={() => { setMore(false); router.push({ pathname: "/files", params: { machine, address, tab } }); }}>
-                <Icon name={icon} size={18} color={t.c.foreground} />
-                <Text style={{ color: t.c.foreground, fontSize: 15 }}>{label}</Text>
-              </Pressable>
-            ))}
+            {renaming != null ? (
+              <View style={styles.rename}>
+                <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus selectTextOnFocus style={[styles.renameInput, { color: t.c.foreground, borderColor: t.c.border }]} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Save name" onPress={async () => { const name = renaming; setRenaming(null); setMore(false); await renameAgent(machine, address, name); }} style={[styles.save, { backgroundColor: t.c.accent }]}>
+                  <Text style={{ color: t.c.onAccent, fontWeight: "600" }}>Save</Text>
+                </Pressable>
+              </View>
+            ) : (
+              // its own pages, then what a long press on the home screen offers (core/model/agent-menu.js)
+              [([["files", "files", "Files"], ["changes", "file-text", "Changes"], ["pr", "git-pull-request", "Pull request"]] as const).map(([tab, icon, label]) => ({
+                id: tab, icon, label, danger: false, onPress: () => { setMore(false); router.push({ pathname: "/files", params: { machine, address, tab } }); },
+              })), ...agentMenu(machine, address, term, { inChat: true, done: () => setMore(false), rename: setRenaming, closed: () => { setMore(false); router.back(); } })]
+                .map((g, i) => (
+                  <View key={i} style={i > 0 ? [styles.menuGroup, { borderTopColor: t.c.border }] : undefined}>
+                    {g.map((r) => (
+                      <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]} onPress={r.onPress}>
+                        <Icon name={r.icon} size={18} color={r.danger ? t.c.blocked : t.c.foreground} />
+                        <Text style={{ color: r.danger ? t.c.blocked : t.c.foreground, fontSize: 15 }}>{r.label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))
+            )}
           </View>
         </Modal>
       )}
     </KeyboardAvoidingView>
+    </AgentDrawer>
   );
 }
 
@@ -245,6 +266,10 @@ const styles = StyleSheet.create({
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
+  menuGroup: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4, paddingTop: 4 },
+  rename: { flexDirection: "row", gap: 8, padding: 10, width: 280 },
+  renameInput: { flex: 1, height: 42, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12 },
+  save: { height: 42, paddingHorizontal: 14, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   // inside the box, above the text: rows inset like its buttons, rounded to sit inside its corners
   queued: { gap: 6, paddingBottom: 8 },
   queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 18 },

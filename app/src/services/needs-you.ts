@@ -48,7 +48,7 @@ export function transition(before: string | undefined, after: string | undefined
 /**
  * Posts and clears notifications as agents change state, whenever the person isn't looking at that agent's conversation
  * (the app in the background, or open on another screen); answers Yes / No from them through the same path as the in-app
- * card. Opening a conversation clears its notifications.
+ * card. Opening a conversation clears its notifications. Only main sessions notify when they finish (a sub-session reports to its parent); any session that needs the person does.
  */
 export class Notifier {
   private last = new Map<string, string | undefined>();
@@ -79,7 +79,8 @@ export class Notifier {
         const name = machines.find((x) => x.id === mid)?.name ?? mid;
         if (change === "blocked" && away && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
         else if (change === "unblocked") this.clear(`needs:${key}`);
-        else if (change === "done" && away && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
+        // a sub-session's finishing tells the agent that started it, not the person; its questions still need them
+        else if (change === "done" && away && !t?.parent && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
       }
     }
   }

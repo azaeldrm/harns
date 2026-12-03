@@ -69,4 +69,13 @@ describe("done notifications (settings.notifyDone)", () => {
     expect(HarnsSsh.clearNotification).toHaveBeenCalledWith("needs:m1/t4");
     setApp("active");
   });
+  it("sub-sessions don't notify when they finish (they report to the agent that started them), but do when they need you", async () => {
+    setApp("background");
+    const sub = (s: string) => useTerminals.getState().set("m1", { seq: Date.now(), terminals: { s1: { address: "s1", parent: "t1", labels: { "harns.title": "Helper" }, cwd: "/w", status: { state: s } } } } as never);
+    sub("working"); sub("done");
+    sub("working"); sub("blocked");
+    await new Promise((r) => setTimeout(r, 20));
+    expect((HarnsSsh.notify as jest.Mock).mock.calls.filter((c) => String(c[0]).endsWith("m1/s1")).map((c) => c[0])).toEqual(["needs:m1/s1"]);
+    setApp("active");
+  });
 });
