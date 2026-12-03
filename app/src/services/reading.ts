@@ -10,7 +10,7 @@ type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<
 export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
 
 /** Programs whose sessions harns reads (the readers in core/readers); the rest show their terminal only. */
-export const READ = new Set(["claude-code", "codex", "pi", "opencode"]);
+export const READ = new Set(["claude-code", "codex", "pi", "opencode", "hermes"]);
 /** How often the session on screen is read again (agent-chat's cadence). */
 export const ON_SCREEN_MS = 1500;
 

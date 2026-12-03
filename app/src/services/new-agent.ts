@@ -1,10 +1,13 @@
 import { PROGRAMS } from "@harns/core/model/agents.js";
 import { startIn } from "./launch";
+import { HARNESSES } from "./send";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes"] as const;
 export type Startable = (typeof STARTABLE)[number];
 const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes" };
+/** Whether a program works where it's started, so New agent asks for a folder: not Hermes, which works in its own (a container's). */
+export const choosesFolder = (program: Startable) => HARNESSES[program]?.folder !== false;
 /** Programs that take the first message on their command line; the others get it typed once they're up. */
 const MESSAGE_AS_ARGUMENT = new Set<Startable>(["claude-code", "codex"]);
 

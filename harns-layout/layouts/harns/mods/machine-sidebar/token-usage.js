@@ -1,14 +1,15 @@
 /**
  * Reads, on one machine, the tokens every harness spent over the last days, from the logs they keep: Claude Code's
  * projects (each reply's usage, once per message and request), Codex's sessions (the growth of each log's running
- * total), OpenCode's database and Pi's sessions. Prints `{harness: {slot: [fresh, cached]}}`, slots as epoch seconds
+ * total), OpenCode's database, Pi's sessions and Hermes's databases (each session's per-model totals, counted when last
+ * used: Hermes keeps no per-call numbers). Prints `{harness: {slot: [fresh, cached]}}`, slots as epoch seconds
  * at the start of each quarter hour, so the app can split them into days wherever it runs, half-hour time zones too.
  * Fresh is input, output and cache writes; cached is what was read from the cache. A
  * file read once is kept in ~/.cache/harns/token-usage.json with its size and time, so a later run reads only the
  * logs that changed.
  */
 export const TOKEN_PROBE = String.raw`
-import glob, json, os, sqlite3, sys, time
+import glob, json, os, sqlite3, subprocess, sys, time
 from datetime import datetime
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 14
 HOME = os.path.expanduser("~")
@@ -87,6 +88,39 @@ def opencode():
         slot[0] += num(tok.get("input")) + num(tok.get("output")) + num(tok.get("reasoning")) + num(cache.get("write"))
         slot[1] += num(cache.get("read"))
     return out
+def hermes_homes():
+    found = [os.environ.get("HERMES_HOME"), os.path.join(HOME, ".hermes")]
+    if not any(p and os.path.exists(os.path.join(p, "state.db")) for p in found):
+        try:
+            listed = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Image}}"], capture_output=True, text=True, timeout=4).stdout
+            for line in listed.splitlines():
+                name, _, image = line.partition("\t")
+                if "hermes" not in (name + image).lower(): continue
+                shown = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}\t{{json .Mounts}}", name], capture_output=True, text=True, timeout=4).stdout
+                env_text, _, mounts_text = shown.strip().partition("\t")
+                env = dict(e.split("=", 1) for e in json.loads(env_text or "[]") if "=" in e)
+                inside = env.get("HERMES_HOME") or os.path.join(env.get("HOME") or "/root", ".hermes")
+                for m in sorted(json.loads(mounts_text or "[]"), key=lambda m: -len(m.get("Destination") or "")):
+                    dest = (m.get("Destination") or "").rstrip("/")
+                    if dest and (inside == dest or inside.startswith(dest + "/")):
+                        found.append((m.get("Source") or "") + inside[len(dest):])
+                        break
+        except (OSError, subprocess.SubprocessError, ValueError): pass
+    return [p for p in dict.fromkeys(found) if p and os.path.exists(os.path.join(p, "state.db"))]
+def hermes():
+    out = {}
+    for home in hermes_homes():
+        try:
+            con = sqlite3.connect("file:" + os.path.join(home, "state.db").replace("\\", "/") + "?mode=ro", uri=True, timeout=2)
+            rows = con.execute("select last_seen, input_tokens, output_tokens, reasoning_tokens, cache_write_tokens, cache_read_tokens from session_model_usage where last_seen >= ?", (SINCE,)).fetchall()
+        except sqlite3.Error: continue
+        for seen, inp, outp, reasoning, write, read in rows:
+            h = hour(seen)
+            if h is None: continue
+            slot = out.setdefault(str(h), [0, 0])
+            slot[0] += num(inp) + num(outp) + num(reasoning) + num(write)
+            slot[1] += num(read)
+    return out
 try:
     with open(CACHE, encoding="utf-8") as f: cache = json.load(f)
     if cache.get("v") != 2: raise ValueError
@@ -104,7 +138,7 @@ def read(path, parse):
     return seen["rows"]
 claude_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 codex_dir = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}}
+result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes()}
 def add(name, h, fresh, cached):
     slot = result[name].setdefault(str(h), [0, 0]); slot[0] += fresh; slot[1] += cached
 replies = {}
@@ -133,6 +167,7 @@ export const HARNESSES = [
   { id: 'codex', name: 'Codex', color: '#8b9cf7' },
   { id: 'opencode', name: 'OpenCode', color: '#6cc4a1' },
   { id: 'pi', name: 'Pi', color: '#d4b85c' },
+  { id: 'hermes', name: 'Hermes', color: '#c9a6f0' },
 ];
 
 /**

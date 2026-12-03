@@ -22,8 +22,9 @@ def log(path, lines, age):
 
 def listing(home, limit=60, since=0, raw=False):
     """What past_sessions.py prints with `home` as the home folder, sessions as (harness, id, title, cwd)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME")}
-    env.update({"HOME": home, "USERPROFILE": home, "XDG_DATA_HOME": os.path.join(home, "data")})
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "HERMES_HOME")}
+    # no docker either: this machine's own Hermes containers aren't the test's
+    env.update({"HOME": home, "USERPROFILE": home, "XDG_DATA_HOME": os.path.join(home, "data"), "PATH": os.path.join(home, "no-bin")})
     out = subprocess.run([sys.executable, "-I", LISTER, str(limit), str(since)], capture_output=True, text=True, env=env).stdout
     return json.loads(out) if raw else [(s["a"], s["id"], s["title"], s["cwd"]) for s in json.loads(out)]
 
@@ -83,6 +84,26 @@ with tempfile.TemporaryDirectory() as home:
           [(None, ["at", "path"])])
     check("and those written since are read whole", [s["id"] for s in again if s["at"] >= since], ["c1", "c2", "x1"])
     check("at most as many as asked", [(a, i) for a, i, _, _ in listing(home, 2)], [("claude", "c1"), ("claude", "c2")])
+
+with tempfile.TemporaryDirectory() as home:
+    os.makedirs(os.path.join(home, ".hermes"))
+    con = sqlite3.connect(os.path.join(home, ".hermes", "state.db"))
+    con.execute("create table sessions (id text, source text, parent_session_id text, started_at real, ended_at real, last_activity_at real, title text, message_count integer)")
+    con.execute("create table messages (id integer primary key, session_id text, role text, content text)")
+    now = time.time()
+    for row in [("h1", "local", None, now - 900, None, now - 60, "Rotate the backups", 4),
+                ("h2", "tui", None, now - 800, now - 100, None, None, 2),
+                ("h3", "telegram", None, now - 700, None, now - 30, "A Telegram chat", 9),
+                ("h4", "local", "h1", now - 600, None, now - 20, "A sub-session", 3),
+                ("h5", "local", None, now - 500, None, now - 10, None, 0)]:
+        con.execute("insert into sessions values (?, ?, ?, ?, ?, ?, ?, ?)", row)
+    con.execute("insert into messages (session_id, role, content) values ('h2', 'user', ?)", ('<hc from="homelab/t9">Check the  disk</hc>',))
+    con.commit(); con.close()
+    got = listing(home)
+    check("Hermes: its terminal sessions, not its gateway's, sub-sessions' or empty ones, the last active first",
+          [(a, i) for a, i, _, _ in got], [("hermes", "h1"), ("hermes", "h2")])
+    check("Hermes: its title, else the first message without hc's wrapper; reopened from the home folder",
+          [(t, c) for _, _, t, c in got], [("Rotate the backups", "~"), ("Check the disk", "~")])
 
 with tempfile.TemporaryDirectory() as home:
     check("a machine without any harness lists nothing", listing(home), [])

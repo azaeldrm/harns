@@ -162,7 +162,7 @@ export function AgentScreen() {
       </View>
       <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
         <Chip icon="server" label={m.name} a11y={`machine ${m.name}`} />
-        <Chip icon="folder" label={v.folder} shrink />
+        {HARNESSES[program ?? ""]?.folder !== false && <Chip icon="folder" label={v.folder} shrink />}
         {state === "blocked" && <Chip label="Needs you" tone="needs" />}
         <View style={{ flex: 1 }} />
         {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}

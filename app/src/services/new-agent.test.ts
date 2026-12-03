@@ -1,9 +1,13 @@
-import { folderOptions, installedPrograms, spaceFor, startArgv, startAgent } from "./new-agent";
+import { choosesFolder, folderOptions, installedPrograms, spaceFor, startArgv, startAgent } from "./new-agent";
 
 describe("new agent", () => {
   it("folders: deduplicated, most recent first, ~ last", () => {
     const terms = [{ cwd: "/srv/code/murmur", created_ms: 10 }, { foreground: { cwd: "/srv/homelab/docker" }, created_ms: 30 }, { cwd: "/srv/code/murmur", created_ms: 20 }];
     expect(folderOptions(terms, [{ cwd: "/srv/code/harns", at: 25 }])).toEqual(["/srv/homelab/docker", "/srv/code/harns", "/srv/code/murmur", "~"]);
+  });
+  it("Hermes works in its own folder (a container's), so no folder is asked for; the others work where they start", () => {
+    expect(choosesFolder("hermes")).toBe(false);
+    expect(["claude-code", "codex", "pi", "opencode"].map((p) => choosesFolder(p as any))).toEqual([true, true, true, true]);
   });
   it("installed programs from `command -v`; missing ones are absent", () => {
     expect([...installedPrograms("claude\npi\n")]).toEqual(["claude-code", "pi"]);

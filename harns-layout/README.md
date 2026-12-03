@@ -35,7 +35,7 @@ switch an agent's tab between Chat and Terminal.
 **Home.** The logo's house button (and the tab bar's +) opens Home: type the first message, pick the machine, folder
 and agent, and it starts there, the agent naming its own tab.
 
-**Past sessions.** Under the machines, a folded list of every machine's closed Claude Code, Codex, Pi and OpenCode
+**Past sessions.** Under the machines, a folded list of every machine's closed Claude Code, Codex, Pi, OpenCode and Hermes
 sessions, newest first, each tagged with its machine and folder, searchable; a click reopens one where it ran.
 Sessions an agent started through `hc` fold under the one that started them.
 

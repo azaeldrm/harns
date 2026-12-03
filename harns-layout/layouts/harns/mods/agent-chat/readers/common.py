@@ -300,6 +300,18 @@ def iso_ms(s):
 
 READERS = {}
 DAEMONS = {}
+# A harness's folders found when read rather than fixed (Hermes's home: $HERMES_HOME, ~/.hermes or a container's):
+# `{name}/rest` in a harness's folder list stands for rest under each folder ROOT_VARS[name]() gives.
+ROOT_VARS = {}
+
+def user_roots(paths):
+    """A harness's personal folders as paths here: `~` expanded, `{name}` replaced by each folder ROOT_VARS gives for it."""
+    roots = []
+    for r in paths or []:
+        m = re.match(r"^\{(\w+)\}(.*)$", r)
+        if not m: roots.append(os.path.expanduser(r)); continue
+        for base in (ROOT_VARS[m.group(1)]() if m.group(1) in ROOT_VARS else []): roots.append(base + m.group(2))
+    return roots
 
 def daemon_run(text):
     """One request to the agent's daemon (DAEMONS[A.app], by the request's op), its answer printed as a DAEMON line."""
