@@ -1,7 +1,7 @@
-import { createContext, memo, useContext, useMemo, useState } from "react";
+import { cloneElement, createContext, memo, useContext, useMemo, useState } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import Markdown, { MarkdownIt } from "react-native-markdown-display";
+import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
 import { fileLinks, linkTarget, splitUrls } from "./links";
 import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { tokens } from "@harns/core/model/chat/runs-with.js";
@@ -17,6 +17,18 @@ import { router } from "expo-router";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
+
+/**
+ * The renderer's own rules, with the text that holds a block's words (paragraphs, headings, list items and table cells
+ * through their textgroup, and code blocks) selectable, so a long press selects and copies a reply as it does the
+ * person's own message.
+ */
+const selectable = (rule?: (...a: any[]) => any) => (...a: any[]) => cloneElement(rule!(...a), { selectable: true });
+export const SELECTABLE_RULES = {
+  textgroup: selectable(renderRules.textgroup),
+  code_block: selectable(renderRules.code_block),
+  fence: selectable(renderRules.fence),
+};
 
 /** Opens a link from chat: a web address in the browser, a file in Files (`onFile`); returns false (handled here). */
 export function openLink(url: string, onFile?: (path: string) => void): boolean {
@@ -202,7 +214,7 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
   const files = linkedFiles(text);
   return (
     <View style={styles.assistant}>
-      <Markdown style={md as never} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>
+      <Markdown style={md as never} rules={SELECTABLE_RULES} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>
       {files.length > 0 && (
         <View style={styles.files}>
           {files.map((f) => (
