@@ -6,7 +6,7 @@ newest time the sidebar already has from this machine: a log last written before
 the sidebar to fill in from what it kept, so a refresh reads only the logs written since."""
 
 import glob, json, os, re, sqlite3, subprocess, sys
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from datetime import datetime
 
 HOME = os.path.expanduser("~")
@@ -192,6 +192,45 @@ def hermes(limit):
     return out
 
 
+def agy(limit):
+    """agy's (Antigravity CLI's) conversations from its summaries, newest first, without sub-conversations: the folder
+    from the summary or its prompt history, the title from the summary or its first prompt. The path is its log, as the
+    session reader gives it."""
+    root = os.path.join(HOME, ".gemini", "antigravity-cli")
+    where, out = {}, []
+    try:
+        with open(os.path.join(root, "history.jsonl"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try: o = json.loads(line)
+                except ValueError: continue
+                if isinstance(o, dict) and isinstance(o.get("conversationId"), str) and isinstance(o.get("workspace"), str):
+                    where.setdefault(o["conversationId"], o["workspace"])
+    except OSError: pass
+    stamp = lambda t: datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", str(t)).replace(" ", "T")).timestamp()
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(root, "conversation_summaries.db").replace("\\", "/"), safe="/:"), uri=True, timeout=2)
+        rows = con.execute("select conversation_id, title, last_modified_time, workspace_uris from conversation_summaries where step_count > 0 and conversation_id"
+                           " not in (select conversation_id from conversation_parents) order by last_modified_time desc limit ?", (limit,)).fetchall()
+    except sqlite3.Error: return out
+    for cid, title, changed, uris in rows:
+        log = os.path.join(root, "brain", cid, ".system_generated", "logs", "transcript_full.jsonl")
+        try:
+            with open(log, encoding="utf-8", errors="replace") as f: first = json.loads(f.readline())
+        except (OSError, ValueError): continue
+        if not isinstance(first, dict): continue
+        try: uri = next((u for u in json.loads(uris) if isinstance(u, str)), "")
+        except (ValueError, TypeError): uri = ""
+        if not title and first.get("type") == "USER_INPUT":
+            m = re.search(r"(?s)<USER_REQUEST>\s*(.*)\s*</USER_REQUEST>", str(first.get("content") or ""))
+            title = re.sub(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', r"\1", m.group(1).strip()) if m else None
+        try: at, start = stamp(changed), stamp(str(first.get("created_at") or changed).replace("Z", "+00:00"))
+        except ValueError: continue
+        # a file URI as a path for this system (file:///C:/x as C:/x on Windows)
+        cwd = unquote(uri[7:]) if uri.startswith("file://") else where.get(cid, "~")
+        if re.match(r"^/[A-Za-z]:", cwd): cwd = cwd[1:]
+        if title: out.append({"a": "agy", "id": cid, "title": clean(title), "cwd": cwd, "start": int(start * 1000), "at": int(at * 1000), "path": log})
+    return out
+
 def codex_names(root):
     """The names Codex gave its sessions, by id, from its index (the last name each got)."""
     names = {}
@@ -240,7 +279,7 @@ def main(limit, since):
             item.update({"at": ms, "path": path})
             out.append(item)
     shown = []
-    for item in sorted(out + opencode(limit) + hermes(limit), key=lambda x: x["at"], reverse=True):
+    for item in sorted(out + opencode(limit) + hermes(limit) + agy(limit), key=lambda x: x["at"], reverse=True):
         if full(shown): break
         shown.append(item)
     sys.stdout.write(json.dumps(shown, ensure_ascii=True))

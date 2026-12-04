@@ -72,7 +72,7 @@ export default function Gallery({ load }: { load?: boolean }) {
       </View>
       <Composer text={text} onChangeText={setText} onSend={() => {}} onAttach={() => {}} />
       {h("Programs")}
-      <View style={styles.row}>{(["claude-code", "codex", "pi", "hermes", "opencode", "cursor"] as const).map((p) => <ProgramLogo key={p} program={p} size={22} />)}</View>
+      <View style={styles.row}>{(["claude-code", "codex", "pi", "hermes", "antigravity", "opencode", "cursor"] as const).map((p) => <ProgramLogo key={p} program={p} size={22} />)}</View>
       {h("Orbs, spinner")}
       <View style={styles.row}>{STATES.map((s) => <View key={s} style={styles.orbCell}><Orb state={s} size={s === "shaping" ? 64 : 36} /><Text style={{ color: t.c.idle, fontSize: 10 }}>{s}</Text></View>)}<Spinner size={28} /></View>
       {h("Icons")}
