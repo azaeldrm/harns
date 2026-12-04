@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
@@ -115,14 +115,8 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
           <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>Runs on the phone: what you say never leaves it. Downloads on Wi-Fi unless you choose mobile data.</Text>
         </View>
       ) : null}
-      {/* BENCHMARK: once the model's here, the voice benchmark (VoiceBenchmarkScreen) */}
-      {model?.status === "ready" ? (
-        <Pressable onPress={() => router.push("/voice-benchmark")} accessibilityRole="button" accessibilityLabel="Voice benchmark">
-          <Row label="Voice benchmark" hint="A benchmark: times each way Whisper can run on this phone, with results to copy">
-            <Text style={{ color: t.c.accent, fontSize: 13.5 }}>Open</Text>
-          </Row>
-        </Pressable>
-      ) : null}
+      {/* BENCHMARK: the voice benchmark (VoiceBenchmarkScreen, route /voice-benchmark) is kept in the code but has no way in
+          from here any more; it goes with the benchmark engines later (backlog Story 2b). */}
     </>
   );
 }
