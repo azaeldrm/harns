@@ -5,6 +5,7 @@
  * that configuration becomes the default and this file goes.
  */
 import type { BenchOutcome, BenchSpec } from "harns-voice";
+import type { Backing } from "@/storage/backing";
 
 /** A configuration: what the native side runs, its label, or why it can't run at all in this build. */
 export type BenchConfig = BenchSpec & { label: string; unavailable?: string };
@@ -139,6 +140,59 @@ export function resultsText(rows: BenchRow[], about: { phone?: string; build?: s
   return [...head, ...lines].join("\n");
 }
 
+/** Where finished rows are kept (MMKV), so a run after a crash or a stop only runs what's missing. */
+export const KEPT_KEY = "voice-bench.rows";
+
+/** The rows kept from earlier runs, by configuration id: only finished ones, re-attached to today's configurations
+ * (a configuration no longer in the list is dropped). */
+export function loadKept(store: Backing, configs: BenchConfig[] = BENCH_CONFIGS): Record<string, BenchRow> {
+  let saved: unknown;
+  try { saved = JSON.parse(store.getString(KEPT_KEY) ?? "{}"); } catch { return {}; }
+  const kept: Record<string, BenchRow> = {};
+  if (!saved || typeof saved !== "object") return kept;
+  for (const c of configs) {
+    const r = (saved as Record<string, any>)[c.id];
+    if (r && r.ok === true && Array.isArray(r.runsMs)) kept[c.id] = { ...r, config: c };
+  }
+  return kept;
+}
+
+/** Keeps one finished row (rows that didn't run aren't kept: the next run tries them). */
+export function keepRow(store: Backing, row: BenchRow) {
+  if (!row.ok) return;
+  let saved: Record<string, unknown> = {};
+  try { saved = JSON.parse(store.getString(KEPT_KEY) ?? "{}") ?? {}; } catch { /* start over */ }
+  const { config, ...rest } = row;
+  saved[config.id] = rest;
+  store.set(KEPT_KEY, JSON.stringify(saved));
+}
+
+export function forgetKept(store: Backing) { store.remove(KEPT_KEY); store.set(SEEDED_KEY, "1"); }
+
+const SEEDED_KEY = "voice-bench.seeded";
+const HEARD = "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.";
+/** The first run on the owner's S24 Ultra (b9cdf9b, 2026-12-04), read off its screenshot: it ended before rows were
+ * kept, so these stand in for them once (each with its median as its only run). */
+const EARLIER: [id: string, loadMs: number, medianMs: number, encodeMs: number, decodeMs: number][] = [
+  ["cpu-q5_k_m-6t", 53, 58906, 55763, 3316],
+  ["cpu-q5_k_m-4t", 57, 39720, 38093, 1488],
+  ["cpu-q5_k_m-8t", 60, 24699, 23417, 1412],
+  ["i8mm-q5_k_m-6t", 61, 25076, 23250, 1074],
+  ["cpu-q8_0-6t", 59, 15862, 15183, 641],
+];
+
+/** Keeps the first run's rows once, unless rows are kept already or the owner started over. */
+export function seedEarlier(store: Backing, configs: BenchConfig[] = BENCH_CONFIGS) {
+  if (store.getString(SEEDED_KEY) || store.getString(KEPT_KEY)) return;
+  for (const [id, loadMs, medianMs, encodeMs, decodeMs] of EARLIER) {
+    const config = configs.find((c) => c.id === id);
+    if (!config) continue;
+    keepRow(store, { config, ok: true, loadMs, medianMs, rtf: realTimeFactor(medianMs, 11_000), encodeMs, decodeMs, runsMs: [medianMs],
+      text: HEARD, wer: 0, device: "CPU (earlier run)", splits: "" });
+  }
+  store.set(SEEDED_KEY, "1");
+}
+
 type BenchNative = {
   benchmarkRun(spec: BenchSpec, warmups: number, runs: number): Promise<BenchOutcome>;
   benchmarkCrashed(): string[];
@@ -146,12 +200,12 @@ type BenchNative = {
 
 /**
  * Runs `configs` one after another through `native` and tells `onRow` each row as it's done (`onStart` before each).
- * Configurations this build can't run, and those that took the app down last time, become rows without running.
- * Stops between configurations once `stopped()` says so.
+ * Configurations this build can't run, and those that took the app down last time, become rows without running; those
+ * in `kept` (finished in an earlier run) come back as they were. Stops between configurations once `stopped()` says so.
  */
 export async function runBenchmark(o: {
   native: BenchNative; configs?: BenchConfig[]; onStart?: (c: BenchConfig, index: number, total: number) => void;
-  onRow: (row: BenchRow) => void; stopped?: () => boolean;
+  onRow: (row: BenchRow) => void; stopped?: () => boolean; kept?: Record<string, BenchRow>;
 }): Promise<BenchRow[]> {
   const configs = o.configs ?? BENCH_CONFIGS;
   let crashed: string[] = [];
@@ -160,7 +214,8 @@ export async function runBenchmark(o: {
   for (const [i, c] of configs.entries()) {
     if (o.stopped?.()) break;
     let row: BenchRow;
-    if (c.unavailable) row = { config: c, ok: false, reason: c.unavailable };
+    if (o.kept?.[c.id]) row = o.kept[c.id];
+    else if (c.unavailable) row = { config: c, ok: false, reason: c.unavailable };
     else if (crashed.includes(c.id)) row = { config: c, ok: false, reason: "the app closed while it ran last time (skipped; Retry skipped runs it again)" };
     else {
       o.onStart?.(c, i, configs.length);

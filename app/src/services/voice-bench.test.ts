@@ -1,6 +1,6 @@
 import {
   BENCH_CONFIGS, BENCH_REFERENCE, RUNS, WARMUPS, cpuFallback, median, realTimeFactor, resultsText, rowCells, runBenchmark,
-  toRow, whereLine, wordErrorRate, type BenchConfig,
+  toRow, whereLine, wordErrorRate, type BenchConfig, keepRow, loadKept, forgetKept, seedEarlier,
 } from "./voice-bench";
 
 const done = (o: object = {}) => ({
@@ -133,5 +133,33 @@ describe("running", () => {
     const native = { benchmarkRun: jest.fn(async () => { stop = true; return done(); }), benchmarkCrashed: () => [] };
     const rows = await runBenchmark({ native, configs, onRow: () => {}, stopped: () => stop });
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("kept rows", () => {
+  const memory = () => { const m = new Map<string, string>(); return { getString: (k: string) => m.get(k), set: (k: string, v: string) => void m.set(k, v), remove: (k: string) => void m.delete(k) }; };
+  const done = (id: string) => ({ ok: true as const, loadMs: 50, runsMs: [100, 110, 120], encodeMs: [90], decodeMs: [10], text: BENCH_REFERENCE, device: "CPU", splits: "", status: "ok", audioMs: 11_000, id });
+
+  it("a finished row is kept, a failed one isn't, and a run after a crash only runs what's missing", async () => {
+    const store = memory();
+    const [a, b] = BENCH_CONFIGS;
+    keepRow(store, toRow(a, done(a.id)));
+    keepRow(store, { config: b, ok: false, reason: "boom" });
+    expect(Object.keys(loadKept(store))).toEqual([a.id]);
+    const benchmarkRun = jest.fn(async (spec: { id: string }) => done(spec.id));
+    const rows = await runBenchmark({ native: { benchmarkRun, benchmarkCrashed: () => [] }, configs: [a, b], kept: loadKept(store), onRow: () => {} });
+    expect(benchmarkRun.mock.calls.map(([s]) => s.id)).toEqual([b.id]);
+    expect(rows.map((r) => r.config.id)).toEqual([a.id, b.id]);
+  });
+
+  it("the first run's rows stand in once; starting over forgets them for good", () => {
+    const store = memory();
+    seedEarlier(store);
+    const kept = loadKept(store);
+    expect(Object.keys(kept)).toEqual(["cpu-q5_k_m-6t", "cpu-q5_k_m-4t", "cpu-q5_k_m-8t", "i8mm-q5_k_m-6t", "cpu-q8_0-6t"]);
+    expect(kept["cpu-q8_0-6t"]).toMatchObject({ ok: true, medianMs: 15862, wer: 0 });
+    forgetKept(store);
+    seedEarlier(store);
+    expect(loadKept(store)).toEqual({});
   });
 });

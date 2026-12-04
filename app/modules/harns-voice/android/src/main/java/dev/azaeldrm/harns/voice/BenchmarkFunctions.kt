@@ -44,7 +44,7 @@ internal class Benchmark(private val context: () -> Context, private val mainMod
   fun delete() = stores.values.forEach { it.delete(context()) }
 
   private fun model(id: String): File? = when (id) {
-    "q5_k_m" -> mainModel()
+    "q8_0" -> mainModel()
     else -> stores[id]?.verified(context())
   }
 
