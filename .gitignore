@@ -30,3 +30,6 @@ app/expo-env.d.ts
 app/modules/*/jvm/.gradle/
 app/modules/*/jvm/build/
 app/modules/*/jvm/.kotlin/
+
+# ─── Knowledge Base link (the Obsidian vault) ───
+.kb
