@@ -70,7 +70,11 @@
       "/node_modules/",
       "\\.integration\\.test\\.",
       "/e2e/",
-      "/scripts/"
+      "/scripts/",
+      "/\\.cxx/"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/modules/[^/]+/android/(\\.cxx|build)/"
     ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",

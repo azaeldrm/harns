@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+import { Linking, PermissionsAndroid } from "react-native";
+import type { ModelState, VoiceErrorCode } from "harns-voice";
+
 // loaded when first used, so the composer (which only needs withSaid) never fails on a build without the module
 const native = (): typeof import("harns-voice").HarnsVoice => require("harns-voice").HarnsVoice;
 
@@ -24,4 +28,209 @@ export async function dictate(): Promise<string | null> {
 /** The box's text with what was said added: alone in an empty box, else after what's there with a space. */
 export function withSaid(text: string, said: string): string {
   return !text ? said : /\s$/.test(text) ? text + said : `${text} ${said}`;
+}
+
+// ─── Which engine ───
+
+/** The speech model's state, or null on a build without the module. */
+export function modelState(): ModelState | null {
+  try { return native().modelState(); } catch { return null; }
+}
+
+/**
+ * Who turns speech into text when the mic is tapped: "phone" (Whisper on this phone: harns records in the box), "hex"
+ * (the phone's speech app, Hex's voice bar), or null (no mic). Settings' engine is a preference: Hex chosen but not
+ * answering falls back to the phone's model when it's there; the phone chosen without its model uses Hex once the
+ * person said so ("Use Hex" on the error line, `hexMeanwhile`), and until then still records, so the tap says the
+ * model is missing and offers the download.
+ */
+export function chooseEngine(o: { enabled: boolean; prefer: "phone" | "hex"; modelReady: boolean; hex: boolean; hexMeanwhile?: boolean }): "phone" | "hex" | null {
+  if (!o.enabled) return null;
+  if (o.prefer === "hex") return o.hex ? "hex" : o.modelReady ? "phone" : null;
+  if (o.modelReady) return "phone";
+  return o.hex && o.hexMeanwhile ? "hex" : "phone";
+}
+
+/** "Use Hex" on the model-missing line: Hex takes dictation until the model is on the phone (this run of the app). */
+let hexMeanwhile = false;
+const meanwhileFans = new Set<() => void>();
+export function hexForNow(on = true) { hexMeanwhile = on; meanwhileFans.forEach((f) => f()); }
+
+/** The model's state, following its download (onDownload) while mounted. */
+export function useModelState(): ModelState | null {
+  const [state, setState] = useState(modelState);
+  useEffect(() => {
+    let sub: { remove(): void } | null = null;
+    try { sub = native().addListener("onDownload", setState); } catch { /* no module */ }
+    return () => sub?.remove();
+  }, []);
+  return state;
+}
+
+/** The engine for the chat's mic, following Settings, the model and "Use Hex". */
+export function useVoiceEngine(settings: { voiceInput: boolean; voiceEngine: "phone" | "hex" }): "phone" | "hex" | null {
+  const model = useModelState();
+  // a speech app answers here (Hex, or Android's own): asked once per visit to the chat
+  const [hex] = useState(canDictate);
+  const [, bump] = useState(0);
+  useEffect(() => { const f = () => bump((n) => n + 1); meanwhileFans.add(f); return () => { meanwhileFans.delete(f); }; }, []);
+  // no module at all (an older build): no mic of ours
+  if (!model && !hex) return null;
+  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, modelReady: model?.status === "ready", hex, hexMeanwhile });
+}
+
+// ─── Hints: what Whisper should expect to hear ───
+
+/** Whisper's prompt holds 223 tokens (transcribe.cpp); the hints stay well under by a conservative count. */
+export const HINT_BUDGET = 200;
+
+/**
+ * A conservative token count for Whisper's byte-pair tokenizer (it never says less than Whisper would): each run of
+ * letters a token per 3 letters (a capital starts a new run: camelCase splits), each digit and each other symbol one.
+ * Spaces ride on the next word.
+ */
+export function tokensIn(text: string): number {
+  let n = 0;
+  for (const m of text.matchAll(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d|[^\sA-Za-z\d]/g)) n += /^[A-Za-z]/.test(m[0]) ? Math.ceil(m[0].length / 3) : 1;
+  return n;
+}
+
+const STOP = new Set("the and for that this with from have will your you are was were what when where which while would could should there their them then than into about after before because just like only also some more most other been being does done here make made over such very want need sure okay yes not can its it's".split(" "));
+
+/**
+ * Words from the recent conversation that look like names of files, commands, flags or code (`withSaid.ts`, `--build`,
+ * `docker compose`, `AgentScreen`), newest first: what a person dictating to an agent says and Whisper would spell
+ * wrong. Plain English words are left out.
+ */
+export function techWords(texts: string[]): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const text of [...texts].reverse()) {
+    const words = text.match(/[~./\w@:+-]*\w[\w./@:+-]*/g) ?? [];
+    for (let w of [...words].reverse()) {
+      w = w.replace(/^[./:]+|[.:]+$/g, "");
+      if (w.length < 3 || w.length > 40 || /^\d+$/.test(w) || /^https?:/.test(w)) continue;
+      const tech = /[./_@-]/.test(w) || /[a-z][A-Z]/.test(w) || /\d/.test(w) && /[a-z]/i.test(w) || /^[A-Z]{2,}$/.test(w);
+      if (!tech || STOP.has(w.toLowerCase())) continue;
+      // a path counts by its last part (Whisper hears "AgentScreen dot tsx", not the folders)
+      const leaf = w.includes("/") ? w.split("/").filter(Boolean).pop() ?? w : w;
+      const key = leaf.toLowerCase();
+      if (leaf.length < 3 || seen.has(key)) continue;
+      seen.add(key); out.push(leaf);
+    }
+  }
+  return out;
+}
+
+/**
+ * Whisper's prompt for one dictation: names it should expect, most important last (over its budget transcribe.cpp
+ * keeps the end): words from the recent conversation (newest nearest the end), container and project names (`names`: what
+ * the app knows of them, the other agents' folders), the
+ * agent's folder, then the machines. Trimmed to HINT_BUDGET tokens, least important first; control-token text
+ * (`<|…|>`, which Whisper refuses) never gets in. Empty when there's nothing to hint.
+ */
+export function buildHints(o: { machines?: string[]; names?: string[]; folder?: string | null; recent?: string[] }): string {
+  const clean = (s: string) => s.replace(/<\|?|\|?>/g, "").trim();
+  const folder = o.folder ? clean(o.folder).replace(/\/+$/, "") : "";
+  const leaf = folder.split("/").filter(Boolean).pop() ?? "";
+  // most important first; reversed at the end so it's last in the prompt
+  const ranked = [
+    ...(o.machines ?? []), leaf, ...(o.names ?? []), ...techWords(o.recent ?? []),
+  ].map(clean).filter(Boolean);
+  const seen = new Set<string>(), kept: string[] = [];
+  let used = 0;
+  for (const word of ranked) {
+    const key = word.toLowerCase();
+    if (seen.has(key)) continue;
+    const cost = tokensIn(word) + 1; // and its comma
+    if (used + cost > HINT_BUDGET) continue;
+    seen.add(key); kept.push(word); used += cost;
+  }
+  return kept.reverse().join(", ");
+}
+
+/** What the conversation's recent rows say, for techWords: the last messages' text and the tools' targets. */
+export function recentTexts(messages: any[], last = 16): string[] {
+  const out: string[] = [];
+  for (const m of messages.slice(-last)) {
+    if (typeof m?.text === "string") out.push(m.text.slice(-2000));
+    for (const c of m?.calls ?? []) if (typeof c?.d === "string") out.push(c.d);
+  }
+  return out;
+}
+
+// ─── Recording in the box ───
+
+/** A failed dictation's line for the chat's error line, and what it offers. */
+export class VoiceError extends Error {
+  constructor(readonly code: VoiceErrorCode, message: string) { super(message); }
+}
+
+/** The line each failure shows (the chat's error line). */
+export const VOICE_LINES: Record<VoiceErrorCode, string> = {
+  permission: "harns may not use the microphone.",
+  noModel: "The speech model isn't on this phone yet.",
+  mic: "The microphone is unavailable. Try again.",
+  silent: "Nothing heard.",
+  muted: "The phone muted the microphone.",
+  memory: "Not enough memory for the speech model. Close other apps and try again.",
+  load: "The speech model couldn't load. Delete it in Settings › Voice input and download it again.",
+  failed: "Transcription failed. Try again.",
+  file: "Transcription failed. Try again.",
+};
+
+const voiceError = (e: unknown): VoiceError => {
+  const code = (e as { code?: string })?.code as VoiceErrorCode | undefined;
+  return code && code in VOICE_LINES ? new VoiceError(code, VOICE_LINES[code]) : new VoiceError("failed", VOICE_LINES.failed);
+};
+
+/** The box's side of on-phone dictation (Composer): start recording, stop (to text) or cancel, and the level. */
+export type Recording = {
+  start(): Promise<void>;
+  /** What Whisper heard, or null when cancelled meanwhile; throws a VoiceError. */
+  stop(): Promise<string | null>;
+  cancel(): void;
+  /** The level (0..1) and the time recorded (ms), ~20 times a second; returns the unsubscribe. */
+  onLevel(fn: (level: number, ms: number) => void): () => void;
+};
+
+/** Asks for the microphone (Android's prompt the first time; after "Don't allow" twice, Android answers by itself). */
+async function microphone(): Promise<boolean> {
+  const perm = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
+  if (await PermissionsAndroid.check(perm)) return true;
+  return (await PermissionsAndroid.request(perm)) === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+/** On-phone dictation, `hints()` read when recording stops (the conversation may have moved on meanwhile). */
+export function phoneRecording(hints: () => string): Recording {
+  return {
+    async start() {
+      if (!(await microphone())) throw new VoiceError("permission", VOICE_LINES.permission);
+      try { await native().start(); } catch (e) { throw voiceError(e); }
+    },
+    async stop() {
+      try {
+        const said = await native().stop(hints() || null);
+        if (said == null) return null;
+        if (!said.trim()) throw new VoiceError("silent", VOICE_LINES.silent);
+        return said.trim();
+      } catch (e) { throw e instanceof VoiceError ? e : voiceError(e); }
+    },
+    cancel() { try { native().cancel(); } catch { /* nothing recording */ } },
+    onLevel(fn) {
+      const sub = native().addListener("onLevel", (e) => fn(e.level, e.ms));
+      return () => sub.remove();
+    },
+  };
+}
+
+/** Opens harns's page in Android's settings (for the microphone permission). */
+export const openSettings = () => void Linking.openSettings();
+
+/** Starts the model download (Wi-Fi first). */
+export function downloadModel(mobileData = false) { try { native().downloadModel(mobileData); } catch { /* no module */ } }
+export async function deleteModel() { await native().deleteModel(); }
+
+/** "620 MB", "1.2 GB": a size for Settings. */
+export function sizeLabel(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1e6))} MB`;
 }

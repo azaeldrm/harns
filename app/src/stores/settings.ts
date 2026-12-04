@@ -19,6 +19,10 @@ export type Settings = {
   watchIdleStopMin: number;
   watchMaxHours: number;
   usagePlace: "strip" | "off";
+  /** The chat's mic (Settings › Voice input). */
+  voiceInput: boolean;
+  /** Who turns speech into text: Whisper on this phone (once its model is downloaded) or Hex (services/voice). */
+  voiceEngine: "phone" | "hex";
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
   version: number;
 };
@@ -41,6 +45,8 @@ export const DEFAULT_SETTINGS: Settings = {
   watchIdleStopMin: 5,
   watchMaxHours: 4,
   usagePlace: "strip",
+  voiceInput: true,
+  voiceEngine: "phone",
   version: SETTINGS_VERSION,
 };
 
