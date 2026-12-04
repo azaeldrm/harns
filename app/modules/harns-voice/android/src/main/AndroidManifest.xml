@@ -5,5 +5,6 @@
       <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
     </intent>
     <package android:name="ly.anoma.hex" />
+    <package android:name="ly.anoma.hex.preview" />
   </queries>
 </manifest>
