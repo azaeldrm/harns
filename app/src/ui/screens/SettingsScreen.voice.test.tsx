@@ -61,6 +61,16 @@ describe("Settings › Voice input", () => {
     expect(HarnsVoice.deleteModel).toHaveBeenCalled();
   });
 
+  it("offers the voice benchmark only once the model is downloaded", async () => {
+    const { router } = require("expo-router");
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByLabelText("Voice benchmark")).toBeNull();
+    HarnsVoice.modelState.mockReturnValue(model({ status: "ready", percent: 100, bytes: size }));
+    const ready = await render(<SettingsScreen />);
+    await press(ready, "Voice benchmark");
+    expect(router.push).toHaveBeenCalledWith("/voice-benchmark");
+  });
+
   it("with voice input off, the engine can't change", async () => {
     useSettings.getState().update({ voiceInput: false });
     const v = await render(<SettingsScreen />);
