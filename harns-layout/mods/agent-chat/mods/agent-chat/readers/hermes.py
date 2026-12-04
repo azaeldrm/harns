@@ -45,7 +45,13 @@ def hermes_homes():
         if p and p not in homes and os.path.exists(os.path.join(p, "state.db")): homes.append(p)
     return homes
 
+def hermes_in_container():
+    """True when this machine's Hermes is a container's: no home of its own here, one through a container's mount."""
+    local = [os.environ.get("HERMES_HOME"), os.path.join(HOME, ".hermes")]
+    return not any(p and os.path.exists(os.path.join(p, "state.db")) for p in local) and bool(hermes_homes())
+
 ROOT_VARS["hermes"] = hermes_homes
+WHERE["hermes"] = lambda: ["container"] if hermes_in_container() else []
 
 def hermes_open(db):
     """The database opened read-only, or None when it can't be."""

@@ -158,4 +158,6 @@ def emit_skills():
     if A.commands:
         for name, desc, source in scan_commands(loads(A.commands) or {}):
             emit("C|" + esc(name) + "|" + esc(short(desc, 240)) + "|" + esc(source))
+    for tag in WHERE[A.app]() if A.app in WHERE else []:
+        emit("W|" + esc(tag))
     flush()

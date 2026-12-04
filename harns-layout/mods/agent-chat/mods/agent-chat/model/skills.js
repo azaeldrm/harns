@@ -45,6 +45,11 @@ export function parseSkills(stdout) {
   });
 }
 
+/** The reader's W (where the harness runs: "container", …) lines as tags. */
+export function parseWhere(stdout) {
+  return stdout.split("\n").filter(l => l.startsWith("W|")).map(l => decodeURIComponent(l.slice(2)));
+}
+
 /** What opens a harness's menu: its skills' triggers, and `/` (at a message's start) for its commands. */
 export function menuTriggers(h) {
   const t = new Set(h?.skills?.triggers ?? []);
@@ -54,15 +59,16 @@ export function menuTriggers(h) {
 
 /**
  * Everything a harness's menu offers, each with the `text` it puts in the box: the commands a project or the person
- * added, the skills (as the harness runs them), then the harness's own commands. One text is offered once, the
- * nearest owner's.
+ * added, the skills (as the harness runs them), then the harness's own commands, less those that can't work where it
+ * runs (`where`, the reader's W tags; `commands.notIn`). One text is offered once, the nearest owner's.
  */
-export function menuItems(h, read = []) {
+export function menuItems(h, read = [], where = []) {
+  const left = new Set(where.flatMap(w => h?.commands?.notIn?.[w] ?? []));
   const items = [], seen = new Set();
   const add = it => { if (!seen.has(it.text)) { seen.add(it.text); items.push(it); } };
   for (const c of read) if (c.kind === "command") add({ ...c, text: `/${c.name}` });
   if (h?.skills) for (const s of read) if (s.kind !== "command") add({ ...s, kind: "skill", text: `${h.skills.invoke}${s.name}` });
-  for (const [name, description] of h?.commands?.builtin ?? []) add({ name, description, source: "built-in", kind: "command", text: `/${name}` });
+  for (const [name, description] of h?.commands?.builtin ?? []) if (!left.has(name)) add({ name, description, source: "built-in", kind: "command", text: `/${name}` });
   return items;
 }
 
@@ -88,6 +94,6 @@ export function withItem(text, token, item) {
 export function menuArgs(h) {
   const args = [];
   if (h?.skills) { const { user, project, skip } = h.skills; args.push("--skills", JSON.stringify({ user, project, skip })); }
-  if (h?.commands) { const { builtin, ...found } = h.commands; args.push("--commands", JSON.stringify(found)); }
+  if (h?.commands) { const { builtin, notIn, ...found } = h.commands; args.push("--commands", JSON.stringify(found)); }
   return args;
 }

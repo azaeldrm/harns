@@ -19,7 +19,8 @@ const SHAPE = {
   skills: v => Boolean(v && Array.isArray(v.triggers) && v.triggers.length && typeof v.invoke === "string" && v.triggers.includes(v.invoke[0]) && Array.isArray(v.user) && Array.isArray(v.project) && Array.isArray(v.skip) && Object.keys(v).every(k => ["triggers", "invoke", "user", "project", "skip", "enterTwice"].includes(k))),
   commands: v => Boolean(v && Array.isArray(v.builtin) && v.builtin.length && v.builtin.every(c => Array.isArray(c) && /^[a-z][\w-]*$/.test(c[0]) && typeof c[1] === "string" && c[1])
     && new Set(v.builtin.map(c => c[0])).size === v.builtin.length && Array.isArray(v.user) && Array.isArray(v.project)
-    && Object.keys(v).every(k => ["builtin", "user", "project", "nest", "prefix", "extensions", "config"].includes(k))),
+    && Object.keys(v).every(k => ["builtin", "user", "project", "nest", "prefix", "extensions", "config", "notIn"].includes(k))
+    && Object.values(v.notIn ?? {}).every(names => Array.isArray(names) && names.every(n => v.builtin.some(c => c[0] === n)))),
   reader: v => typeof v === "string" && v.length > 0,
   modes: v => v === undefined || Boolean(v && typeof v === "object" && Object.values(v).every(n => typeof n === "string" && n)),
   models: v => v === undefined || (Array.isArray(v) && v.every(m => m && typeof m.id === "string" && typeof m.name === "string")),
