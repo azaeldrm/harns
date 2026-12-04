@@ -106,6 +106,8 @@ internal object Bench {
 
   @Volatile private var job = 0L
   @Volatile private var running: WhisperLib? = null
+  /** The configuration under way in this process (its "running" mark in the preferences is then no crash). */
+  @Volatile private var active: String? = null
 
   /** Runs [spec] on [model] over [pcm]: load, [warmups] untimed runs, [runs] timed ones, then frees the model. Blocking;
    * call it off the main thread. [stopped] is checked between runs. */
@@ -114,6 +116,7 @@ internal object Bench {
     val lib = try { lib(spec.engine) } catch (e: Exception) { return BenchOutcome.Unavailable(e.message ?: "library didn't load") }
     val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     // if this configuration takes the app down (a GPU driver's abort), the next benchmark knows which one it was
+    active = spec.id
     prefs.edit().putString("running", spec.id).commit()
     try {
       val started = SystemClock.elapsedRealtime()
@@ -146,6 +149,7 @@ internal object Bench {
       }
     } finally {
       prefs.edit().remove("running").commit()
+      active = null
     }
   }
 
@@ -158,7 +162,7 @@ internal object Bench {
     val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     val left = prefs.getString("running", null)
     val known = prefs.getStringSet("crashed", emptySet()).orEmpty()
-    if (left == null || running != null) return known
+    if (left == null || active != null) return known
     val all = known + left
     prefs.edit().remove("running").putStringSet("crashed", all).commit()
     return all
