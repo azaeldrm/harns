@@ -1,0 +1,33 @@
+harns-voice: speech to text for harns, on the phone (Whisper through transcribe.cpp) or by the phone's speech app.
+The full licence texts are in LICENSES.md beside this file.
+
+Built into libharnsvoice.so (fetched at build time, not stored in this repository):
+
+  transcribe.cpp   https://github.com/anomalyco/transcribe.cpp, commit 60bed89dab84f7c1fddc3a17ad7fa8a27ddfba19
+                   MIT, Copyright (c) 2026 The transcribe.cpp authors. Patched for harns:
+                   src/main/cpp/transcribe-whisper-only.patch leaves only Whisper in its model registry;
+                   src/main/cpp/ggml-no-debugger.patch (from Hex) keeps ggml_abort's backtrace in process.
+  ggml             vendored in transcribe.cpp (ggml-org/ggml d7cb574130e6f01ad25b3289685489200febcd74)
+                   MIT, Copyright (c) 2023-2026 The ggml authors
+  miniz            vendored in transcribe.cpp (richgel999/miniz 3.1.1), MIT, Copyright 2013-2014 RAD Game Tools and
+                   Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+  Silero VAD       vendored in transcribe.cpp, MIT, Copyright (c) 2020-present Silero Team
+  LLVM libc++      the Android NDK's C++ library, linked statically: Apache License 2.0 with LLVM Exceptions
+
+Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton):
+
+  src/main/cpp/CMakeLists.txt         from android/app/src/main/cpp/CMakeLists.txt (transcribe.cpp's build)
+  src/main/cpp/harnsvoice.cpp         from android/app/src/main/cpp/hexenglish.cpp (the JNI bridge)
+  src/main/cpp/ggml-no-debugger.patch as is
+  src/main/cpp/check-imports.cmake    as is
+  .../voice/ModelStore.kt             from speech/ModelStore.kt (download, resume, Wi-Fi wait, checksum)
+  .../voice/ModelPin.kt               the pin and checks taken out of ModelStore.kt
+  .../voice/Recorder.kt               from speech/MicCapture.kt (recording, speech edges, muted capture)
+
+Downloaded by the person, at their request (Settings › Voice input), not shipped in the app:
+
+  Whisper large-v3-turbo, Q5_K_M GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
+                   revision 18ada752005f5fddef499256f9a458d0b37a203a, whisper-large-v3-turbo-Q5_K_M.gguf,
+                   619628096 bytes, SHA-256 06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2
+                   MIT, Copyright (c) 2022 OpenAI (the weights); converted to GGUF by handy-computer (see its NOTICE
+                   in LICENSES.md).

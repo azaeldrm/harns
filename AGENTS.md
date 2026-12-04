@@ -10,6 +10,7 @@ guide: `app/AGENTS.md` (Expo rules) and `harns-layout/AGENTS.md` (layouts, mods,
 | `app/` | harns for Android: Expo SDK 58, RN 0.88 (New Architecture), Expo Router, Zustand, MMKV, expo-sqlite, Reanimated 4 + Skia |
 | `app/modules/harns-ssh/` | Local Expo module (Kotlin): SSH over ConnectBot sshlib, host-key pinning, `WatcherService`, notifications. `jvm/` builds its core (`SshCore`) for JVM tests |
 | `app/modules/harns-terminal/` | Local Expo module: vendored Termux `terminal-emulator` + `terminal-view` (Apache-2.0 only, never `termux-shared`), fed by hc's attach stream |
+| `app/modules/harns-voice/` | Local Expo module: dictation on the phone (Whisper large-v3-turbo through transcribe.cpp, JNI in `src/main/cpp/`; recorder, pinned model download) or by Hex/Android's speech app. Notices in its `NOTICE` |
 | `app/e2e/` | agent-device flows for the Expo cloud emulator (`app/scripts/cloud-validate.sh`) |
 | `core/` | Shared by app and layout: hc protocol (`core/hc/`), pure model (`core/model/`), session readers, probes, icons, orb engine, tokens |
 | `harns-layout/` | The harns and herdr-chat layouts and mods; herdr.dev indexes this repo (topic `herdr-layout`), so `main` stays releasable |
@@ -22,6 +23,7 @@ npm install && npm test                      # every workspace's tests (+ packag
 (cd app && HC_TEST_HOST=homelab-compute npm run test:integration)   # against real hc
 (cd app/modules/harns-ssh/jvm && HARNS_TEST_SSHD=1 HC_TEST_HOST=homelab-compute ./gradlew test)
 (cd app/modules/harns-terminal/jvm && ./gradlew test)
+(cd app/android && ./gradlew :harns-voice:testDebugUnitTest -PreactNativeArchitectures=arm64-v8a)   # model pin, WAV, speech edges
 (cd app && npx expo prebuild -p android --clean --no-install)   # then add android/local.properties (sdk.dir)
 (cd app/android && ./gradlew :app:assembleDebug)   # dev client; register with `npx eas-cli upload`
 (cd app/android && ./gradlew :app:assembleRelease) && app/scripts/release-check.sh
@@ -36,6 +38,11 @@ npm install && npm test                      # every workspace's tests (+ packag
 - **Debug paths never ship:** guard each use site inline with `(__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1")`
   (Metro folds it per file only); `release-check.sh` greps the bundle.
 - **Builds:** EAS cloud builds run out of memory on Skia; build locally and `eas upload`. `app/android/` is generated.
+- **Voice (native):** harns-voice builds transcribe.cpp (fetched at a pinned commit, SHA-256-checked, patched) with
+  CMake 3.22.1 and NDK 27 from the Android SDK (`sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`), for arm64-v8a and
+  x86_64 only; the first build fetches it (network). `-PharnsVoiceArmArch=…` changes ggml's arm64 features. The model
+  (620 MB) is never bundled: Settings › Voice input downloads it. `HarnsVoice.transcribeFile(path, hints)` transcribes a
+  16 kHz mono WAV through the same engine (emulator tests, benchmarks).
 - **Release signing:** `app/android-keys/` (gitignored) holds the release key; every update must use it, and a release
   build without it fails. minSdk is 31.
 - **Background:** JS timers pause in the background unless the `HarnsWatch` headless task (held by `WatcherService`) runs.
