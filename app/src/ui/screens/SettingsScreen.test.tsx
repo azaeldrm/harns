@@ -22,6 +22,8 @@ describe("Settings", () => {
     ["Stop watching after 10m", { watchIdleStopMin: 10 }],
     ["Watch at most 2h", { watchMaxHours: 2 }],
     ["Usage under the tree", { usagePlace: "off" }],
+    ["Mic in the chat", { voiceInput: false }],
+    ["Speech to text Hex", { voiceEngine: "hex" }],
   ] as [string, object][])("%s writes its setting", async (label, expected) => {
     const v = await render(<SettingsScreen />);
     await press(v, label);
