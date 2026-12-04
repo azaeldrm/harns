@@ -124,6 +124,13 @@ describe("recording in the box", () => {
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
     await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: VOICE_LINES.failed });
   });
+  it("a failed transcription says why, from the engine's reason in brackets", async () => {
+    (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Transcription failed (out of memory)"), { code: "failed" }))
+      .mockRejectedValueOnce(Object.assign(new Error("Transcription failed (UnsatisfiedLinkError: dlopen failed)"), { code: "failed" }));
+    const rec = phoneRecording(() => "");
+    await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (out of memory). Try again." });
+    await expect(rec.stop()).rejects.toMatchObject({ message: "Transcription failed (UnsatisfiedLinkError: dlopen failed). Try again." });
+  });
   it("cancelled meanwhile: null, no line", async () => {
     expect(await phoneRecording(() => "").stop()).toBeNull();
   });

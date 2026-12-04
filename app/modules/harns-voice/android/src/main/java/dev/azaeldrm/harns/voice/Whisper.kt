@@ -16,6 +16,8 @@ internal object Whisper {
   /** UTF-8 text, or null when it failed or [abort] stopped it. [hints] go in Whisper's prompt. */
   external fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
   external fun abort(job: Long)
+  /** How the last transcription ended, by transcribe.cpp's name for it. */
+  external fun lastStatus(): String
 }
 
 /** How many threads Whisper gets: the cores outside the slowest cluster (6 of the S24 Ultra's 8), from each core's top
@@ -72,7 +74,7 @@ internal object Engine {
       ensure(file)
       val bytes = Whisper.transcribe(handle, pcm, pcm.size, hints, job)
       if (current != job) null
-      else bytes?.toString(Charsets.UTF_8) ?: throw EngineError("failed", "Transcription failed")
+      else bytes?.toString(Charsets.UTF_8) ?: throw EngineError("failed", "Transcription failed (${Whisper.lastStatus()})")
     })
   }
 

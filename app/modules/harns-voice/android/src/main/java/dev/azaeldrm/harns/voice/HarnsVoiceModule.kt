@@ -102,9 +102,9 @@ class HarnsVoiceModule : Module() {
           }
         } catch (e: ExecutionException) {
           val cause = e.cause
-          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed", cause))
+          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed (${why(cause)})", cause))
         } catch (e: Throwable) {
-          promise.reject(CodedException("failed", "Transcription failed", e))
+          promise.reject(CodedException("failed", "Transcription failed (${why(e)})", e))
         } finally {
           main.post { if (recorder === take) recorder = null }
         }
@@ -133,7 +133,7 @@ class HarnsVoiceModule : Module() {
             "audioMs" to pcm.size * 1000L / RATE))
         } catch (e: ExecutionException) {
           val cause = e.cause
-          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed", cause))
+          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed (${why(cause)})", cause))
         } catch (e: Throwable) {
           promise.reject(CodedException("file", e.message ?: "Couldn't read $path", e))
         }
@@ -206,4 +206,11 @@ class HarnsVoiceModule : Module() {
     val HEX = listOf("ly.anoma.hex", "ly.anoma.hex.preview")
     const val REQUEST = 0x4856 // "HV"
   }
+}
+
+/** What went wrong, short, for the error line: the innermost cause's kind and message (e.g. a library that didn't load). */
+internal fun why(e: Throwable?): String {
+  var c = e ?: return "unknown"
+  while (c.cause != null && c.cause !== c) c = c.cause!!
+  return listOfNotNull(c.javaClass.simpleName, c.message?.take(120)).joinToString(": ")
 }
