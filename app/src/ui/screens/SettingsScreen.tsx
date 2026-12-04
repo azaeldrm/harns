@@ -1,10 +1,11 @@
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
+import { deleteModel, downloadModel, sizeLabel, useModelState } from "@/services/voice";
 import { useMachines, useSettings } from "@/stores";
 import { UI_FONT_CHOICES, type Settings } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
@@ -54,6 +55,62 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
     <View style={styles.pv}>
       {bars.map(([bg, w], i) => <View key={i} style={{ height: 5, borderRadius: 3, width: w, backgroundColor: bg }} />)}
     </View>
+  );
+}
+
+/** What the model row says under its name: where the download is, or that it's on the phone and its size. */
+export function modelLine(m: NonNullable<ReturnType<typeof useModelState>>): string {
+  const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}`;
+  switch (m.status) {
+    case "ready": return `On this phone · ${sizeLabel(m.bytes)}`;
+    case "downloading": return `Downloading ${m.percent}% · ${of}`;
+    case "waiting": return `Waiting for Wi-Fi${m.bytes ? ` · ${of}` : ""}`;
+    case "paused": return `Paused at ${m.percent}% · ${of}`;
+    case "failed": return `Download stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
+    default: return `Not downloaded · ${sizeLabel(m.size)}`;
+  }
+}
+
+/** Settings › Voice input: the chat's mic, who writes the words, and the on-phone model (download, storage, delete). */
+function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
+  const t = useTheme();
+  const s = useSettings();
+  const model = useModelState();
+  const off = !s.voiceInput;
+  const remove = () => Alert.alert("Delete the speech model?", `Frees ${sizeLabel(model?.bytes ?? 0)}. The mic uses Hex until it's downloaded again.`, [
+    { text: "Cancel", style: "cancel" },
+    { text: "Delete", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
+  ]);
+  const link = (label: string, onPress: () => void) => (
+    <Pressable key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} disabled={off}>
+      <Text style={{ color: t.c.accent, fontSize: 13.5 }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <>
+      {h("Voice input")}
+      <Row label="Mic in the chat" hint="Speak into the box; the words land there to edit and send"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
+      <Row label="Speech to text" hint="Hex is used while the model isn't downloaded" dim={off} stacked>
+        <Choices label="Speech to text" items={["phone", "hex"] as const} value={s.voiceEngine} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
+          format={(v) => (v === "phone" ? "On this phone (Whisper turbo)" : "Hex")} />
+      </Row>
+      {model ? (
+        <View style={[styles.sw, styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: off ? 0.4 : 1 }]} accessibilityLabel="Speech model">
+          <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>Whisper large-v3-turbo</Text>
+          <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Speech model state">{modelLine(model)}</Text>
+          {model.status === "downloading" || model.status === "waiting" || model.status === "paused" ? (
+            <View style={[styles.track, { backgroundColor: t.c.hover }]}><View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} /></View>
+          ) : null}
+          <View style={styles.links}>
+            {model.status === "absent" ? link("Download", () => downloadModel()) : null}
+            {model.status === "paused" || model.status === "failed" ? link(model.status === "paused" ? "Resume" : "Try again", () => downloadModel()) : null}
+            {model.status === "waiting" ? link("Use mobile data", () => downloadModel(true)) : null}
+            {model.status !== "absent" ? link(model.status === "ready" ? "Delete" : "Cancel download", remove) : null}
+          </View>
+          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>Runs on the phone: what you say never leaves it. Downloads on Wi-Fi unless you choose mobile data.</Text>
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -116,6 +173,8 @@ export function SettingsScreen() {
         </Pressable>
       )}
 
+      <VoiceSettings h={h} />
+
       {h("Usage")}
       <Row label="Usage under the tree"><Toggle label="Usage under the tree" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
 
@@ -143,5 +202,7 @@ const styles = StyleSheet.create({
   sw: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
   stacked: { flexDirection: "column", alignItems: "stretch" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  track: { height: 4, borderRadius: 2, marginTop: 8, overflow: "hidden" },
+  links: { flexDirection: "row", gap: 18, marginTop: 8 },
   choice: { height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 });
