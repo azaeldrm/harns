@@ -1,4 +1,4 @@
-import sqlite3, subprocess, time
+import sqlite3, subprocess, time, zlib
 
 # Where Hermes's sessions come from when it runs in a terminal (its CLI and TUI); the gateway's (telegram, discord, …)
 # are other conversations in the same database.
@@ -125,14 +125,30 @@ def hermes_runs_with(con, sid):
     row = con.execute("select model from sessions where id = ?", (sid,)).fetchone()
     if row and row[0]: state["meta"]["model"] = row[0]
 
+HERMES_ROWS = "session_id = ? and role in ('user', 'assistant', 'tool')"
+
+def hermes_mark(con, sid, upto):
+    """The rows up to `upto`: how many and their checksum. A compaction, prune or rewind changes it."""
+    active = "coalesce(active, 1)" if any(c[1] == "active" for c in con.execute("pragma table_info(messages)")) else "1"
+    n, crc = 0, 0
+    for row in con.execute("select id, " + active + ", content, tool_calls from messages where " + HERMES_ROWS + " and id <= ? order by id", (sid, upto)):
+        n += 1
+        crc = zlib.crc32(repr(row).encode("utf-8", "replace"), crc)
+    return "%d.%08x" % (n, crc)
+
 def parse_hermes(path):
+    """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over."""
     db, sid = path.split("#", 1)
     con = hermes_open(db)
     if con is None: return
-    state["next"] = 0
     hermes_runs_with(con, sid)
-    rows = con.execute("select id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content from messages"
-                       " where session_id = ? and role in ('user', 'assistant', 'tool') order by id desc limit ?", (sid, MAX_ENTRIES)).fetchall()[::-1]
+    newest = con.execute("select coalesce(max(id), 0) from messages where " + HERMES_ROWS, (sid,)).fetchone()[0]
+    after = read_rows(path, newest, lambda upto: hermes_mark(con, sid, upto))
+    cols = "id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content"
+    if after:
+        rows = con.execute("select " + cols + " from messages where " + HERMES_ROWS + " and id > ? order by id", (sid, after)).fetchall()
+    else:
+        rows = con.execute("select " + cols + " from messages where " + HERMES_ROWS + " order by id desc limit ?", (sid, MAX_ENTRIES)).fetchall()[::-1]
     for rid, role, content, call_id, calls, at, tokens, reasoning, reasoning_content in rows:
         if role == "user":
             add_message("user", "", *placed_images(content or ""))

@@ -131,6 +131,14 @@ def read_tail(path):
     lines = data[:end + 1].decode("utf-8", "replace").split("\n")
     return lines[1:] if state["clipped"] else lines
 
+def read_rows(path, newest, mark_at):
+    """read_tail for database rows (Hermes): the row id to read after (0: start over). --offset is the last row given;
+    HINT holds mark_at(it), a fingerprint, so rows changed in place start over too."""
+    state["fresh"] = A.offset <= 0 or A.offset > newest or path != A.known or mark_at(A.offset) != A.hint
+    state["next"] = newest
+    state["hint"] = mark_at(newest)
+    return 0 if state["fresh"] else A.offset
+
 def loads(line):
     try: return json.loads(line)
     except ValueError: return None
