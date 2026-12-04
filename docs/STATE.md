@@ -1,6 +1,6 @@
 # harns — repository state
 
-_Generated 2026-12-04 at the end of effort 0.1.5 (branch `feature/v0.1.5-whisper-voice`). Standing rules and gotchas live in
+_Generated 2026-12-04 at the end of effort 0.1.6 (branch `feature/v0.1.6-hermes-container`). Standing rules and gotchas live in
 `AGENTS.md` (root, `app/`, `harns-layout/`); this file only describes what exists._
 
 ## What exists
@@ -17,43 +17,27 @@ _Generated 2026-12-04 at the end of effort 0.1.5 (branch `feature/v0.1.5-whisper
 - **`dev/`, `scripts/`**: emulator-only helpers (test sshd container, SSH forwarder, debug key setup) and the root test
   runner.
 
-## Latest effort: 0.1.5 — voice in the chat, Hermes chat
+## Latest effort: 0.1.6 — Hermes chats read incrementally
 
-Detail: `Knowledge Base/harns/0.1.5/` (SPEC, TASKS; no STORY, the effort grew from owner requests) and the branch history.
-The branch also carries the unmerged 0.1.4 Hermes chat work.
+Detail: `Knowledge Base/harns/0.1.6/` (SPEC, TASKS); backlog Story 1 in `.kb/BACKLOG.md`.
 
-- **Hermes chat:** a session reader for Hermes's `state.db` (machine or container mount), adapter, past sessions,
-  usage, built-in commands (container-only ones hidden via `W|container`). The app now answers the reader's
-  `NEED|screen` (chats stuck on "Finding this … conversation" with two agents of one program).
-- **Voice:** a composer mic. Default: harns records in the box and Whisper large-v3-turbo Q8_0 (transcribe.cpp,
-  pinned, patched) transcribes on the phone with hints from the conversation; Hex or Android's speech app as the other
-  engine. Text lands at the cursor and never sends itself. The mic sits in send's slot when empty, slides beside send
-  with text, sits beside Stop while working.
-- **GPU path, root causes found on the S24 Ultra:** OpenCL load crash (chunked Q8_0 uploads), a 67 MB embedding copy per
-  decoder step (Q8 lookups on the CPU), decoder attention blocked by a guard for an older compiler, and a wrong first
-  word from Adreno's multi-row softmax that only showed with timestamps off (the app's setting). Result: 2.9–4.7 s per
-  clip vs ~15–19 s on the CPU; low GPU priority (`cl_qcom_priority_hint`) keeps the UI smooth (12% → 0.3% janky frames).
-- **Rejected:** fitting Whisper's window to the clip (repetitions), Vulkan (driver crash), F16/Q4 models (slower),
-  decoder on the CPU (garbage), the NPU (proprietary SDK).
-- **Also:** Settings › Context bar (ring filling with use, or the health bar's heart; tree bars follow), Hermes Agent's
-  own mark, Settings shows the build's commit, a voice benchmark (engines kept in code, no longer reachable).
-- **Review follow-up (0e93542):** 8 of 12 findings fixed — dictation start races, a late cancel, the GPU guard limited to
-  compiler E031.45+, OpenCL settings applied before first load, a model-status recursion, benchmark seeding, escaped
-  SQLite URIs.
-- **Verification:** app 472 Jest tests, core and harns-layout suites, 17 Kotlin unit tests; on-device runs over adb
-  (`transcribe-bench` with the app's parameters, frame stats with `dumpsys gfxinfo`).
-- **Known gaps carried forward (`.kb/BACKLOG.md`):** Hermes in a container on homelab still doesn't load (Story 1, with
-  1a local-home vs container and 1b peers `/new`); no CPU retry after a GPU transcription failure (2a); benchmark code
-  to remove (2b).
+- **Investigation:** on homelab, Hermes in a Docker container works end to end (docker access, the container's home
+  through its mount, hc's program detection, the app's own reader); the earlier "doesn't load" was 0.1.5's `NEED|screen`
+  bug. What remained was slowness: the Hermes reader started over every read, re-sending 437 KB every 1.5 s.
+- **Fix:** `read_rows` (`core/readers/common.py`), the database counterpart of `read_tail`: `OFFSET` is the last row id
+  given and `HINT` a CRC-32 fingerprint of the rows given, so only new rows go out (198 bytes per idle read) and an
+  edited, compacted or rewound row starts over. One SQLite snapshot per read, capped at the newest id.
+- **Review follow-up (bef7123):** duplicate rows on a mid-read write, fingerprint gaps (reasoning, tokens), double scan.
+- **Verification:** 22 Hermes reader checks; all suites pass; measured on homelab.
+- **Known gaps (`.kb/BACKLOG.md`):** 1a local home hides container homes, 1b two terminals and `/new`, 1c OpenCode still
+  re-sends everything; the compressed reader has ~76 characters of its Windows budget left.
 
 ## Previous efforts
 
-- **0.1.1–0.1.3** (PRs #72–#74, no KB folders): notifications whenever that agent's chat isn't open; Yes/No on needs-you
-  notifications for boxed menus (Hermes approvals); the agent drawer, ⋯ menu and copying replies.
-- **0.1.0 — the Android app and the monorepo** (`Knowledge Base/harns/0.1.0/`): harns-layout imported as a subtree with
-  shared code in `core/`; the app (connection with pinned host keys, tree, chat, Termux terminal, new agent,
-  attach/files, watcher and notifications, past, usage, settings); review follow-ups c721d39 and fc9f8a9. Older detail:
-  the KB folder and git history.
+- **0.1.5 — voice in the chat, Hermes chat** (`Knowledge Base/harns/0.1.5/`, PR #75): a composer mic with Whisper
+  large-v3-turbo Q8_0 on the phone's GPU (OpenCL, CPU fallback; ~3–5 s per clip, low GPU priority) or Hex; the mic
+  slides beside send with text; Settings › Voice input and Context bar; Hermes Agent sessions as a harness (reader,
+  adapter, past, usage); the app answers `NEED|screen`. Older efforts (0.1.0–0.1.3): their KB folders and git history.
 
 Earlier harns-layout work: its git history (PRs up to #70) in `harns-layout/`.
 
@@ -98,7 +82,7 @@ docs/STATE.md                                   this file
 ```
 
 No `docs/<version>/` archive exists; planning docs live in the Knowledge Base (`.kb`, gitignored link): `BACKLOG.md`,
-`0.1.0/`, `0.1.5/`.
+`0.1.0/`, `0.1.5/`, `0.1.6/`.
 
 ## Data (app, on the phone)
 

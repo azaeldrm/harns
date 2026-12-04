@@ -1,14 +1,11 @@
-import sqlite3, subprocess, time
+import sqlite3, subprocess, time, zlib
 
-# Where Hermes's sessions come from when it runs in a terminal (its CLI and TUI); the gateway's (telegram, discord, …)
-# are other conversations in the same database.
+# Sources of terminal sessions (CLI, TUI); the gateway's (telegram, …) are other conversations.
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
 HERMES_CACHE = os.path.join(HOME, ".cache", "harns", "hermes-homes.json")
 
 def docker_hermes_homes():
-    """The Hermes homes of the containers running Hermes here, as folders on this machine: each container's HERMES_HOME
-    (else ~/.hermes inside it) through the mount it's under. Kept a minute in ~/.cache/harns, so a read every second
-    and a half doesn't ask docker each time."""
+    """Hermes containers' homes as host folders (HERMES_HOME or ~/.hermes, through its mount); cached a minute."""
     try:
         with open(HERMES_CACHE, encoding="utf-8") as f: kept = json.load(f)
         if time.time() - kept.get("at", 0) < 60: return kept.get("homes") or []
@@ -96,9 +93,8 @@ def hermes_texts(con, sid, count=3):
     return [split_hc(str(c))[1] for (c,) in rows if c and str(c).strip()][:count]
 
 def find_hermes():
-    """This terminal's Hermes session: one Hermes started or wrote to since the terminal started, in a Hermes home on this
-    machine (a container's too). A known one is kept while it's still the newest written, or while other Hermes terminals
-    run here; with several, the one the screen shows (pick_session)."""
+    """This terminal's session: one written since it started (any home); a known one kept while newest or beside peers;
+    else the one the screen shows."""
     since = A.created / 1000 - 10 if A.created else 0
     marks = ",".join("?" * len(HERMES_TERMINAL_SOURCES))
     found = []
@@ -121,18 +117,36 @@ def find_hermes():
     return path
 
 def hermes_runs_with(con, sid):
-    """The session's model. Hermes keeps running token totals only, not what its newest call sent, so no context."""
+    """The session's model (Hermes keeps token totals only, so no context share)."""
     row = con.execute("select model from sessions where id = ?", (sid,)).fetchone()
     if row and row[0]: state["meta"]["model"] = row[0]
 
+HERMES_ROWS = "session_id = ? and role in ('user', 'assistant', 'tool')"
+HERMES_COLS = "id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content"
+
+def hermes_marks(con, sid, a, b):
+    """Fingerprints (count, checksum of the shown fields and active) of the rows up to a and b, in one pass."""
+    active = "coalesce(active, 1)" if any(c[1] == "active" for c in con.execute("pragma table_info(messages)")) else "1"
+    n, crc, marks = 0, 0, {}
+    for row in con.execute("select " + active + ", " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id <= ? order by id", (sid, max(a, b))):
+        for upto in (a, b):
+            if upto not in marks and row[1] > upto: marks[upto] = "%d.%08x" % (n, crc)
+        n += 1
+        crc = zlib.crc32(repr(row).encode("utf-8", "replace"), crc)
+    return [marks.get(upto, "%d.%08x" % (n, crc)) for upto in (a, b)]
+
 def parse_hermes(path):
+    """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over."""
     db, sid = path.split("#", 1)
     con = hermes_open(db)
     if con is None: return
-    state["next"] = 0
     hermes_runs_with(con, sid)
-    rows = con.execute("select id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content from messages"
-                       " where session_id = ? and role in ('user', 'assistant', 'tool') order by id desc limit ?", (sid, MAX_ENTRIES)).fetchall()[::-1]
+    # one snapshot: a row Hermes adds meanwhile waits for the next read, not given twice
+    con.execute("begin")
+    newest = con.execute("select coalesce(max(id), 0) from messages where " + HERMES_ROWS, (sid,)).fetchone()[0]
+    after = read_rows(path, newest, lambda a, b: hermes_marks(con, sid, a, b))
+    rows = con.execute("select " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id > ? and id <= ? order by id desc limit ?",
+                       (sid, after, newest, -1 if after else MAX_ENTRIES)).fetchall()[::-1]
     for rid, role, content, call_id, calls, at, tokens, reasoning, reasoning_content in rows:
         if role == "user":
             add_message("user", "", *placed_images(content or ""))

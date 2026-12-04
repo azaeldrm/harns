@@ -57,7 +57,10 @@ npm install && npm test                      # every workspace's tests (+ packag
 - **Background:** JS timers pause in the background unless the `HarnsWatch` headless task (held by `WatcherService`) runs.
 - **Cloud emulator:** budgeted (20 h total, logged in `.local/cloud-log.md`); always stop sessions.
 - **Readers:** after editing `core/readers/` run `node core/scripts/bundle-readers.mjs` (the app's bundled copy) and
-  `python3 harns-layout/scripts/package.py` (the layouts' copies).
+  `python3 harns-layout/scripts/package.py` (the layouts' copies). Readers continue from `--offset` (log files:
+  `read_tail`; database rows: `read_rows`, with a fingerprint in `HINT`) and start over only when they must; never
+  re-send a whole session each read. The compressed reader must fit Windows' command line (`tests/sessions.mjs`, ~76
+  characters spare at 0.1.6): make room before adding to it.
 - **Harness commands:** each harness's built-in `/` commands are a fixed list (`core/model/harnesses/builtin-commands.js`,
   taken from the versions named there); refresh it when a harness adds commands. What a machine adds is read live.
 - **Terminal states:** hc's `finished` event carries no `state`, and status events nest theirs (`status.state`); a
