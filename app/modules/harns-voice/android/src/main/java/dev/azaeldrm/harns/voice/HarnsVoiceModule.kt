@@ -1,25 +1,144 @@
 package dev.azaeldrm.harns.voice
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 
 /**
- * Speech to text by the phone's speech app, with Android's standard speech request (RecognizerIntent). Hex answers it
- * with its own voice bar over harns when its Labs › Keyboard › "Answer apps' speech requests" is on, so the request goes
- * to Hex by name first (its release or its Preview build, a separate app); otherwise to whatever answers (usually
- * Google's). harns records nothing itself.
+ * Speech to text, two ways:
+ *  - On this phone: harns records (Recorder) and Whisper large-v3-turbo turns it into text (Engine, transcribe.cpp),
+ *    once the person has downloaded the model (ModelStore). Nothing leaves the phone.
+ *  - By the phone's speech app, with Android's standard speech request (RecognizerIntent). Hex answers it with its own
+ *    voice bar over harns when its Labs › Keyboard › "Answer apps' speech requests" is on, so the request goes to Hex
+ *    by name first (its release or its Preview build, a separate app); otherwise to whatever answers (usually Google's).
  */
 class HarnsVoiceModule : Module() {
   private var waiting: Promise? = null
+  private val store = ModelStore(ModelPin.turbo)
+  private var recorder: Recorder? = null
+  private val main = Handler(Looper.getMainLooper())
+  // waits for a recording to stop (Recorder.finish blocks) off the JS thread
+  private val stopper = Executors.newSingleThreadExecutor { Thread(it, "harns stop") }
+
+  private val context get() = appContext.reactContext ?: throw CodedException("noContext", "harns isn't running", null)
+  private fun model() = store.verified(context)
 
   override fun definition() = ModuleDefinition {
     Name("HarnsVoice")
+
+    Events("onLevel", "onDownload")
+
+    OnCreate {
+      store.onChange = { state -> main.post { sendEvent("onDownload", describe(state)) } }
+    }
+
+    OnDestroy { recorder?.cancel(); recorder = null; runCatching { Engine.cancel() } }
+
+    /** The model's state for Settings: status, percent, bytes on the phone and the full size. */
+    Function("modelState") {
+      store.refresh(context)
+      describe(store.state)
+    }
+
+    /** Starts (or resumes) the download; with mobileData, on mobile data too. Progress comes as onDownload. */
+    Function("downloadModel") { mobileData: Boolean? ->
+      store.download(context, mobileData == true)
+    }
+
+    AsyncFunction("deleteModel") {
+      recorder?.cancel(); recorder = null
+      Engine.cancel()
+      Engine.unload().get()
+      store.delete(context)
+    }
+
+    /** Opens the microphone and starts recording; the model loads meanwhile. Rejects with code permission, noModel
+     * or mic. */
+    AsyncFunction("start") {
+      val ctx = context
+      if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+        throw CodedException("permission", "harns may not use the microphone", null)
+      store.refresh(ctx)
+      if (store.installed(ctx) == null) throw CodedException("noModel", "The speech model isn't on this phone", null)
+      recorder?.cancel()
+      val take = Recorder { level, ms ->
+        // ~20 a second, as they come: the waveform wants them all
+        sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
+      }
+      try { take.start() } catch (e: SecurityException) {
+        throw CodedException("permission", "harns may not use the microphone", e)
+      } catch (e: Exception) {
+        throw CodedException("mic", e.message ?: "Microphone unavailable", e)
+      }
+      recorder = take
+      Engine.prepare(::model)
+    }
+
+    /** ✓: stops recording and resolves with the text Whisper heard (null when cancelled meanwhile). Rejects with code
+     * silent (nothing heard), muted (the phone muted the microphone), noModel, memory, load or failed. */
+    AsyncFunction("stop") { hints: String?, promise: Promise ->
+      val take = recorder ?: run { promise.resolve(null); return@AsyncFunction }
+      stopper.execute {
+        try {
+          when (val got = take.finish()) {
+            is Take.Speech -> promise.resolve(Engine.transcribe(::model, got.pcm, hints).get()?.trim())
+            Take.Silent -> promise.reject(CodedException("silent", "Nothing heard", null))
+            Take.Muted -> promise.reject(CodedException("muted", "The phone muted the microphone", null))
+            Take.Cancelled -> promise.resolve(null)
+          }
+        } catch (e: ExecutionException) {
+          val cause = e.cause
+          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed", cause))
+        } catch (e: Throwable) {
+          promise.reject(CodedException("failed", "Transcription failed", e))
+        } finally {
+          main.post { if (recorder === take) recorder = null }
+        }
+      }
+    }
+
+    /** ✕: drops the recording, or stops the transcription under way. */
+    Function("cancel") {
+      recorder?.cancel(); recorder = null
+      runCatching { Engine.cancel() }
+    }
+
+    /**
+     * A test and benchmark hook: transcribes a 16 kHz mono WAV file (16-bit PCM or 32-bit float) at [path] through
+     * the same engine, with the same hints. Resolves with the text and timings: ms to transcribe (after the model was
+     * loaded), loadMs (the model's load, once per run of the app) and the audio's length.
+     */
+    AsyncFunction("transcribeFile") { path: String, hints: String?, promise: Promise ->
+      stopper.execute {
+        try {
+          val pcm = Wav.samples(File(path).readBytes())
+          Engine.prepare(::model).get() // loaded first, so ms is the transcription alone
+          val started = SystemClock.elapsedRealtime()
+          val text = Engine.transcribe(::model, pcm, hints).get()
+          promise.resolve(mapOf("text" to text?.trim(), "ms" to (SystemClock.elapsedRealtime() - started), "loadMs" to Engine.loadMs,
+            "audioMs" to pcm.size * 1000L / RATE))
+        } catch (e: ExecutionException) {
+          val cause = e.cause
+          promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed", cause))
+        } catch (e: Throwable) {
+          promise.reject(CodedException("file", e.message ?: "Couldn't read $path", e))
+        }
+      }
+    }
 
     Function("answerer") {
       val ctx = appContext.reactContext ?: return@Function null
@@ -57,6 +176,20 @@ class HarnsVoiceModule : Module() {
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() } else null
       promise.resolve(said)
     }
+  }
+
+  private fun describe(state: ModelStore.State): Map<String, Any?> {
+    val ctx = appContext.reactContext
+    val bytes = ctx?.let { store.bytes(it) } ?: 0L
+    val (status, percent, problem) = when (state) {
+      ModelStore.State.Ready -> Triple("ready", 100, null)
+      is ModelStore.State.Loading -> Triple("downloading", state.percent, null)
+      ModelStore.State.WaitingForWifi -> Triple("waiting", ModelPin.turbo.percent(bytes), null)
+      is ModelStore.State.Failed -> Triple("failed", ModelPin.turbo.percent(bytes), state.problem.name.lowercase())
+      // a partial file from an earlier run: Settings offers to resume it
+      ModelStore.State.Absent -> Triple(if (bytes > 0) "paused" else "absent", ModelPin.turbo.percent(bytes), null)
+    }
+    return mapOf("status" to status, "percent" to percent, "problem" to problem, "bytes" to bytes, "size" to ModelPin.turbo.size)
   }
 
   private fun request() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
