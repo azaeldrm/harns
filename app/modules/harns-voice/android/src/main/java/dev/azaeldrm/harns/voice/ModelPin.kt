@@ -28,6 +28,15 @@ internal class ModelPin(val name: String, val size: Long, val sha256: String, va
       "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2",
       "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q5_K_M.gguf")
 
+    // BENCHMARK: models the voice benchmark can download besides [turbo] (Settings › Voice input › Voice benchmark), from
+    // the same repository and revision. Q8_0 is the one ggml's Arm repack and i8mm kernels speed up on the CPU; there is
+    // no public Q4_0 of this model.
+    val q8 = ModelPin("whisper-large-v3-turbo-q8_0", 886_381_728L,
+      "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
+      "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q8_0.gguf")
+    /** The benchmark's extra models by the id the benchmark screen uses. */
+    val bench = mapOf("q8_0" to q8)
+
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 
     /** Only Hugging Face and its CDNs, over HTTPS on the default port, with no credentials in the address: a redirect

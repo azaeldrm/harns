@@ -6,18 +6,45 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicLong
 
-/** transcribe.cpp's Whisper, through libharnsvoice.so (src/main/cpp/harnsvoice.cpp). */
-internal object Whisper {
-  init { System.loadLibrary("harnsvoice") }
+/** An engine library's JNI functions (src/main/cpp/harnsvoice.cpp, bench.cpp): [Whisper] for dictation, and the voice
+ * benchmark's variants (Bench.kt), each its own library answering for its own class. */
+internal interface WhisperLib {
   /** A session, or 0 when it failed ([outOfMemory] says whether memory was why). */
-  external fun load(file: String, threads: Int): Long
-  external fun outOfMemory(): Boolean
-  external fun free(handle: Long)
+  fun load(file: String, threads: Int): Long
+  fun outOfMemory(): Boolean
+  fun free(handle: Long)
   /** UTF-8 text, or null when it failed or [abort] stopped it. [hints] go in Whisper's prompt. */
-  external fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
-  external fun abort(job: Long)
+  fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
+  fun abort(job: Long)
   /** How the last transcription ended, by transcribe.cpp's name for it. */
-  external fun lastStatus(): String
+  fun lastStatus(): String
+
+  // BENCHMARK (bench.cpp): only the voice benchmark calls these.
+  /** A session on the CPU, or on the library's GPU device when [gpu]; 0 when it failed ([benchReason] says why). */
+  fun benchLoad(file: String, threads: Int, gpu: Boolean): Long
+  fun benchReason(): String
+  /** Where the model runs: backend · device. */
+  fun benchDevice(handle: Long): String
+  /** The last run's mel, encoder and decoder milliseconds. */
+  fun benchTimings(handle: Long): FloatArray
+  /** The scheduler's splits by backend since the last call ("Vulkan0 40, CPU 12"). */
+  fun benchSplits(): String
+}
+
+/** transcribe.cpp's Whisper, through libharnsvoice.so (src/main/cpp/harnsvoice.cpp): what dictation uses. */
+internal object Whisper : WhisperLib {
+  init { System.loadLibrary("harnsvoice") }
+  external override fun load(file: String, threads: Int): Long
+  external override fun outOfMemory(): Boolean
+  external override fun free(handle: Long)
+  external override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
+  external override fun abort(job: Long)
+  external override fun lastStatus(): String
+  external override fun benchLoad(file: String, threads: Int, gpu: Boolean): Long
+  external override fun benchReason(): String
+  external override fun benchDevice(handle: Long): String
+  external override fun benchTimings(handle: Long): FloatArray
+  external override fun benchSplits(): String
 }
 
 /** How many threads Whisper gets: the cores outside the slowest cluster (6 of the S24 Ultra's 8), from each core's top
