@@ -71,4 +71,5 @@ with open(os.path.join(skill, "SKILL.md"), "w") as f: f.write("---\nname: rotate
 spec = json.dumps({"user": ["{hermes}/skills"], "project": [], "skip": []})
 check("its skills come from its home's skills folder, wherever that home is",
       [f for t, f in run(home, "--skills", spec) if t == "S"], [["rotate-backups", "Rotate old backups", "personal"]])
+check("a Hermes home of this machine's own: it doesn't run in a container", [t for t, f in run(home, "--commands", "{}") if t == "W"], [])
 sys.exit(1 if failed else 0)

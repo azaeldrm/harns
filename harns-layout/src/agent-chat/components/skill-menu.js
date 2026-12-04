@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { sessionOf } from "../common.js";
-import { menuItems, menuFor, withItem, parseSkills } from "../model/skills.js";
+import { menuItems, menuFor, withItem, parseSkills, parseWhere } from "../model/skills.js";
 import { readSkills } from "./session-reader.js";
 import { mono } from "../ui/primitives.js";
 
@@ -38,7 +38,7 @@ export class SkillMenu {
     this.lists.set(key, entry);
     cx.spawn(async cx => {
       const r = await readSkills(t, path).catch(() => null);
-      if (r?.code === 0) entry.items = menuItems(t.harness, parseSkills(r.stdout));
+      if (r?.code === 0) entry.items = menuItems(t.harness, parseSkills(r.stdout), parseWhere(r.stdout));
       entry.at = Date.now(); entry.loading = false;
       cx.notify();
     });

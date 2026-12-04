@@ -1,4 +1,4 @@
-import { menuArgs, menuItems, parseSkills } from "@harns/core/model/chat/skills.js";
+import { menuArgs, menuItems, parseSkills, parseWhere } from "@harns/core/model/chat/skills.js";
 import { HARNESSES } from "./send";
 import { READER_PROGRAM } from "./reading";
 import { execKept } from "./remote-script";
@@ -31,5 +31,6 @@ export async function readMenu(conn: Conn, t: { program: string; pid: number; cw
   if (path) args.push("--known", path);
   const r = await execKept(conn, "reader", READER_PROGRAM, args, 20, 45_000).catch(() => null);
   if (r?.code !== 0) return null;
-  return menuItems(h, parseSkills(decode(r.stdout)));
+  const out = decode(r.stdout);
+  return menuItems(h, parseSkills(out), parseWhere(out));
 }

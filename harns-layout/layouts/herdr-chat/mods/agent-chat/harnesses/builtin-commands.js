@@ -169,6 +169,12 @@ export const OPENCODE = [
   ["variants", "Switch model variant"],
 ];
 
+/**
+ * Hermes's commands that can't work when it runs in a container, as Hermes's own code has them: voice and wake need a
+ * microphone, paste the desktop's clipboard, and update refuses there (the image is pulled instead).
+ */
+export const HERMES_NOT_IN_CONTAINER = ["voice", "wake", "paste", "update"];
+
 export const HERMES = [
   ["new", "Start a new session (fresh session ID + history)"],
   ["clear", "Clear screen and start a new session"],
