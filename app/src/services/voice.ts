@@ -180,7 +180,10 @@ export const VOICE_LINES: Record<VoiceErrorCode, string> = {
 
 const voiceError = (e: unknown): VoiceError => {
   const code = (e as { code?: string })?.code as VoiceErrorCode | undefined;
-  return code && code in VOICE_LINES ? new VoiceError(code, VOICE_LINES[code]) : new VoiceError("failed", VOICE_LINES.failed);
+  if (!code || !(code in VOICE_LINES)) return new VoiceError("failed", VOICE_LINES.failed);
+  // a transcription that failed says why, in brackets, so a screenshot is enough to tell what happened
+  const why = (code === "failed" || code === "file") ? /\(([^)]*)\)/.exec(String((e as Error)?.message ?? ""))?.[1] : undefined;
+  return new VoiceError(code, why ? `Transcription failed (${why}). Try again.` : VOICE_LINES[code]);
 };
 
 /** The box's side of on-phone dictation (Composer): start recording, stop (to text) or cancel, and the level. */

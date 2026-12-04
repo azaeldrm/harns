@@ -1,3 +1,4 @@
+#include <android/log.h>
 #include <jni.h>
 
 #include <algorithm>
@@ -15,6 +16,9 @@
 static std::atomic<jlong> abandoned{0};
 // Why the last load failed (transcribe_status), so the app can tell running out of memory from an unusable file.
 static std::atomic<int> failure{TRANSCRIBE_OK};
+// How the last transcription ended (transcribe_status), for the error line when it gave no text. Only the status is
+// logged, never words.
+static std::atomic<int> lastRun{TRANSCRIBE_OK};
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_dev_azaeldrm_harns_voice_Whisper_load(JNIEnv *env, jobject, jstring file, jint threads) {
@@ -32,6 +36,8 @@ Java_dev_azaeldrm_harns_voice_Whisper_load(JNIEnv *env, jobject, jstring file, j
     const transcribe_status status = transcribe_open(path, &load, &options, &session);
     env->ReleaseStringUTFChars(file, path);
     failure.store(status);
+    if (status != TRANSCRIBE_OK)
+        __android_log_print(ANDROID_LOG_WARN, "harns-voice", "transcribe_open: %s (%d)", transcribe_status_string(status), static_cast<int>(status));
     return status == TRANSCRIBE_OK ? reinterpret_cast<jlong>(session) : 0;
 }
 
@@ -75,14 +81,24 @@ Java_dev_azaeldrm_harns_voice_Whisper_transcribe(JNIEnv *env, jobject, jlong han
     // A prompt it refuses (a control-token literal slipped through) shouldn't cost the words: once more without it.
     if (status == TRANSCRIBE_ERR_INVALID_ARG && !prompt.empty()) status = run(session, pcm, nullptr);
     transcribe_set_abort_callback(session, nullptr, nullptr);
+    lastRun.store(status);
+    if (status != TRANSCRIBE_OK)
+        __android_log_print(ANDROID_LOG_WARN, "harns-voice", "transcribe_run: %s (%d), %d samples, prompt %zu bytes",
+                            transcribe_status_string(status), static_cast<int>(status), static_cast<int>(count), prompt.size());
     // A decode cut at its token budget or stopped repeating itself still holds what it heard.
     if (status != TRANSCRIBE_OK && status != TRANSCRIBE_ERR_OUTPUT_TRUNCATED && status != TRANSCRIBE_ERR_OUTPUT_REPETITION)
         return nullptr;
     const char *text = transcribe_full_text(session);
-    if (!text) return nullptr;
+    if (!text) { __android_log_print(ANDROID_LOG_WARN, "harns-voice", "transcribe_run: no text"); return nullptr; }
     std::string bytes(text);
     // JNI's modified UTF-8 is not standard UTF-8 (notably for supplementary code points).
     auto result = env->NewByteArray(static_cast<jsize>(bytes.size()));
     if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(bytes.size()), reinterpret_cast<const jbyte *>(bytes.data()));
     return result;
+}
+
+// The last transcription's status, by name ("ok", "out of memory", …), for the error line.
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_azaeldrm_harns_voice_Whisper_lastStatus(JNIEnv *env, jobject) {
+    return env->NewStringUTF(transcribe_status_string(static_cast<transcribe_status>(lastRun.load())));
 }
