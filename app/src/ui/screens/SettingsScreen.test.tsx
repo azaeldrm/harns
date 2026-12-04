@@ -24,6 +24,7 @@ describe("Settings", () => {
     ["Usage under the tree", { usagePlace: "off" }],
     ["Mic in the chat", { voiceInput: false }],
     ["Speech to text Hex", { voiceEngine: "hex" }],
+    ["Context bar Health bar", { contextBar: "health" }],
   ] as [string, object][])("%s writes its setting", async (label, expected) => {
     const v = await render(<SettingsScreen />);
     await press(v, label);

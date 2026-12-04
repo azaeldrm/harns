@@ -1,8 +1,9 @@
 import { rangeColor } from "@harns/core/model/tones.js";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import Svg, { ClipPath, Defs, Path, Rect } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, Path, Rect } from "react-native-svg";
 import { useLink } from "@/services/use-link";
+import { useSettings } from "@/stores";
 import { HARNESSES } from "@/services/send";
 import { Icon, type IconName } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
@@ -17,8 +18,8 @@ export const EFFORT_SETTLE_MS = 1200;
 /**
  * The session's buttons inside the composer card, icons only (the desktop's line under the message box): the bolt is
  * the effort (a tap moves to the next level, typed once tapping stops; a long press lists the models and efforts), the
- * mode shows its own icon (a tap presses the harness's key and reads the new one off the screen), the heart drains as
- * the context fills. Each says what it moved to in a small pop-up above it.
+ * mode shows its own icon (a tap presses the harness's key and reads the new one off the screen), and the context as
+ * Settings › Context bar reads it: a ring filling as it's used, or a pixel heart draining to what's left. Each says what it moved to in a small pop-up above it.
  */
 export function SessionRow({ machine, address, program, meta, onError }: Props) {
   const t = useTheme();
@@ -26,6 +27,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   const harness = program ? HARNESSES[program] : null;
   const [seen, setSeen] = useState<{ effort?: Seen; mode?: Seen }>({});
   const [menu, setMenu] = useState(false);
+  const bar = useSettings((s) => s.contextBar);
   const [tip, setTip] = useState<{ at: "effort" | "mode" | "left"; text: string } | null>(null);
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,12 +92,20 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
           <Icon name={modeIcon ?? "shield"} size={20} color={bypass ? t.c.blocked : t.c.idle} />
         </IconButton>
       ) : null}
-      {line.left ? (
+      {line.left && bar === "health" ? (
         <IconButton label={`${line.left} of context left`} onPress={() => say("left", line.share != null ? `${line.left} of context left` : `${line.left} tokens of context used`)}
           tip={tip?.at === "left" ? tip.text : null}>
           <Heart left={line.share ?? 100} color={line.share != null ? rangeColor(t.c, 1 - line.share / 100) : t.c.idle} dim={t.c.border} />
         </IconButton>
-      ) : null}
+      ) : line.left ? (() => {
+        const used = line.share != null ? Math.round(100 - line.share) : null;
+        const words = used != null ? `${used}% of context used` : `${line.left} tokens of context used`;
+        return (
+          <IconButton label={words} onPress={() => say("left", words)} tip={tip?.at === "left" ? tip.text : null}>
+            <ContextRing used={used ?? 0} color={used != null ? rangeColor(t.c, used / 100) : t.c.idle} track={t.c.border} />
+          </IconButton>
+        );
+      })() : null}
       {menu && (
         <Modal transparent animationType="slide" onRequestClose={() => setMenu(false)} statusBarTranslucent>
           <Pressable style={styles.scrim} onPress={() => setMenu(false)} accessibilityLabel="Close" />
@@ -159,6 +169,18 @@ export function Bolt({ level, color, size = 20 }: { level: number; color: string
       <Defs><ClipPath id="bolt-fill"><Rect x="0" y={22 - h} width="24" height={h} /></ClipPath></Defs>
       <Path d={ZAP} fill={color} clipPath="url(#bolt-fill)" />
       <Path d={ZAP} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** The context used as a ring filling clockwise from 12 o'clock, over a dim track. */
+export function ContextRing({ used, color, track, size = 22 }: { used: number; color: string; track: string; size?: number }) {
+  const r = 8, c = 2 * Math.PI * r, share = Math.min(100, Math.max(0, used)) / 100;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" testID="context-ring">
+      <Circle cx={12} cy={12} r={r} fill="none" stroke={track} strokeWidth={2.5} />
+      {share > 0 ? <Circle cx={12} cy={12} r={r} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round"
+        strokeDasharray={`${(c * share).toFixed(2)} ${c.toFixed(2)}`} transform="rotate(-90 12 12)" /> : null}
     </Svg>
   );
 }

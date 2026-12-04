@@ -12,7 +12,8 @@ import { ProgramLogo, type Program } from "../ProgramLogo";
 import { useTheme } from "../theme";
 import { MACHINE_LINE, SubTreeLines, TreeLine, markLine, subIconLeft } from "../TreeLines";
 import { AgentIcon, StatusMark } from "./marks";
-import { useUi } from "@/stores";
+import { useSettings, useUi } from "@/stores";
+import { rangeColor } from "@harns/core/model/tones.js";
 import { useContextUse } from "./context";
 
 type Row = ReturnType<typeof machineRows>[number];
@@ -96,12 +97,18 @@ const sameRow = (a: { row: Row }, b: { row: Row }) => {
     && x.pinned === y.pinned && a.row.marks?.join() === b.row.marks?.join();
 };
 
-/** The context used, as the desktop's bar under an agent's title: a short track filled to the share used. */
+/**
+ * The context, as the desktop's bar under an agent's title, as Settings › Context bar reads it: a short track filled to
+ * the share used, or (health) drained to what's left in the theme's range colour.
+ */
 function ContextBar({ percent }: { percent?: number }) {
   const t = useTheme();
+  const health = useSettings((s) => s.contextBar) === "health";
+  const label = percent == null ? undefined : health ? `context ${Math.round(100 - percent)}% left` : `context ${Math.round(percent)}% used`;
   return (
-    <View style={[styles.ctx, { backgroundColor: t.c.tree }]} accessibilityLabel={percent == null ? undefined : `context ${Math.round(percent)}% used`}>
-      {percent != null && <View style={{ width: `${Math.max(6, percent)}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.foreground }} />}
+    <View style={[styles.ctx, { backgroundColor: t.c.tree }]} accessibilityLabel={label}>
+      {percent != null && <View style={{ width: `${Math.max(6, health ? 100 - percent : percent)}%`, height: "100%", borderRadius: 2,
+        backgroundColor: health ? rangeColor(t.c, percent / 100) : t.c.foreground }} />}
     </View>
   );
 }

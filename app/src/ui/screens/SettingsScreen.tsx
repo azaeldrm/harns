@@ -170,6 +170,10 @@ export function SettingsScreen() {
       <Row label="Terminal font" hint="Also code in chats" stacked>
         <Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} />
       </Row>
+      <Row label="Context bar" hint="The chat's gauge and the tree's bars, as on the desktop" stacked>
+        <Choices label="Context bar" items={["fill", "health"] as const} value={s.contextBar} onChange={(v) => set({ contextBar: v })}
+          format={(v) => (v === "fill" ? "Context window" : "Health bar")} />
+      </Row>
 
       {h("Notifications")}
       <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
