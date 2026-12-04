@@ -13,7 +13,7 @@ import { AgentDrawer } from "@/ui/tree/AgentDrawer";
 import { agentMenu, renameAgent } from "@/ui/agent-menu";
 import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
-import { useMachines, useSettings, useUi } from "@/stores";
+import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
 import { ChatMachine, Row } from "@/ui/chat/rows";
@@ -32,9 +32,14 @@ import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
-import { canDictate, dictate } from "@/services/voice";
+import { buildHints, canDictate, dictate, downloadModel, hexForNow, openSettings, phoneRecording, recentTexts, useVoiceEngine, withSaid } from "@/services/voice";
+import type { VoiceErrorCode } from "harns-voice";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
+// on-phone dictation in the chat on screen; Whisper's hints are read when a dictation stops: the machines, the other
+// agents' folders, this one's, and the conversation (set by the chat on screen)
+let chatHints = () => "";
+const recording = phoneRecording(() => chatHints());
 
 /** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
 const NONE: Attachment[] = [];
@@ -50,8 +55,19 @@ export function AgentScreen() {
   const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
-  // a speech app answers here (Hex, or Android's own): asked once per visit to the chat
-  const [voice] = useState(canDictate);
+  // what the error line offers (a voice failure's fixes), while that error is the one shown
+  const [fixes, setFixes] = useState<{ for: string; actions: { label: string; run: () => void }[] } | null>(null);
+  // the mic: Whisper on this phone, Hex, or none (Settings › Voice input)
+  const engine = useVoiceEngine(settings);
+  useEffect(() => {
+    chatHints = () => buildHints({
+      machines: useMachines.getState().machines.map((x) => x.name),
+      names: Object.values(useTerminals.getState().byMachine).flatMap((st) => Object.values(st?.terminals ?? {}))
+        .map((x: any) => String(x?.foreground?.cwd ?? x?.cwd ?? "").split("/").filter(Boolean).pop() ?? ""),
+      folder: term?.foreground?.cwd ?? term?.cwd ?? view?.path,
+      recent: recentTexts(view?.messages ?? []),
+    });
+  });
   const [more, setMore] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   useQueue((q) => q.rev); // the queued strip follows the queue
@@ -105,6 +121,17 @@ export function AgentScreen() {
       <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
     </View>
   );
+  const hexNow = () => dictate().then((said) => { if (said) onText(withSaid(textRef.current, said)); }).catch((e) => setError((e as Error).message));
+  // a dictation that failed: its line, and what fixes it (the permission, the model)
+  const voiceFailed = (line: string, code?: VoiceErrorCode) => {
+    setError(line);
+    if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
+    else if (code === "noModel") setFixes({ for: line, actions: [
+      { label: "Download (620 MB)", run: () => { downloadModel(); setError("Downloading the speech model. Settings › Voice input shows how far."); } },
+      ...(canDictate() ? [{ label: "Use Hex meanwhile", run: () => { hexForNow(); setError(null); void hexNow(); } }] : []),
+    ] });
+    else setFixes(null);
+  };
   const v = agentView(term);
   const state = v.state;
   const conn = linkConn;
@@ -197,14 +224,23 @@ export function AgentScreen() {
                 )}
                 {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
                 {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
-                {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginVertical: 6 }}>{error}</Text> : null}
+                {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}
+                {error && fixes?.for === error ? (
+                  <View style={styles.fixes}>
+                    {fixes.actions.map((a) => (
+                      <Pressable key={a.label} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} hitSlop={8}>
+                        <Text style={{ color: t.c.accent, fontSize: 12.5, fontWeight: "500" }}>{a.label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             }
           />
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={voice ? dictate : undefined} onError={setError} />
+          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
         </View>
       )}
       {more && (
@@ -264,6 +300,7 @@ function Queued({ owner }: { owner: string }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  fixes: { flexDirection: "row", gap: 16, marginTop: 4, marginBottom: 6 },
   // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },

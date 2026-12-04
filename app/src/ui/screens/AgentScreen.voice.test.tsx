@@ -1,0 +1,93 @@
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { useAttachments } from "@/stores/attachments";
+import { useMachines, useTerminals } from "@/stores";
+import { hexForNow } from "@/services/voice";
+import { AgentScreen } from "./AgentScreen";
+
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
+// the drawer's gesture needs the native gesture root; its own tests cover where a drag settles
+jest.mock("@/ui/tree/AgentDrawer", () => ({ AgentDrawer: ({ children }: any) => children }));
+const mockConn = { call: jest.fn(async () => ({})) };
+jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
+jest.mock("@/services/use-agent-session", () => ({
+  useAgentSession: () => ({ term: { address: "t7", created_ms: 1, state: "live", status: { state: "idle" }, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: "m1/t7@1", view: { messages: [], meta: {} }, readable: true }),
+}));
+
+describe("dictating in the chat", () => {
+  const { HarnsVoice } = require("harns-voice");
+  const { Linking, PermissionsAndroid } = require("react-native");
+  const { useSettings } = require("@/stores");
+  const { DEFAULT_SETTINGS } = require("@/stores/settings");
+  const ready = { status: "ready", percent: 100, problem: null, bytes: 619_628_096, size: 619_628_096 };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useSettings.getState().update({ ...DEFAULT_SETTINGS });
+    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any, { id: "m2", name: "homelab-compute" } as any] } as any);
+    useTerminals.setState({ byMachine: { m1: { terminals: { t9: { cwd: "/srv/homelab/docker/immich" } } } } } as any);
+    useAttachments.setState({ bySession: {}, paste: {} } as any);
+    jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
+    hexForNow(false);
+  });
+  // a chat with an empty box (an earlier test's draft cleared), where the mic sits in send's place
+  const open = async () => { const v = await render(<AgentScreen />); await act(async () => { fireEvent.changeText(v.getByLabelText("Message"), ""); }); return v; };
+  const tap = async (v: any, label: string) => act(async () => { fireEvent.press(v.getByLabelText(label)); });
+
+  it("the model not downloaded: the line offers the download, or Hex meanwhile", async () => {
+    HarnsVoice.start.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
+    HarnsVoice.listen.mockResolvedValueOnce("restart immich");
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(v.getByLabelText("Send error").props.children).toBe("The speech model isn't on this phone yet.");
+    await tap(v, "Use Hex meanwhile");
+    expect(HarnsVoice.listen).toHaveBeenCalled();
+    expect(v.getByLabelText("Message").props.value).toBe("restart immich");
+    expect(v.queryByLabelText("Send error")).toBeNull();
+  });
+
+  it("Download starts it and says where to follow it", async () => {
+    HarnsVoice.start.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
+    const v = await open();
+    await tap(v, "Dictate");
+    await tap(v, "Download (620 MB)");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalled();
+    expect(v.getByLabelText("Send error").props.children).toMatch(/Settings › Voice input/);
+    expect(v.queryByLabelText("Download (620 MB)")).toBeNull();
+  });
+
+  it("no microphone permission: the line opens harns's settings", async () => {
+    PermissionsAndroid.check.mockResolvedValueOnce(false);
+    jest.spyOn(PermissionsAndroid, "request").mockResolvedValueOnce("never_ask_again");
+    const settingsOpened = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(v.getByLabelText("Send error").props.children).toBe("harns may not use the microphone.");
+    await tap(v, "Open settings");
+    expect(settingsOpened).toHaveBeenCalled();
+  });
+
+  it("with the model there, the box records and Whisper gets the machines, folders and this agent's folder as hints", async () => {
+    HarnsVoice.modelState.mockReturnValue(ready);
+    HarnsVoice.stop.mockResolvedValueOnce("restart immich on homelab");
+    const v = await open();
+    await tap(v, "Dictate");
+    await tap(v, "Done dictating");
+    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
+    expect(v.getByLabelText("Message").props.value).toBe("restart immich on homelab");
+    HarnsVoice.modelState.mockReset().mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 619_628_096 });
+  });
+
+  it("Hex chosen in Settings: the mic asks Hex", async () => {
+    useSettings.getState().update({ voiceEngine: "hex" });
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(HarnsVoice.listen).toHaveBeenCalled();
+    expect(HarnsVoice.start).not.toHaveBeenCalled();
+  });
+
+  it("voice input off: no mic", async () => {
+    useSettings.getState().update({ voiceInput: false });
+    const v = await open();
+    expect(v.queryByLabelText("Dictate")).toBeNull();
+  });
+});
+
