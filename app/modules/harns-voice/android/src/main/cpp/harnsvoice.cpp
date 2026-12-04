@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "jni-class.h"
 #include "transcribe.h"
 
 // Whisper large-v3-turbo through transcribe.cpp, on the CPU, from the file ModelStore verified. Adapted from Hex's
@@ -21,7 +22,7 @@ static std::atomic<int> failure{TRANSCRIBE_OK};
 static std::atomic<int> lastRun{TRANSCRIBE_OK};
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_load(JNIEnv *env, jobject, jstring file, jint threads) {
+JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
     static const bool quiet = [] { transcribe_log_set([](transcribe_log_level, const char *, void *) {}, nullptr); return true; }();
     (void) quiet;
     const char *path = env->GetStringUTFChars(file, nullptr);
@@ -42,15 +43,15 @@ Java_dev_azaeldrm_harns_voice_Whisper_load(JNIEnv *env, jobject, jstring file, j
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_outOfMemory(JNIEnv *, jobject) { return failure.load() == TRANSCRIBE_ERR_OOM; }
+JNI(outOfMemory)(JNIEnv *, jobject) { return failure.load() == TRANSCRIBE_ERR_OOM; }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_free(JNIEnv *, jobject, jlong handle) {
+JNI(free)(JNIEnv *, jobject, jlong handle) {
     transcribe_close(reinterpret_cast<transcribe_session *>(handle));
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_abort(JNIEnv *, jobject, jlong job) { abandoned.store(job); }
+JNI(abort)(JNIEnv *, jobject, jlong job) { abandoned.store(job); }
 
 static transcribe_status run(transcribe_session *session, const std::vector<float> &pcm, const char *prompt) {
     transcribe_run_params params;
@@ -64,7 +65,7 @@ static transcribe_status run(transcribe_session *session, const std::vector<floa
 
 // UTF-8 text, or null when it failed or abort() stopped it.
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_transcribe(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint count,
+JNI(transcribe)(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint count,
                                                   jstring hints, jlong job) {
     auto session = reinterpret_cast<transcribe_session *>(handle);
     if (!session || count < 1 || count > env->GetArrayLength(samples)) return nullptr;
@@ -99,6 +100,6 @@ Java_dev_azaeldrm_harns_voice_Whisper_transcribe(JNIEnv *env, jobject, jlong han
 
 // The last transcription's status, by name ("ok", "out of memory", …), for the error line.
 extern "C" JNIEXPORT jstring JNICALL
-Java_dev_azaeldrm_harns_voice_Whisper_lastStatus(JNIEnv *env, jobject) {
+JNI(lastStatus)(JNIEnv *env, jobject) {
     return env->NewStringUTF(transcribe_status_string(static_cast<transcribe_status>(lastRun.load())));
 }
