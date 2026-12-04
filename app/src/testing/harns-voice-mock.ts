@@ -17,6 +17,14 @@ export const HarnsVoice = {
   downloadModel: jest.fn(),
   deleteModel: jest.fn(async () => {}),
   transcribeFile: jest.fn(async () => ({ text: null, ms: 0, loadMs: 0, audioMs: 0 })),
+  // BENCHMARK
+  benchmarkModels: jest.fn(() => [{ id: "q8_0", file: "whisper-large-v3-turbo-Q8_0.gguf", size: 886_381_728, bytes: 0, status: "absent", percent: 0 }]),
+  downloadBenchmarkModels: jest.fn(),
+  deleteBenchmarkModels: jest.fn(async () => {}),
+  benchmarkRun: jest.fn(async (_spec: unknown, _w: number, _r: number): Promise<any> => ({ ok: false, reason: "not on a phone" })),
+  benchmarkStop: jest.fn(),
+  benchmarkCrashed: jest.fn((): string[] => []),
+  benchmarkForgetCrashes: jest.fn(),
   addListener: jest.fn((event: string, fn: Listener) => {
     (listeners[event] ??= new Set()).add(fn);
     return { remove: () => listeners[event]?.delete(fn) };
