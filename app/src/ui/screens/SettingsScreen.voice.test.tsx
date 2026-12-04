@@ -52,6 +52,15 @@ describe("Settings › Voice input", () => {
     expect(HarnsVoice.deleteModel).toHaveBeenCalled();
   });
 
+  it("a download under way can be stopped, after asking", async () => {
+    HarnsVoice.modelState.mockReturnValue(model({ status: "downloading", percent: 30, bytes: 186_000_000 }));
+    const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Stop").onPress());
+    const v = await render(<SettingsScreen />);
+    await press(v, "Cancel download");
+    expect(ask.mock.calls.at(-1)?.[0]).toBe("Stop the download?");
+    expect(HarnsVoice.deleteModel).toHaveBeenCalled();
+  });
+
   it("with voice input off, the engine can't change", async () => {
     useSettings.getState().update({ voiceInput: false });
     const v = await render(<SettingsScreen />);

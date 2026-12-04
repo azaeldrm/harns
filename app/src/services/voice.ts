@@ -204,6 +204,8 @@ async function microphone(): Promise<boolean> {
 export function phoneRecording(hints: () => string): Recording {
   return {
     async start() {
+      // the model first: no point asking for the microphone to then say there's nothing to listen with
+      if (modelState()?.status !== "ready") throw new VoiceError("noModel", VOICE_LINES.noModel);
       if (!(await microphone())) throw new VoiceError("permission", VOICE_LINES.permission);
       try { await native().start(); } catch (e) { throw voiceError(e); }
     },

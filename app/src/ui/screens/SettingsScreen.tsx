@@ -77,10 +77,15 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   const s = useSettings();
   const model = useModelState();
   const off = !s.voiceInput;
-  const remove = () => Alert.alert("Delete the speech model?", `Frees ${sizeLabel(model?.bytes ?? 0)}. The mic uses Hex until it's downloaded again.`, [
-    { text: "Cancel", style: "cancel" },
-    { text: "Delete", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
-  ]);
+  const remove = () => model?.status === "ready"
+    ? Alert.alert("Delete the speech model?", `Frees ${sizeLabel(model.bytes)}. The mic uses Hex until it's downloaded again.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
+    ])
+    : Alert.alert("Stop the download?", `What's downloaded (${sizeLabel(model?.bytes ?? 0)}) is deleted.`, [
+      { text: "Keep downloading", style: "cancel" },
+      { text: "Stop", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
+    ]);
   const link = (label: string, onPress: () => void) => (
     <Pressable key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} disabled={off}>
       <Text style={{ color: t.c.accent, fontSize: 13.5 }}>{label}</Text>
