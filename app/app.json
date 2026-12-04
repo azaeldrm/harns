@@ -36,7 +36,7 @@
         {
           "photosPermission": "harns attaches the photos you pick to a message for an agent.",
           "cameraPermission": "harns attaches a photo you take to a message for an agent.",
-          "microphonePermission": false
+          "microphonePermission": "harns listens only while you dictate into the message box."
         }
       ],
       [
