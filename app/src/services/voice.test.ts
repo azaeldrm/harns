@@ -1,6 +1,6 @@
 import { HarnsVoice } from "harns-voice";
 import { emit } from "@/testing/harns-voice-mock";
-import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid } from "./voice";
+import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
 
 describe("voice", () => {
   it("offers the mic while a speech app answers, Hex or another", () => {
@@ -17,6 +17,16 @@ describe("voice", () => {
   });
   it("adds what was said to the box: alone when empty, after a space otherwise", () => {
     expect([withSaid("", "hi"), withSaid("check", "the disk"), withSaid("check ", "the disk")]).toEqual(["hi", "check the disk", "check the disk"]);
+  });
+  it("puts what was said at the cursor, spaced from the words around it", () => {
+    expect(insertSaid("", "hi")).toEqual({ text: "hi", cursor: 2 });
+    expect(insertSaid("check", "the disk")).toEqual({ text: "check the disk", cursor: 14 });
+    expect(insertSaid("restart now", "immich", { start: 7, end: 7 })).toEqual({ text: "restart immich now", cursor: 14 });
+    expect(insertSaid("restart now", "immich", { start: 8, end: 8 })).toEqual({ text: "restart immich now", cursor: 14 });
+    expect(insertSaid("fix it.", "the reader", { start: 6, end: 6 })).toEqual({ text: "fix it the reader.", cursor: 17 });
+    expect(insertSaid("restart X now", "immich", { start: 8, end: 9 })).toEqual({ text: "restart immich now", cursor: 14 });
+    expect(insertSaid("go", "first", { start: 0, end: 0 })).toEqual({ text: "first go", cursor: 5 });
+    expect(insertSaid("abc", "x", { start: 99, end: 120 })).toEqual({ text: "abc x", cursor: 5 });
   });
 });
 
