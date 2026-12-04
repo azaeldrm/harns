@@ -33,6 +33,8 @@ class HarnsVoiceModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   // waits for a recording to stop (Recorder.finish blocks) off the JS thread
   private val stopper = Executors.newSingleThreadExecutor { Thread(it, "harns stop") }
+  // BENCHMARK: the voice benchmark (BenchmarkFunctions.kt)
+  private val benchmark by lazy { Benchmark({ context }, ::model) { models -> main.post { sendEvent("onBenchmarkModels", mapOf("models" to models)) } } }
 
   private val context get() = appContext.reactContext ?: throw CodedException("noContext", "harns isn't running", null)
   private fun model() = store.verified(context)
@@ -40,7 +42,7 @@ class HarnsVoiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HarnsVoice")
 
-    Events("onLevel", "onDownload")
+    Events("onLevel", "onDownload", "onBenchmarkModels")
 
     OnCreate {
       store.onChange = { state -> main.post { sendEvent("onDownload", describe(state)) } }
@@ -142,6 +144,9 @@ class HarnsVoiceModule : Module() {
         }
       }
     }
+
+    // BENCHMARK
+    benchmarkFunctions({ benchmark }, { context })
 
     Function("answerer") {
       val ctx = appContext.reactContext ?: return@Function null
