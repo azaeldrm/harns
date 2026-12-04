@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { VoiceErrorCode } from "harns-voice";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
-import { withSaid, type Recording } from "@/services/voice";
+import { insertSaid, type Recording } from "@/services/voice";
 
 export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };
 
@@ -14,7 +14,9 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
  * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
  * the right (approved in the design deck, 2026-11-30). With `dictate`, a mic: in send's place while the box is empty
- * (send would be greyed out there), beside Stop while the agent works (design deck, Voice, 2026-12-03). With
+ * (send would be greyed out there), beside send once there's something to send (it slides out of send's slot to the
+ * left, and back when the box empties: design deck, Voice while typing, 2026-12-04), beside Stop while the agent works
+ * (design deck, Voice, 2026-12-03); what was said goes in where the cursor was. With
  * `record` the box itself listens (design deck, Voice in the box): the paperclip becomes ✕, the session's icons a
  * pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words in the box and never sends them; then a
  * spinner in ✓'s place while Whisper writes them, ✕ still cancelling.
@@ -59,7 +61,17 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   // the text when what was said comes back (the speech app's sheet may have been open a while)
   const latest = useRef(text); latest.current = text;
   const [listening, setListening] = useState(false);
-  const mic = (dictate || record) && !busy && !canSend ? (working ? "beside" : "instead") : null;
+  const mic = (dictate || record) && !busy ? (working || canSend ? "beside" : "instead") : null;
+  // where the cursor is, and was when the mic was tapped: what was said goes in there
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const selection = useRef<{ start: number; end: number } | undefined>(undefined);
+  const at = useRef<{ start: number; end: number } | undefined>(undefined);
+  const put = (said: string) => {
+    const { text: next, cursor } = insertSaid(latest.current, said, at.current);
+    onChangeText(next);
+    selection.current = { start: cursor, end: cursor };
+    setTimeout(() => input.current?.setSelection?.(cursor, cursor), 0);
+  };
   // on-phone dictation: recording, then Whisper writing; `round` tells a late answer from an earlier, cancelled one
   const [phase, setPhaseState] = useState<"idle" | "recording" | "transcribing">("idle");
   const phaseRef = useRef(phase);
@@ -75,7 +87,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
     setPhase("transcribing"); quiet();
     try {
       const said = await record.stop();
-      if (said && round.current === mine) onChangeText(withSaid(latest.current, said));
+      if (said && round.current === mine) put(said);
     } catch (e) {
       if (round.current === mine) onError?.((e as Error).message, (e as { code?: VoiceErrorCode }).code);
     } finally { if (round.current === mine) setPhase("idle"); }
@@ -100,12 +112,14 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   // leaving the chat drops a dictation under way
   useEffect(() => () => { if (phaseRef.current !== "idle") { quiet(); record?.cancel(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const listen = async () => {
+    // the cursor, unless the box was never touched (then the end)
+    at.current = selection.current && selection.current.end <= latest.current.length ? selection.current : undefined;
     if (record) return void begin();
     if (!dictate || listening) return;
     setListening(true);
     try {
       const said = await dictate();
-      if (said) onChangeText(withSaid(latest.current, said));
+      if (said) put(said);
     } catch (e) {
       onError?.((e as Error).message);
     } finally { setListening(false); }
@@ -116,6 +130,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       <Icon name="mic" size={20} color={t.c.foreground} />
     </Pressable>
   );
+  const hasMic = (dictate || record) && !busy;
   return (
     <View testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (
@@ -138,7 +153,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       {/* one card: what's typed on top, its buttons inside it at the bottom (attach left; the session's, then send, right) */}
       <View testID="composer-box" style={[styles.box, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         {top}
-        <TextInput testID="composer-input" value={text} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
+        <TextInput ref={input} testID="composer-input" value={text} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
           multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel={inputLabel} />
         {phase !== "idle" ? (
           <View testID="composer-row" style={styles.row}>
@@ -169,7 +184,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           ) : null}
           <View style={{ flex: 1 }} />
           {line}
-          {mic === "beside" ? micButton(false) : null}
+          {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.foreground} /></View>}</SlideMic> : null}
           {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
             onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
@@ -198,6 +213,31 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
         </Modal>
       )}
     </View>
+  );
+}
+
+/**
+ * The mic beside send: it opens a slot at send's left while sliding out of send's place, so it reads as the mic moving
+ * over (and closes back into it). Instant with Remove animations on.
+ */
+function SlideMic({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const animate = useMotion();
+  const open = useSharedValue(shown ? 1 : 0);
+  useEffect(() => {
+    open.value = animate ? withTiming(shown ? 1 : 0, { duration: 260, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }) : shown ? 1 : 0;
+  }, [shown, animate, open]);
+  const style = useAnimatedStyle(() => ({
+    width: open.value * COMPOSER.slot,
+    // the row's gap only while it's open, so a closed mic leaves no space
+    marginLeft: (open.value - 1) * 4,
+    opacity: open.value,
+    transform: [{ translateX: (1 - open.value) * (COMPOSER.slot + 4) }],
+  }));
+  return (
+    <Animated.View testID="composer-mic-slot" style={[styles.slide, style]} pointerEvents={shown ? "auto" : "none"}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -242,5 +282,6 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", gap: 2, overflow: "hidden" },
   bar: { flex: 1, maxWidth: 3, height: "100%", borderRadius: 2 },
+  slide: { height: COMPOSER.slot, overflow: "hidden", flexShrink: 0 },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });

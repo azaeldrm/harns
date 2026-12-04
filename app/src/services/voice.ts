@@ -30,6 +30,21 @@ export function withSaid(text: string, said: string): string {
   return !text ? said : /\s$/.test(text) ? text + said : `${text} ${said}`;
 }
 
+/**
+ * What was said put where the cursor was (`at`, the selection when the mic was tapped: a selected range is replaced),
+ * with a space between it and a word on either side; at the end without `at`. Gives the text and where the cursor goes
+ * (just after the words).
+ */
+export function insertSaid(text: string, said: string, at?: { start: number; end: number }): { text: string; cursor: number } {
+  const start = Math.max(0, Math.min(at?.start ?? text.length, text.length));
+  const end = Math.max(start, Math.min(at?.end ?? start, text.length));
+  const before = text.slice(0, start), after = text.slice(end);
+  const lead = before && !/\s$/.test(before) ? " " : "";
+  const trail = after && !/^[\s.,;:!?)\]}]/.test(after) ? " " : "";
+  const head = before + lead + said + trail;
+  return { text: head + after, cursor: before.length + lead.length + said.length };
+}
+
 // ─── Which engine ───
 
 /** The speech model's state, or null on a build without the module. */

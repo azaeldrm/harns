@@ -39,14 +39,35 @@ describe("Composer", () => {
 });
 
 describe("Composer mic", () => {
-  it("with the box empty, the mic takes send's place; with text, send is back", async () => {
+  it("with the box empty, the mic takes send's place; with text, send is back and the mic sits at its left", async () => {
     const dictate = jest.fn(async () => null);
     const empty = await render(<Composer {...base} text="" dictate={dictate} />);
-    expect(empty.getByTestId("composer-mic")).toBeTruthy();
+    expect(within(empty.getByTestId("composer-row")).getAllByTestId("composer-mic")).toHaveLength(1);
     expect(empty.queryByTestId("composer-send")).toBeNull();
+    // the closed slot is hidden from TalkBack and touch
+    expect(empty.getByTestId("composer-mic-slot", { includeHiddenElements: true }).props.pointerEvents).toBe("none");
     const typed = await render(<Composer {...base} text="hi" dictate={dictate} />);
-    expect(typed.queryByTestId("composer-mic")).toBeNull();
     expect(typed.getByTestId("composer-send")).toBeTruthy();
+    const slot = typed.getByTestId("composer-mic-slot");
+    expect(within(slot).getByTestId("composer-mic")).toBeTruthy();
+    expect(slot.props.pointerEvents).toBe("auto");
+    const row = typed.getByTestId("composer-row");
+    const order = (n: any): string[] => [n.props?.testID, ...(n.children ?? []).flatMap((c: any) => (typeof c === "object" ? order(c) : []))].filter(Boolean);
+    const ids = order(row);
+    expect(ids.indexOf("composer-mic")).toBeLessThan(ids.indexOf("composer-send"));
+  });
+  it("what was said with text in the box goes in where the cursor was", async () => {
+    const onChangeText = jest.fn();
+    const view = await render(<Composer {...base} text="restart now" onChangeText={onChangeText} dictate={async () => "immich"} />);
+    await fireEvent(view.getByTestId("composer-input"), "selectionChange", { nativeEvent: { selection: { start: 8, end: 8 } } });
+    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    expect(onChangeText).toHaveBeenCalledWith("restart immich now");
+  });
+  it("without the cursor ever placed, what was said goes at the end", async () => {
+    const onChangeText = jest.fn();
+    const view = await render(<Composer {...base} text="check" onChangeText={onChangeText} dictate={async () => "the disk"} />);
+    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    expect(onChangeText).toHaveBeenCalledWith("check the disk");
   });
   it("while the agent works, the mic sits beside Stop", async () => {
     const view = await render(<Composer {...base} text="" working dictate={jest.fn(async () => null)} />);
