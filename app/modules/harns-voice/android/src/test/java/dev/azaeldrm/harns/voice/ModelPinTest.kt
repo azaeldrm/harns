@@ -1,0 +1,112 @@
+package dev.azaeldrm.harns.voice
+
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelPinTest {
+  private val pin = ModelPin.turbo
+  private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+  @Test fun pinsTheTurboModelByRevisionSizeAndHash() {
+    assertTrue(pin.url.startsWith("https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/"))
+    assertTrue(pin.url.endsWith("/whisper-large-v3-turbo-Q8_0.gguf"))
+    assertEquals(886_381_728L, pin.size)
+    assertEquals(64, pin.sha256.length)
+    assertEquals(886, pin.megabytes)
+    // the file's name carries the hash, so a new pin never reads an old file
+    assertTrue(pin.fileName.contains(pin.sha256.take(16)))
+  }
+
+  @Test fun aFileMatchesOnlyWithItsSizeAndHash() {
+    val data = "speech".toByteArray()
+    val small = ModelPin("t", data.size.toLong(), ModelPin.hex(sha(data)).uppercase(), "https://huggingface.co/x")
+    assertTrue(small.matches(data.size.toLong(), sha(data)))
+    assertFalse(small.matches(data.size.toLong() + 1, sha(data)))
+    assertFalse(small.matches(data.size.toLong(), sha("speecH".toByteArray())))
+  }
+
+  @Test fun progressStaysUnder100UntilChecked() {
+    assertEquals(0, pin.percent(0))
+    assertEquals(50, pin.percent(pin.size / 2))
+    assertEquals(99, pin.percent(pin.size))
+    assertEquals(99, pin.percent(pin.size + 10))
+  }
+
+  @Test fun aResumeMustContinueAtTheRightByte() {
+    assertTrue(pin.resumes("bytes 100-${pin.size - 1}/${pin.size}", 100))
+    assertFalse(pin.resumes("bytes 0-${pin.size - 1}/${pin.size}", 100))
+    assertFalse(pin.resumes(null, 100))
+  }
+
+  @Test fun downloadsOnlyFromHuggingFaceOverHttps() {
+    assertTrue(ModelPin.allowed(URL(pin.url)))
+    assertTrue(ModelPin.allowed(URL("https://us.aws.cdn.hf.co/xet-bridge-us/abc")))
+    assertTrue(ModelPin.allowed(URL("https://cas-bridge.xethub.hf.co/x")))
+    assertFalse(ModelPin.allowed(URL("http://huggingface.co/x")))
+    assertFalse(ModelPin.allowed(URL("https://huggingface.co.evil.com/x")))
+    assertFalse(ModelPin.allowed(URL("https://user@huggingface.co/x")))
+    assertFalse(ModelPin.allowed(URL("https://huggingface.co:8443/x")))
+  }
+
+  @Test fun waitsForWifiOnlyOnAMeteredNetworkUnlessMobileDataWasChosen() {
+    assertTrue(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = false))
+    assertFalse(ModelPin.waitsForWifi(mobileDataChosen = true, unmetered = false))
+    assertFalse(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = true))
+    assertFalse(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = null))
+  }
+}
+
+class AudioTest {
+  private fun wav(format: Int, bits: Int, rate: Int, channels: Int, samples: ByteArray): ByteArray {
+    val b = ByteBuffer.allocate(44 + samples.size).order(ByteOrder.LITTLE_ENDIAN)
+    b.put("RIFF".toByteArray()).putInt(36 + samples.size).put("WAVE".toByteArray())
+    b.put("fmt ".toByteArray()).putInt(16).putShort(format.toShort()).putShort(channels.toShort()).putInt(rate)
+      .putInt(rate * channels * bits / 8).putShort((channels * bits / 8).toShort()).putShort(bits.toShort())
+    b.put("data".toByteArray()).putInt(samples.size).put(samples)
+    return b.array()
+  }
+
+  @Test fun readsA16kMonoWav() {
+    val pcm = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putShort(16384).putShort(-32768).array()
+    assertEquals(listOf(0.5f, -1f), Wav.samples(wav(1, 16, 16_000, 1, pcm)).toList())
+    val float = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(0.25f).array()
+    assertEquals(listOf(0.25f), Wav.samples(wav(3, 32, 16_000, 1, float)).toList())
+  }
+
+  @Test(expected = IllegalArgumentException::class) fun refusesOtherRates() { Wav.samples(wav(1, 16, 44_100, 1, ByteArray(4))) }
+  @Test(expected = IllegalArgumentException::class) fun refusesStereo() { Wav.samples(wav(1, 16, 16_000, 2, ByteArray(4))) }
+
+  @Test fun keepsTheSpeechAndItsMargins() {
+    assertEquals(0 until 1000, speechSpan(-1, 0, 1000))
+    // speech from 1 s to 2 s of 5 s: 0.3 s before, 0.5 s after
+    assertEquals(11_200 until 40_000, speechSpan(16_000, 32_000, 80_000))
+  }
+
+  @Test fun aClickIsNotSpeech() {
+    val edges = SpeechEdges()
+    edges.block(0, 800, voiced = true) // one 50 ms click
+    assertEquals(-1, edges.first)
+    for (i in 1..4) edges.block(16_000 + i * 800, 800, voiced = true) // 200 ms of voice
+    assertEquals(16_800, edges.first)
+  }
+
+  @Test fun levelRunsFromMinus60dBToFullScale() {
+    assertEquals(0f, level(0.0))
+    assertEquals(0f, level(0.0005))
+    assertEquals(0.5f, level(0.001 * 31.6227766), 0.001f)
+    assertEquals(1f, level(1.0))
+  }
+
+  @Test fun whisperGetsTheFasterCores() {
+    // S24 Ultra: 2 small cores, 5 middle, 1 prime
+    assertEquals(6, threadsFor(listOf(2_265_600L, 2_265_600, 2_956_800, 2_956_800, 2_956_800, 3_148_800, 3_148_800, 3_398_400), 8))
+    assertEquals(4, threadsFor(listOf(0L, 0, 0, 0, 0, 0, 0, 0), 8))
+    assertEquals(2, threadsFor(emptyList(), 2))
+  }
+}

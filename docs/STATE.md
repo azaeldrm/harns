@@ -1,13 +1,14 @@
 # harns — repository state
 
-_Generated 2026-12-01 at the end of effort 0.1.0 (branch `feature/v0.1.0-android-app`). Standing rules and gotchas live in
+_Generated 2026-12-04 at the end of effort 0.1.5 (branch `feature/v0.1.5-whisper-voice`). Standing rules and gotchas live in
 `AGENTS.md` (root, `app/`, `harns-layout/`); this file only describes what exists._
 
 ## What exists
 
-- **`app/`**: harns for Android (0.1.0), an Expo app that links to each homelab machine's herdr-core (`hc connect` over
+- **`app/`**: harns for Android, an Expo app that links to each homelab machine's herdr-core (`hc connect` over
   SSH via Tailscale) and shows every agent as a tree, with native chat, a live terminal, needs-you notifications, past
-  sessions, usage, files and settings. Signed release APK built locally; not on any store.
+  sessions, usage, files, settings and voice input (Whisper on the phone's GPU, or Hex). Claude Code, Codex, Pi,
+  OpenCode and Hermes Agent chats. Signed release APK built locally; not on any store.
 - **`harns-layout/`**: the herdr desktop layouts and mods (harns, herdr-chat, agent-chat, markdown-files), moved here
   with full history from `azaeldrm/harns-layout`. Since the move its reply box holds only text, and its `/` menu lists
   each harness's commands as well as its skills.
@@ -16,55 +17,43 @@ _Generated 2026-12-01 at the end of effort 0.1.0 (branch `feature/v0.1.0-android
 - **`dev/`, `scripts/`**: emulator-only helpers (test sshd container, SSH forwarder, debug key setup) and the root test
   runner.
 
-## Latest effort: 0.1.0 — the Android app and the monorepo
+## Latest effort: 0.1.5 — voice in the chat, Hermes chat
 
-Detail: `Knowledge Base/harns/0.1.0/` (STORY, SPEC, TASKS) and the branch history.
+Detail: `Knowledge Base/harns/0.1.5/` (SPEC, TASKS; no STORY, the effort grew from owner requests) and the branch history.
+The branch also carries the unmerged 0.1.4 Hermes chat work.
 
-- **Restructure:** harns-layout imported as a subtree; shared files moved to `core/` and copied into each mod by
-  `package.py`; a test forbids duplicates between `harns-layout/src` and `core/`. GitHub's `main` (4b20b0d) joined with
-  an "ours" merge so the PR into the existing repo needs no force-push. The repo is reused and renamed
-  `harns-layout` → `harns` (no new repo, nothing archived).
-- **App:** Steps 0–17 per TASKS — connection (password once, then a pinned host key and the phone's own ed25519 key),
-  tree, chat with the bundled readers, Termux terminal, new agent, attach/files, watcher + notifications, past, usage,
-  settings, motion with reduced-motion support.
-- **Bugs the cloud runs found (fixed):** agents not starting (no login PATH, `~` cwd), RESIZE sent as u32, the watched
-  link closing after 60 s in the background, a new agent opening as Terminal, Files reading before the link, the orb's
-  frame index after a state change, debug paths in the release bundle.
-- **Review follow-up (Step 19, c721d39):** 17 findings fixed with regression tests — stream frames dropped when they
-  shared a chunk with the open reply, mismatched session keys between chat and Past, terminal paste bypassing bracketed
-  paste, reconnect leaks/overlap, several state races (transcript cache, Past merge, stale needs-you, watcher cap,
-  question card, composer), unbounded stderr and an unbounded `run()`, minSdk raised to 31, a notification fallback for
-  Android 12+, release builds refusing the debug key.
-- **Owner requests after sign-off (Steps 20–21):** an Interface font setting applied app-wide (a themed Text that maps
-  weights to font files); sharing files and photos into harns from any app (Android share target → a sheet of active
-  sessions); image previews and clickable links in chat, as on the desktop; the composer as one card with icon buttons
-  (attach, effort bolt that cycles levels, the mode's icon, a context heart that drains, send; each tap names its new
-  value) and long-press send to queue a message for after the turn; the chat header's ⋯ menu (Files, Changes, Pull
-  request). The desktop layout's reply box likewise holds only text, with send ending the row beneath it.
-- **Desktop parity and owner requests, round 2 (Step 22, after the review):** chat rows as the desktop's (reply
-  numbers, a sent message shown at once until the log has it, hc's notices as quiet lines, other agents' messages on the
-  left and named); more shared in core (links, context use, the session line, the agent menu, time and GPU helpers);
-  slow-link hardening (reader and past lister kept on the machine, 30/45 s waits, late stream replies closed); close
-  session ends it everywhere; launcher icon, animated splash and grey notification icon from the logo; finished
-  terminals left out of the tree and a long-press menu for plain terminals; the terminal reducer handles `finished`,
-  non-lifecycle states and hc's `missed` snapshots; Usage moved from a tab to a sheet opened from the strip; machines
-  fold on tap and show their card on long press; done checks follow herdr's `herdr.seen` rule; the search button and the
-  animated chat backgrounds removed; a skills-and-commands menu (`/`, `$`, `@`) in the app and the layout, from each
-  harness's built-in commands, the commands added on its machine (read by the session reader as `C|` lines) and its
-  skills.
-- **Review follow-up (2026-12-01, fc9f8a9):** 3 low findings over c721d39..bc4f205, each reproduced by a failing test
-  first — a send cleared attachments added while it was on its way, a `missed` snapshot parsed with the subscribe reply
-  was overwritten by the older one, and a non-object opencode config made the reader fail the whole menu.
-- **Verification:** core 68, app 368, harns-layout 36 unit-test files (≈1,000 checks) at fc9f8a9; 16 integration tests against real hc on
-  homelab-compute; harns-ssh 29 and harns-terminal 5 JVM tests; all 16 cloud-emulator flows (run 23) and a release smoke
-  (run 24) pass; the composer controls and queue checked against a stand-in Claude Code (`dev/test-sshd/fake/claude`).
-  645 of 1200 budgeted cloud minutes used.
-- **Known gaps carried forward:** lock-screen unlock, One UI background behaviour, the notification fallback and
-  device performance were waived by the owner (expected to work, not checked on the S24). The desktop reply-box change
-  and the new `/` command menu are unit-tested but not yet seen on the desktop; the app's menu is unchecked on the
-  phone. Each harness's built-in commands are a fixed list taken from the versions installed on 2026-12-01. Answering a prompt is two hc calls (no conditional
-  send), so another client can answer in between. harns-layout's prompt parser doesn't read Claude Code's "trust this
-  folder" prompt (the card shows the message without options).
+- **Hermes chat:** a session reader for Hermes's `state.db` (machine or container mount), adapter, past sessions,
+  usage, built-in commands (container-only ones hidden via `W|container`). The app now answers the reader's
+  `NEED|screen` (chats stuck on "Finding this … conversation" with two agents of one program).
+- **Voice:** a composer mic. Default: harns records in the box and Whisper large-v3-turbo Q8_0 (transcribe.cpp,
+  pinned, patched) transcribes on the phone with hints from the conversation; Hex or Android's speech app as the other
+  engine. Text lands at the cursor and never sends itself. The mic sits in send's slot when empty, slides beside send
+  with text, sits beside Stop while working.
+- **GPU path, root causes found on the S24 Ultra:** OpenCL load crash (chunked Q8_0 uploads), a 67 MB embedding copy per
+  decoder step (Q8 lookups on the CPU), decoder attention blocked by a guard for an older compiler, and a wrong first
+  word from Adreno's multi-row softmax that only showed with timestamps off (the app's setting). Result: 2.9–4.7 s per
+  clip vs ~15–19 s on the CPU; low GPU priority (`cl_qcom_priority_hint`) keeps the UI smooth (12% → 0.3% janky frames).
+- **Rejected:** fitting Whisper's window to the clip (repetitions), Vulkan (driver crash), F16/Q4 models (slower),
+  decoder on the CPU (garbage), the NPU (proprietary SDK).
+- **Also:** Settings › Context bar (ring filling with use, or the health bar's heart; tree bars follow), Hermes Agent's
+  own mark, Settings shows the build's commit, a voice benchmark (engines kept in code, no longer reachable).
+- **Review follow-up (0e93542):** 8 of 12 findings fixed — dictation start races, a late cancel, the GPU guard limited to
+  compiler E031.45+, OpenCL settings applied before first load, a model-status recursion, benchmark seeding, escaped
+  SQLite URIs.
+- **Verification:** app 472 Jest tests, core and harns-layout suites, 17 Kotlin unit tests; on-device runs over adb
+  (`transcribe-bench` with the app's parameters, frame stats with `dumpsys gfxinfo`).
+- **Known gaps carried forward (`.kb/BACKLOG.md`):** Hermes in a container on homelab still doesn't load (Story 1, with
+  1a local-home vs container and 1b peers `/new`); no CPU retry after a GPU transcription failure (2a); benchmark code
+  to remove (2b).
+
+## Previous efforts
+
+- **0.1.1–0.1.3** (PRs #72–#74, no KB folders): notifications whenever that agent's chat isn't open; Yes/No on needs-you
+  notifications for boxed menus (Hermes approvals); the agent drawer, ⋯ menu and copying replies.
+- **0.1.0 — the Android app and the monorepo** (`Knowledge Base/harns/0.1.0/`): harns-layout imported as a subtree with
+  shared code in `core/`; the app (connection with pinned host keys, tree, chat, Termux terminal, new agent,
+  attach/files, watcher and notifications, past, usage, settings); review follow-ups c721d39 and fc9f8a9. Older detail:
+  the KB folder and git history.
 
 Earlier harns-layout work: its git history (PRs up to #70) in `harns-layout/`.
 
@@ -77,7 +66,8 @@ app/
   src/app/                                      Expo Router screens (below); `_layout.tsx` hands the native splash to `ui/motion/Splash.tsx`
   src/services/                                 links, machine-service, connect, reading, attach, launch, new-agent,
                                                 needs-you, watcher, past-*, usage*, files, uploads, answer, send, session-key,
-                                                share, attach-files, sent-images, queue, commands (skills/commands menu)
+                                                share, attach-files, sent-images, queue, commands (skills/commands menu),
+                                                voice (engine choice, hints, recording), voice-bench
   src/stores/                                   Zustand: machines, terminals, sessions, past, usage, attachments, settings, ui
   src/storage/                                  SQLite (schema.ts, db.ts), MMKV backing, kept lists
   src/ui/                                       theme, components, chat/, terminal/, tree/, usage/, motion/, screens/
@@ -85,6 +75,8 @@ app/
   modules/harns-ssh/                            Kotlin: SshCore (+ jvm/ tests), WatcherService, Notifications, Tailnet
   modules/harns-share/                          Kotlin: share-intent intake (copies shared content URIs to cache)
   modules/harns-terminal/                       vendored Termux emulator/view, HarnsTerminalView (+ jvm/ tests)
+  modules/harns-voice/                          Kotlin (Recorder, ModelStore, ModelPin, Whisper Engine, benchmark) + C++ JNI,
+                                                CMake building transcribe.cpp (CPU and OpenCL libraries), patches, NOTICE
   e2e/                                          agent-device flows: smoke, gallery, ssh-diagnostics, bootstrap-container,
                                                 connect-container, connect-debug, tree, terminal, new-agent, files, watcher,
                                                 past, usage, settings, reduced-motion, perf-tree, release-smoke,
@@ -105,7 +97,8 @@ scripts/                                        dev-forward.{sh,mjs}, dev-author
 docs/STATE.md                                   this file
 ```
 
-No `docs/<version>/` archive exists yet; 0.1.0's planning docs live in the Knowledge Base.
+No `docs/<version>/` archive exists; planning docs live in the Knowledge Base (`.kb`, gitignored link): `BACKLOG.md`,
+`0.1.0/`, `0.1.5/`.
 
 ## Data (app, on the phone)
 
@@ -120,8 +113,12 @@ SQLite `harns.db`, forward-only migrations by `PRAGMA user_version` (`app/src/st
 | `usage_days` | machine_id, day, harness | token usage per day (fresh, cached) |
 | `machine_snapshots` | machine_id | last terminals/stats JSON for instant display |
 
-MMKV: `settings` (interface and terminal fonts; no scene settings since the backgrounds were removed), `queue` (queued messages, 24 h), `past.links` (sub-agent links), `past.meta` (per-machine read time), drafts, machines. The transcript
+MMKV: `settings` (interface and terminal fonts, `voiceInput`, `voiceEngine`, `contextBar`; no scene settings since the
+backgrounds were removed), `voice-bench.rows` (benchmark rows), `queue` (queued messages, 24 h), `past.links` (sub-agent links), `past.meta` (per-machine read time), drafts, machines. The transcript
 cache keys sessions per machine as `address@created`; live views use `machine/address@created`.
+
+Voice files: the model `noBackupFilesDir/whisper-large-v3-turbo-q8_0.gguf` (886 MB, downloaded from Settings), compiled
+GPU kernels in `cacheDir/opencl-kernels`.
 
 ## Interfaces
 
@@ -130,17 +127,20 @@ cache keys sessions per machine as `address@created`; live views use `machine/ad
 `server.status`; streams `terminal.attach` and `events.subscribe`.
 
 **Routes** (`app/src/app/`): tabs `index` (tree), `past`, `settings`; `agent/[machine]/[address]` (chat /
-terminal); sheets `new`, `attach`, `files`, `agent-actions`, `machine-card`, `usage` (form sheet from the usage strip); `connect`; debug-only `dev/diagnostics`,
-`dev/gallery`.
+terminal); sheets `new`, `attach`, `files`, `agent-actions`, `machine-card`, `usage` (form sheet from the usage strip); `connect`;
+`voice-benchmark` (no longer linked from Settings); debug-only `dev/diagnostics`, `dev/gallery`.
 
-**Session reader modes** (`core/readers/`, run through `machine.exec`): a session read (`--offset`, `--known` … → `PATH`,
-`OFFSET`, entries); the menu (`--skills`, `--commands` → `S|` and `C|` lines); `--daemon` (Codex app-server requests).
+**Session reader modes** (`core/readers/`, run through `machine.exec`): a session read (`--offset`, `--known`, `--peers`,
+`--screen` … → `PATH`, `OFFSET`, entries, or `NEED|screen` when the screen must decide); the menu (`--skills`,
+`--commands` → `S|`, `C|` and `W|` lines); `--daemon` (Codex app-server requests).
 
 **Native module `harns-ssh`:** `isTailscaleUp`, `ensureKey`, `probeHostKey`, `bootstrap`, `openLink`, `write`, `close`,
 `startWatcher`, `updateWatcher`, `stopWatcher`, `isWatching`, `notify`, `clearNotification`,
 `isIgnoringBatteryOptimizations`, `requestIgnoreBatteryOptimizations`, `debugScanDataDir` (debuggable builds only);
 events `onData`, `onClosed`, `onWatcherStopped`, `onNotificationAction`. **`harns-terminal`:** `HarnsTerminalView`
 (`feed`, `onInput`, `onResize`). **`harns-share`:** `take` (pending shared files and text), event `onShare`.
+**`harns-voice`:** `modelState`, `downloadModel`, `deleteModel`, `start`, `stop(hints)`, `cancel`, `transcribeFile`,
+`answerer`, `listen` (Hex/RecognizerIntent), benchmark functions; events `onLevel`, `onDownload`, `onBenchmarkModels`.
 
 ## Tech stack
 
@@ -148,7 +148,8 @@ Expo SDK 58.1, React Native 0.88.1, React 19.3.0 (New Architecture), Expo Router
 expo-sqlite 58, Reanimated 4.7.1 + Worklets 0.13, Skia 2.14, react-native-svg 15.16, expo-notifications,
 expo-splash-screen, expo-haptics,
 expo-image-picker / document-picker / image-manipulator / file-system / clipboard, react-native-markdown-display.
-Native: Kotlin, ConnectBot sshlib 2.2.51, vendored Termux terminal-emulator/view (Apache-2.0). Tests: Jest (app),
+Native: Kotlin, ConnectBot sshlib 2.2.51, vendored Termux terminal-emulator/view (Apache-2.0), transcribe.cpp + ggml
+(MIT; CPU and OpenCL backends, built with NDK 27 and CMake 3.22.1), Whisper large-v3-turbo Q8_0 (MIT, downloaded). Tests: Jest (app),
 `node --test` (core, harns-layout), JUnit 5 (JVM modules), agent-device flows on Expo cloud emulators. Build ids:
 release `bf5fe8aa-4698-463b-b3cc-16e05fd61503`, dev client `5643abcf-1681-4309-893a-aede7316d792`. minSdk 31, app id
 `dev.azaeldrm.harns`.

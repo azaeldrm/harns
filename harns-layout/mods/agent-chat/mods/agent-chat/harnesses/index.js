@@ -3,9 +3,10 @@ import claudeCode from "./claude-code.js";
 import codex from "./codex.js";
 import pi from "./pi.js";
 import opencode from "./opencode.js";
+import hermes from "./hermes.js";
 import { mention, viaDaemon as viaDaemonShared, withImages as withImagesShared } from "./routing.js";
 
-export const HARNESSES = Object.fromEntries([claudeCode, codex, pi, opencode].map(h => [h.id, h]));
+export const HARNESSES = Object.fromEntries([claudeCode, codex, pi, opencode, hermes].map(h => [h.id, h]));
 export const SUPPORTED = Object.fromEntries(Object.values(HARNESSES).map(h => [h.id, h.label]));
 
 /** The adapter for an agent's app, or null when the chat doesn't support it. */

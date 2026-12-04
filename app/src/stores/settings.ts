@@ -19,6 +19,13 @@ export type Settings = {
   watchIdleStopMin: number;
   watchMaxHours: number;
   usagePlace: "strip" | "off";
+  /** How the context window reads, as the desktop's Settings › Context bar: "fill", what's used (a ring in the
+   *  composer, the tree's bars filling), or "health", what's left (a pixel heart, the bars draining). */
+  contextBar: "fill" | "health";
+  /** The chat's mic (Settings › Voice input). */
+  voiceInput: boolean;
+  /** Who turns speech into text: Whisper on this phone (once its model is downloaded) or Hex (services/voice). */
+  voiceEngine: "phone" | "hex";
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
   version: number;
 };
@@ -41,6 +48,9 @@ export const DEFAULT_SETTINGS: Settings = {
   watchIdleStopMin: 5,
   watchMaxHours: 4,
   usagePlace: "strip",
+  contextBar: "fill",
+  voiceInput: true,
+  voiceEngine: "phone",
   version: SETTINGS_VERSION,
 };
 

@@ -45,7 +45,7 @@ def scan_skills(spec):
     """The skills in the harness's folders as (name, description, source: project or personal), a project's winning over the person's own."""
     skip, found = set(spec.get("skip") or []), {}
     roots = [(os.path.join(cwd, r), "project") for cwd in project_folders() for r in spec.get("project") or []]
-    roots += [(os.path.expanduser(r), "personal") for r in spec.get("user") or []]
+    roots += [(r, "personal") for r in user_roots(spec.get("user"))]
     for root, source in roots:
         for at in skill_files(root, skip):
             fields = frontmatter(os.path.join(at, "SKILL.md"))
@@ -133,7 +133,7 @@ def scan_commands(spec):
         if name not in found and len(found) < SKILLS_MOST: found[name] = (name, desc, source)
     def places(kind):
         return [(os.path.join(cwd, r), "project") for cwd in project_folders() for r in (kind.get("project") or [])] + \
-               [(os.path.expanduser(r), "personal") for r in (kind.get("user") or [])]
+               [(r, "personal") for r in user_roots(kind.get("user"))]
     for root, source in places(spec):
         for path, name in md_files(root, nest):
             add(name, frontmatter(path).get("description") or body_line(path), source)
@@ -158,4 +158,6 @@ def emit_skills():
     if A.commands:
         for name, desc, source in scan_commands(loads(A.commands) or {}):
             emit("C|" + esc(name) + "|" + esc(short(desc, 240)) + "|" + esc(source))
+    for tag in WHERE[A.app]() if A.app in WHERE else []:
+        emit("W|" + esc(tag))
     flush()

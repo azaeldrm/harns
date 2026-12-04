@@ -8,7 +8,7 @@ import { useTopInset } from "@/ui/insets";
 import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
 import { useLink } from "@/services/use-link";
-import { PROGRAMS_PROBE, STARTABLE, folderOptions, installedPrograms, programName, spaceFor, startAgent, type Startable } from "@/services/new-agent";
+import { PROGRAMS_PROBE, STARTABLE, choosesFolder, folderOptions, installedPrograms, programName, spaceFor, startAgent, type Startable } from "@/services/new-agent";
 import { useMachines, useTerminals } from "@/stores";
 import { Chip, Sheet } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
@@ -46,13 +46,15 @@ export function NewAgentScreen() {
   }, [machine, probeConn]);
 
   const m = machines.find((x) => x.id === machine);
-  const ready = Boolean(text.trim() && m && folder && (!installed || installed.has(program)));
+  // a program that works in its own folder (Hermes) is started in the home folder, and no folder is asked for
+  const asksFolder = choosesFolder(program);
+  const ready = Boolean(text.trim() && m && (folder || !asksFolder) && (!installed || installed.has(program)));
   const start = async () => {
     const conn = machine ? links.service(machine)?.conn : undefined;
-    if (!conn || !folder) return;
+    if (!conn || (asksFolder && !folder)) return;
     setBusy(true); setError(null);
     try {
-      const address = await startAgent(conn, { program, cwd: folder, message: text, space: spaceFor(terms) });
+      const address = await startAgent(conn, { program, cwd: asksFolder ? folder! : "~", message: text, space: spaceFor(terms) });
       router.replace({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address } });
     } catch (e) {
       setError((e as Error).message || "Couldn't start it.");
@@ -83,13 +85,13 @@ export function NewAgentScreen() {
       </ScrollView>
       <View style={styles.chips} testID="new-agent-pick">
         <Chip icon="server" label={m?.name ?? "Machine"} a11y="Choose machine" onPress={() => setPicker("machine")} />
-        <Chip icon="folder" label={folder ? folderName(folder) || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} shrink />
+        {asksFolder && <Chip icon="folder" label={folder ? folderName(folder) || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} shrink />}
         <Chip label={programName(program)} a11y="Choose agent" onPress={() => setPicker("agent")} />
       </View>
       <Composer text={text} onChangeText={setText} onSend={() => void start()} ready={ready} busy={busy} sendLabel="Start" inputLabel="Task" placeholder="Describe the task…" />
       <Sheet open={picker === "machine"} onClose={() => setPicker(null)} label="Machines">
         <Text style={[styles.sheetH, { color: t.c.idle }]}>Start on</Text>
-        {machines.map((x) => row(x.id, x.name, () => { setMachine(x.id); setPicker("folder"); }, { icon: "server", disabled: states[x.id]?.state !== "connected", right: states[x.id]?.state === "connected" ? "" : "Offline", on: x.id === machine }))}
+        {machines.map((x) => row(x.id, x.name, () => { setMachine(x.id); setPicker(asksFolder ? "folder" : null); }, { icon: "server", disabled: states[x.id]?.state !== "connected", right: states[x.id]?.state === "connected" ? "" : "Offline", on: x.id === machine }))}
       </Sheet>
       <Sheet open={picker === "folder"} onClose={() => setPicker(null)} label="Folders">
         <Text style={[styles.sheetH, { color: t.c.idle }]}>Folder on {m?.name}</Text>

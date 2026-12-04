@@ -14,12 +14,13 @@ const SHAPE = {
   label: v => typeof v === "string" && v.length > 0,
   images: v => ["mention", "paste", "path"].includes(v),
   mirror: v => typeof v === "boolean",
-  prompt: v => v && typeof v === "object" && Object.keys(v).every(k => ["columns", "notes", "byNumber"].includes(k)),
+  prompt: v => v && typeof v === "object" && Object.keys(v).every(k => ["columns", "notes", "byNumber", "boxed"].includes(k)),
   box: (v, h) => v === null ? h.mirror === false : Boolean(v && (v.style === "rules" || (v.style === "mark" && typeof v.mark === "string" && v.mark.length > 0))),
   skills: v => Boolean(v && Array.isArray(v.triggers) && v.triggers.length && typeof v.invoke === "string" && v.triggers.includes(v.invoke[0]) && Array.isArray(v.user) && Array.isArray(v.project) && Array.isArray(v.skip) && Object.keys(v).every(k => ["triggers", "invoke", "user", "project", "skip", "enterTwice"].includes(k))),
   commands: v => Boolean(v && Array.isArray(v.builtin) && v.builtin.length && v.builtin.every(c => Array.isArray(c) && /^[a-z][\w-]*$/.test(c[0]) && typeof c[1] === "string" && c[1])
     && new Set(v.builtin.map(c => c[0])).size === v.builtin.length && Array.isArray(v.user) && Array.isArray(v.project)
-    && Object.keys(v).every(k => ["builtin", "user", "project", "nest", "prefix", "extensions", "config"].includes(k))),
+    && Object.keys(v).every(k => ["builtin", "user", "project", "nest", "prefix", "extensions", "config", "notIn"].includes(k))
+    && Object.values(v.notIn ?? {}).every(names => Array.isArray(names) && names.every(n => v.builtin.some(c => c[0] === n)))),
   reader: v => typeof v === "string" && v.length > 0,
   modes: v => v === undefined || Boolean(v && typeof v === "object" && Object.values(v).every(n => typeof n === "string" && n)),
   models: v => v === undefined || (Array.isArray(v) && v.every(m => m && typeof m.id === "string" && typeof m.name === "string")),
@@ -27,6 +28,7 @@ const SHAPE = {
   switching: v => v === undefined || Boolean(v && typeof v === "object" && ["model", "effort"].every(k => v[k] === undefined || typeof v[k] === "string")
     && (v.nextMode === undefined || (Array.isArray(v.nextMode) && v.nextMode.length > 0))),
   daemon: v => v === undefined || Boolean(v && ["thread", "choices", "reply"].every(k => typeof v[k] === "function")),
+  folder: v => v === undefined || v === false,
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);
@@ -34,7 +36,7 @@ for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: has no fields beyond the adapter shape`, Object.keys(h).filter(k => !(k in SHAPE)), []);
 }
 check("an unsupported app has no adapter", harnessFor("nope"), null);
-check("the supported names read as one phrase", supportedNames(), "Claude Code, Codex, Pi or OpenCode");
+check("the supported names read as one phrase", supportedNames(), "Claude Code, Codex, Pi, OpenCode or Hermes");
 
 const paste = { images: "paste" }, mention = { images: "mention" }, path = { images: "path" };
 check("a pasting harness gets the paths pasted ahead of the text", draftPastes(paste, ["/a.png"], "hi"), { pastes: ["/a.png", "hi"], pasted: "hi" });

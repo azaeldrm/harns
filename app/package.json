@@ -28,6 +28,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "harns-share": "file:./modules/harns-share",
+    "harns-voice": "file:./modules/harns-voice",
     "harns-ssh": "file:./modules/harns-ssh",
     "harns-terminal": "file:./modules/harns-terminal",
     "react": "19.3.0",
@@ -69,11 +70,16 @@
       "/node_modules/",
       "\\.integration\\.test\\.",
       "/e2e/",
-      "/scripts/"
+      "/scripts/",
+      "/\\.cxx/"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/modules/[^/]+/android/(\\.cxx|build)/"
     ],
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1",
       "^harns-share$": "<rootDir>/src/testing/harns-share-mock.ts",
+      "^harns-voice$": "<rootDir>/src/testing/harns-voice-mock.ts",
       "^harns-ssh$": "<rootDir>/src/testing/harns-ssh-mock.ts",
       "^harns-terminal$": "<rootDir>/src/testing/harns-terminal-mock.tsx"
     },
