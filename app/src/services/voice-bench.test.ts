@@ -1,6 +1,6 @@
 import {
   BENCH_CONFIGS, BENCH_REFERENCE, RUNS, WARMUPS, cpuFallback, median, realTimeFactor, resultsText, rowCells, runBenchmark,
-  toRow, whereLine, wordErrorRate, type BenchConfig, keepRow, loadKept, forgetKept, seedEarlier,
+  toRow, whereLine, wordErrorRate, type BenchConfig, keepRow, loadKept, forgetKept,
 } from "./voice-bench";
 
 const done = (o: object = {}) => ({
@@ -152,14 +152,11 @@ describe("kept rows", () => {
     expect(rows.map((r) => r.config.id)).toEqual([a.id, b.id]);
   });
 
-  it("the first run's rows stand in once; starting over forgets them for good", () => {
+  it("starting over forgets the kept rows", () => {
     const store = memory();
-    seedEarlier(store);
-    const kept = loadKept(store);
-    expect(Object.keys(kept)).toEqual(["cpu-q5_k_m-6t", "cpu-q5_k_m-4t", "cpu-q5_k_m-8t", "i8mm-q5_k_m-6t", "cpu-q8_0-6t"]);
-    expect(kept["cpu-q8_0-6t"]).toMatchObject({ ok: true, medianMs: 15862, wer: 0 });
+    keepRow(store, toRow(BENCH_CONFIGS[0], done(BENCH_CONFIGS[0].id)));
+    expect(Object.keys(loadKept(store))).toHaveLength(1);
     forgetKept(store);
-    seedEarlier(store);
     expect(loadKept(store)).toEqual({});
   });
 });

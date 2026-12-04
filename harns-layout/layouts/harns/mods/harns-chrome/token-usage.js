@@ -10,6 +10,7 @@
  */
 export const TOKEN_PROBE = String.raw`
 import glob, json, os, sqlite3, subprocess, sys, time
+from urllib.parse import quote
 from datetime import datetime
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 14
 HOME = os.path.expanduser("~")
@@ -74,7 +75,7 @@ def opencode():
     out = {}
     if not os.path.exists(db): return out
     try:
-        con = sqlite3.connect("file:" + db.replace("\\", "/") + "?mode=ro", uri=True, timeout=2)
+        con = sqlite3.connect("file:" + quote(db.replace("\\", "/"), safe="/:") + "?mode=ro", uri=True, timeout=2)
         rows = con.execute("select time_created, data from message where time_created >= ?", (int(SINCE * 1000),)).fetchall()
     except sqlite3.Error: return out
     for created, data in rows:
@@ -111,7 +112,7 @@ def hermes():
     out = {}
     for home in hermes_homes():
         try:
-            con = sqlite3.connect("file:" + os.path.join(home, "state.db").replace("\\", "/") + "?mode=ro", uri=True, timeout=2)
+            con = sqlite3.connect("file:" + quote(os.path.join(home, "state.db").replace("\\", "/"), safe="/:") + "?mode=ro", uri=True, timeout=2)
             rows = con.execute("select last_seen, input_tokens, output_tokens, reasoning_tokens, cache_write_tokens, cache_read_tokens from session_model_usage where last_seen >= ?", (SINCE,)).fetchall()
         except sqlite3.Error: continue
         for seen, inp, outp, reasoning, write, read in rows:

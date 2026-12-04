@@ -103,6 +103,9 @@ internal class Recorder(private val onLevel: (Float, Long) -> Unit) {
   /** ✕: stops recording and keeps nothing. */
   fun cancel() { cancelled = true }
 
+  /** Whether ✕ came, even after the recording had already stopped. */
+  val wasCancelled get() = cancelled
+
   private fun record(record: AudioRecord): Take {
     val pcm = ShortArray(CAP_SAMPLES)
     val block = RATE / 20 // 50 ms: the level ~20 times a second

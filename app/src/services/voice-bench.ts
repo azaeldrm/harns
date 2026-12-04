@@ -167,31 +167,8 @@ export function keepRow(store: Backing, row: BenchRow) {
   store.set(KEPT_KEY, JSON.stringify(saved));
 }
 
-export function forgetKept(store: Backing) { store.remove(KEPT_KEY); store.set(SEEDED_KEY, "1"); }
+export function forgetKept(store: Backing) { store.remove(KEPT_KEY); }
 
-const SEEDED_KEY = "voice-bench.seeded";
-const HEARD = "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.";
-/** The first run on the owner's S24 Ultra (b9cdf9b, 2026-12-04), read off its screenshot: it ended before rows were
- * kept, so these stand in for them once (each with its median as its only run). */
-const EARLIER: [id: string, loadMs: number, medianMs: number, encodeMs: number, decodeMs: number][] = [
-  ["cpu-q5_k_m-6t", 53, 58906, 55763, 3316],
-  ["cpu-q5_k_m-4t", 57, 39720, 38093, 1488],
-  ["cpu-q5_k_m-8t", 60, 24699, 23417, 1412],
-  ["i8mm-q5_k_m-6t", 61, 25076, 23250, 1074],
-  ["cpu-q8_0-6t", 59, 15862, 15183, 641],
-];
-
-/** Keeps the first run's rows once, unless rows are kept already or the owner started over. */
-export function seedEarlier(store: Backing, configs: BenchConfig[] = BENCH_CONFIGS) {
-  if (store.getString(SEEDED_KEY) || store.getString(KEPT_KEY)) return;
-  for (const [id, loadMs, medianMs, encodeMs, decodeMs] of EARLIER) {
-    const config = configs.find((c) => c.id === id);
-    if (!config) continue;
-    keepRow(store, { config, ok: true, loadMs, medianMs, rtf: realTimeFactor(medianMs, 11_000), encodeMs, decodeMs, runsMs: [medianMs],
-      text: HEARD, wer: 0, device: "CPU (earlier run)", splits: "" });
-  }
-  store.set(SEEDED_KEY, "1");
-}
 
 type BenchNative = {
   benchmarkRun(spec: BenchSpec, warmups: number, runs: number): Promise<BenchOutcome>;

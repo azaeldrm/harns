@@ -101,7 +101,8 @@ class HarnsVoiceModule : Module() {
       stopper.execute {
         try {
           when (val got = take.finish()) {
-            is Take.Speech -> promise.resolve(Engine.transcribe(::model, got.pcm, hints).get()?.trim())
+            // ✕ between the recording stopping and Whisper starting: nothing to give back
+            is Take.Speech -> promise.resolve(if (take.wasCancelled) null else Engine.transcribe(::model, got.pcm, hints).get()?.trim())
             Take.Silent -> promise.reject(CodedException("silent", "Nothing heard", null))
             Take.Muted -> promise.reject(CodedException("muted", "The phone muted the microphone", null))
             Take.Cancelled -> promise.resolve(null)

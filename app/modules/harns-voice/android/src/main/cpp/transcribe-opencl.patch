@@ -4,7 +4,8 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
   and the conv stem load as F16 (its quantized row lookup and F32 matmul ran on the CPU, copying the 67 MB
   embedding back every decoder step).
 - ggml-opencl.cpp: GGML_OPENCL_A7X_FA_MIXED lets single-query (decoder) flash attention over an F16 cache run on
-  Adreno 7xx; it's declined there for a compiler crash on E031.41, which the S24 Ultra's E031.45 doesn't have.
+  Adreno 7xx with compiler E031.45 or newer (the S24 Ultra's is E031.45.02.43); it's declined there for a compiler
+  crash on E031.41, so older compilers keep the decline.
 - ggml-opencl.cpp: softmax runs on Adreno one row at a time; several rows' subgroup reductions came out mixed, so
   Whisper's first decoder step (a softmax over the vocabulary per start token) picked a wrong first word whenever
   that pick is used (timestamps off, as dictation runs) and the rest followed it.
@@ -140,7 +141,7 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
              // below and the X1E driver-quirk guards.
              if (backend_ctx && backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&
 -                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0)) {
-+                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0) && !(getenv("GGML_OPENCL_A7X_FA_MIXED") != nullptr && q->ne[1] == 1)) {
++                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0) && !(getenv("GGML_OPENCL_A7X_FA_MIXED") != nullptr && q->ne[1] == 1 && backend_ctx->adreno_cl_compiler_version.newer_than_or_same(E031, 45, 0, 0))) {
                  return false;
              }
  
@@ -149,7 +150,7 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
              // Here we skip all A7x for these kernels to avoid crash
              if (backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&
 -                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0)) {
-+                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0) && !(getenv("GGML_OPENCL_A7X_FA_MIXED") != nullptr && q->ne[1] == 1)) {
++                (is_f32_f16 || is_f32_q8_0 || is_f32_q4_0) && !(getenv("GGML_OPENCL_A7X_FA_MIXED") != nullptr && q->ne[1] == 1 && backend_ctx->adreno_cl_compiler_version.newer_than_or_same(E031, 45, 0, 0))) {
                  return false;
              }
  

@@ -51,7 +51,8 @@ internal object WhisperVulkan : WhisperLib {
 /** libharnsvoice_opencl.so: ggml's OpenCL backend (Qualcomm's Adreno kernels), CPU for what it can't run. Needs the
  * phone's libOpenCL.so (the manifest's uses-native-library). */
 internal object WhisperOpencl : WhisperLib {
-  init { System.loadLibrary("harnsvoice_opencl") }
+  // configured before it loads, whoever loads it first (dictation or the benchmark): ggml reads these once
+  init { openclSettings(); System.loadLibrary("harnsvoice_opencl") }
   external override fun load(file: String, threads: Int): Long
   external override fun outOfMemory(): Boolean
   external override fun free(handle: Long)

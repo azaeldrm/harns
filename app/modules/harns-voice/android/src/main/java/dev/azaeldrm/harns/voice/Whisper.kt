@@ -100,17 +100,10 @@ internal object Engine {
     loadMs = (System.nanoTime() - started) / 1_000_000
   }
 
-  /** The GPU library, with ggml's OpenCL settings: the Adreno's own attention path (xmem SDPA, ~1 s less per run),
-   * decoder attention on the GPU (transcribe-opencl.patch), low GPU priority, compiled kernels kept in the app's cache. Null when it
-   * can't load (no libOpenCL.so on this phone, or an x86_64 build). */
-  private fun gpu(): WhisperLib? = runCatching {
-    Os.setenv("GGML_OPENCL_XMEM_SDPA", "1", false)
-    Os.setenv("GGML_OPENCL_A7X_FA_MIXED", "1", false)
-    // below the phone's own drawing (transcribe-opencl.patch): at normal priority the encoder held frames up to a second
-    Os.setenv("GGML_OPENCL_PRIORITY", "low", false)
-    kernelCache?.let { it.mkdirs(); Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", it.path, false) }
-    WhisperOpencl.also { it.lastStatus() }
-  }.getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
+  /** The GPU library, configured as it loads (openclSettings). Null when it can't load (no libOpenCL.so on this
+   * phone, or an x86_64 build). */
+  private fun gpu(): WhisperLib? = runCatching { WhisperOpencl.also { it.lastStatus() } }
+    .getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
 
   /** Loads the model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(file: () -> File?): Future<*> = worker.submit { runCatching { ensure(file) } }
@@ -141,4 +134,17 @@ internal object Engine {
     if (handle != 0L) lib.free(handle)
     handle = 0L; loaded = null; lib = Whisper
   }
+}
+
+/**
+ * ggml's OpenCL settings, set before libharnsvoice_opencl.so first loads (ggml reads them once, as its context is
+ * made): the Adreno's own attention path (xmem SDPA, ~1 s less per run), decoder attention on the GPU
+ * (transcribe-opencl.patch, compiler E031.45+), low GPU priority so the phone's drawing goes first (at normal priority
+ * the encoder held frames up to a second), and compiled kernels kept in the app's cache (Engine.kernelCache).
+ */
+internal fun openclSettings() {
+  Os.setenv("GGML_OPENCL_XMEM_SDPA", "1", false)
+  Os.setenv("GGML_OPENCL_A7X_FA_MIXED", "1", false)
+  Os.setenv("GGML_OPENCL_PRIORITY", "low", false)
+  Engine.kernelCache?.let { it.mkdirs(); Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", it.path, false) }
 }
