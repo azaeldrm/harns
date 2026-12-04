@@ -1,5 +1,7 @@
 package dev.azaeldrm.harns.voice
 
+import android.system.Os
+import android.util.Log
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -68,6 +70,10 @@ internal object Engine {
   @Volatile private var current = 0L
   // touched only on [worker]
   private var handle = 0L
+  /** The library the loaded model belongs to: the GPU's (WhisperOpencl) when it could load there, else the CPU's. */
+  @Volatile private var lib: WhisperLib = Whisper
+  /** Where the GPU library keeps compiled kernels (set by the module from the app's cache folder). */
+  @Volatile var kernelCache: File? = null
   private var loaded: File? = null
   @Volatile var loadMs = 0L
     private set
@@ -81,12 +87,28 @@ internal object Engine {
     if (handle != 0L) return
     val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
     val started = System.nanoTime()
-    handle = Whisper.load(model.path, threads)
+    // the GPU first (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU), the CPU when it can't
+    handle = gpu()?.let { g -> g.load(model.path, threads).also { if (it != 0L) lib = g } } ?: 0L
+    if (handle == 0L) {
+      lib = Whisper
+      handle = Whisper.load(model.path, threads)
+    }
     if (handle == 0L) throw EngineError(if (Whisper.outOfMemory()) "memory" else "load",
       if (Whisper.outOfMemory()) "Not enough memory for the speech model" else "The speech model couldn't load")
+    Log.i("harns-voice", "model on the ${if (lib === Whisper) "CPU" else "GPU"}")
     loaded = model
     loadMs = (System.nanoTime() - started) / 1_000_000
   }
+
+  /** The GPU library, with ggml's OpenCL settings: the Adreno's own attention path (xmem SDPA, ~1 s less per run),
+   * decoder attention on the GPU (transcribe-opencl.patch), compiled kernels kept in the app's cache. Null when it
+   * can't load (no libOpenCL.so on this phone, or an x86_64 build). */
+  private fun gpu(): WhisperLib? = runCatching {
+    Os.setenv("GGML_OPENCL_XMEM_SDPA", "1", false)
+    Os.setenv("GGML_OPENCL_A7X_FA_MIXED", "1", false)
+    kernelCache?.let { it.mkdirs(); Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", it.path, false) }
+    WhisperOpencl.also { it.lastStatus() }
+  }.getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
 
   /** Loads the model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(file: () -> File?): Future<*> = worker.submit { runCatching { ensure(file) } }
@@ -99,9 +121,9 @@ internal object Engine {
     return worker.submit(Callable {
       if (current != job) return@Callable null
       ensure(file)
-      val bytes = Whisper.transcribe(handle, pcm, pcm.size, hints, job)
+      val bytes = lib.transcribe(handle, pcm, pcm.size, hints, job)
       if (current != job) null
-      else bytes?.toString(Charsets.UTF_8) ?: throw EngineError("failed", "Transcription failed (${Whisper.lastStatus()})")
+      else bytes?.toString(Charsets.UTF_8) ?: throw EngineError("failed", "Transcription failed (${lib.lastStatus()})")
     })
   }
 
@@ -109,12 +131,12 @@ internal object Engine {
   fun cancel() {
     val job = current
     current = 0
-    Whisper.abort(job)
+    lib.abort(job)
   }
 
   /** Frees the model (before it's deleted). */
   fun unload(): Future<*> = worker.submit {
-    if (handle != 0L) Whisper.free(handle)
-    handle = 0L; loaded = null
+    if (handle != 0L) lib.free(handle)
+    handle = 0L; loaded = null; lib = Whisper
   }
 }
