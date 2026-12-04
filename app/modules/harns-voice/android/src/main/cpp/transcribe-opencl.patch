@@ -5,6 +5,9 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
   embedding back every decoder step).
 - ggml-opencl.cpp: GGML_OPENCL_A7X_FA_MIXED lets single-query (decoder) flash attention over an F16 cache run on
   Adreno 7xx; it's declined there for a compiler crash on E031.41, which the S24 Ultra's E031.45 doesn't have.
+- ggml-opencl.cpp: softmax runs on Adreno one row at a time; several rows' subgroup reductions came out mixed, so
+  Whisper's first decoder step (a softmax over the vocabulary per start token) picked a wrong first word whenever
+  that pick is used (timestamps off, as dictation runs) and the rest followed it.
 
 --- a/src/transcribe-load-common.cpp
 +++ b/src/transcribe-load-common.cpp
@@ -94,7 +97,17 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
          }
 --- a/ggml/src/ggml-opencl/ggml-opencl.cpp
 +++ b/ggml/src/ggml-opencl/ggml-opencl.cpp
-@@ -9242,7 +9242,7 @@
+@@ -8989,6 +8989,9 @@
+         case GGML_OP_CLAMP:
+             return op->src[0]->type == GGML_TYPE_F32;
+         case GGML_OP_SOFT_MAX:
++            // harns: on Adreno the per-row subgroup reductions of several rows mix (Whisper's first decoder step,
++            // softmax over the vocabulary for each prompt token, came out wrong); one row at a time is right.
++            return ggml_nrows(op) == 1;
+         case GGML_OP_NORM:
+             return true;
+         case GGML_OP_RMS_NORM:
+@@ -9242,7 +9245,7 @@
              // Negative compiler carve-out, same idiom as the Intel DK=512 decline
              // below and the X1E driver-quirk guards.
              if (backend_ctx && backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&
@@ -103,7 +116,7 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
                  return false;
              }
  
-@@ -9265,7 +9265,7 @@
+@@ -9265,7 +9268,7 @@
              // building FA kernels with mixed or quant types (f32_f16, f32_q8_0, f32_q4_0)
              // Here we skip all A7x for these kernels to avoid crash
              if (backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&
