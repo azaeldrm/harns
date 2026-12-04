@@ -37,6 +37,40 @@ describe("Composer", () => {
   });
 });
 
+describe("Composer mic", () => {
+  it("with the box empty, the mic takes send's place; with text, send is back", async () => {
+    const dictate = jest.fn(async () => null);
+    const empty = await render(<Composer {...base} text="" dictate={dictate} />);
+    expect(empty.getByTestId("composer-mic")).toBeTruthy();
+    expect(empty.queryByTestId("composer-send")).toBeNull();
+    const typed = await render(<Composer {...base} text="hi" dictate={dictate} />);
+    expect(typed.queryByTestId("composer-mic")).toBeNull();
+    expect(typed.getByTestId("composer-send")).toBeTruthy();
+  });
+  it("while the agent works, the mic sits beside Stop", async () => {
+    const view = await render(<Composer {...base} text="" working dictate={jest.fn(async () => null)} />);
+    expect(view.getByTestId("composer-mic")).toBeTruthy();
+    expect(view.getByLabelText("Stop")).toBeTruthy();
+  });
+  it("no mic without a speech app", async () => {
+    const view = await render(<Composer {...base} text="" />);
+    expect(view.queryByTestId("composer-mic")).toBeNull();
+  });
+  it("what was said goes into the box, not sent", async () => {
+    const onChangeText = jest.fn(), onSend = jest.fn();
+    const view = await render(<Composer {...base} onChangeText={onChangeText} onSend={onSend} text="" dictate={async () => "restart immich"} />);
+    await fireEvent.press(view.getByTestId("composer-mic"));
+    expect(onChangeText).toHaveBeenCalledWith("restart immich");
+    expect(onSend).not.toHaveBeenCalled();
+  });
+  it("a failure shows its line", async () => {
+    const onError = jest.fn();
+    const view = await render(<Composer {...base} text="" onError={onError} dictate={async () => { throw new Error("No speech app answers here."); }} />);
+    await fireEvent.press(view.getByTestId("composer-mic"));
+    expect(onError).toHaveBeenCalledWith("No speech app answers here.");
+  });
+});
+
 describe("Composer attachments", () => {
   const base = { text: "", onChangeText: () => {}, onSend: () => {}, onAttach: () => {} };
   it("a file still uploading shows as such and can't be sent on its own", async () => {
