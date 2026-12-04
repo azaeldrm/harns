@@ -122,7 +122,7 @@ describe("recording in the box", () => {
     const rec = phoneRecording(() => "");
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent", message: "Nothing heard." });
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
-    await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: VOICE_LINES.failed });
+    await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (no code: boom). Try again." });
   });
   it("a failed transcription says why, from the engine's reason in brackets", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Transcription failed (out of memory)"), { code: "failed" }))
@@ -130,6 +130,10 @@ describe("recording in the box", () => {
     const rec = phoneRecording(() => "");
     await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (out of memory). Try again." });
     await expect(rec.stop()).rejects.toMatchObject({ message: "Transcription failed (UnsatisfiedLinkError: dlopen failed). Try again." });
+  });
+  it("an unknown code says its code and message", async () => {
+    (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Call rejected → Caused by: x"), { code: "ERR_UNEXPECTED" }));
+    await expect(phoneRecording(() => "").stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (ERR_UNEXPECTED: Call rejected → Caused by: x). Try again." });
   });
   it("cancelled meanwhile: null, no line", async () => {
     expect(await phoneRecording(() => "").stop()).toBeNull();
