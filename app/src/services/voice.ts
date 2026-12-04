@@ -180,9 +180,11 @@ export const VOICE_LINES: Record<VoiceErrorCode, string> = {
 
 const voiceError = (e: unknown): VoiceError => {
   const code = (e as { code?: string })?.code as VoiceErrorCode | undefined;
-  if (!code || !(code in VOICE_LINES)) return new VoiceError("failed", VOICE_LINES.failed);
-  // a transcription that failed says why, in brackets, so a screenshot is enough to tell what happened
-  const why = (code === "failed" || code === "file") ? /\(([^)]*)\)/.exec(String((e as Error)?.message ?? ""))?.[1] : undefined;
+  const message = String((e as Error)?.message ?? e ?? "").replace(/\s+/g, " ").trim();
+  // whatever went wrong says so on the line, so a screenshot is enough to tell what happened
+  if (!code || !(code in VOICE_LINES)) return new VoiceError("failed", `Transcription failed (${code ?? "no code"}: ${message.slice(-160) || "no message"}). Try again.`);
+  if (code !== "failed" && code !== "file") return new VoiceError(code, VOICE_LINES[code]);
+  const why = /Transcription failed \(([^)]*)\)/.exec(message)?.[1] ?? (message.slice(-160) || undefined);
   return new VoiceError(code, why ? `Transcription failed (${why}). Try again.` : VOICE_LINES[code]);
 };
 
