@@ -85,7 +85,9 @@ class HarnsVoiceModule : Module() {
         throw CodedException("mic", e.message ?: "Microphone unavailable", e)
       }
       recorder = take
+      // loads while the person speaks; its Future isn't the answer (Expo can't hand a FutureTask to JS)
       Engine.prepare(::model)
+      Unit
     }
 
     /** ✓: stops recording and resolves with the text Whisper heard (null when cancelled meanwhile). Rejects with code
@@ -115,6 +117,7 @@ class HarnsVoiceModule : Module() {
     Function("cancel") {
       recorder?.cancel(); recorder = null
       runCatching { Engine.cancel() }
+      Unit
     }
 
     /**
