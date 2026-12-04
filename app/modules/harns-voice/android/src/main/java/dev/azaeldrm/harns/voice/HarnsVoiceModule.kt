@@ -45,6 +45,8 @@ class HarnsVoiceModule : Module() {
     Events("onLevel", "onDownload", "onBenchmarkModels")
 
     OnCreate {
+      // compiled GPU kernels survive app runs (the first load compiles them; later ones read them back)
+      appContext.reactContext?.let { Engine.kernelCache = File(it.cacheDir, "opencl-kernels") }
       store.onChange = { state -> main.post { sendEvent("onDownload", describe(state)) } }
     }
 

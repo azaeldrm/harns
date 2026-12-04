@@ -30,6 +30,23 @@ JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
     transcribe_model_load_params load;
     transcribe_model_load_params_init(&load);
     load.backend = TRANSCRIBE_BACKEND_CPU;
+#ifdef HARNS_GPU
+    // libharnsvoice_opencl.so: the model on the first GPU device (the Adreno, through ggml's OpenCL backend); with a
+    // device handle, AUTO means exactly that device. No GPU device: this load fails and Whisper.kt uses the CPU library.
+    load.device = nullptr;
+    for (int i = 0; i < transcribe_device_count(); ++i) {
+        transcribe_device_t device = transcribe_device_get(i);
+        transcribe_device_info info;
+        transcribe_device_info_init(&info);
+        if (!device || transcribe_device_get_info(device, &info) != TRANSCRIBE_OK) continue;
+        if (info.device_type == TRANSCRIBE_DEVICE_TYPE_GPU || info.device_type == TRANSCRIBE_DEVICE_TYPE_IGPU) {
+            load.backend = TRANSCRIBE_BACKEND_AUTO;
+            load.device = device;
+            break;
+        }
+    }
+    if (!load.device) { env->ReleaseStringUTFChars(file, path); failure.store(TRANSCRIBE_ERR_BACKEND); return 0; }
+#endif
     transcribe_session_params options;
     transcribe_session_params_init(&options);
     options.n_threads = std::clamp<int>(threads, 1, 8);
