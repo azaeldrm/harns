@@ -1,6 +1,6 @@
 /**
  * Each harness's own `/` commands, as its terminal lists them: [name, description]. Taken from the versions in use
- * (Claude Code 2.1.333, Codex 0.167.2, pi 1.4.0, opencode 2.2.7, Hermes 0.23.6: its terminal's, not the gateway's); commands a harness hides, or keeps for its own
+ * (Claude Code 2.1.333, Codex 0.167.2, pi 1.4.0, opencode 2.2.7, Hermes 0.23.6: its terminal's, not the gateway's; agy 1.5.24); commands a harness hides, or keeps for its own
  * debugging, are left out. What a person or project adds (custom commands, prompts, extension commands) is read from
  * the agent's machine instead (core/readers/skills.py).
  */
@@ -259,4 +259,62 @@ export const HERMES = [
   ["version", "Show Hermes Agent version"],
   ["debug", "Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links"],
   ["quit", "Exit the CLI (use --delete to also remove session history)"],
+];
+
+/**
+ * Antigravity CLI's commands (agy 1.5.24), as its `/` menu lists them, with the skills and plugin that ship with it
+ * (agy-customizations, antigravity-guide, run-workflow, swarm); the person's own skills (~/.agents/skills, a project's
+ * .agents/skills) are read from the machine instead.
+ */
+export const ANTIGRAVITY = [
+  ["add-dir", "Add a directory to the workspace"],
+  ["agents", "List available custom agents"],
+  ["artifact", "View and review artifacts"],
+  ["btw", "Ask a side question without interrupting the current task"],
+  ["changelog", "Show release notes and changes"],
+  ["context", "Visualize current context usage"],
+  ["copy", "Copy the last planner response to the clipboard, the n-th with '/copy n', or the /btw answer with '/copy btw'"],
+  ["credits", "Show remaining G1 credits and purchase link"],
+  ["diff", "View uncommitted changes and per-turn diffs"],
+  ["effort", "Set the reasoning effort"],
+  ["feedback", "Submit qualitative feedback to improve the agent"],
+  ["help", "Show available commands and keybindings"],
+  ["hooks", "Manage hook configurations for tool events"],
+  ["keybindings", "Set custom keybindings"],
+  ["logout", "Log out"],
+  ["mcp", "Manage MCP servers"],
+  ["model", "Set a model, or run a single prompt on another model"],
+  ["open", "Open a file or view opened/edited files"],
+  ["permissions", "Manage tool permissions"],
+  ["plugin", "Manage, discover, install, uninstall, enable, and disable plugins"],
+  ["projects", "Create and edit projects"],
+  ["record", "Dictate a prompt using your microphone"],
+  ["remote-control", "Turn on remote control for this session (off to disable)"],
+  ["rename", "Rename the current conversation"],
+  ["skills", "List available skills"],
+  ["statusline", "Toggle the statusline"],
+  ["tasks", "View background tasks"],
+  ["theme", "Select the CLI color scheme"],
+  ["thinking", "Toggle streaming the model's full thinking in the transcript"],
+  ["title", "Toggle custom terminal window title"],
+  ["voice", "Dictate a prompt or talk with the agent by voice"],
+  ["goal", "Run until the specified goal is completely finished."],
+  ["compact", "Compact the conversation now (summarize history to free up the context window)."],
+  ["schedule", "Run an instruction on a recurring schedule or as a one-time timer."],
+  ["browser", "Invoke a browser agent for web tasks."],
+  ["plan", "Plan carefully before executing a task."],
+  ["grill-me", "Interview me to align on a plan."],
+  ["learn", "Reflect on recent successes or corrections to capture reusable skills or rules."],
+  ["agy-customizations", "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guid…"],
+  ["antigravity-guide", "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK…"],
+  ["run-workflow", "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`…"],
+  ["swarm", "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the…"],
+  ["fork", "Create a branch of the current conversation at this point, optionally specifying a project ID to fork into"],
+  ["clear", "Clear conversation and start a new one"],
+  ["usage", "View model quota usage"],
+  ["resume", "Browse and resume past conversations"],
+  ["codesearch", "Search code in the workspace (usage: /codesearch <query>)"],
+  ["config", "Open settings panel"],
+  ["rewind", "Rewind conversation to a previous message"],
+  ["exit", "Exit the CLI"]
 ];

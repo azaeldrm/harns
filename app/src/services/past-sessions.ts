@@ -119,7 +119,7 @@ export function openKeys(paths: Record<string, string | undefined>): Set<string>
   return new Set(Object.entries(paths).flatMap(([k, p]) => { const at = parseSessionKey(k); return at && p ? [openKey(at.machineId, p)] : []; }));
 }
 
-const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes" };
+const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
 const sameDir = (a?: string, b?: string) => Boolean(a && b) && a!.replace(/\/+$/, "") === b!.replace(/\/+$/, "");
 
 /**
@@ -174,7 +174,7 @@ export function updateLinks(links: any, terms: any[], kept: KeptPast, known: Rec
   return matchLinks(noted, kept, known) ?? noted;
 }
 
-/** Reopens a past session where it ran (SPEC §5.7): `claude --resume <id>`, `codex resume <id>`, `pi --session <path>`, `opencode --session <id>`, `hermes --resume <id>`. */
+/** Reopens a past session where it ran (SPEC §5.7): `claude --resume <id>`, `codex resume <id>`, `pi --session <path>`, `opencode --session <id>`, `hermes --resume <id>`, `agy --conversation <id>`. */
 export async function resume(conn: Conn, s: PastSession, space: string): Promise<string> {
   const run = await conn.call("terminal.run", { ...startIn(s.cwd, resumeArgv(s, [])), labels: { "herdr.space": space }, no_parent: true });
   return run.address;

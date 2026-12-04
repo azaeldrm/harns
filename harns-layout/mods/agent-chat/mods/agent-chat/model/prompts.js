@@ -207,7 +207,12 @@ export function parseChoices(shown, { byNumber = false, columns = false } = {}) 
     if (numbered !== false && NEXT_ROW.test(line)) { numbered = true; block.unshift({ y, line, next: true }); continue; }
     if (numbered !== false && n) { numbered = true; block.unshift({ y, line }); continue; }
     if (numbered === true && RULE.test(line)) continue;
-    if (numbered === null && c) { numbered = false; block.unshift({ y, line }); continue; }
+    if (numbered === null && c) {
+      // options below the cursor, read first, looked like descriptions: those at an option's indent are options
+      // (agy's "> Yes, I trust this folder" / "  No, exit"); a real description sits deeper
+      for (const b of block) if (b.desc && /^(\s*)\S/.exec(b.line)?.[1].length === c[1].length + 2) delete b.desc;
+      numbered = false; block.unshift({ y, line }); continue;
+    }
     if (numbered === false && block.length) {
       const col = CURSOR.exec(block.find(b => CURSOR.test(b.line))?.line ?? "")?.[1].length;
       const text = /^(\s*)(\S.*)$/.exec(line);
