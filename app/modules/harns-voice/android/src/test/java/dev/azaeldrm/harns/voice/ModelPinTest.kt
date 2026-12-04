@@ -15,10 +15,10 @@ class ModelPinTest {
 
   @Test fun pinsTheTurboModelByRevisionSizeAndHash() {
     assertTrue(pin.url.startsWith("https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/"))
-    assertTrue(pin.url.endsWith("/whisper-large-v3-turbo-Q5_K_M.gguf"))
-    assertEquals(619_628_096L, pin.size)
+    assertTrue(pin.url.endsWith("/whisper-large-v3-turbo-Q8_0.gguf"))
+    assertEquals(886_381_728L, pin.size)
     assertEquals(64, pin.sha256.length)
-    assertEquals(620, pin.megabytes)
+    assertEquals(886, pin.megabytes)
     // the file's name carries the hash, so a new pin never reads an old file
     assertTrue(pin.fileName.contains(pin.sha256.take(16)))
   }

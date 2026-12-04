@@ -32,7 +32,7 @@ import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
-import { buildHints, canDictate, dictate, downloadModel, hexForNow, openSettings, phoneRecording, recentTexts, useVoiceEngine, withSaid } from "@/services/voice";
+import { buildHints, canDictate, dictate, downloadModel, hexForNow, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine, withSaid } from "@/services/voice";
 import type { VoiceErrorCode } from "harns-voice";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
@@ -127,7 +127,7 @@ export function AgentScreen() {
     setError(line);
     if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
     else if (code === "noModel") setFixes({ for: line, actions: [
-      { label: "Download (620 MB)", run: () => { downloadModel(); setError("Downloading the speech model. Settings › Voice input shows how far."); } },
+      { label: `Download (${sizeLabel(modelState()?.size ?? 886_381_728)})`, run: () => { downloadModel(); setError("Downloading the speech model. Settings › Voice input shows how far."); } },
       ...(canDictate() ? [{ label: "Use Hex meanwhile", run: () => { hexForNow(); setError(null); void hexNow(); } }] : []),
     ] });
     else setFixes(null);

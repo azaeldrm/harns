@@ -9,7 +9,8 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { BenchModel } from "harns-voice";
-import { BENCH_CONFIGS, RUNS, WARMUPS, resultsText, rowCells, runBenchmark, whereLine, type BenchConfig, type BenchRow } from "@/services/voice-bench";
+import { BENCH_CONFIGS, RUNS, WARMUPS, forgetKept, keepRow, loadKept, seedEarlier, resultsText, rowCells, runBenchmark, whereLine, type BenchConfig, type BenchRow } from "@/services/voice-bench";
+import { mmkvBacking } from "@/storage/mmkv";
 import { sizeLabel } from "@/services/voice";
 import { Icon } from "@/ui/Icon";
 import { useTopInset } from "@/ui/insets";
@@ -50,7 +51,8 @@ export function VoiceBenchmarkScreen() {
   const t = useTheme();
   const top = useTopInset();
   const [models, setModels] = useState(benchModels);
-  const [rows, setRows] = useState<BenchRow[]>([]);
+  // what earlier runs finished, shown at once and not run again
+  const [rows, setRows] = useState<BenchRow[]>(() => { seedEarlier(mmkvBacking()); const kept = loadKept(mmkvBacking()); return BENCH_CONFIGS.filter((c) => kept[c.id]).map((c) => kept[c.id]); });
   const [running, setRunning] = useState<{ config: BenchConfig; index: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -71,11 +73,13 @@ export function VoiceBenchmarkScreen() {
   const run = useCallback(async () => {
     stop.current = false;
     setBusy(true); setRows([]); setCopied(false);
+    const store = mmkvBacking();
     try {
       await runBenchmark({
         native: native(),
+        kept: loadKept(store),
         onStart: (config, index, total) => setRunning({ config, index, total }),
-        onRow: (row) => setRows((r) => [...r, row]),
+        onRow: (row) => { keepRow(store, row); setRows((r) => [...r, row]); },
         stopped: () => stop.current,
       });
     } finally {
@@ -85,6 +89,8 @@ export function VoiceBenchmarkScreen() {
 
   const halt = () => { stop.current = true; try { native().benchmarkStop(); } catch { /* no module */ } };
   const copy = async () => { await Clipboard.setStringAsync(resultsText(rows, about())); setCopied(true); };
+  const fresh = () => { forgetKept(mmkvBacking()); setRows([]); setCopied(false); };
+  const keptCount = Object.keys(loadKept(mmkvBacking())).length;
   const retry = () => { try { native().benchmarkForgetCrashes(); } catch { /* no module */ } setCrashed([]); };
   const missing = models.filter((m) => m.status !== "ready");
   const extraBytes = missing.reduce((n, m) => n + m.size - m.bytes, 0);
@@ -117,10 +123,11 @@ export function VoiceBenchmarkScreen() {
           {missing.some((m) => m.status === "waiting") ? link("Use mobile data", () => native().downloadBenchmarkModels(true)) : null}
           {models.some((m) => m.bytes > 0) ? link(models.every((m) => m.status === "ready") ? "Delete" : "Cancel download", remove, busy) : null}
         </View>
-        <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 4 }}>Without them, the Q8_0 rows say unavailable. From Hugging Face, checked like the main model.</Text>
+        <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 4 }}>Without them, the Q5_K_M rows say unavailable (dictation now uses Q8_0). From Hugging Face, checked like the main model.</Text>
 
         <View style={[styles.links, { marginTop: 16 }]}>
-          {busy ? link("Stop", halt) : link(rows.length ? "Run again" : "Run benchmark", () => void run())}
+          {busy ? link("Stop", halt) : link(keptCount ? `Run the rest (${keptCount} kept)` : "Run benchmark", () => void run())}
+          {keptCount && !busy ? link("Start over", fresh) : null}
           {link(copied ? "Copied" : "Copy results", () => void copy(), busy || !rows.length)}
           {crashed.length && !busy ? link("Retry skipped", retry) : null}
         </View>
