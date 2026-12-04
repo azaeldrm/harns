@@ -6,6 +6,7 @@ newest time the sidebar already has from this machine: a log last written before
 the sidebar to fill in from what it kept, so a refresh reads only the logs written since."""
 
 import glob, json, os, re, sqlite3, subprocess, sys
+from urllib.parse import quote
 from datetime import datetime
 
 HOME = os.path.expanduser("~")
@@ -132,7 +133,7 @@ def opencode(limit):
     db = os.path.join(base, "opencode", "opencode.db")
     if not os.path.exists(db): return []
     try:
-        con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True, timeout=2)
+        con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
         cols = [r[1] for r in con.execute("pragma table_info(session_v2)")]
         rows = con.execute("select id, %s, directory, time_created, time_updated from session_v2 where parent_id is null order by time_updated desc limit ?"
                            % ("title" if "title" in cols else "''"), (limit,)).fetchall()
@@ -178,7 +179,7 @@ def hermes(limit):
     for home in hermes_homes():
         db = os.path.join(home, "state.db")
         try:
-            con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True, timeout=2)
+            con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
             rows = con.execute("select id, title, started_at, coalesce(last_activity_at, ended_at, started_at) from sessions where parent_session_id is null"
                                " and source in ('local', 'tui', 'cli') and message_count > 0 order by 4 desc limit ?", (limit,)).fetchall()
             for sid, title, start, at in rows:

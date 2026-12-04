@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { emit } from "@/testing/harns-voice-mock";
-import { BENCH_CONFIGS, BENCH_REFERENCE } from "@/services/voice-bench";
+import { BENCH_CONFIGS, BENCH_REFERENCE, keepRow } from "@/services/voice-bench";
 import { VoiceBenchmarkScreen, benchModelsLine } from "./VoiceBenchmarkScreen";
 import { mmkvBacking } from "@/storage/mmkv";
 
@@ -12,14 +12,15 @@ const press = async (v: any, label: string) => act(async () => fireEvent.press(v
 const q8 = (o: object = {}) => ({ id: "q8_0", file: "whisper-large-v3-turbo-Q8_0.gguf", size: 886_381_728, bytes: 0, status: "absent", percent: 0, ...o });
 
 describe("Voice benchmark", () => {
-  // each test starts with nothing kept and the first run's rows already used up, unless it says otherwise
-  beforeEach(() => { mmkvBacking().remove("voice-bench.rows"); mmkvBacking().set("voice-bench.seeded", "1"); });
+  // each test starts with nothing kept, unless it says otherwise
+  beforeEach(() => { mmkvBacking().remove("voice-bench.rows"); });
 
   it("rows finished before show at once, and Run only runs the rest", async () => {
-    mmkvBacking().remove("voice-bench.seeded");
+    keepRow(mmkvBacking(), { config: BENCH_CONFIGS[0], ok: true, loadMs: 50, medianMs: 15_000, rtf: 1.4, encodeMs: 14_000, decodeMs: 900,
+      runsMs: [15_000], text: BENCH_REFERENCE, wer: 0, device: "CPU", splits: "" });
     const v = await render(<VoiceBenchmarkScreen />);
     expect(v.getByLabelText(`Result ${BENCH_CONFIGS[0].label}`)).toBeTruthy();
-    expect(v.getByLabelText("Run the rest (5 kept)")).toBeTruthy();
+    expect(v.getByLabelText("Run the rest (1 kept)")).toBeTruthy();
     expect(v.getByLabelText("Start over")).toBeTruthy();
   });
 

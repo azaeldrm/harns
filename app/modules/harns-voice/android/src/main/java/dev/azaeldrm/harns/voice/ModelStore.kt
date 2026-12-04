@@ -37,7 +37,9 @@ internal class ModelStore(private val pin: ModelPin) {
   private class Deleted : Exception()
 
   @Volatile var state: State = State.Absent
-    private set(value) { field = value; onChange?.invoke(value) }
+    // only a change is told: a listener that reads the state back (Benchmark.models refreshes it) would otherwise
+    // be told again by its own read, without end
+    private set(value) { if (field == value) return; field = value; onChange?.invoke(value) }
   /** Told every change of [state] (from the download's thread too). */
   @Volatile var onChange: ((State) -> Unit)? = null
 

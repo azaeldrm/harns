@@ -197,6 +197,38 @@ describe("Composer dictating in the box (on this phone)", () => {
     expect(onError).toHaveBeenCalledWith("Nothing heard.", "silent");
     expect(v.getByTestId("composer-mic")).toBeTruthy();
   });
+  /** A recording whose start waits (Android's microphone prompt) until the test lets it go. */
+  const slowStart = () => { let go: () => void = () => {}; const rec = recorder({ start: jest.fn(() => new Promise<void>((ok) => { go = ok; })) }); return { rec, go: () => go() }; };
+  it("✕ while the microphone prompt is up: once it's allowed, what it started is stopped", async () => {
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-cancel");
+    expect(rec.cancel).toHaveBeenCalledTimes(1);
+    await act(async () => go());
+    expect(rec.cancel).toHaveBeenCalledTimes(2);
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+  });
+  it("✓ while the microphone prompt is up waits for it, then stops and transcribes", async () => {
+    const onChangeText = jest.fn();
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" onChangeText={onChangeText} record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    expect(rec.stop).not.toHaveBeenCalled();
+    await act(async () => go());
+    expect(rec.stop).toHaveBeenCalled();
+    await act(async () => rec.answer("the disk"));
+    expect(onChangeText).toHaveBeenCalledWith("the disk");
+  });
+  it("leaving the chat while the microphone prompt is up stops what it starts", async () => {
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await act(async () => v.unmount());
+    await act(async () => go());
+    expect(rec.cancel).toHaveBeenCalledTimes(2);
+  });
   it("leaving the chat while recording drops the recording", async () => {
     const rec = recorder();
     const v = await render(<Composer {...base} text="" record={rec} />);

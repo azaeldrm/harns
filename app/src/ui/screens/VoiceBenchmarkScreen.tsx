@@ -9,7 +9,7 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { BenchModel } from "harns-voice";
-import { BENCH_CONFIGS, RUNS, WARMUPS, forgetKept, keepRow, loadKept, seedEarlier, resultsText, rowCells, runBenchmark, whereLine, type BenchConfig, type BenchRow } from "@/services/voice-bench";
+import { BENCH_CONFIGS, RUNS, WARMUPS, forgetKept, keepRow, loadKept, resultsText, rowCells, runBenchmark, whereLine, type BenchConfig, type BenchRow } from "@/services/voice-bench";
 import { mmkvBacking } from "@/storage/mmkv";
 import { sizeLabel } from "@/services/voice";
 import { Icon } from "@/ui/Icon";
@@ -52,7 +52,7 @@ export function VoiceBenchmarkScreen() {
   const top = useTopInset();
   const [models, setModels] = useState(benchModels);
   // what earlier runs finished, shown at once and not run again
-  const [rows, setRows] = useState<BenchRow[]>(() => { seedEarlier(mmkvBacking()); const kept = loadKept(mmkvBacking()); return BENCH_CONFIGS.filter((c) => kept[c.id]).map((c) => kept[c.id]); });
+  const [rows, setRows] = useState<BenchRow[]>(() => { const kept = loadKept(mmkvBacking()); return BENCH_CONFIGS.filter((c) => kept[c.id]).map((c) => kept[c.id]); });
   const [running, setRunning] = useState<{ config: BenchConfig; index: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);

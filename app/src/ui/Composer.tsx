@@ -81,11 +81,17 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const levels = useSharedValue<number[]>(new Array(BARS).fill(0));
   const unlisten = useRef<(() => void) | null>(null);
   const quiet = () => { unlisten.current?.(); unlisten.current = null; };
+  // the recorder in use, for cleanup after the prop changed; and the start under way, which ✓ waits for (until it's
+  // done there's nothing native to stop, and a start finishing later would record with no controls on screen)
+  const recRef = useRef(record); recRef.current = record;
+  const starting = useRef<Promise<void> | null>(null);
   const finish = async () => {
     if (!record || phaseRef.current !== "recording") return;
     const mine = round.current;
     setPhase("transcribing"); quiet();
     try {
+      const began = await (starting.current?.then(() => true, () => false) ?? true);
+      if (!began || round.current !== mine) return;
       const said = await record.stop();
       if (said && round.current === mine) put(said);
     } catch (e) {
@@ -102,15 +108,21 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       setSec(Math.floor(ms / 1000));
       if (ms >= DICTATION_CAP_MS) void finish();
     });
-    try { await record.start(); } catch (e) {
+    const started = record.start();
+    starting.current = started;
+    try {
+      await started;
+      // ✕, or leaving the chat, while the start was under way (Android's microphone prompt): stop what it began
+      if (round.current !== mine) record.cancel();
+    } catch (e) {
       if (round.current !== mine) return;
       quiet(); setPhase("idle");
       onError?.((e as Error).message, (e as { code?: VoiceErrorCode }).code);
-    }
+    } finally { if (starting.current === started) starting.current = null; }
   };
   const cancel = () => { round.current++; quiet(); record?.cancel(); setPhase("idle"); };
   // leaving the chat drops a dictation under way
-  useEffect(() => () => { if (phaseRef.current !== "idle") { quiet(); record?.cancel(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { round.current++; if (phaseRef.current !== "idle") { quiet(); recRef.current?.cancel(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const listen = async () => {
     // the cursor, unless the box was never touched (then the end)
     at.current = selection.current && selection.current.end <= latest.current.length ? selection.current : undefined;
