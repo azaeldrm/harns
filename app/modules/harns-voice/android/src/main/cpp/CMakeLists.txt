@@ -15,8 +15,8 @@ find_program(PATCH_EXECUTABLE patch REQUIRED)
 # The CPU features ggml compiles for. arm64: dotprod and fp16 arithmetic, which every phone this app is for has (the
 # S24 Ultra's Snapdragon 8 Gen 3 is Armv9.2). Not i8mm by default: ggml turns tinyBLAS off whenever i8mm is on, and
 # the Q5_K_M model's weights have no i8mm kernel (only Q6_K does), so its F16/F32 matrix products would lose more than
-# the Q6_K ones gain. -PharnsVoiceArmArch=armv8.6-a+dotprod+i8mm+fp16 builds the other way, to compare with
-# transcribeFile. x86_64 (the emulator): Android's own baseline, SSE4.2, nothing newer.
+# the Q6_K ones gain. The voice benchmark's libharnsvoice_i8mm.so (bench-engines.cmake) is built the other way to
+# measure that on the phone. x86_64 (the emulator): Android's own baseline, SSE4.2, nothing newer.
 set(HARNS_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "GGML_CPU_ARM_ARCH for arm64-v8a")
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(CPU_ARGS -DGGML_CPU_ARM_ARCH=${HARNS_ARM_ARCH})

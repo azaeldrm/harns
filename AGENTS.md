@@ -42,7 +42,10 @@ npm install && npm test                      # every workspace's tests (+ packag
   CMake 3.22.1 and NDK 27 from the Android SDK (`sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`), for arm64-v8a and
   x86_64 only; the first build fetches it (network). `-PharnsVoiceArmArch=…` changes ggml's arm64 features. The model
   (620 MB) is never bundled: Settings › Voice input downloads it. `HarnsVoice.transcribeFile(path, hints)` transcribes a
-  16 kHz mono WAV through the same engine (emulator tests, benchmarks).
+  16 kHz mono WAV through the same engine (emulator tests, benchmarks). The voice benchmark (Settings › Voice input ›
+  Voice benchmark, marked BENCHMARK in code) adds arm64-only engine libraries (`bench-engines.cmake`: CPU with i8mm,
+  Vulkan, OpenCL; ~2 min more of native build, `-PharnsVoiceBench=false` leaves them out); dictation uses only
+  libharnsvoice.so.
 - **Release signing:** `app/android-keys/` (gitignored) holds the release key; every update must use it, and a release
   build without it fails. minSdk is 31.
 - **Background:** JS timers pause in the background unless the `HarnsWatch` headless task (held by `WatcherService`) runs.
