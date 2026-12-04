@@ -75,11 +75,13 @@ export function fullPreview(harness, screen, shown) {
 }
 
 /**
- * The prompt on an agent's screen, read the way its harness draws it. A program harns has no prompt rules for (Hermes)
- * is also read for a menu drawn in a rounded box with nothing under it to say how to choose (boxedMenu).
+ * The prompt on an agent's screen, read the way its harness draws it. A harness whose prompts are boxed (Hermes), and a
+ * program harns has no rules for, is also read for a menu drawn in a rounded box with nothing under it to say how to
+ * choose (boxedMenu).
  */
 export function parsePrompt(harness, screen) {
-  return parseChoices(screen, harness?.prompt ?? {}) ?? (harness?.prompt ? null : boxedMenu(screen));
+  const rules = harness?.prompt;
+  return parseChoices(screen, rules ?? {}) ?? (!rules || rules.boxed ? boxedMenu(screen) : null);
 }
 
 const BOX_TOP = /^\s*╭/;

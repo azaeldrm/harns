@@ -5,6 +5,7 @@ import codex from "@harns/core/model/harnesses/codex.js";
 import { codexThread } from "@harns/core/model/harnesses/codex-daemon.js";
 import opencode from "@harns/core/model/harnesses/opencode.js";
 import pi from "@harns/core/model/harnesses/pi.js";
+import hermes from "@harns/core/model/harnesses/hermes.js";
 import { viaDaemon, withImages } from "@harns/core/model/harnesses/routing.js";
 import { skillToken } from "@harns/core/model/chat/skills.js";
 import { execKept } from "./remote-script";
@@ -17,7 +18,7 @@ export const ENTER_AGAIN_MS = 400;
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
 /** The adapters the chat uses (models, prompt rules, how images are named). */
-export const HARNESSES: Record<string, any> = { "claude-code": claudeCode, codex, pi, opencode };
+export const HARNESSES: Record<string, any> = { "claude-code": claudeCode, codex, pi, opencode, hermes };
 
 /** How the phone attaches images: it can't paste into a terminal, so a pasting harness gets the plain path. */
 export const imageStyleOnPhone = (h: any) => (h?.images === "paste" ? "path" : h?.images ?? "path");

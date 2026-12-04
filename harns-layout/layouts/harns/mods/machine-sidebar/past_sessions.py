@@ -1,11 +1,12 @@
-"""Lists the agent sessions kept on this machine, newest first, as one JSON array on stdout: Claude Code's, Codex's, Pi's
-and OpenCode's, each { a: harness, id, title, cwd, start, at: last written, path }, times in ms. The sidebar's Past
+"""Lists the agent sessions kept on this machine, newest first, as one JSON array on stdout: Claude Code's, Codex's, Pi's,
+OpenCode's and Hermes's, each { a: harness, id, title, cwd, start, at: last written, path }, times in ms. The sidebar's Past
 sessions runs it on every machine through `python3 -c`, so it stays one file with the standard library only, and reads only the start and
 end of each log: a long session's log runs to tens of megabytes. Its arguments are the most to list and `since`, the
 newest time the sidebar already has from this machine: a log last written before then comes as { path, at } alone, for
 the sidebar to fill in from what it kept, so a refresh reads only the logs written since."""
 
-import glob, json, os, re, sqlite3, sys
+import glob, json, os, re, sqlite3, subprocess, sys
+from urllib.parse import quote
 from datetime import datetime
 
 HOME = os.path.expanduser("~")
@@ -132,7 +133,7 @@ def opencode(limit):
     db = os.path.join(base, "opencode", "opencode.db")
     if not os.path.exists(db): return []
     try:
-        con = sqlite3.connect("file:%s?mode=ro" % db.replace("\\", "/"), uri=True, timeout=2)
+        con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
         cols = [r[1] for r in con.execute("pragma table_info(session_v2)")]
         rows = con.execute("select id, %s, directory, time_created, time_updated from session_v2 where parent_id is null order by time_updated desc limit ?"
                            % ("title" if "title" in cols else "''"), (limit,)).fetchall()
@@ -146,6 +147,49 @@ def opencode(limit):
         return out
     except sqlite3.Error:
         return []
+
+
+def hermes_homes():
+    """Every Hermes home here with sessions: $HERMES_HOME, ~/.hermes, else each Hermes container's (its HERMES_HOME
+    through the mount it's under), as core/readers/hermes.py finds them."""
+    found = [os.environ.get("HERMES_HOME"), os.path.join(HOME, ".hermes")]
+    if not any(p and os.path.exists(os.path.join(p, "state.db")) for p in found):
+        try:
+            listed = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Image}}"], capture_output=True, text=True, timeout=4).stdout
+            for line in listed.splitlines():
+                name, _, image = line.partition("\t")
+                if "hermes" not in (name + image).lower(): continue
+                shown = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}\t{{json .Mounts}}", name], capture_output=True, text=True, timeout=4).stdout
+                env_text, _, mounts_text = shown.strip().partition("\t")
+                env = dict(e.split("=", 1) for e in json.loads(env_text or "[]") if "=" in e)
+                inside = env.get("HERMES_HOME") or os.path.join(env.get("HOME") or "/root", ".hermes")
+                for m in sorted(json.loads(mounts_text or "[]"), key=lambda m: -len(m.get("Destination") or "")):
+                    dest = (m.get("Destination") or "").rstrip("/")
+                    if dest and (inside == dest or inside.startswith(dest + "/")):
+                        found.append((m.get("Source") or "") + inside[len(dest):])
+                        break
+        except (OSError, subprocess.SubprocessError, ValueError): pass
+    return [p for p in dict.fromkeys(found) if p and os.path.exists(os.path.join(p, "state.db"))]
+
+
+def hermes(limit):
+    """Hermes's terminal sessions (not its gateway's) from each home's database, opened read-only, newest first. Hermes
+    works in its own folder, so a session reopens from the home folder (`~`)."""
+    out = []
+    for home in hermes_homes():
+        db = os.path.join(home, "state.db")
+        try:
+            con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
+            rows = con.execute("select id, title, started_at, coalesce(last_activity_at, ended_at, started_at) from sessions where parent_session_id is null"
+                               " and source in ('local', 'tui', 'cli') and message_count > 0 order by 4 desc limit ?", (limit,)).fetchall()
+            for sid, title, start, at in rows:
+                if not title:
+                    r = con.execute("select content from messages where session_id = ? and role = 'user' order by id limit 1", (sid,)).fetchone()
+                    title = re.sub(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', r"\1", r[0]) if r and r[0] else None
+                if title: out.append({"a": "hermes", "id": sid, "title": clean(title), "cwd": "~", "start": int(start * 1000), "at": int(at * 1000), "path": db + "#" + sid})
+        except sqlite3.Error:
+            continue
+    return out
 
 
 def codex_names(root):
@@ -196,7 +240,7 @@ def main(limit, since):
             item.update({"at": ms, "path": path})
             out.append(item)
     shown = []
-    for item in sorted(out + opencode(limit), key=lambda x: x["at"], reverse=True):
+    for item in sorted(out + opencode(limit) + hermes(limit), key=lambda x: x["at"], reverse=True):
         if full(shown): break
         shown.append(item)
     sys.stdout.write(json.dumps(shown, ensure_ascii=True))

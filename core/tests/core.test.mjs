@@ -99,7 +99,7 @@ test("the reader bundle is current, decompresses to the manifest-order sources, 
 });
 
 test("the harness adapters are pure and name their readers", async () => {
-  for (const [file, reader] of [["claude-code", "claude-code"], ["codex", "codex"], ["pi", "pi"], ["opencode", "opencode"]]) {
+  for (const [file, reader] of [["claude-code", "claude-code"], ["codex", "codex"], ["pi", "pi"], ["opencode", "opencode"], ["hermes", "hermes"]]) {
     const mod = await load(join(CORE, "model", "harnesses", `${file}.js`));
     const h = Object.values(mod).find((v) => v && typeof v === "object" && v.reader);
     assert.equal(h?.reader, reader, file);

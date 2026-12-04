@@ -1,6 +1,6 @@
 import { stage } from "./stage.mjs";
 
-const { skillToken, matchSkills, withSkill, parseSkills, menuItems, menuFor, menuTriggers, withItem, menuArgs } = await stage().load("model/skills.js");
+const { skillToken, matchSkills, withSkill, parseSkills, menuItems, menuFor, menuTriggers, withItem, menuArgs, parseWhere } = await stage().load("model/skills.js");
 const { HARNESSES } = await stage().load("harnesses/index.js");
 let failed = 0;
 const check = (name, got, want) => {
@@ -70,5 +70,14 @@ check("no reader yet: built-ins still show", menuFor(cc, menuItems(cc), "/comp")
 const args = menuArgs(cx);
 check("the reader is asked for skills and added commands, not the built-in list", [args[0], args[2], JSON.parse(args[3]).builtin], ["--skills", "--commands", undefined]);
 check("Codex's prompts come with their prefix", JSON.parse(args[3]).prefix, "prompts:");
+
+const hermes = HARNESSES.hermes, where = parseWhere("C|x|y|personal\nW|container\n");
+const commandsOf = items => items.map(i => i.name);
+check("the reader says where the harness runs", where, ["container"]);
+check("a Hermes in a container offers no voice, wake, paste or update",
+  ["voice", "wake", "paste", "update"].filter(n => commandsOf(menuItems(hermes, [], where)).includes(n)), []);
+check("its other commands stay", ["copy", "browser", "new"].every(n => commandsOf(menuItems(hermes, [], where)).includes(n)), true);
+check("a Hermes of this machine's own offers them all", ["voice", "wake", "paste", "update"].every(n => commandsOf(menuItems(hermes, [])).includes(n)), true);
+check("the reader isn't asked about them", JSON.parse(menuArgs(hermes)[3]).notIn, undefined);
 
 process.exit(failed ? 1 : 0);

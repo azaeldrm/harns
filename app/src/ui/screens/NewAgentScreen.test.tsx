@@ -22,6 +22,13 @@ describe("New agent", () => {
     fireEvent.changeText(view.getByLabelText("Task"), "Fix the tests");
     expect(view.getByLabelText("Start").props.accessibilityState?.disabled ?? view.getByLabelText("Start").props.disabled).toBeTruthy();
   });
+  it("Hermes asks for no folder: its chip goes once it's the agent", async () => {
+    const view = await render(<NewAgentScreen />);
+    expect(view.queryByLabelText("Choose folder")).toBeTruthy();
+    await fireEvent.press(view.getByLabelText("Choose agent"));
+    await fireEvent.press(await view.findByLabelText("pick Hermes"));
+    expect(view.queryByLabelText("Choose folder")).toBeNull();
+  });
   it("shows a moving mark: the logo in its working (fading) motion, or in Monochrome the shaping orb", async () => {
     const view = await render(<NewAgentScreen />);
     expect(view.queryByLabelText("harns, agents working") ?? view.queryByLabelText("orb shaping")).toBeTruthy();

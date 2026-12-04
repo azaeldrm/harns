@@ -1,6 +1,7 @@
-import { fireEvent, render, within } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
-import { COMPOSER, Composer } from "./Composer";
+import { COMPOSER, Composer, DICTATION_CAP_MS } from "./Composer";
+import { VoiceError, type Recording } from "@/services/voice";
 
 const base = { onChangeText: () => {}, onSend: () => {}, onAttach: () => {} };
 const flat = (el: { props: Record<string, unknown> }) => StyleSheet.flatten(el.props.style as never) as Record<string, unknown>;
@@ -34,6 +35,206 @@ describe("Composer", () => {
     const view = await render(<Composer {...base} text="" attachments={[{ name: "a.png", path: "~/a.png" }]} />);
     expect(view.getByTestId("composer-attachments")).toBeTruthy();
     expect(view.getByText("~/a.png")).toBeTruthy();
+  });
+});
+
+describe("Composer mic", () => {
+  it("with the box empty, the mic takes send's place; with text, send is back and the mic sits at its left", async () => {
+    const dictate = jest.fn(async () => null);
+    const empty = await render(<Composer {...base} text="" dictate={dictate} />);
+    expect(within(empty.getByTestId("composer-row")).getAllByTestId("composer-mic")).toHaveLength(1);
+    expect(empty.queryByTestId("composer-send")).toBeNull();
+    // the closed slot is hidden from TalkBack and touch
+    expect(empty.getByTestId("composer-mic-slot", { includeHiddenElements: true }).props.pointerEvents).toBe("none");
+    const typed = await render(<Composer {...base} text="hi" dictate={dictate} />);
+    expect(typed.getByTestId("composer-send")).toBeTruthy();
+    const slot = typed.getByTestId("composer-mic-slot");
+    expect(within(slot).getByTestId("composer-mic")).toBeTruthy();
+    expect(slot.props.pointerEvents).toBe("auto");
+    const row = typed.getByTestId("composer-row");
+    const order = (n: any): string[] => [n.props?.testID, ...(n.children ?? []).flatMap((c: any) => (typeof c === "object" ? order(c) : []))].filter(Boolean);
+    const ids = order(row);
+    expect(ids.indexOf("composer-mic")).toBeLessThan(ids.indexOf("composer-send"));
+  });
+  it("what was said with text in the box goes in where the cursor was", async () => {
+    const onChangeText = jest.fn();
+    const view = await render(<Composer {...base} text="restart now" onChangeText={onChangeText} dictate={async () => "immich"} />);
+    await fireEvent(view.getByTestId("composer-input"), "selectionChange", { nativeEvent: { selection: { start: 8, end: 8 } } });
+    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    expect(onChangeText).toHaveBeenCalledWith("restart immich now");
+  });
+  it("without the cursor ever placed, what was said goes at the end", async () => {
+    const onChangeText = jest.fn();
+    const view = await render(<Composer {...base} text="check" onChangeText={onChangeText} dictate={async () => "the disk"} />);
+    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    expect(onChangeText).toHaveBeenCalledWith("check the disk");
+  });
+  it("while the agent works, the mic sits beside Stop", async () => {
+    const view = await render(<Composer {...base} text="" working dictate={jest.fn(async () => null)} />);
+    expect(view.getByTestId("composer-mic")).toBeTruthy();
+    expect(view.getByLabelText("Stop")).toBeTruthy();
+  });
+  it("no mic without a speech app", async () => {
+    const view = await render(<Composer {...base} text="" />);
+    expect(view.queryByTestId("composer-mic")).toBeNull();
+  });
+  it("what was said goes into the box, not sent", async () => {
+    const onChangeText = jest.fn(), onSend = jest.fn();
+    const view = await render(<Composer {...base} onChangeText={onChangeText} onSend={onSend} text="" dictate={async () => "restart immich"} />);
+    await fireEvent.press(view.getByTestId("composer-mic"));
+    expect(onChangeText).toHaveBeenCalledWith("restart immich");
+    expect(onSend).not.toHaveBeenCalled();
+  });
+  it("a failure shows its line", async () => {
+    const onError = jest.fn();
+    const view = await render(<Composer {...base} text="" onError={onError} dictate={async () => { throw new Error("No speech app answers here."); }} />);
+    await fireEvent.press(view.getByTestId("composer-mic"));
+    expect(onError).toHaveBeenCalledWith("No speech app answers here.");
+  });
+});
+
+describe("Composer dictating in the box (on this phone)", () => {
+  /** A recording whose stop answers when the test says, and whose level the test plays. */
+  const recorder = (over: Partial<Recording> = {}) => {
+    let level: ((l: number, ms: number) => void) | null = null;
+    let answer: (s: string | null) => void = () => {};
+    let fail: (e: Error) => void = () => {};
+    const rec: Recording & { level(l: number, ms: number): void; answer(s: string | null): void; fail(e: Error): void } = {
+      start: jest.fn(async () => {}),
+      stop: jest.fn(() => new Promise<string | null>((ok, no) => { answer = ok; fail = no; })),
+      cancel: jest.fn(() => answer(null)),
+      onLevel: jest.fn((fn) => { level = fn; return () => { level = null; }; }),
+      level: (l, ms) => level?.(l, ms),
+      answer: (s) => answer(s),
+      fail: (e) => fail(e),
+      ...over,
+    };
+    return rec;
+  };
+  const press = async (v: any, id: string) => act(async () => { fireEvent.press(v.getByTestId(id)); });
+
+  it("tapping the mic records: ✕ for the paperclip, dot, waveform and timer for the session's icons, ✓ for send", async () => {
+    const { Text } = require("react-native");
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" record={rec} line={<Text>Opus 5.5</Text>} />);
+    await press(v, "composer-mic");
+    expect(rec.start).toHaveBeenCalled();
+    const row = v.getByTestId("composer-row");
+    for (const id of ["composer-cancel", "composer-rec", "composer-dot", "composer-done"]) expect(within(row).getByTestId(id)).toBeTruthy();
+    expect(v.queryByTestId("composer-attach")).toBeNull();
+    expect(v.queryByText("Opus 5.5")).toBeNull();
+    expect(v.queryByTestId("composer-send")).toBeNull();
+    expect(flat(v.getByTestId("composer-done")).backgroundColor).toBeTruthy();
+  });
+  it("the timer follows the recording", async () => {
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    expect(v.getByTestId("composer-timer").props.children).toBe("0:00");
+    await act(async () => rec.level(0.6, 7_400));
+    expect(v.getByTestId("composer-timer").props.children).toBe("0:07");
+  });
+  it("✓ transcribes (a spinner in its place, ✕ still there), then the words go into the box, not sent", async () => {
+    const onChangeText = jest.fn(), onSend = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" onChangeText={onChangeText} onSend={onSend} record={rec} working />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    expect(v.getByTestId("composer-transcribing")).toBeTruthy();
+    expect(v.getByTestId("composer-cancel")).toBeTruthy();
+    expect(v.queryByTestId("composer-dot")).toBeNull();
+    await act(async () => rec.answer("the disk"));
+    expect(onChangeText).toHaveBeenCalledWith("the disk");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(v.getByLabelText("Stop")).toBeTruthy();
+  });
+  it("✕ while recording drops it: nothing goes into the box", async () => {
+    const onChangeText = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" onChangeText={onChangeText} record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-cancel");
+    expect(rec.cancel).toHaveBeenCalled();
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+    expect(onChangeText).not.toHaveBeenCalled();
+  });
+  it("✕ while transcribing stops it, and a late answer is ignored", async () => {
+    const onChangeText = jest.fn();
+    let late: (s: string) => void = () => {};
+    const rec = recorder({ stop: jest.fn(() => new Promise<string | null>((ok) => { late = ok; })), cancel: jest.fn() });
+    const v = await render(<Composer {...base} text="" onChangeText={onChangeText} record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    await press(v, "composer-cancel");
+    expect(rec.cancel).toHaveBeenCalled();
+    await act(async () => late("too late"));
+    expect(onChangeText).not.toHaveBeenCalled();
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+  });
+  it("at 1:00 it stops by itself and transcribes", async () => {
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await act(async () => rec.level(0.2, DICTATION_CAP_MS));
+    expect(rec.stop).toHaveBeenCalledTimes(1);
+    expect(v.getByTestId("composer-transcribing")).toBeTruthy();
+  });
+  it("a failure to start shows its line and code, and the box is back as it was", async () => {
+    const onError = jest.fn();
+    const rec = recorder({ start: jest.fn(async () => { throw new VoiceError("permission", "harns may not use the microphone."); }) });
+    const v = await render(<Composer {...base} text="" onError={onError} record={rec} />);
+    await press(v, "composer-mic");
+    expect(onError).toHaveBeenCalledWith("harns may not use the microphone.", "permission");
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+  });
+  it("nothing heard: its line once transcribing ends", async () => {
+    const onError = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" onError={onError} record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    await act(async () => rec.fail(new VoiceError("silent", "Nothing heard.")));
+    expect(onError).toHaveBeenCalledWith("Nothing heard.", "silent");
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+  });
+  /** A recording whose start waits (Android's microphone prompt) until the test lets it go. */
+  const slowStart = () => { let go: () => void = () => {}; const rec = recorder({ start: jest.fn(() => new Promise<void>((ok) => { go = ok; })) }); return { rec, go: () => go() }; };
+  it("✕ while the microphone prompt is up: once it's allowed, what it started is stopped", async () => {
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-cancel");
+    expect(rec.cancel).toHaveBeenCalledTimes(1);
+    await act(async () => go());
+    expect(rec.cancel).toHaveBeenCalledTimes(2);
+    expect(v.getByTestId("composer-mic")).toBeTruthy();
+  });
+  it("✓ while the microphone prompt is up waits for it, then stops and transcribes", async () => {
+    const onChangeText = jest.fn();
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" onChangeText={onChangeText} record={rec} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    expect(rec.stop).not.toHaveBeenCalled();
+    await act(async () => go());
+    expect(rec.stop).toHaveBeenCalled();
+    await act(async () => rec.answer("the disk"));
+    expect(onChangeText).toHaveBeenCalledWith("the disk");
+  });
+  it("leaving the chat while the microphone prompt is up stops what it starts", async () => {
+    const { rec, go } = slowStart();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await act(async () => v.unmount());
+    await act(async () => go());
+    expect(rec.cancel).toHaveBeenCalledTimes(2);
+  });
+  it("leaving the chat while recording drops the recording", async () => {
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" record={rec} />);
+    await press(v, "composer-mic");
+    await act(async () => { await v.unmount(); });
+    expect(rec.cancel).toHaveBeenCalled();
   });
 });
 
