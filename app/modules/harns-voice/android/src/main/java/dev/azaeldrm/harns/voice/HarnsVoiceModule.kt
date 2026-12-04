@@ -12,7 +12,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 /**
  * Speech to text by the phone's speech app, with Android's standard speech request (RecognizerIntent). Hex answers it
  * with its own voice bar over harns when its Labs › Keyboard › "Answer apps' speech requests" is on, so the request goes
- * to Hex by name first; otherwise to whatever answers (usually Google's). harns records nothing itself.
+ * to Hex by name first (its release or its Preview build, a separate app); otherwise to whatever answers (usually
+ * Google's). harns records nothing itself.
  */
 class HarnsVoiceModule : Module() {
   private var waiting: Promise? = null
@@ -23,7 +24,7 @@ class HarnsVoiceModule : Module() {
     Function("answerer") {
       val ctx = appContext.reactContext ?: return@Function null
       when {
-        answers(ctx, request().setPackage(HEX)) -> "hex"
+        hex(ctx) != null -> "hex"
         answers(ctx, request()) -> "other"
         else -> null
       }
@@ -33,9 +34,9 @@ class HarnsVoiceModule : Module() {
       val activity = appContext.currentActivity
       if (activity == null) { promise.reject("noActivity", "harns isn't on screen", null); return@AsyncFunction }
       if (waiting != null) { promise.reject("busy", "Already listening", null); return@AsyncFunction }
-      val hex = request().setPackage(HEX)
+      val hex = hex(activity)
       val target = when {
-        answers(activity, hex) -> hex
+        hex != null -> hex
         answers(activity, request()) -> request()
         else -> { promise.reject("none", "No speech app on this phone", null); return@AsyncFunction }
       }
@@ -64,8 +65,12 @@ class HarnsVoiceModule : Module() {
 
   private fun answers(ctx: Context, intent: Intent) = intent.resolveActivity(ctx.packageManager) != null
 
+  /** The request addressed to the Hex that answers it here, or null when none does. */
+  private fun hex(ctx: Context) = HEX.map { request().setPackage(it) }.firstOrNull { answers(ctx, it) }
+
   companion object {
-    const val HEX = "ly.anoma.hex"
+    /** Hex's release and its Preview build (the Android one today), which installs as its own app. */
+    val HEX = listOf("ly.anoma.hex", "ly.anoma.hex.preview")
     const val REQUEST = 0x4856 // "HV"
   }
 }
