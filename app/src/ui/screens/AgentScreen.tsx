@@ -32,6 +32,7 @@ import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
+import { canDictate, dictate } from "@/services/voice";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 
@@ -49,6 +50,8 @@ export function AgentScreen() {
   const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
   const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
   const [error, setError] = useState<string | null>(null);
+  // a speech app answers here (Hex, or Android's own): asked once per visit to the chat
+  const [voice] = useState(canDictate);
   const [more, setMore] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   useQueue((q) => q.rev); // the queued strip follows the queue
@@ -201,7 +204,7 @@ export function AgentScreen() {
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} />
+          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={voice ? dictate : undefined} onError={setError} />
         </View>
       )}
       {more && (

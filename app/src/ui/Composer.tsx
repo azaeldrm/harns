@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { useTheme } from "./theme";
+import { withSaid } from "@/services/voice";
 
 export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };
 
 /**
  * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
  * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
- * the right (approved in the design deck, 2026-11-30).
+ * the right (approved in the design deck, 2026-11-30). With `dictate`, a mic: in send's place while the box is empty
+ * (send would be greyed out there), beside Stop while the agent works (design deck, Voice, 2026-12-03).
  */
 /**
  * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
@@ -18,7 +20,7 @@ export const GUTTER = 16;
 
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, dictate, onError }: {
   text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
@@ -33,10 +35,34 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   inputLabel?: string;
   /** Shown inside the box above the text (the messages queued for after this turn). */
   top?: ReactNode;
+  /** Speech to text (services/voice): what was said goes into the box, never sent by itself. */
+  dictate?: () => Promise<string | null>;
+  /** A line to show when dictation fails. */
+  onError?: (message: string) => void;
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
   const [sendMenu, setSendMenu] = useState(false);
+  // the text when what was said comes back (the speech app's sheet may have been open a while)
+  const latest = useRef(text); latest.current = text;
+  const [listening, setListening] = useState(false);
+  const mic = dictate && !busy && !canSend ? (working ? "beside" : "instead") : null;
+  const listen = async () => {
+    if (!dictate || listening) return;
+    setListening(true);
+    try {
+      const said = await dictate();
+      if (said) onChangeText(withSaid(latest.current, said));
+    } catch (e) {
+      onError?.((e as Error).message);
+    } finally { setListening(false); }
+  };
+  const micButton = (instead: boolean) => (
+    <Pressable testID="composer-mic" onPress={() => void listen()} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
+      style={[styles.slot, instead && { backgroundColor: t.c.selected }]}>
+      <Icon name="mic" size={20} color={t.c.foreground} />
+    </Pressable>
+  );
   return (
     <View testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (
@@ -69,11 +95,12 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           ) : null}
           <View style={{ flex: 1 }} />
           {line}
-          <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
+          {mic === "beside" ? micButton(false) : null}
+          {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
             onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
             {busy ? <ActivityIndicator color={t.c.idle} /> : <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />}
-          </Pressable>
+          </Pressable>}
         </View>
       </View>
       {sendMenu && (

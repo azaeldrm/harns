@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 11+ only shows apps it's told about: the speech apps, and Hex by name -->
+  <queries>
+    <intent>
+      <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+    </intent>
+    <package android:name="ly.anoma.hex" />
+  </queries>
+</manifest>
