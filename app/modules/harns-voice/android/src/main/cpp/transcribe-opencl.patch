@@ -8,6 +8,9 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
 - ggml-opencl.cpp: softmax runs on Adreno one row at a time; several rows' subgroup reductions came out mixed, so
   Whisper's first decoder step (a softmax over the vocabulary per start token) picked a wrong first word whenever
   that pick is used (timestamps off, as dictation runs) and the rest followed it.
+- ggml-opencl.cpp: GGML_OPENCL_PRIORITY=low creates the context with Qualcomm's low priority hint, so the phone's
+  drawing goes first: at normal priority the encoder's long kernels held frames up to a second (12% janky while
+  scrolling); at low, 0.3% (as idle), for ~7% longer transcription.
 
 --- a/src/transcribe-load-common.cpp
 +++ b/src/transcribe-load-common.cpp
@@ -97,7 +100,32 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
          }
 --- a/ggml/src/ggml-opencl/ggml-opencl.cpp
 +++ b/ggml/src/ggml-opencl/ggml-opencl.cpp
-@@ -8989,6 +8989,9 @@
+@@ -6450,10 +6450,21 @@
+ 
+     cl_int                err;
+     cl_context            shared_context;
+-    cl_context_properties properties[] = { (intptr_t) CL_CONTEXT_PLATFORM, (intptr_t) default_device->platform->id, 0 };
++    cl_context_properties properties[] = { (intptr_t) CL_CONTEXT_PLATFORM, (intptr_t) default_device->platform->id, 0, 0, 0 };
++    // harns: GGML_OPENCL_PRIORITY=low asks Qualcomm's driver (cl_qcom_priority_hint) to run this context's work below
++    // the phone's own drawing, so the UI keeps its frames while a model runs; without the extension, as before.
++    const char * priority_env = getenv("GGML_OPENCL_PRIORITY");
++    if (priority_env != nullptr && strcmp(priority_env, "low") == 0) {
++        properties[2] = (intptr_t) 0x40C9;  // CL_CONTEXT_PRIORITY_HINT_QCOM
++        properties[3] = (intptr_t) 0x40CC;  // CL_PRIORITY_HINT_LOW_QCOM
++    }
+ 
+-    CL_CHECK(
+-        (shared_context = clCreateContext(properties, device_ids.size(), device_ids.data(), NULL, NULL, &err), err));
++    shared_context = clCreateContext(properties, device_ids.size(), device_ids.data(), NULL, NULL, &err);
++    if (shared_context == nullptr && properties[2] != 0) {
++        properties[2] = 0;
++        shared_context = clCreateContext(properties, device_ids.size(), device_ids.data(), NULL, NULL, &err);
++    }
++    CL_CHECK(err);
+ 
+     for (auto dev = candidate_devices, dev_end = candidate_devices + n_candidate_devices; dev != dev_end; dev++) {
+         GGML_LOG_INFO("\nggml_opencl: device: '%s (%s)'\n", dev->name, dev->version);
+@@ -8989,6 +9000,9 @@
          case GGML_OP_CLAMP:
              return op->src[0]->type == GGML_TYPE_F32;
          case GGML_OP_SOFT_MAX:
@@ -107,7 +135,7 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
          case GGML_OP_NORM:
              return true;
          case GGML_OP_RMS_NORM:
-@@ -9242,7 +9245,7 @@
+@@ -9242,7 +9256,7 @@
              // Negative compiler carve-out, same idiom as the Intel DK=512 decline
              // below and the X1E driver-quirk guards.
              if (backend_ctx && backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&
@@ -116,7 +144,7 @@ harns: ggml's OpenCL backend (Adreno) for Whisper on the S24 Ultra's GPU:
                  return false;
              }
  
-@@ -9265,7 +9268,7 @@
+@@ -9265,7 +9279,7 @@
              // building FA kernels with mixed or quant types (f32_f16, f32_q8_0, f32_q4_0)
              // Here we skip all A7x for these kernels to avoid crash
              if (backend_ctx->adreno_gen == ADRENO_GPU_GEN::A7X &&

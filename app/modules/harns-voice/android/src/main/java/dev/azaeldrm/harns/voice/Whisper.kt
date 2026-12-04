@@ -101,11 +101,13 @@ internal object Engine {
   }
 
   /** The GPU library, with ggml's OpenCL settings: the Adreno's own attention path (xmem SDPA, ~1 s less per run),
-   * decoder attention on the GPU (transcribe-opencl.patch), compiled kernels kept in the app's cache. Null when it
+   * decoder attention on the GPU (transcribe-opencl.patch), low GPU priority, compiled kernels kept in the app's cache. Null when it
    * can't load (no libOpenCL.so on this phone, or an x86_64 build). */
   private fun gpu(): WhisperLib? = runCatching {
     Os.setenv("GGML_OPENCL_XMEM_SDPA", "1", false)
     Os.setenv("GGML_OPENCL_A7X_FA_MIXED", "1", false)
+    // below the phone's own drawing (transcribe-opencl.patch): at normal priority the encoder held frames up to a second
+    Os.setenv("GGML_OPENCL_PRIORITY", "low", false)
     kernelCache?.let { it.mkdirs(); Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR", it.path, false) }
     WhisperOpencl.also { it.lastStatus() }
   }.getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
