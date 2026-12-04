@@ -80,11 +80,14 @@ describe("Whisper's hints", () => {
 describe("recording in the box", () => {
   const { PermissionsAndroid } = require("react-native");
   let check: jest.SpyInstance, request: jest.SpyInstance;
+  const ready = { status: "ready", percent: 100, problem: null, bytes: 1, size: 1 };
   beforeEach(() => {
     check = jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
     request = jest.spyOn(PermissionsAndroid, "request").mockResolvedValue("granted");
     jest.clearAllMocks();
+    (HarnsVoice.modelState as jest.Mock).mockReturnValue(ready);
   });
+  afterAll(() => (HarnsVoice.modelState as jest.Mock).mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 619_628_096 }));
   it("asks for the microphone the first time, then records", async () => {
     check.mockResolvedValueOnce(false);
     await phoneRecording(() => "").start();
@@ -96,7 +99,13 @@ describe("recording in the box", () => {
     await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "permission", message: VOICE_LINES.permission });
     expect(HarnsVoice.start).not.toHaveBeenCalled();
   });
-  it("the model not downloaded: its own line", async () => {
+  it("the model not downloaded: its own line, before asking for the microphone", async () => {
+    (HarnsVoice.modelState as jest.Mock).mockReturnValueOnce({ status: "downloading", percent: 5, problem: null, bytes: 1, size: 2 });
+    check.mockResolvedValueOnce(false);
+    await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "noModel" });
+    expect(request).not.toHaveBeenCalled();
+    expect(HarnsVoice.start).not.toHaveBeenCalled();
+    // and if it went meanwhile (deleted), the engine says so
     (HarnsVoice.start as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
     await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "noModel" });
   });

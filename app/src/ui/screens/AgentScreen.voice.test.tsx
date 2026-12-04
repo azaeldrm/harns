@@ -33,7 +33,6 @@ describe("dictating in the chat", () => {
   const tap = async (v: any, label: string) => act(async () => { fireEvent.press(v.getByLabelText(label)); });
 
   it("the model not downloaded: the line offers the download, or Hex meanwhile", async () => {
-    HarnsVoice.start.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
     HarnsVoice.listen.mockResolvedValueOnce("restart immich");
     const v = await open();
     await tap(v, "Dictate");
@@ -45,7 +44,6 @@ describe("dictating in the chat", () => {
   });
 
   it("Download starts it and says where to follow it", async () => {
-    HarnsVoice.start.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
     const v = await open();
     await tap(v, "Dictate");
     await tap(v, "Download (620 MB)");
@@ -55,6 +53,7 @@ describe("dictating in the chat", () => {
   });
 
   it("no microphone permission: the line opens harns's settings", async () => {
+    HarnsVoice.modelState.mockReturnValue(ready);
     PermissionsAndroid.check.mockResolvedValueOnce(false);
     jest.spyOn(PermissionsAndroid, "request").mockResolvedValueOnce("never_ask_again");
     const settingsOpened = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
@@ -63,6 +62,7 @@ describe("dictating in the chat", () => {
     expect(v.getByLabelText("Send error").props.children).toBe("harns may not use the microphone.");
     await tap(v, "Open settings");
     expect(settingsOpened).toHaveBeenCalled();
+    HarnsVoice.modelState.mockReset().mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 619_628_096 });
   });
 
   it("with the model there, the box records and Whisper gets the machines, folders and this agent's folder as hints", async () => {
