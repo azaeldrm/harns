@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import claudeCode from "../model/harnesses/claude-code.js";
+import antigravity from "../model/harnesses/antigravity.js";
 import { modeKey, screenValue, sessionLine } from "../model/chat/session-line.js";
 
 const meta = { model: "claude-opus-5-5", effort: "high", mode: "acceptEdits", usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 0 } };
@@ -31,4 +32,19 @@ test("reading a value off the screen, and a mode's key from its name", () => {
   assert.equal(screenValue(read, "nothing here", true), "Default");
   assert.equal(modeKey({ modes: { acceptEdits: "Accept edits" } }, "accept edits"), "acceptEdits");
   assert.equal(modeKey({}, "Auto mode", "auto"), "auto");
+});
+
+test("Antigravity: its footer names the mode (none in default) and the effort; its model id carries the effort", () => {
+  const foot = (left) => `>\n${"─".repeat(40)}\n? for shortcuts${" ".repeat(60)}${left}Gemini 4 Hydrogen · high`;
+  const { screenMode, screenEffort } = antigravity.switching;
+  assert.equal(screenValue(screenMode, foot("auto · ")), "Auto mode");
+  assert.equal(screenValue(screenMode, foot("plan · ")), "Plan mode");
+  assert.equal(screenValue(screenMode, foot("accept-edits · ")), "Accept edits");
+  assert.equal(screenValue(screenMode, foot(""), true), "Default");
+  assert.equal(screenValue(screenEffort, foot("auto · ")), "high");
+  const line = sessionLine({ model: "gemini-4-hydrogen-medium", effort: "medium", context: 13481 }, antigravity);
+  assert.equal(line.model.text, "Gemini 4 Hydrogen");
+  assert.equal(line.model.choices[0].on, true);
+  assert.equal(line.model.choices[0].line, "/model gemini-4-hydrogen-medium");
+  assert.deepEqual(line.effort.choices.map((c) => [c.text, c.line]), [["low", "/effort low"], ["medium", "/effort medium"], ["high", "/effort high"], ["xhigh", "/effort xhigh"]]);
 });

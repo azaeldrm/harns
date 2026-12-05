@@ -106,6 +106,35 @@ with tempfile.TemporaryDirectory() as home:
           [(t, c) for _, _, t, c in got], [("Rotate the backups", "~"), ("Check the disk", "~")])
 
 with tempfile.TemporaryDirectory() as home:
+    root = os.path.join(home, ".gemini", "antigravity-cli")
+    os.makedirs(root)
+    con = sqlite3.connect(os.path.join(root, "conversation_summaries.db"))
+    con.execute("create table conversation_summaries (conversation_id text, title text, step_count integer, last_modified_time datetime, workspace_uris text)")
+    con.execute("create table conversation_parents (conversation_id text primary key, parent_id text)")
+    for row in [("a1", "Homelab Definition", 6, "2026-12-04 19:16:02.38764124+00:00", "[]"),
+                ("a2", "", 2, "2026-12-04 19:11:06.741251095+00:00", '["file:///srv/code/my%20app"]'),
+                ("a3", "A helper", 3, "2026-12-04 19:12:00.0+00:00", "[]"),
+                ("a4", "Empty", 0, "2026-12-04 19:13:00.0+00:00", "[]"),
+                ("a5", "On Windows", 1, "2026-12-04 19:05:00.0+00:00", '[null, "file:///C:/work/project"]')]:
+        con.execute("insert into conversation_summaries values (?, ?, ?, ?, ?)", row)
+    con.execute("insert into conversation_parents values ('a3', 'a1')")
+    con.commit(); con.close()
+    for cid, said in [("a1", "Define a homelab"), ("a2", '<hc from="homelab/t9">Name the  capital</hc>'), ("a3", "help"), ("a4", "x"), ("a5", "y")]:
+        logs = os.path.join(root, "brain", cid, ".system_generated", "logs")
+        os.makedirs(logs)
+        with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
+            f.write(json.dumps({"step_index": 0, "type": "USER_INPUT", "created_at": "2026-12-04T19:10:00Z",
+                                "content": "<USER_REQUEST>\n%s\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnow\n</ADDITIONAL_METADATA>" % said}) + "\n")
+    with open(os.path.join(root, "history.jsonl"), "w") as f:
+        f.write(json.dumps({"display": "x", "workspace": "/srv/work", "conversationId": "a1"}) + "\n")
+    got = listing(home)
+    check("Antigravity: its conversations, not sub-conversations or empty ones, the last changed first",
+          [(a, i) for a, i, _, _ in got], [("agy", "a1"), ("agy", "a2"), ("agy", "a5")])
+    check("Antigravity: its title, else the first prompt without agy's metadata or hc's wrapper; its folder from the summary, else its prompt history",
+          [(t, c) for _, _, t, c in got][:2], [("Homelab Definition", "/srv/work"), ("Name the capital", "/srv/code/my app")])
+    check("Antigravity: a Windows workspace URI reopens in its drive's folder", got[2][3], "C:/work/project")
+
+with tempfile.TemporaryDirectory() as home:
     check("a machine without any harness lists nothing", listing(home), [])
 
 if failed:

@@ -1,6 +1,6 @@
 # harns — repository state
 
-_Generated 2026-12-04 at the end of effort 0.1.6 (branch `feature/v0.1.6-hermes-container`). Standing rules and gotchas live in
+_Generated 2026-12-04 at the end of effort 0.1.7 (branch `feature/v0.1.7-agy-harness`). Standing rules and gotchas live in
 `AGENTS.md` (root, `app/`, `harns-layout/`); this file only describes what exists._
 
 ## What exists
@@ -8,7 +8,7 @@ _Generated 2026-12-04 at the end of effort 0.1.6 (branch `feature/v0.1.6-hermes-
 - **`app/`**: harns for Android, an Expo app that links to each homelab machine's herdr-core (`hc connect` over
   SSH via Tailscale) and shows every agent as a tree, with native chat, a live terminal, needs-you notifications, past
   sessions, usage, files, settings and voice input (Whisper on the phone's GPU, or Hex). Claude Code, Codex, Pi,
-  OpenCode and Hermes Agent chats. Signed release APK built locally; not on any store.
+  OpenCode, Hermes Agent and Antigravity CLI (agy) chats. Signed release APK built locally; not on any store.
 - **`harns-layout/`**: the herdr desktop layouts and mods (harns, herdr-chat, agent-chat, markdown-files), moved here
   with full history from `azaeldrm/harns-layout`. Since the move its reply box holds only text, and its `/` menu lists
   each harness's commands as well as its skills.
@@ -17,27 +17,28 @@ _Generated 2026-12-04 at the end of effort 0.1.6 (branch `feature/v0.1.6-hermes-
 - **`dev/`, `scripts/`**: emulator-only helpers (test sshd container, SSH forwarder, debug key setup) and the root test
   runner.
 
-## Latest effort: 0.1.6 — Hermes chats read incrementally
+## Latest effort: 0.1.7 — Antigravity CLI (agy) harness
 
-Detail: `Knowledge Base/harns/0.1.6/` (SPEC, TASKS); backlog Story 1 in `.kb/BACKLOG.md`.
+Detail: `Knowledge Base/harns/0.1.7/` (SPEC, TASKS).
 
-- **Investigation:** on homelab, Hermes in a Docker container works end to end (docker access, the container's home
-  through its mount, hc's program detection, the app's own reader); the earlier "doesn't load" was 0.1.5's `NEED|screen`
-  bug. What remained was slowness: the Hermes reader started over every read, re-sending 437 KB every 1.5 s.
-- **Fix:** `read_rows` (`core/readers/common.py`), the database counterpart of `read_tail`: `OFFSET` is the last row id
-  given and `HINT` a CRC-32 fingerprint of the rows given, so only new rows go out (198 bytes per idle read) and an
-  edited, compacted or rewound row starts over. One SQLite snapshot per read, capped at the newest id.
-- **Review follow-up (bef7123):** duplicate rows on a mid-read write, fingerprint gaps (reasoning, tokens), double scan.
-- **Verification:** 22 Hermes reader checks; all suites pass; measured on homelab.
-- **Known gaps (`.kb/BACKLOG.md`):** 1a local home hides container homes, 1b two terminals and `/new`, 1c OpenCode still
-  re-sends everything; the compressed reader has ~76 characters of its Windows budget left.
+- **Harness:** `core/model/harnesses/antigravity.js` (hc's app `antigravity`, process `agy`; modes from the footer,
+  `/model` and `/effort`, skills from `~/.agents/skills`, 50 built-in commands from agy 1.5.24), registered everywhere the
+  others are; New agent starts `agy -i "<task>"`.
+- **Reader:** `core/readers/antigravity.py` reads agy's live JSONL log per conversation with `read_tail` (its
+  `conversations/*.db` hold protobuf); past sessions (`agy --conversation <id>`) and token usage per reply step.
+- **Shared:** `parseChoices` reads unnumbered cursor menus with the cursor on the first option (agy's and Claude Code's
+  trust prompts); `compressProgram` strips docstrings and comments before compressing (~3,800 characters of the Windows
+  budget spare).
+- **Review follow-up:** Windows file URIs, the mode control, tolerant JSON shapes, requests mentioning agy's tags.
+- **Known gaps:** no Gemini context window; Neon/Carbon not listed; images as plain paths; a Windows desktop on Python
+  older than 3.9 sends the unstripped reader (over budget).
 
 ## Previous efforts
 
-- **0.1.5 — voice in the chat, Hermes chat** (`Knowledge Base/harns/0.1.5/`, PR #75): a composer mic with Whisper
-  large-v3-turbo Q8_0 on the phone's GPU (OpenCL, CPU fallback; ~3–5 s per clip, low GPU priority) or Hex; the mic
-  slides beside send with text; Settings › Voice input and Context bar; Hermes Agent sessions as a harness (reader,
-  adapter, past, usage); the app answers `NEED|screen`. Older efforts (0.1.0–0.1.3): their KB folders and git history.
+- **0.1.6 — Hermes chats read incrementally** (`Knowledge Base/harns/0.1.6/`, PR #76): `read_rows`, the database
+  counterpart of `read_tail` (OFFSET = last row id, HINT = CRC-32 of the rows given; one snapshot capped at the newest
+  id): 437 KB every 1.5 s became 198 bytes per idle read. Backlog 1a, 1b, 1c remain (`.kb/BACKLOG.md`).
+- Older efforts (0.1.0–0.1.5, incl. 0.1.5's on-phone voice and Hermes chat): their KB folders and git history.
 
 Earlier harns-layout work: its git history (PRs up to #70) in `harns-layout/`.
 
@@ -82,7 +83,7 @@ docs/STATE.md                                   this file
 ```
 
 No `docs/<version>/` archive exists; planning docs live in the Knowledge Base (`.kb`, gitignored link): `BACKLOG.md`,
-`0.1.0/`, `0.1.5/`, `0.1.6/`.
+`0.1.0/`, `0.1.5/`, `0.1.6/`, `0.1.7/`.
 
 ## Data (app, on the phone)
 

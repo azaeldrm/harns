@@ -1,0 +1,25 @@
+  model selector, or let me know how you'd like to proceed with the task.
+
+────────────────────────────────────────────────────────────
+> <hc from="t129">/effort medium</hc>
+
+  /effort isn't a recognized command here either, so I can't change the effort level from within the chat. Let me know what you'd like to work on next!
+
+────────────────────────────────────────────────────────────
+> <hc from="t129">/effort low</hc>
+
+  /effort isn't a supported command in this chat, so the effort setting remains unchanged. Let me know what you'd like to do next!
+
+> /effort
+  ⎿  Effort set to low
+
+> /model
+  ⎿  Model set to Gemini 4 Hydrogen (High)
+
+> /model
+  ⎿  Model set to Gemini 4 Hydrogen (Medium)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                                                        auto · Gemini 4 Hydrogen · medium

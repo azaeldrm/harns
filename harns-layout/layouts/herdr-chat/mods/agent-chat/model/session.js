@@ -195,7 +195,22 @@ export function readerFromFolder(folderBase64) {
 
 /** A `python3 -c` program that prints the reader's source, compressed, for compressedReader. */
 export function compressProgram(folderBase64) {
-  return `import base64,zlib;print(base64.b64encode(zlib.compress(${folderSource(folderBase64)}.encode('utf-8'),9)).decode())`;
+  // docstrings and comments left out of what travels (with Python 3.9+; else, or if the result doesn't compile, all of
+  // it): a quarter of the Windows command-line budget back
+  return [
+    "import ast,base64,zlib",
+    `s=${folderSource(folderBase64)}`,
+    "try:",
+    " t=ast.parse(s)",
+    " for n in ast.walk(t):",
+    "  b=getattr(n,'body',None)",
+    "  if isinstance(b,list) and b and isinstance(b[0],ast.Expr) and isinstance(getattr(b[0].value,'value',None),str):",
+    "   if len(b)>1: b.pop(0)",
+    "   else: b[0]=ast.Pass()",
+    " u=ast.unparse(t);compile(u,'read_session.py','exec');s=u",
+    "except Exception: pass",
+    "print(base64.b64encode(zlib.compress(s.encode('utf-8'),9)).decode())",
+  ].join("\n");
 }
 
 /**

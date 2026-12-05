@@ -4,6 +4,7 @@ import claudeCode from "../layouts/herdr-chat/mods/agent-chat/harnesses/claude-c
 import codex from "../layouts/herdr-chat/mods/agent-chat/harnesses/codex.js";
 import pi from "../layouts/herdr-chat/mods/agent-chat/harnesses/pi.js";
 import opencode from "../layouts/herdr-chat/mods/agent-chat/harnesses/opencode.js";
+import antigravity from "../layouts/herdr-chat/mods/agent-chat/harnesses/antigravity.js";
 
 let failed = false;
 const check = (name, ok) => { console.log(`${ok ? "ok" : "FAIL"}  ${name}`); if (!ok) failed = true; };
@@ -174,7 +175,12 @@ check("Codex: typing goes into the notes", typedAnswer(codex, codexQ, 3).before.
 check("Codex: the step row is one step", codexQ.steps.length === 1 && /^Question 2\/3/.test(codexQ.steps[0].label));
 const codexPerm = read(codex, "codex-perm");
 check("Codex: a permission prompt keeps its command", codexPerm?.options.length === 3 && codexPerm.question.some(l => l.includes("touch perm-test.txt")));
-check("a footer with unreadable choices still looks like a prompt", read(claudeCode, "claude-trust") === null && looksLikePrompt(screen("claude-trust")));
+const claudeTrust = read(claudeCode, "claude-trust");
+check("Claude: the trust prompt's unnumbered options are read, the cursor on No", labels(claudeTrust) === "No, exit,Yes, I trust this folder" && claudeTrust.options[0].selected && keysFor(claudeCode, claudeTrust, 1).join() === "down,enter");
+const agyTrust = read(antigravity, "agy-trust");
+check("Antigravity: the trust question, its options and the cursor on Yes", labels(agyTrust) === "Yes, I trust this folder,No, exit" && agyTrust.options[0].selected && agyTrust.question.some(l => l.includes("Do you trust the contents of this project?")));
+check("Antigravity: No is reached with an arrow, Yes with Enter", keysFor(antigravity, agyTrust, 1).join() === "down,enter" && keysFor(antigravity, agyTrust, 0).join() === "enter");
+check("Antigravity: its idle screen is no prompt", read(antigravity, "agy-idle") === null && !looksLikePrompt(screen("agy-idle")));
 check("an agent's idle screen is no prompt", !looksLikePrompt("› Ask Codex to do anything\n\n  GPT · medium\n  ? for shortcuts"));
 
 const tabs = [{ label: "Ask Mur", done: true }, { label: "Saved/Offline", done: true }, { label: "Samples", done: false }, { label: "Round 2", done: false }, { label: "Submit", done: false }];
