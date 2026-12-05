@@ -135,8 +135,10 @@ export function AgentScreen() {
   const v = agentView(term);
   const state = v.state;
   const conn = linkConn;
+  const textNow = text;
   const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
-  const submit = async () => {
+  const submit = async (said?: string) => {
+    const text = said ?? textNow;
     if (composeAction(state, text, attachments.length) === "interrupt") { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
     const landed = attachments.filter((a) => a.path).map((a) => a.path!);
     if (!conn || (!text.trim() && !landed.length)) return;
@@ -240,7 +242,7 @@ export function AgentScreen() {
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={() => void submit()} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => void submit(said)} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
         </View>
       )}
       {more && (

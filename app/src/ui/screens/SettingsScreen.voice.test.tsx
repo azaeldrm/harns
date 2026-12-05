@@ -17,6 +17,13 @@ describe("Settings › Voice input", () => {
   const model = (o: object) => ({ status: "absent", percent: 0, problem: null, bytes: 0, size, ...o });
   afterEach(() => HarnsVoice.modelState.mockReturnValue(model({})));
 
+  it("send when you stop talking: off by default, a tap turns it on", async () => {
+    const v = await render(<SettingsScreen />);
+    expect(useSettings.getState().voiceAfter).toBe("box");
+    await press(v, "Send when you stop talking");
+    expect(useSettings.getState().voiceAfter).toBe("send");
+  });
+
   it("says where the model is", () => {
     expect(modelLine(model({}) as any)).toBe("Not downloaded · 620 MB");
     expect(modelLine(model({ status: "downloading", percent: 42, bytes: 260_000_000 }) as any)).toBe("Downloading 42% · 260 MB of 620 MB");

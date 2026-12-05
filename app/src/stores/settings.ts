@@ -26,6 +26,8 @@ export type Settings = {
   voiceInput: boolean;
   /** Who turns speech into text: Whisper on this phone (once its model is downloaded) or Hex (services/voice). */
   voiceEngine: "phone" | "hex";
+  /** What the mic does with the words: "box" writes them into the reply box to edit; "send" sends them at once. */
+  voiceAfter: "box" | "send";
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
   version: number;
 };
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   contextBar: "fill",
   voiceInput: true,
   voiceEngine: "phone",
+  voiceAfter: "box",
   version: SETTINGS_VERSION,
 };
 
