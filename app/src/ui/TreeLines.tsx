@@ -30,16 +30,17 @@ export const MACHINE_LINE = { x: 32, reach: 14 };
  * Sub-agent levels. A level-n row's icon (18 px) starts at 19 + 23·n from the card's left, so a first sub-agent's icon
  * is centred on its parent's second line's program logo (where the title starts) and each level steps 23 px. The
  * level-0 line drops from the parent agent's icon (x 22); a deeper level's from its parent sub-agent's icon centre.
- * The row's own elbow reaches to 2 px short of its icon. Rows 34 px (elbow at 17).
+ * The row's own elbow is the desktop's (machine-sidebar's subRow: 9 px into a 26 px row), scaled to the 34 px row: it
+ * drops, curves 12 px into the row at 17, and stops short of the icon (never closer than 2 px).
  */
-export const SUB_LINE = { x0: 22, step: 23, icon: 19, iconSize: 18, row: 34 };
+export const SUB_LINE = { x0: 22, step: 23, icon: 19, iconSize: 18, row: 34, reach: 12 };
 export const subLineX = (j: number) => (j === 0 ? SUB_LINE.x0 : SUB_LINE.icon + SUB_LINE.iconSize / 2 + SUB_LINE.step * j);
 export const subIconLeft = (n: number) => SUB_LINE.icon + SUB_LINE.step * n;
 
 /** The lines a sub-agent row draws for its lead marks (│ ├ └ or blank per level), as subRow does. */
 export function subLines(marks: string[]): { x: number; down: boolean; elbow: boolean; reach: number }[] {
   const n = marks.length;
-  return marks.map((m, j) => ({ x: subLineX(j), ...markLine(m), reach: subIconLeft(n) - 2 - subLineX(j) }));
+  return marks.map((m, j) => ({ x: subLineX(j), ...markLine(m), reach: Math.min(SUB_LINE.reach, subIconLeft(n) - 2 - subLineX(j)) }));
 }
 
 export function SubTreeLines({ marks }: { marks: string[] }) {
