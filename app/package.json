@@ -28,9 +28,10 @@
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "harns-share": "file:./modules/harns-share",
-    "harns-voice": "file:./modules/harns-voice",
     "harns-ssh": "file:./modules/harns-ssh",
     "harns-terminal": "file:./modules/harns-terminal",
+    "harns-voice": "file:./modules/harns-voice",
+    "pele": "1.13.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
@@ -86,6 +87,11 @@
     "setupFiles": [
       "<rootDir>/jest.setup.js"
     ],
-    "resolver": "react-native-reanimated/jest/resolver.js"
+    "resolver": "react-native-reanimated/jest/resolver.js",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|pele))",
+      "/node_modules/react-native-reanimated/plugin/",
+      "/node_modules/@react-native/babel-preset/"
+    ]
   }
 }

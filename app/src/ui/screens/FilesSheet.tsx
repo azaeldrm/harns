@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
-import { markdownParser, openLink } from "@/ui/chat/rows";
+import { fenceRule, markdownParser, openLink } from "@/ui/chat/rows";
 import { changes, fileDiff, listDir, pullRequest, readFile, resolvePath, type Change, type DiffLine, type Entry, type Hunk } from "@/services/files";
 import { links } from "@/services/links";
 import { useMachines, useSettings, useTerminals } from "@/stores";
@@ -120,7 +120,7 @@ export function FilesSheet() {
           <View>
             <Pressable onPress={() => setViewing(null)} accessibilityLabel="Back to files"><Text style={{ color: t.c.accent, marginBottom: 10 }} numberOfLines={1}>‹ {viewing.path.replace(`${cwd}/`, "")}</Text></Pressable>
             {viewing.text == null ? <Text style={{ color: t.c.idle }}>Reading…</Text>
-              : isMarkdown(viewing.path) ? <Markdown style={md as never} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, (path) => openFile(resolvePath(viewing.path.replace(/\/[^/]*$/, ""), path)))}>{viewing.text}</Markdown>
+              : isMarkdown(viewing.path) ? <Markdown style={md as never} rules={{ fence: fenceRule }} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, (path) => openFile(resolvePath(viewing.path.replace(/\/[^/]*$/, ""), path)))}>{viewing.text}</Markdown>
               : <ScrollView horizontal><Text selectable style={{ color: t.c.foreground, fontFamily: mono, fontSize: 12, lineHeight: 18 }}>{viewing.text}</Text></ScrollView>}
           </View>
         ) : entries[cwd] === "error" ? <Text style={{ color: t.c.blocked }}>Couldn't list {cwd}.</Text>
