@@ -193,10 +193,12 @@ export function readerFromFolder(folderBase64) {
   return `compile(${folderSource(folderBase64)},'read_session.py','exec')`;
 }
 
-/** A `python3 -c` program that prints the reader's source, compressed, for compressedReader. */
+/**
+ * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. Docstrings and comments
+ * are left out of what travels (with Python 3.9+; else, or if the result doesn't compile, it sends all of it): a
+ * quarter of the Windows command-line budget back.
+ */
 export function compressProgram(folderBase64) {
-  // docstrings and comments left out of what travels (with Python 3.9+; else, or if the result doesn't compile, all of
-  // it): a quarter of the Windows command-line budget back
   return [
     "import ast,base64,zlib",
     `s=${folderSource(folderBase64)}`,

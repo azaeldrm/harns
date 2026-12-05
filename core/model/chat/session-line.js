@@ -1,13 +1,16 @@
-// The line under a chat's message box, as data, shared by the desktop (agent-chat) and the phone: the model with the
-// models to switch to, the effort (a list, or keys for the next one), the permission mode (keys for the next one) and
-// the context. Each draws it its own way. `seen` holds what the screen showed after a tap, until the log catches up
-// (the log records a mode or effort only with a message, so the screen is what's current).
+/**
+ * The line under a chat's message box, as data, shared by the desktop (agent-chat) and the phone: the model with the
+ * models to switch to, the effort (a list, or keys for the next one), the permission mode (keys for the next one) and
+ * the context. Each draws it its own way. `seen` holds what the screen showed after a tap, until the log catches up
+ * (the log records a mode or effort only with a message, so the screen is what's current).
+ */
 import { runsWith, switchCommand } from "./runs-with.js";
 
 /**
  * { model, effort, mode, context, screen }:
  * - model: { text, id, choices: [{ key, text, on, line }] } (no choices when the harness can't switch by command)
- * - effort: { text, choices, cycle (keys for the next one, or null), level (0..1, the place in the list), next }
+ * - effort: { text, choices, cycle (keys for the next one, or null), level (0..1: how full a level icon is, its place
+ *   in the harness's list, the lowest empty and the highest full), next }
  * - mode: { text, key, logged, cycle }
  * - context: { used, window, share (percent used) } as runsWith reads it
  * - screen: { effort, mode }: how to read each off the screen after a cycle (screenValue)
@@ -33,7 +36,6 @@ export function sessionLine(meta, harness, seen = {}) {
     logged: look.effort,
     cycle: sw.nextEffort ?? null,
     choices,
-    // how full a level icon is: its place in the harness's list (the lowest empty, the highest full)
     level: at < 0 || look.efforts.length < 2 ? 0.5 : at / (look.efforts.length - 1),
     next: choices.length ? choices[(Math.max(0, at) + 1) % choices.length] : null,
   } : null;

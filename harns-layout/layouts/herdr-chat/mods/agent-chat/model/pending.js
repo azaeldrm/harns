@@ -1,14 +1,16 @@
-// The message just sent from a chat, shown at once as the person's message until the session's log has it: the desktop
-// (agent-chat) and the phone draw it the same way. Pure: the caller keeps the pending record and passes the messages.
+/**
+ * The message just sent from a chat, shown at once as the person's message until the session's log has it: the desktop
+ * (agent-chat) and the phone draw it the same way. Pure: the caller keeps the pending record and passes the messages.
+ */
 
 /** How long a sent message is shown before the log has it (then it's assumed lost in the log's view and dropped). */
 export const PENDING_MS = 60_000;
 
-/** The person's latest message in `messages`, or null. */
+/** The person's latest message in `messages` (their own, not one another agent sent), or null. */
 export function lastUserMessage(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m?.kind === "message" && m.role === "user" && !m.from) return m; // the person's own: not one another agent sent
+    if (m?.kind === "message" && m.role === "user" && !m.from) return m;
   }
   return null;
 }

@@ -1,5 +1,7 @@
-// An agent's context use, read the same way by the desktop's sidebar and chat and by the phone: which relay snapshots
-// count, and how the share reads in words and as the health bar. Pure: callers pass the terminals and the setting.
+/**
+ * An agent's context use, read the same way by the desktop's sidebar and chat and by the phone: which relay snapshots
+ * count, and how the share reads in words and as the health bar. Pure: callers pass the terminals and the setting.
+ */
 import { rangeColor } from "./tones.js";
 
 /**
