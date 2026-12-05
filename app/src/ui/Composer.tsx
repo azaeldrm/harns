@@ -138,9 +138,9 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   };
   const micButton = (instead: boolean) => (
     <Pressable testID="composer-mic" onPress={() => void listen()} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
-      style={[styles.slot, instead && { backgroundColor: t.c.selected }]}>
+      style={[styles.slot, instead && { backgroundColor: t.c.accent }]}>
       {/* in send's slot it keeps send's look; beside it, grey like the row's other buttons */}
-      <Icon name="mic" size={20} color={instead ? t.c.foreground : t.c.idle} />
+      <Icon name="mic" size={20} color={instead ? t.c.onAccent : t.c.idle} />
     </Pressable>
   );
   const hasMic = (dictate || record) && !busy;
