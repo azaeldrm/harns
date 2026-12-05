@@ -70,7 +70,7 @@ export function AttachSheet() {
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingTop: 16 },
+  sheet: { paddingTop: 16, paddingBottom: 24 },
   h: { fontSize: 12, marginHorizontal: 20, marginBottom: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, height: 50, paddingHorizontal: 20 },
   foot: { fontSize: 12, marginHorizontal: 20, marginTop: 10 },
