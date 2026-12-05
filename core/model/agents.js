@@ -12,6 +12,8 @@ export const PROGRAMS = {
   pi: { name: "Pi", match: ["pi"] },
   opencode: { name: "OpenCode", match: ["opencode"] },
   hermes: { name: "Hermes", match: ["hermes"] },
+  // hc names its app `antigravity`; the process launched as `agy` shows as that
+  antigravity: { name: "Antigravity", match: ["antigravity", "agy"] },
 };
 
 /** The agent program a terminal runs, from its status (the agent reports itself) or what runs in it now; null for a plain terminal. */

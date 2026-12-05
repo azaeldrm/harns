@@ -59,8 +59,11 @@ npm install && npm test                      # every workspace's tests (+ packag
 - **Readers:** after editing `core/readers/` run `node core/scripts/bundle-readers.mjs` (the app's bundled copy) and
   `python3 harns-layout/scripts/package.py` (the layouts' copies). Readers continue from `--offset` (log files:
   `read_tail`; database rows: `read_rows`, with a fingerprint in `HINT`) and start over only when they must; never
-  re-send a whole session each read. The compressed reader must fit Windows' command line (`tests/sessions.mjs`, ~76
-  characters spare at 0.1.6): make room before adding to it.
+  re-send a whole session each read. The compressed reader must fit Windows' command line (`tests/sessions.mjs`);
+  `compressProgram` strips docstrings and comments first (Python 3.9+), ~3,800 characters spare at 0.1.7.
+- **New harness:** copy the closest adapter in `core/model/harnesses/` and register it where the others are (PROGRAMS,
+  `send.ts`, `reading.ts` READ, `new-agent.ts`, past sessions, token usage, logo, `harnesses/index.js`); a program whose
+  first message needs a flag goes in `MESSAGE_AS_ARGUMENT` with it (agy: `-i`).
 - **Harness commands:** each harness's built-in `/` commands are a fixed list (`core/model/harnesses/builtin-commands.js`,
   taken from the versions named there); refresh it when a harness adds commands. What a machine adds is read live.
 - **Terminal states:** hc's `finished` event carries no `state`, and status events nest theirs (`status.state`); a

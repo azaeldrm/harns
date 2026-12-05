@@ -3,13 +3,14 @@ import { startIn } from "./launch";
 import { HARNESSES } from "./send";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
-export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes"] as const;
+export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes", "antigravity"] as const;
 export type Startable = (typeof STARTABLE)[number];
-const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes" };
+const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
 /** Whether a program works where it's started, so New agent asks for a folder: not Hermes, which works in its own (a container's). */
 export const choosesFolder = (program: Startable) => HARNESSES[program]?.folder !== false;
-/** Programs that take the first message on their command line; the others get it typed once they're up. */
-const MESSAGE_AS_ARGUMENT = new Set<Startable>(["claude-code", "codex"]);
+/** Programs that take the first message on their command line, with the flags that go before it (agy reads a starting
+ * prompt only from `-i`; a bare one is an error); the others get it typed once they're up. */
+const MESSAGE_AS_ARGUMENT: Partial<Record<Startable, string[]>> = { "claude-code": [], codex: [], antigravity: ["-i"] };
 
 /** The folders an agent can start in on a machine: where its terminals and past sessions worked, newest first, then ~. */
 export function folderOptions(terminals: any[], pastCwds: { cwd: string; at: number }[] = []): string[] {
@@ -31,7 +32,8 @@ export function installedPrograms(out: string): Set<Startable> {
 /** The command that starts a program, with the first message when it takes one on its command line. */
 export function startArgv(program: Startable, message: string): string[] {
   const m = message.trim();
-  return m && MESSAGE_AS_ARGUMENT.has(program) ? [COMMAND[program], m] : [COMMAND[program]];
+  const flags = MESSAGE_AS_ARGUMENT[program];
+  return m && flags ? [COMMAND[program], ...flags, m] : [COMMAND[program]];
 }
 
 /** The herdr space a new agent joins: the machine's most recent one (so the desktop groups it with them), else a new one. */
@@ -44,7 +46,7 @@ export function spaceFor(terminals: any[], random = () => Math.random().toString
 export async function startAgent(conn: Conn, o: { program: Startable; cwd: string; message: string; space: string }): Promise<string> {
   const run = await conn.call("terminal.run", { ...startIn(o.cwd, startArgv(o.program, o.message)), labels: { "herdr.space": o.space }, no_parent: true });
   const address = run.address as string;
-  if (o.message.trim() && !MESSAGE_AS_ARGUMENT.has(o.program)) {
+  if (o.message.trim() && !MESSAGE_AS_ARGUMENT[o.program]) {
     for (let i = 0; i < 40; i++) {
       const t = await conn.call("terminal.get", { terminal: address });
       if (t?.status) break; // it reported in: ready for typing

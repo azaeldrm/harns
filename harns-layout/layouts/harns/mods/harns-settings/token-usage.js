@@ -1,8 +1,8 @@
 /**
  * Reads, on one machine, the tokens every harness spent over the last days, from the logs they keep: Claude Code's
  * projects (each reply's usage, once per message and request), Codex's sessions (the growth of each log's running
- * total), OpenCode's database, Pi's sessions and Hermes's databases (each session's per-model totals, counted when last
- * used: Hermes keeps no per-call numbers). Prints `{harness: {slot: [fresh, cached]}}`, slots as epoch seconds
+ * total), OpenCode's database, Pi's sessions, Hermes's databases (each session's per-model totals, counted when last
+ * used: Hermes keeps no per-call numbers) and agy's (Antigravity CLI's) conversation logs (each reply step's tokens). Prints `{harness: {slot: [fresh, cached]}}`, slots as epoch seconds
  * at the start of each quarter hour, so the app can split them into days wherever it runs, half-hour time zones too.
  * Fresh is input, output and cache writes; cached is what was read from the cache. A
  * file read once is kept in ~/.cache/harns/token-usage.json with its size and time, so a later run reads only the
@@ -68,6 +68,16 @@ def pi(path):
         if h is None: continue
         key = str(e.get("id") or m.get("responseId") or h)
         out[key] = [h, num(u.get("input")) + num(u.get("output")) + num(u.get("cacheWrite")), num(u.get("cacheRead"))]
+    return out
+def agy(path):
+    out = {}
+    for line in lines(path):
+        if '"PLANNER_RESPONSE"' not in line: continue
+        try: e = json.loads(line)
+        except ValueError: continue
+        h = hour(e.get("created_at")) if isinstance(e, dict) else None
+        if h is None: continue
+        out[str(e.get("step_index"))] = [h, num(e.get("input_tokens")) + num(e.get("output_tokens")), num(e.get("cache_read_tokens"))]
     return out
 def opencode():
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
@@ -139,7 +149,7 @@ def read(path, parse):
     return seen["rows"]
 claude_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 codex_dir = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes()}
+result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes(), "antigravity": {}}
 def add(name, h, fresh, cached):
     slot = result[name].setdefault(str(h), [0, 0]); slot[0] += fresh; slot[1] += cached
 replies = {}
@@ -152,6 +162,8 @@ steps = {}
 for path in glob.glob(os.path.join(HOME, ".pi", "agent", "sessions", "*", "*.jsonl")):
     steps.update(read(path, pi) or {})
 for h, fresh, cached in steps.values(): add("pi", h, fresh, cached)
+for path in glob.glob(os.path.join(HOME, ".gemini", "antigravity-cli", "brain", "*", ".system_generated", "logs", "transcript_full.jsonl")):
+    for h, fresh, cached in (read(path, agy) or {}).values(): add("antigravity", h, fresh, cached)
 low = int(SINCE // 900 * 900)
 for name in result: result[name] = {h: v for h, v in result[name].items() if int(h) >= low}
 try:
@@ -169,6 +181,7 @@ export const HARNESSES = [
   { id: 'opencode', name: 'OpenCode', color: '#6cc4a1' },
   { id: 'pi', name: 'Pi', color: '#d4b85c' },
   { id: 'hermes', name: 'Hermes', color: '#c9a6f0' },
+  { id: 'antigravity', name: 'Antigravity', color: '#3186ff' },
 ];
 
 /**
