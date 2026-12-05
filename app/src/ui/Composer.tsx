@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { VoiceErrorCode } from "harns-voice";
@@ -12,7 +12,7 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
 
 /**
  * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
- * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
+ * the bottom a row of 40 px icon buttons, all grey: the paperclip at the left; the session's (model, effort and mode, context) and send at
  * the right (approved in the design deck, 2026-11-30). With `dictate`, a mic: in send's place while the box is empty
  * (send would be greyed out there), beside send once there's something to send (it slides out of send's slot to the
  * left, and back when the box empties: design deck, Voice while typing, 2026-12-04), beside Stop while the agent works
@@ -33,8 +33,8 @@ export const DICTATION_CAP_MS = 60_000;
 const BARS = 30;
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, dictate, record, onError }: {
-  text: string; onChangeText: (s: string) => void; onSend: () => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, dictate, record, onError, sendSaid }: {
+  text: string; onChangeText: (s: string) => void; onSend: (text?: string) => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
   line?: ReactNode;
@@ -54,6 +54,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   record?: Recording;
   /** A line to show when dictation fails, with its code when on-phone dictation failed. */
   onError?: (message: string, code?: VoiceErrorCode) => void;
+  /** Send what was said as soon as it's written, with what was already in the box (Settings › Voice input). */
+  sendSaid?: boolean;
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
@@ -66,9 +68,13 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const selection = useRef<{ start: number; end: number } | undefined>(undefined);
   const at = useRef<{ start: number; end: number } | undefined>(undefined);
+  // what the screen handed over last: words come back long after ✓ was tapped (attachments may have changed meanwhile)
+  const live = useRef({ onChangeText, onSend, sendSaid });
+  useLayoutEffect(() => { live.current = { onChangeText, onSend, sendSaid }; });
   const put = (said: string) => {
     const { text: next, cursor } = insertSaid(latest.current, said, at.current);
-    onChangeText(next);
+    live.current.onChangeText(next);
+    if (live.current.sendSaid) return void live.current.onSend(next);
     selection.current = { start: cursor, end: cursor };
     setTimeout(() => input.current?.setSelection?.(cursor, cursor), 0);
   };
@@ -138,8 +144,9 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   };
   const micButton = (instead: boolean) => (
     <Pressable testID="composer-mic" onPress={() => void listen()} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
-      style={[styles.slot, instead && { backgroundColor: t.c.selected }]}>
-      <Icon name="mic" size={20} color={t.c.foreground} />
+      style={[styles.slot, instead && { backgroundColor: t.c.accent }]}>
+      {/* in send's slot it keeps send's look; beside it, grey like the row's other buttons */}
+      <Icon name="mic" size={20} color={instead ? t.c.onAccent : t.c.idle} />
     </Pressable>
   );
   const hasMic = (dictate || record) && !busy;
@@ -196,8 +203,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           ) : null}
           <View style={{ flex: 1 }} />
           {line}
-          {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.foreground} /></View>}</SlideMic> : null}
-          {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
+          {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.idle} /></View>}</SlideMic> : null}
+          {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={() => onSend()} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
             onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
             {busy ? <ActivityIndicator color={t.c.idle} /> : <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />}

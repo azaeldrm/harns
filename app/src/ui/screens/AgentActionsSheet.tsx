@@ -70,7 +70,7 @@ export function AgentActionsSheet() {
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingTop: 16 },
+  sheet: { paddingTop: 16, paddingBottom: 24 },
   card: { margin: 16, marginTop: 0, padding: 14, borderRadius: 14, borderWidth: 1, gap: 7 },
   hd: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
   kv: { flexDirection: "row" },
