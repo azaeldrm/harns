@@ -12,6 +12,9 @@ import mindmap from "./vendor/pele/diagrams/mindmap.js";
 import timeline from "./vendor/pele/diagrams/timeline.js";
 import gitGraph from "./vendor/pele/diagrams/gitGraph.js";
 import { hash } from "./hash.js";
+import { bake, DIAGRAM_SANS as SANS, DIAGRAM_MONO as MONO } from "./diagram-bake.js";
+
+export { bake };
 
 register(flowchart, sequence, state, klass, er, gantt, pie, mindmap, timeline, gitGraph);
 
@@ -20,8 +23,6 @@ const KEPT = 200;
 const entries = new Map();
 const queue = [];
 
-const SANS = "Geist, 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', 'Segoe UI', Arial, Helvetica, sans-serif";
-const MONO = "'JetBrains Mono', 'Noto Sans Mono', 'Liberation Mono', 'DejaVu Sans Mono', Consolas, Menlo, monospace";
 
 const onWindows = () => appHome().includes("\\");
 
@@ -35,18 +36,6 @@ function colorsOf(t) {
   const c = v => String(v ?? "").slice(0, 7);
   return { bg: c(t.background), fg: c(t.foreground), muted: c(t.muted), line: c(t.muted), surface: c(t.surface),
     "surface-alt": c(t.raised), border: c(t.border), accent: c(t.accent), font: SANS, "font-mono": MONO };
-}
-
-/** Pele's SVG with the colors written in (herdr's SVG renderer has no CSS variables). */
-export function bake(svg, colors) {
-  const short = {};
-  svg = svg.replace(/--(_[a-z]+):var\(--pele-([a-z-]+),([^)]*)\);?/g, (_all, name, pele, fallback) => {
-    short[name] = colors[pele] || fallback; return "";
-  });
-  svg = svg.replace(/var\(--(_[a-z]+)\)/g, (all, name) => short[name] ?? all);
-  svg = svg.replace(/var\(--pele-([a-z0-9-]+),([^)]*)\)/g, (_all, pele, fallback) => colors[pele] || fallback);
-  return svg.replace(/style="rx:([\d.]+)px"/g, 'rx="$1"')
-    .replace(/font-family:var\(--pele-font,([^)]*)\)/g, (_all, fallback) => `font-family:${colors.font || fallback}`);
 }
 
 /** The diagram for `source` in this theme: queued for drawing the first time it's asked for. */

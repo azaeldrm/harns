@@ -10,7 +10,7 @@ export type SessionLine = {
   /** The model, with the models to switch to (empty when the harness can't switch by command). */
   model: { text: string; choices: Choice[] } | null;
   /** The effort: a list to pick from, or keys that move to the next one (Pi's Shift+Tab). */
-  effort: { text: string; choices: Choice[]; cycle: string[] | null; level: number; next: Choice | null } | null;
+  effort: { text: string; choices: Choice[]; cycle: string[] | null } | null;
   /** The permission mode; `cycle` is the keys that move to the next one. */
   mode: { text: string; full: string; key: string; logged: string | null; cycle: string[] | null } | null;
   /** The context left: "62%" of the window, or the tokens used when the window isn't known. */
@@ -25,9 +25,9 @@ export type SessionLine = {
 export const shortMode = (text: string) => text.replace(/ mode$/i, "");
 
 /**
- * The line under the composer, from core's sessionLine (the same data the desktop's line draws): the model (a list when
- * the harness switches models by command), the effort (a list, or a tap for the next one), the mode (a tap for the
- * next one, shown by its short name) and the context left. `seen` holds what the screen showed after a tap.
+ * The session's buttons in the composer, from core's sessionLine (the same data the desktop's line draws): the model (a
+ * list when the harness switches models by command), the effort (a list, or the key that cycles it), the mode (the key
+ * that cycles it, shown by its short name) and the context left. `seen` holds what the screen showed after a change.
  */
 export function sessionLine(meta: any, harness: any, seen: { effort?: Seen; mode?: Seen } = {}): SessionLine {
   const line = coreLine(meta, harness, seen);
@@ -35,7 +35,7 @@ export function sessionLine(meta: any, harness: any, seen: { effort?: Seen; mode
   const share = c?.share != null ? 100 - c.share : null;
   return {
     model: line.model ? { text: line.model.text, choices: line.model.choices } : null,
-    effort: line.effort ? { text: line.effort.text, choices: line.effort.choices, cycle: line.effort.cycle, level: line.effort.level, next: line.effort.next } : null,
+    effort: line.effort ? { text: line.effort.text, choices: line.effort.choices, cycle: line.effort.cycle } : null,
     mode: line.mode ? { text: shortMode(line.mode.text), full: line.mode.text, key: line.mode.key, logged: line.mode.logged, cycle: line.mode.cycle } : null,
     left: c ? (share != null ? `${share}%` : tokens(c.used)) : null,
     share,

@@ -14,6 +14,7 @@ import { Spinner } from "../motion/Spinner";
 import { senderName } from "@harns/core/model/chat/hc-notes.js";
 import { agentView } from "@harns/core/model/agents.js";
 import { router } from "expo-router";
+import { Diagram } from "./Diagram";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
@@ -24,10 +25,16 @@ export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
  * person's own message.
  */
 const selectable = (rule?: (...a: any[]) => any) => (...a: any[]) => cloneElement(rule!(...a), { selectable: true });
+const selectableFence = selectable(renderRules.fence);
+/** A ```mermaid block drawn by Pele (Diagram), as the desktop does; any other fence as code. */
+export const fenceRule = (node: any, children: any, parent: any, styles: any, ...rest: any[]) =>
+  String(node.sourceInfo ?? "").trim().split(/\s+/)[0].toLowerCase() === "mermaid"
+    ? <Diagram key={node.key} source={String(node.content ?? "").replace(/\n$/, "")} codeStyle={styles.fence} />
+    : selectableFence(node, children, parent, styles, ...rest);
 export const SELECTABLE_RULES = {
   textgroup: selectable(renderRules.textgroup),
   code_block: selectable(renderRules.code_block),
-  fence: selectable(renderRules.fence),
+  fence: fenceRule,
 };
 
 /** Opens a link from chat: a web address in the browser, a file in Files (`onFile`); returns false (handled here). */

@@ -1,6 +1,6 @@
 # harns — repository state
 
-_Generated 2026-12-04 at the end of effort 0.1.7 (branch `feature/v0.1.7-agy-harness`). Standing rules and gotchas live in
+_Generated 2026-12-05 at the end of effort 0.1.8 (branch `feature/v0.1.8-composer-row`). Standing rules and gotchas live in
 `AGENTS.md` (root, `app/`, `harns-layout/`); this file only describes what exists._
 
 ## What exists
@@ -17,28 +17,27 @@ _Generated 2026-12-04 at the end of effort 0.1.7 (branch `feature/v0.1.7-agy-har
 - **`dev/`, `scripts/`**: emulator-only helpers (test sshd container, SSH forwarder, debug key setup) and the root test
   runner.
 
-## Latest effort: 0.1.7 — Antigravity CLI (agy) harness
+## Latest effort: 0.1.8 — Composer row, voice send, tree lines, diagrams
 
-Detail: `Knowledge Base/harns/0.1.7/` (SPEC, TASKS).
+Detail: `Knowledge Base/harns/0.1.8/` (SPEC, TASKS).
 
-- **Harness:** `core/model/harnesses/antigravity.js` (hc's app `antigravity`, process `agy`; modes from the footer,
-  `/model` and `/effort`, skills from `~/.agents/skills`, 50 built-in commands from agy 1.5.24), registered everywhere the
-  others are; New agent starts `agy -i "<task>"`.
-- **Reader:** `core/readers/antigravity.py` reads agy's live JSONL log per conversation with `read_tail` (its
-  `conversations/*.db` hold protobuf); past sessions (`agy --conversation <id>`) and token usage per reply step.
-- **Shared:** `parseChoices` reads unnumbered cursor menus with the cursor on the first option (agy's and Claude Code's
-  trust prompts); `compressProgram` strips docstrings and comments before compressing (~3,800 characters of the Windows
-  budget spare).
-- **Review follow-up:** Windows file URIs, the mode control, tolerant JSON shapes, requests mentioning agy's tags.
-- **Known gaps:** no Gemini context window; Neon/Carbon not listed; images as plain paths; a Windows desktop on Python
-  older than 3.9 sends the unstripped reader (over budget).
+- **Composer row:** icons only, all grey — bot head (model menu; read-only for Pi/OpenCode/Hermes), sliders (an effort
+  bar with a stop per level the harness offers, and the mode list; red under bypass), context pie (or the heart). Mode
+  changes run one at a time, read the redrawn footer, and stop where they started when a mode isn't available. The
+  mic sits white in send's slot with the box empty, grey beside send once typing.
+- **Voice:** Settings › Voice input › Send as soon as it's written (`voiceAfter`), for Whisper and Hex.
+- **Sheets:** Attach, Agent actions, Machine card fit their content. **Tree:** sub-agent lines unbroken, desktop elbows.
+- **Diagrams:** ```mermaid in chat and Files drawn by Pele 1.13.0 (`ui/chat/Diagram.tsx`); `bake()` moved to
+  `core/model/diagram-bake.js`, shared with the layout.
+- **Review follow-up:** the mode-change, auto-send and stale-code findings, each reproduced, fixed with regression tests.
+- **Known gaps:** a wide diagram is fitted (small) until tapped (backlog Story 3); recording doesn't stop on silence.
 
 ## Previous efforts
 
-- **0.1.6 — Hermes chats read incrementally** (`Knowledge Base/harns/0.1.6/`, PR #76): `read_rows`, the database
-  counterpart of `read_tail` (OFFSET = last row id, HINT = CRC-32 of the rows given; one snapshot capped at the newest
-  id): 437 KB every 1.5 s became 198 bytes per idle read. Backlog 1a, 1b, 1c remain (`.kb/BACKLOG.md`).
-- Older efforts (0.1.0–0.1.5, incl. 0.1.5's on-phone voice and Hermes chat): their KB folders and git history.
+- **0.1.7 — Antigravity CLI (agy) harness** (`Knowledge Base/harns/0.1.7/`, PR #77): adapter and JSONL reader, past
+  sessions and usage; `parseChoices` reads unnumbered cursor menus; `compressProgram` strips docstrings. Gaps: no Gemini
+  context window, Neon/Carbon not listed, images as plain paths.
+- Older efforts (0.1.0–0.1.6): their KB folders and git history.
 
 Earlier harns-layout work: its git history (PRs up to #70) in `harns-layout/`.
 
@@ -83,7 +82,7 @@ docs/STATE.md                                   this file
 ```
 
 No `docs/<version>/` archive exists; planning docs live in the Knowledge Base (`.kb`, gitignored link): `BACKLOG.md`,
-`0.1.0/`, `0.1.5/`, `0.1.6/`, `0.1.7/`.
+`0.1.0/`, `0.1.5/`, `0.1.6/`, `0.1.7/`, `0.1.8/`.
 
 ## Data (app, on the phone)
 
@@ -98,7 +97,7 @@ SQLite `harns.db`, forward-only migrations by `PRAGMA user_version` (`app/src/st
 | `usage_days` | machine_id, day, harness | token usage per day (fresh, cached) |
 | `machine_snapshots` | machine_id | last terminals/stats JSON for instant display |
 
-MMKV: `settings` (interface and terminal fonts, `voiceInput`, `voiceEngine`, `contextBar`; no scene settings since the
+MMKV: `settings` (interface and terminal fonts, `voiceInput`, `voiceEngine`, `voiceAfter`, `contextBar`; no scene settings since the
 backgrounds were removed), `voice-bench.rows` (benchmark rows), `queue` (queued messages, 24 h), `past.links` (sub-agent links), `past.meta` (per-machine read time), drafts, machines. The transcript
 cache keys sessions per machine as `address@created`; live views use `machine/address@created`.
 
@@ -129,7 +128,7 @@ events `onData`, `onClosed`, `onWatcherStopped`, `onNotificationAction`. **`harn
 
 ## Tech stack
 
-Expo SDK 58.1, React Native 0.88.1, React 19.3.0 (New Architecture), Expo Router 58, Zustand 5, react-native-mmkv 4,
+Expo SDK 58.1, React Native 0.88.1, React 19.3.0 (New Architecture), Expo Router 58, Zustand 5, react-native-mmkv 4, Pele 1.13.0 (mermaid),
 expo-sqlite 58, Reanimated 4.7.1 + Worklets 0.13, Skia 2.14, react-native-svg 15.16, expo-notifications,
 expo-splash-screen, expo-haptics,
 expo-image-picker / document-picker / image-manipulator / file-system / clipboard, react-native-markdown-display.
