@@ -19,7 +19,7 @@ describe("components", () => {
   });
   it("sub-agent lead marks ['│','└']: level 0 drops from the parent's icon (22), level 1 from a first sub-agent's icon centre (51)", () => {
     expect(subLines(["│", "└"])).toEqual([
-      { x: 22, down: true, elbow: false, reach: 41 },
+      { x: 22, down: true, elbow: false, reach: 12 },
       { x: 51, down: false, elbow: true, reach: 12 },
     ]);
   });
@@ -31,7 +31,11 @@ describe("components", () => {
     // the parent card: 8 px padding + 2 px border, a 24 px bar column, a 10 px gap → logo at 44, 14 px wide (centre 51)
     expect(subIconLeft(1) + SUB_LINE.iconSize / 2).toBe(44 + 14 / 2);
     expect(subIconLeft(2) - subIconLeft(1)).toBe(23);
+    // the row's own elbow is the desktop's, scaled: 12 px into the row, short of its icon, never closer than 2 px
     const own = subLines(["└"])[0];
-    expect(own.x + own.reach).toBe(subIconLeft(1) - 2); // the row's own elbow ends 2 px short of its icon
+    expect(own.reach).toBe(12);
+    expect(own.x + own.reach).toBeLessThan(subIconLeft(1) - 2);
+    const deep = subLines(["│", "└"])[1];
+    expect(deep.x + deep.reach).toBeLessThanOrEqual(subIconLeft(2) - 2);
   });
 });

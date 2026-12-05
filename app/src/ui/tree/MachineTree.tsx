@@ -59,7 +59,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
       {!folded && rows.map((r: Row, i: number) => (
-        <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20}>
+        <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20} tight={r.kind === "sub"}>
           {r.kind === "agent" ? <AgentCard machine={machine} row={r} branch={branches?.[r.view.cwd]} context={context?.[r.view.address]} selected={selected === `${machine.id}/${r.view.address}`} />
             : r.kind === "sub" ? <SubRow machine={machine} row={r} selected={selected === `${machine.id}/${r.view.address}`} />
             : <TerminalRow machine={machine} row={r} />}
@@ -69,10 +69,13 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
   );
 });
 
-/** A row hung from the machine's line (its `trunk` mark from core says how). */
-function Hang({ line, elbowAt, children }: { line: { down: boolean; elbow: boolean }; elbowAt: number; children: React.ReactNode }) {
+/**
+ * A row hung from the machine's line (its `trunk` mark from core says how). Sub-agent rows sit back to back (`tight`),
+ * as the desktop's do, so their lines run on unbroken from row to row.
+ */
+function Hang({ line, elbowAt, tight, children }: { line: { down: boolean; elbow: boolean }; elbowAt: number; tight?: boolean; children: React.ReactNode }) {
   return (
-    <View style={styles.hang}>
+    <View style={[styles.hang, tight && { paddingBottom: 0 }]}>
       <TreeLine x={MACHINE_LINE.x} elbowAt={elbowAt} down={line.down} elbow={line.elbow} reach={MACHINE_LINE.reach} />
       {children}
     </View>
