@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { useSettings } from "@/stores";
+import { themeFor } from "@/ui/theme";
 import { SessionRow } from "./SessionRow";
 
 const mockConn = { call: jest.fn(async (..._a: any[]): Promise<any> => ({})) };
@@ -30,17 +31,40 @@ describe("the composer's session buttons", () => {
     expect(mockConn.call).not.toHaveBeenCalled();
   });
 
-  it("the sliders hold the effort and the mode; picking an effort types one /effort", async () => {
+  it("the sliders hold the effort (a bar) and the mode; a level picked types one /effort", async () => {
     const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} />);
-    expect(v.queryByTestId("effort-bolt")).toBeNull();
     await fireEvent.press(v.getByLabelText("Effort medium, Mode Auto mode"));
     expect(v.getByLabelText("Effort and mode")).toBeTruthy();
     expect(v.getByLabelText("Mode Plan mode")).toBeTruthy();
     expect(v.queryByLabelText("Mode Don't ask")).toBeNull();
-    await fireEvent.press(v.getByLabelText("Effort high"));
+    expect(v.getByLabelText("Effort").props.accessibilityValue).toEqual({ text: "medium" });
+    await fireEvent(v.getByLabelText("Effort"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });
     expect(mockConn.call).toHaveBeenCalledTimes(1);
     expect(mockConn.call).toHaveBeenCalledWith("terminal.send", { terminal: "7", text: "/effort high" });
     expect(v.getByText("Effort: high")).toBeTruthy();
+  });
+
+  it("dragging the bar names the level under the finger and sends nothing until it's let go", async () => {
+    const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} />);
+    await fireEvent.press(v.getByLabelText("Effort medium, Mode Auto mode"));
+    const bar = v.getByTestId("effort-slider");
+    // the track's box is unmeasured in tests (x 0, width 1): pageX 0.75 is the fourth of five stops
+    const touch = (pageX: number) => ({ nativeEvent: { pageX } });
+    await act(async () => { bar.props.onResponderGrant(touch(0.5)); });
+    await act(async () => { bar.props.onResponderMove(touch(0.75)); });
+    expect(v.getByTestId("effort-value").props.children).toBe("xhigh");
+    expect(mockConn.call).not.toHaveBeenCalled();
+    await act(async () => { bar.props.onResponderRelease(touch(0.75)); });
+    expect(mockConn.call).toHaveBeenCalledTimes(1);
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.send", { terminal: "7", text: "/effort xhigh" });
+  });
+
+  it("the bar has a stop per level the harness offers (Pi's six)", async () => {
+    const v = await render(<SessionRow machine="m" address="7" program="pi" meta={{ model: "gpt-5.5", effort: "minimal", context: 1000 }} />);
+    await fireEvent.press(v.getByLabelText(/^Effort minimal/));
+    expect(v.getByLabelText("Effort").props.accessibilityValue).toEqual({ text: "minimal" });
+    await fireEvent(v.getByLabelText("Effort"), "accessibilityAction", { nativeEvent: { actionName: "decrement" } });
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.keys", { terminal: "7", keys: ["shift+tab"] }); // Pi cycles to "off"
   });
 
   it("picking a mode presses the harness's key until the screen shows it", async () => {
@@ -61,9 +85,14 @@ describe("the composer's session buttons", () => {
   });
 
   it("every session button is grey; the sliders turn red while permissions are bypassed", async () => {
-    const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={{ ...meta, mode: "bypassPermissions" }} />);
-    expect(v.getByLabelText("icon sliders")).toBeTruthy();
+    const c = themeFor("mono").c;
+    const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} />);
+    expect(v.getByLabelText("icon bot").props.color).toBe(c.idle);
+    expect(v.getByLabelText("icon sliders").props.color).toBe(c.idle);
+    await v.rerender(<SessionRow machine="m" address="7" program="claude-code" meta={{ ...meta, mode: "bypassPermissions" }} />);
     expect(v.getByLabelText("Effort medium, Mode Bypass permissions")).toBeTruthy();
+    expect(v.getByLabelText("icon sliders").props.color).toBe(c.blocked);
+    expect(v.getByLabelText("icon bot").props.color).toBe(c.idle);
   });
 
   it("shows the context as a pie filled to what's used, and its card names the model", async () => {
@@ -82,4 +111,81 @@ describe("the composer's session buttons", () => {
     await fireEvent.press(v.getByLabelText("50% of context left"));
     expect(v.getByText(/^50% of context left/)).toBeTruthy();
   });
+
+  describe("mode changes against Claude Code's real footer (recorded live: auto → manual → accept edits → plan)", () => {
+    const footer = (m: string) => (m === "Ask before edits" ? "⏸ manual mode on" : `⏵⏵ ${m.toLowerCase()} on (shift+tab to cycle)`);
+    const tick = async (n: number) => { for (let i = 0; i < n; i++) await act(async () => { jest.advanceTimersByTime(250); }); };
+    /** A stand-in whose Shift+Tab walks `cycle`, its footer redrawing `delay` ms after each press. */
+    const claude = (cycle: string[], delay = 0) => {
+      let at = 0, shown = 0, pressedAt = 0;
+      mockConn.call.mockImplementation(async (method: string) => {
+        if (method === "terminal.keys") { at = (at + 1) % cycle.length; pressedAt = Date.now(); return {}; }
+        if (method === "terminal.read") { if (Date.now() - pressedAt >= delay) shown = at; return { text: `> \n ${footer(cycle[shown])}` }; }
+        return {};
+      });
+      return { mode: () => cycle[at], presses: () => mockConn.call.mock.calls.filter((x) => x[0] === "terminal.keys").length };
+    };
+    const FIVE = ["Auto mode", "Bypass permissions", "Ask before edits", "Accept edits", "Plan mode"];
+    const sheet = async (onError?: (e: string) => void) => {
+      const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} onError={onError} />);
+      await fireEvent.press(v.getByLabelText("Effort medium, Mode Auto mode"));
+      return v;
+    };
+    beforeEach(() => jest.setSystemTime(0));
+
+    it("a mode the session can't reach (bypass without its flag) stops back where it started and says so", async () => {
+      const cc = claude(["Auto mode", "Ask before edits", "Accept edits", "Plan mode"]);
+      const errors: string[] = [];
+      const v = await sheet((e) => errors.push(e));
+      await fireEvent.press(v.getByLabelText("Mode Bypass permissions"));
+      await tick(40);
+      expect(cc.mode()).toBe("Auto mode");
+      expect(cc.presses()).toBe(4);
+      expect(errors).toEqual(["Bypass permissions isn't available in this session"]);
+    });
+
+    it("a footer slow to redraw isn't mistaken for the old mode: one press, no overshoot", async () => {
+      const cc = claude(FIVE, 300);
+      const errors: string[] = [];
+      const v = await sheet((e) => errors.push(e));
+      await fireEvent.press(v.getByLabelText("Mode Bypass permissions"));
+      await tick(40);
+      expect(cc.presses()).toBe(1);
+      expect(cc.mode()).toBe("Bypass permissions");
+      expect(errors).toEqual([]);
+    });
+
+    it("a second pick while the first is under way wins; the first stops", async () => {
+      const cc = claude(FIVE, 100);
+      const v = await sheet();
+      await fireEvent.press(v.getByLabelText("Mode Plan mode"));
+      await tick(1);
+      await fireEvent.press(v.getByLabelText(/^Effort medium, Mode /));
+      await fireEvent.press(v.getByLabelText("Mode Accept edits"));
+      await tick(60);
+      expect(cc.mode()).toBe("Accept edits");
+    });
+
+    it("a key that doesn't move the mode stops after one press", async () => {
+      mockConn.call.mockImplementation(async (method: string) => (method === "terminal.read" ? { text: footer("Auto mode") } : {}));
+      const errors: string[] = [];
+      const v = await sheet((e) => errors.push(e));
+      await fireEvent.press(v.getByLabelText("Mode Plan mode"));
+      await tick(40);
+      expect(mockConn.call.mock.calls.filter((x) => x[0] === "terminal.keys").length).toBe(1);
+      expect(errors).toEqual(["Couldn't reach Plan mode"]);
+    });
+
+    it("leaving the chat stops a change under way", async () => {
+      const cc = claude(FIVE, 100);
+      const v = await sheet();
+      await fireEvent.press(v.getByLabelText("Mode Plan mode"));
+      await tick(1);
+      const pressed = cc.presses();
+      await v.unmount();
+      await tick(40);
+      expect(cc.presses()).toBe(pressed);
+    });
+  });
 });
+

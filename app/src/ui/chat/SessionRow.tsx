@@ -1,6 +1,7 @@
 import { rangeColor } from "@harns/core/model/tones.js";
-import { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import * as Haptics from "expo-haptics";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { useLink } from "@/services/use-link";
 import { useSettings } from "@/stores";
@@ -18,10 +19,11 @@ const HIDDEN_MODES = new Set(["dontAsk"]);
 const PIE_CALM = 75;
 
 /**
- * The session's buttons inside the composer card, icons only and all grey (design deck, Model button, 2026-12-04): a bot
- * head is the model (one tap lists the models; read-only for a harness that can't switch them), sliders hold the effort
- * and the mode in one menu (red while permissions are bypassed), and the context as Settings › Context bar reads it: a
- * pie filling as it's used, or a pixel heart draining to what's left. Each says what it moved to in a small pop-up above it.
+ * The session's buttons inside the composer card, icons only and all grey (design deck, Model and effort): a bot head is
+ * the model (one tap lists the models; read-only for a harness that can't switch them), sliders hold the effort (a bar
+ * with a stop per level the harness offers) and the mode in one menu (red while permissions are bypassed), and the
+ * context as Settings › Context bar reads it: a pie filling as it's used, or a pixel heart draining to what's left. Each
+ * says what it moved to in a small pop-up above it.
  */
 export function SessionRow({ machine, address, program, meta, onError }: Props) {
   const t = useTheme();
@@ -44,34 +46,57 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
     if (!text || !conn) return;
     conn.call("terminal.send", { terminal: address, text }).catch((e: Error) => onError?.(e.message || "Couldn't switch"));
   };
-  /** What the screen shows for the effort or mode now, retried while the harness redraws; null if it never shows. */
-  const readBack = async (what: "effort" | "mode"): Promise<string | null> => {
+  // the change under way: a newer pick, or leaving the chat, stops an older one between key presses
+  const run = useRef(0);
+  useEffect(() => () => { run.current++; }, []);
+  /** What the screen shows for the effort or mode now, without waiting; null if it doesn't show. */
+  const readNow = async (what: "effort" | "mode"): Promise<string | null> => {
     const read = line.screen[what];
     if (!read || !conn) return null;
-    for (const [i, wait] of [200, 400, 800].entries()) {
-      await new Promise((r) => setTimeout(r, wait));
-      const screen = (await conn.call("terminal.read", { terminal: address, lines: 0 }))?.text ?? "";
-      const text = screenValue(read, screen, i === 2);
-      if (text) return text;
-    }
-    return null;
+    return screenValue(read, (await conn.call("terminal.read", { terminal: address, lines: 0 }))?.text ?? "", true) || null;
   };
   /**
-   * Presses the harness's key for the next effort or mode until the screen shows `target`, at most once round the list
-   * (`count` steps); a mode the session can't reach (bypass without its flag) brings it back where it started.
+   * What the screen shows once it has moved on from `before` after a key, retried while the harness redraws; `before`
+   * again if it never moves, null if it never shows.
    */
-  const reach = async (what: "effort" | "mode", keys: string[], target: string, count: number, logged: string | null) => {
+  const readBack = async (what: "effort" | "mode", before: string | null, mine: number): Promise<string | null> => {
+    const read = line.screen[what];
+    if (!read || !conn) return null;
+    let last: string | null = null;
+    for (const [i, wait] of [150, 300, 600, 1200].entries()) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (run.current !== mine) return null;
+      const screen = (await conn.call("terminal.read", { terminal: address, lines: 0 }))?.text ?? "";
+      last = screenValue(read, screen, i === 3) || last;
+      if (last && last.toLowerCase() !== before?.toLowerCase()) return last;
+    }
+    return last;
+  };
+  /**
+   * Presses the harness's key for the next effort or mode until the screen shows `target`. It stops when the screen
+   * comes back to where it started (the target isn't in this session's cycle, e.g. bypass without its flag, so the
+   * agent is left as it was), when the key doesn't move it, or after `count` presses.
+   */
+  const reach = async (what: "effort" | "mode", keys: string[], target: string, count: number, logged: string | null, from: string | null) => {
     if (!conn) return;
+    const mine = ++run.current;
+    const is = (a: string | null, b: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
     try {
+      const start = (await readNow(what)) ?? from;
+      let at = start;
       for (let i = 0; i < count; i++) {
+        if (run.current !== mine) return;
         await conn.call("terminal.keys", { terminal: address, keys });
-        const text = await readBack(what);
-        if (!text) break;
+        const text = await readBack(what, at, mine);
+        if (run.current !== mine) return;
+        if (!text || is(text, at)) break;
+        at = text;
         setSeen((s) => ({ ...s, [what]: { logged, text } }));
-        if (text.toLowerCase() === target.toLowerCase()) { say("tune", what === "effort" ? `Effort: ${text}` : text); return; }
+        if (is(text, target)) { say("tune", what === "effort" ? `Effort: ${text}` : text); return; }
+        if (is(text, start)) { onError?.(`${target} isn't available in this session`); return; }
       }
       onError?.(`Couldn't reach ${target}`);
-    } catch (e) { onError?.((e as Error).message || "Couldn't switch"); }
+    } catch (e) { if (run.current === mine) onError?.((e as Error).message || "Couldn't switch"); }
   };
 
   const pickModel = (c: Choice) => {
@@ -90,19 +115,20 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
       setSeen((s) => ({ ...s, effort: { logged: meta?.effort ?? null, text: c.key } }));
       say("tune", `Effort: ${c.text}`);
       typeLine(c.line);
-    } else if (eff.cycle) void reach("effort", eff.cycle, e, efforts.length, meta?.effort ?? null);
+    } else if (eff.cycle) void reach("effort", eff.cycle, e, efforts.length, meta?.effort ?? null, eff.text);
   };
   const modes = Object.entries(harness?.modes ?? {}).filter(([k]) => !HIDDEN_MODES.has(k)) as [string, string][];
   const pickMode = (key: string, name: string) => {
     setMenu(null);
     const m = line.mode;
-    if (!m?.cycle || key === m.key) return;
-    void reach("mode", m.cycle, name, modes.length + 1, m.logged);
+    if (!m?.cycle) return;
+    if (key === m.key) { run.current++; return; } // back to where it is: just stop a change under way
+    void reach("mode", m.cycle, name, modes.length + 1, m.logged, m.full);
   };
 
   const bypass = line.mode?.key === "bypassPermissions";
-  const effortChips = line.effort ? (line.effort.choices.length ? line.effort.choices.map((c) => c.key) : line.effort.cycle ? efforts : []) : [];
-  const canTune = effortChips.length > 0 || !!line.mode;
+  const effortLevels = line.effort ? (line.effort.choices.length ? line.effort.choices.map((c) => c.key) : line.effort.cycle ? efforts : []) : [];
+  const canTune = effortLevels.length > 0 || !!line.mode;
   const used = line.share != null ? Math.round(100 - line.share) : null;
   const words = used != null ? `${used}% of context used` : line.left ? `${line.left} tokens of context used` : "";
   const ofModel = line.model ? ` · ${line.model.text}` : "";
@@ -147,21 +173,8 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
           {menu === "tune" ? (
             <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Effort and mode">
               <ScrollView style={{ maxHeight: 520 }}>
-                {effortChips.length ? (
-                  <View style={{ marginBottom: 10 }}>
-                    <Text style={[styles.h, { color: t.c.idle }]}>{`Effort · ${harness?.label ?? "agent"}`}</Text>
-                    <View style={styles.chips}>
-                      {effortChips.map((e) => {
-                        const on = e === line.effort?.text;
-                        return (
-                          <Pressable key={e} onPress={() => pickEffort(e)} accessibilityRole="button" accessibilityLabel={`Effort ${e}`} accessibilityState={{ selected: on }}
-                            style={({ pressed }) => [styles.chip, { borderColor: on ? t.c.idle : t.c.border, backgroundColor: on || pressed ? t.c.selected : t.c.surface }]}>
-                            <Text numberOfLines={1} style={{ color: on ? t.c.foreground : t.c.idle, fontSize: 13.5 }}>{e}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
+                {effortLevels.length ? (
+                  <EffortSlider title={`Effort · ${harness?.label ?? "agent"}`} levels={effortLevels} current={line.effort?.text ?? null} onPick={pickEffort} />
                 ) : null}
                 {line.mode ? (
                   <View>
@@ -190,6 +203,59 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   );
 }
 
+/**
+ * The effort as a bar (design deck, Model and effort): a stop per level the harness offers and a knob. Dragging snaps it
+ * from stop to stop with a tick, the header naming the level under the finger (the thumb covers the knob); letting go,
+ * or a tap on a stop, picks it. Screen readers adjust it a level at a time.
+ */
+function EffortSlider({ title, levels, current, onPick }: { title: string; levels: string[]; current: string | null; onPick: (level: string) => void }) {
+  const t = useTheme();
+  const at = Math.max(0, levels.indexOf(current ?? ""));
+  const [held, setHeld] = useState<number | null>(null);
+  const shown = held ?? at;
+  const track = useRef<ComponentRef<typeof View>>(null);
+  const box = useRef({ x: 0, w: 1 });
+  const heldRef = useRef<number | null>(null);
+  const stopAt = (pageX: number) => Math.min(levels.length - 1, Math.max(0, Math.round(((pageX - box.current.x) / box.current.w) * (levels.length - 1))));
+  const hold = (i: number) => {
+    if (heldRef.current !== i) { if (heldRef.current != null) void Haptics.selectionAsync().catch(() => {}); heldRef.current = i; setHeld(i); }
+  };
+  const measure = (then?: () => void) => track.current?.measureInWindow((left, _top, width) => { if (width > 0) box.current = { x: left, w: width }; then?.(); });
+  // the View's own touch responder: the bar takes the touch and keeps it while the finger moves (never the sheet's scroll)
+  const touch = {
+    onStartShouldSetResponder: () => true,
+    onMoveShouldSetResponder: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderGrant: (e: GestureResponderEvent) => { const x = e.nativeEvent.pageX; hold(stopAt(x)); measure(() => hold(stopAt(x))); },
+    onResponderMove: (e: GestureResponderEvent) => hold(stopAt(e.nativeEvent.pageX)),
+    onResponderRelease: () => { const i = heldRef.current; heldRef.current = null; setHeld(null); if (i != null) onPick(levels[i]); },
+    onResponderTerminate: () => { heldRef.current = null; setHeld(null); },
+  };
+  const p = levels.length > 1 ? shown / (levels.length - 1) : 0;
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <View style={styles.effH}>
+        <Text style={{ color: t.c.idle, fontSize: 12 }}>{title}</Text>
+        <Text testID="effort-value" style={{ color: held != null ? t.c.accent : t.c.foreground, fontSize: 13, fontWeight: "500" }}>{levels[shown]}</Text>
+      </View>
+      <View ref={track} testID="effort-slider" {...touch} style={styles.track} onLayout={() => measure()}
+        accessibilityRole="adjustable" accessibilityLabel="Effort" accessibilityValue={{ text: levels[shown] }}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(e) => {
+          const i = Math.min(levels.length - 1, Math.max(0, at + (e.nativeEvent.actionName === "increment" ? 1 : -1)));
+          if (i !== at) onPick(levels[i]);
+        }}>
+        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.c.border }]} />
+        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.c.idle, right: undefined, width: `${p * 100}%` }]} />
+        {levels.map((l, i) => (
+          <View key={l} pointerEvents="none" style={[styles.stop, { left: `${(levels.length > 1 ? i / (levels.length - 1) : 0) * 100}%`, backgroundColor: t.c.dim }]} />
+        ))}
+        <View pointerEvents="none" style={[styles.knob, { left: `${p * 100}%`, backgroundColor: t.c.foreground, transform: [{ scale: held != null ? 1.18 : 1 }] }]} />
+      </View>
+    </View>
+  );
+}
+
 function Section({ title, choices, onPick, current = "current" }: { title: string; choices: Choice[]; onPick: (c: Choice) => void; current?: string }) {
   const t = useTheme();
   return (
@@ -208,7 +274,7 @@ function Section({ title, choices, onPick, current = "current" }: { title: strin
 }
 
 /** A 40 px round icon button with a small pop-up above it while `tip` is set. */
-function IconButton({ label, onPress, onLongPress, disabled, tip, children }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; tip: string | null; children: React.ReactNode }) {
+function IconButton({ label, onPress, tip, children }: { label: string; onPress: () => void; tip: string | null; children: React.ReactNode }) {
   const t = useTheme();
   return (
     <View>
@@ -220,7 +286,7 @@ function IconButton({ label, onPress, onLongPress, disabled, tip, children }: { 
           </View>
         </View>
       ) : null}
-      <Pressable onPress={onPress} onLongPress={onLongPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
         style={({ pressed }) => [styles.btn, pressed && { backgroundColor: t.c.hover }]}>
         {children}
       </Pressable>
@@ -228,7 +294,7 @@ function IconButton({ label, onPress, onLongPress, disabled, tip, children }: { 
   );
 }
 
-/** The context used as a wedge filling clockwise from 12 o'clock inside a thin outline (design deck, Context window 2). */
+/** The context used as a wedge filling clockwise from 12 o'clock inside a thin outline (design deck, Context window). */
 export function ContextPie({ used, color, track, size = 22 }: { used: number; color: string; track: string; size?: number }) {
   const share = Math.min(100, Math.max(0, used)) / 100;
   const a = Math.min(share, 0.999) * 2 * Math.PI, r = 8;
@@ -263,7 +329,10 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, paddingTop: 16, paddingBottom: 24 },
   h: { fontSize: 12, marginHorizontal: 20, marginBottom: 6 },
   item: { flexDirection: "row", alignItems: "center", gap: 12, height: 48, paddingHorizontal: 20 },
-  chips: { flexDirection: "row", gap: 6, marginHorizontal: 20 },
-  chip: { flex: 1, height: 38, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 },
+  effH: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginHorizontal: 20, marginBottom: 2 },
+  track: { height: 40, marginHorizontal: 32, justifyContent: "center" },
+  rail: { position: "absolute", left: 0, right: 0, height: 4, borderRadius: 2 },
+  stop: { position: "absolute", width: 6, height: 6, marginLeft: -3, borderRadius: 3 },
+  knob: { position: "absolute", width: 24, height: 24, marginLeft: -12, borderRadius: 12, elevation: 3 },
   note: { fontSize: 12, marginHorizontal: 20, marginTop: 6 },
 });

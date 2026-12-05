@@ -148,7 +148,7 @@ describe("Composer dictating in the box (on this phone)", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(v.getByLabelText("Stop")).toBeTruthy();
   });
-  it("with send-when-you-stop on, ✓ sends what was said with what was already in the box", async () => {
+  it("with send-as-soon-as-it's-written on, ✓ sends what was said with what was already in the box", async () => {
     const onChangeText = jest.fn(), onSend = jest.fn();
     const rec = recorder();
     const v = await render(<Composer {...base} text="check" onChangeText={onChangeText} onSend={onSend} record={rec} sendSaid />);
@@ -156,6 +156,18 @@ describe("Composer dictating in the box (on this phone)", () => {
     await press(v, "composer-done");
     await act(async () => rec.answer("the disk"));
     expect(onSend).toHaveBeenCalledWith("check the disk");
+  });
+  it("what was said is sent with what the screen holds when it's written, not when ✓ was tapped", async () => {
+    const before = jest.fn(), after = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" record={rec} sendSaid onSend={before} attachments={[{ name: "a.png", path: "/x/a.png" }]} />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    // the attachment is removed while Whisper writes: the screen hands over a new onSend
+    await v.rerender(<Composer {...base} text="" record={rec} sendSaid onSend={after} attachments={[]} />);
+    await act(async () => rec.answer("the disk"));
+    expect(after).toHaveBeenCalledWith("the disk");
+    expect(before).not.toHaveBeenCalled();
   });
   it("nothing said, nothing sent", async () => {
     const onSend = jest.fn();
