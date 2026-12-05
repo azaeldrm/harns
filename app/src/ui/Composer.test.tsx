@@ -148,6 +148,24 @@ describe("Composer dictating in the box (on this phone)", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(v.getByLabelText("Stop")).toBeTruthy();
   });
+  it("with send-when-you-stop on, ✓ sends what was said with what was already in the box", async () => {
+    const onChangeText = jest.fn(), onSend = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="check" onChangeText={onChangeText} onSend={onSend} record={rec} sendSaid />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    await act(async () => rec.answer("the disk"));
+    expect(onSend).toHaveBeenCalledWith("check the disk");
+  });
+  it("nothing said, nothing sent", async () => {
+    const onSend = jest.fn();
+    const rec = recorder();
+    const v = await render(<Composer {...base} text="" onSend={onSend} record={rec} sendSaid />);
+    await press(v, "composer-mic");
+    await press(v, "composer-done");
+    await act(async () => rec.answer(null));
+    expect(onSend).not.toHaveBeenCalled();
+  });
   it("✕ while recording drops it: nothing goes into the box", async () => {
     const onChangeText = jest.fn();
     const rec = recorder();

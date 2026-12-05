@@ -94,10 +94,13 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   return (
     <>
       {h("Voice input")}
-      <Row label="Mic in the chat" hint="Speak into the box; the words land there to edit and send"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
+      <Row label="Mic in the chat" hint="Speak into the box"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
       <Row label="Speech to text" hint="Hex is used while the model isn't downloaded" dim={off} stacked>
         <Choices label="Speech to text" items={["phone", "hex"] as const} value={s.voiceEngine} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
           format={(v) => (v === "phone" ? "On this phone (Whisper turbo)" : "Hex")} />
+      </Row>
+      <Row label="Send when you stop talking" hint={s.voiceAfter === "send" ? "What you said is sent as soon as it's written" : "What you said goes in the box to edit and send"} dim={off}>
+        <Toggle label="Send when you stop talking" value={s.voiceAfter === "send"} onChange={(v) => s.update({ voiceAfter: v ? "send" : "box" })} />
       </Row>
       {model ? (
         <View style={[styles.sw, styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: off ? 0.4 : 1 }]} accessibilityLabel="Speech model">
