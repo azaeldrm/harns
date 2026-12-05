@@ -12,7 +12,7 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
 
 /**
  * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
- * the bottom a row of 40 px icon buttons: the paperclip at the left; the session's (effort, mode, context) and send at
+ * the bottom a row of 40 px icon buttons, all grey: the paperclip at the left; the session's (model, effort and mode, context) and send at
  * the right (approved in the design deck, 2026-11-30). With `dictate`, a mic: in send's place while the box is empty
  * (send would be greyed out there), beside send once there's something to send (it slides out of send's slot to the
  * left, and back when the box empties: design deck, Voice while typing, 2026-12-04), beside Stop while the agent works
@@ -139,7 +139,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const micButton = (instead: boolean) => (
     <Pressable testID="composer-mic" onPress={() => void listen()} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
       style={[styles.slot, instead && { backgroundColor: t.c.selected }]}>
-      <Icon name="mic" size={20} color={t.c.foreground} />
+      {/* in send's slot it keeps send's look; beside it, grey like the row's other buttons */}
+      <Icon name="mic" size={20} color={instead ? t.c.foreground : t.c.idle} />
     </Pressable>
   );
   const hasMic = (dictate || record) && !busy;
@@ -196,7 +197,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           ) : null}
           <View style={{ flex: 1 }} />
           {line}
-          {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.foreground} /></View>}</SlideMic> : null}
+          {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.idle} /></View>}</SlideMic> : null}
           {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={onSend} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
             onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>

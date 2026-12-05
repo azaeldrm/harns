@@ -48,10 +48,10 @@ export default function RootLayout() {
           <Stack.Screen name="new" />
           <Stack.Screen name="connect" />
           <Stack.Screen name="voice-benchmark" />
-          <Stack.Screen name="agent-actions" options={{ presentation: "formSheet" }} />
-          <Stack.Screen name="machine-card" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="agent-actions" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
+          <Stack.Screen name="machine-card" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
           <Stack.Screen name="usage" options={{ presentation: "formSheet" }} />
-          <Stack.Screen name="attach" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="attach" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
           <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
         </Stack>
         <ShareSheet />
