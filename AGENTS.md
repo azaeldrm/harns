@@ -64,6 +64,11 @@ npm install && npm test                      # every workspace's tests (+ packag
 - **New harness:** copy the closest adapter in `core/model/harnesses/` and register it where the others are (PROGRAMS,
   `send.ts`, `reading.ts` READ, `new-agent.ts`, past sessions, token usage, logo, `harnesses/index.js`); a program whose
   first message needs a flag goes in `MESSAGE_AS_ARGUMENT` with it (agy: `-i`).
+- **Diagrams:** the app and the layout draw mermaid with the same Pele pin (layout `package.json` devDependency, app
+  dependency); `core/model/diagram-bake.js` writes the theme in (no CSS variables in herdr's renderer or
+  react-native-svg). Pele is ESM: the app's Jest `transformIgnorePatterns` lists it. Change both pins together.
+- **Session buttons:** `/effort` and `/model` act like typing them, so Claude Code also saves the level as the default for
+  new sessions. `hc send` from an agent wraps text as an `<hc>` note (a slash command won't run); test with `hc keys`.
 - **Harness commands:** each harness's built-in `/` commands are a fixed list (`core/model/harnesses/builtin-commands.js`,
   taken from the versions named there); refresh it when a harness adds commands. What a machine adds is read live.
 - **Terminal states:** hc's `finished` event carries no `state`, and status events nest theirs (`status.state`); a
