@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { VoiceErrorCode } from "harns-voice";
@@ -68,10 +68,13 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const selection = useRef<{ start: number; end: number } | undefined>(undefined);
   const at = useRef<{ start: number; end: number } | undefined>(undefined);
+  // what the screen handed over last: words come back long after ✓ was tapped (attachments may have changed meanwhile)
+  const live = useRef({ onChangeText, onSend, sendSaid });
+  useLayoutEffect(() => { live.current = { onChangeText, onSend, sendSaid }; });
   const put = (said: string) => {
     const { text: next, cursor } = insertSaid(latest.current, said, at.current);
-    onChangeText(next);
-    if (sendSaid) return void onSend(next);
+    live.current.onChangeText(next);
+    if (live.current.sendSaid) return void live.current.onSend(next);
     selection.current = { start: cursor, end: cursor };
     setTimeout(() => input.current?.setSelection?.(cursor, cursor), 0);
   };

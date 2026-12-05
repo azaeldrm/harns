@@ -84,11 +84,21 @@ describe("dictating in the chat", () => {
     expect(HarnsVoice.start).not.toHaveBeenCalled();
   });
 
-  it("send when you stop talking: what was said goes to the agent, and the box is left empty", async () => {
+  it("send as soon as it's written: what was said goes to the agent, and the box is left empty", async () => {
     useSettings.getState().update({ voiceEngine: "hex", voiceAfter: "send" });
     HarnsVoice.listen.mockResolvedValueOnce("restart immich");
     const v = await open();
     await tap(v, "Dictate");
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.send", expect.objectContaining({ terminal: "t7", text: expect.stringContaining("restart immich") }), expect.anything());
+    expect(v.getByLabelText("Message").props.value).toBe("");
+  });
+
+  it("send as soon as it's written also covers 'Use Hex meanwhile' (the model not downloaded)", async () => {
+    useSettings.getState().update({ voiceAfter: "send" });
+    HarnsVoice.listen.mockResolvedValueOnce("restart immich");
+    const v = await open();
+    await tap(v, "Dictate");
+    await tap(v, "Use Hex meanwhile");
     expect(mockConn.call).toHaveBeenCalledWith("terminal.send", expect.objectContaining({ terminal: "t7", text: expect.stringContaining("restart immich") }), expect.anything());
     expect(v.getByLabelText("Message").props.value).toBe("");
   });

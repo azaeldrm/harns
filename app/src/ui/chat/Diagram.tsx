@@ -73,7 +73,7 @@ export function Diagram({ source, codeStyle }: { source: string; codeStyle?: obj
     return (
       <View testID="diagram-failed" style={styles.failed}>
         <Text selectable style={codeStyle}>{source}</Text>
-        <Text style={{ color: t.c.dim, fontSize: 12 }}>Couldn't draw this diagram: {d.error}</Text>
+        <Text style={{ color: t.c.dim, fontSize: 12 }}>{`Couldn't draw this diagram: ${d.error}`}</Text>
       </View>
     );
   }

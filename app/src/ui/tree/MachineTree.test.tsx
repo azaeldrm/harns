@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { topStatus } from "@harns/core/model/agents.js";
@@ -46,7 +47,6 @@ describe("machine header", () => {
 
 describe("sub-agent lines", () => {
   it("sub-agent rows sit back to back, so the lines from one to the next don't break", async () => {
-    const { StyleSheet } = require("react-native");
     const family = { seq: 1, terminals: {
       t1: { address: "t1", created_ms: 1, state: "live", status: { app: "claude-code", state: "working" }, title: "Lead", cwd: "/w" },
       t2: { address: "t2", created_ms: 2, state: "live", parent: "t1", status: { app: "claude-code", state: "working" }, title: "One", cwd: "/w" },

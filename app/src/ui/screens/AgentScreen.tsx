@@ -121,7 +121,12 @@ export function AgentScreen() {
       <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
     </View>
   );
-  const hexNow = () => dictate().then((said) => { if (said) onText(withSaid(textRef.current, said)); }).catch((e) => setError((e as Error).message));
+  const hexNow = () => dictate().then((said) => {
+    if (!said) return;
+    const next = withSaid(textRef.current, said);
+    onText(next);
+    if (useSettings.getState().voiceAfter === "send") void submit(next); // Settings › Voice input (Hex is in front meanwhile: nothing here changes)
+  }).catch((e) => setError((e as Error).message));
   // a dictation that failed: its line, and what fixes it (the permission, the model)
   const voiceFailed = (line: string, code?: VoiceErrorCode) => {
     setError(line);

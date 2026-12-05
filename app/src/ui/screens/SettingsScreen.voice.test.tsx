@@ -17,10 +17,10 @@ describe("Settings › Voice input", () => {
   const model = (o: object) => ({ status: "absent", percent: 0, problem: null, bytes: 0, size, ...o });
   afterEach(() => HarnsVoice.modelState.mockReturnValue(model({})));
 
-  it("send when you stop talking: off by default, a tap turns it on", async () => {
+  it("send as soon as it's written: off by default, a tap turns it on", async () => {
     const v = await render(<SettingsScreen />);
     expect(useSettings.getState().voiceAfter).toBe("box");
-    await press(v, "Send when you stop talking");
+    await press(v, "Send as soon as it's written");
     expect(useSettings.getState().voiceAfter).toBe("send");
   });
 
