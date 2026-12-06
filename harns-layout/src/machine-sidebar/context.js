@@ -1,14 +1,11 @@
-import { exec, hc, home, machines, agents, terminals, shared, setShared } from 'herdr';
-import { readdir, readFile } from 'fs/promises';
+import { exec, hc, machines, agents, terminals, shared, setShared } from 'herdr';
 import { hostOf } from './turns.js';
-import { contextProbe } from './context-probe.js';
-import { newestSnapshots } from './snapshots.js';
 import { freshContext } from './context-use.js';
 import { sessionOf } from './sessions.js';
 
 /**
- * Reads the context of every machine's agents (or `only`'s) into shared `agents.context`: relay snapshots, and Codex
- * footers with `footers`.
+ * Reads the context of every machine's agents (or `only`'s) into shared `agents.context`: what agent-chat read from each
+ * session's log (shared `herdr-chat.context`, by address), and Codex footers with `footers`.
  */
 export function refreshContext(view, cx, only, { footers = true } = {}) {
   view.contextPending ??= new Set();
@@ -34,13 +31,9 @@ export function refreshContext(view, cx, only, { footers = true } = {}) {
     view.contextPending.add(key);
     cx.spawn(async cx => {
       try {
-        let values = {};
-        if (host === null) values = await readLocal();
-        else {
-          let result = await exec('python3', ['-c', contextProbe], { on: host });
-          if (result.code !== 0) result = await exec('python', ['-c', contextProbe], { on: host });
-          values = result.code === 0 ? JSON.parse(result.stdout) : {};
-        }
+        const values = {};
+        for (const [address, value] of Object.entries(shared('herdr-chat.context') ?? {}))
+          if (hostOf(address) === host) values[address.split('/').at(-1)] = value;
         const codex = agents().filter(a => a.app === 'codex' && hostOf(a.address) === host);
         if (view.footersDue.delete(key)) {
           const fromLogs = await codexLogContext(host, codex);
@@ -108,12 +101,3 @@ export async function codexFooter(address) {
   } catch { return null; }
 }
 
-/** This computer's snapshots, read from their folder without starting a process. */
-export async function readLocal() {
-  const sep = home().includes('\\') ? '\\' : '/';
-  const dir = [home(), '.config', 'harness', 'context'].join(sep);
-  let names;
-  try { names = await readdir(dir); } catch { return {}; }
-  const texts = await Promise.all(names.filter(n => n.endsWith('.json')).map(n => readFile(dir + sep + n, 'utf8').catch(() => '')));
-  return newestSnapshots(texts);
-}

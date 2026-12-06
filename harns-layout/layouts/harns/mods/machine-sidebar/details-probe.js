@@ -1,6 +1,8 @@
-// A machine's details (system, uptime, board, CPU model, cores, temperature, memory, load, disks, NVIDIA GPUs) as one
-// probe per platform and one normalized shape. Shared by the desktop's machine card (harns-layout shared/details.js)
-// and the app's (app/src/services/machine-details.ts); pure, no I/O.
+/**
+ * A machine's details (system, uptime, board, CPU model, cores, temperature, memory, load, disks, NVIDIA GPUs) as one
+ * probe per platform and one normalized shape. Shared by the desktop's machine card (harns-layout shared/details.js)
+ * and the app's (app/src/services/machine-details.ts); pure, no I/O.
+ */
 
 export const NVIDIA = ['nvidia-smi', '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit', '--format=csv,noheader,nounits'];
 

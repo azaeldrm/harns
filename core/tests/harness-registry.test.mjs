@@ -1,5 +1,7 @@
-// A harness is an adapter in model/harnesses plus an entry in each list that names them all. The app's lists are checked
-// by its types; these are the ones types don't reach.
+/**
+ * A harness is an adapter in model/harnesses plus an entry in each list that names them all. The app's lists are checked
+ * by its types; these are the ones types don't reach.
+ */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";

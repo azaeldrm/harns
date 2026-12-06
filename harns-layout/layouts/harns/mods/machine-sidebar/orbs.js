@@ -70,29 +70,56 @@ class Clip extends View {
 }
 
 /**
- * A fixed set of orb views a view makes in its `init` (views can't be made while rendering) and hands out as it
- * renders: `begin()` at the top of a render, then `orb(state, size)` for each place that wants an orb, which answers
- * one of the pool's views to mount there, or null once all are handed out (or for a clip there's no sheet of), in a
- * box held to the orb's size, so the sheet sliding behind it never widens what holds it (Home centres its orb). The
- * sheets exist for the states harns shows: each working state, listening and breathing at 20.
+ * A set of orb views a view makes in its `init` (views can't be made while rendering) and hands out as it renders:
+ * `begin()` at the top of a render, then `orb(state, size)` for each place that wants an orb, which answers one of the
+ * pool's views to mount there, or null once all are handed out (or for a clip there's no sheet of), in a box held to
+ * the orb's size, so the sheet sliding behind it never widens what holds it (Home centres its orb). The sheets exist
+ * for the states harns shows: each working state, listening and breathing at 20.
+ *
+ * A render that asks for more orbs than the pool has sets `short`, which stays set until `grow(cx)` (outside a render:
+ * a timer) makes views for all the last render asked, so every agent gets its orb from the next render on, however
+ * many there are.
  */
 export class OrbPool {
   constructor(cx, mod, count) {
     this.mod = mod;
-    this.wants = Array(count).fill(null);
+    this.wants = [];
+    this.views = [];
     this.used = 0;
-    this.views = Array.from({ length: count }, (_, slot) => cx.new(Clip, { pool: this, slot }));
+    this.asked = 0;
+    this.short = false;
+    this.add(cx, count);
+  }
+
+  /** Makes views until the pool holds `count`. */
+  add(cx, count) {
+    while (this.views.length < count) {
+      this.wants.push(null);
+      this.views.push(cx.new(Clip, { pool: this, slot: this.views.length }));
+    }
   }
 
   begin() {
     this.wants.fill(null);
     this.used = 0;
+    this.asked = 0;
     return this;
+  }
+
+  /** Makes views for every orb the last render asked for; true when it made any, for the caller to render again. */
+  grow(cx) {
+    if (!this.short) return false;
+    this.short = false;
+    const before = this.views.length;
+    this.add(cx, this.asked);
+    return this.views.length > before;
   }
 
   orb(state, size = 20) {
     const clip = ORB_CLIPS[`${state}-${size}`];
-    if (!clip || this.used >= this.views.length) return null;
+    if (!clip) return null;
+    this.asked++;
+    if (this.used >= this.views.length) { this.short = true; return null; }
     this.wants[this.used] = { clip, size, src: `mods/${this.mod}/orbs/${state}-${size}` };
     return div().size(size).min_w(size).max_w(size).flex_none().overflow_hidden().child(this.views[this.used++]);
   }

@@ -29,7 +29,7 @@ export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; h
 export const READER_PROGRAM = readerProgram(compressedReader(READER_ZLIB_B64));
 
 /** The reader's arguments for `t`, from where its session was last read. */
-export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string; screen?: string }): string[] {
+export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string; screen?: string; brief?: boolean }): string[] {
   const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, remote: true };
   return readerArgs(term, { ...at, peers: t.peers });
 }

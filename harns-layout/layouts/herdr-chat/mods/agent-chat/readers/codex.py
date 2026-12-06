@@ -119,6 +119,16 @@ def codex_runs_with(lines):
                 meta["context"] = int(last.get("input_tokens") or 0)
                 if info.get("model_context_window"): meta["window"] = int(info["model_context_window"])
         if "model" in meta and "context" in meta: break
+    if "model" not in meta:
+        for line in reversed(lines):
+            if '"thread_settings_applied"' not in line: continue
+            s = (((loads(line) or {}).get("payload") or {}).get("thread_settings")) or {}
+            if not s.get("model"): continue
+            mode = s.get("collaboration_mode") or {}
+            meta["model"] = s["model"]
+            meta["effort"] = (mode.get("settings") or {}).get("reasoning_effort") or codex_config().get("effort")
+            meta["mode"] = mode.get("mode") or "default"
+            break
     if state["fresh"]:
         root = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
         try:
@@ -127,6 +137,19 @@ def codex_runs_with(lines):
                                "efforts": [l.get("effort") for l in m.get("supported_reasoning_levels") or [] if l.get("effort")]}
                               for m in cache.get("models") or [] if m.get("visibility") == "list" and m.get("slug")]
         except (OSError, ValueError, AttributeError): pass
+
+def codex_config():
+    """What a new Codex session starts with by its config.toml's top-level keys: the model and its reasoning effort."""
+    root = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+    found = {}
+    try:
+        with open(os.path.join(root, "config.toml"), encoding="utf-8-sig") as f:
+            for line in f:
+                if line.lstrip().startswith("["): break
+                m = re.match(r'\s*(model|model_reasoning_effort)\s*=\s*"([^"]*)"', line)
+                if m: found[m.group(1)] = m.group(2)
+    except OSError: pass
+    return {"model": found.get("model"), "effort": found.get("model_reasoning_effort")}
 
 def parse_codex(path):
     lines = read_tail(path)
@@ -194,3 +217,4 @@ def codex_listed_skills(path):
 SKILL_LOGS["codex"] = codex_listed_skills
 
 READERS["codex"] = (find_codex, parse_codex)
+STARTS["codex"] = codex_config

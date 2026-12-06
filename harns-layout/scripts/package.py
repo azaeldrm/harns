@@ -2,17 +2,15 @@
 art they need copied in. src/ is the only place to edit; a listing's mods/ is generated (and committed, since herdr.dev
 and an agent installing a listing read it from the repository).
 
+What the layout shares with the Android app lives in the monorepo's core/ (CORE, ../core): pure model code, probes, the
+session readers, the icon set and the orb engine. A mod still gets each file it imports or names, as from src/shared:
+an imported shared file comes from the first of SHARED_DIRS that has it (`./hash.js` → the first folder with hash.js);
+the vendored engines kept in core/ by the name a mod imports them under (`./vendor/<name>/`) are CORE_VENDOR; and the
+files that live in core/ but ship inside a mod's own folder are MOD_CORE, as (core path, path in the mod).
+
     python scripts/package.py           write them
     python scripts/package.py --check   fail if any is stale (npm test runs this)
-
-What the layout shares with the Android app lives in the monorepo's core/ (../core): pure model code, probes, the session
-readers, the icon set and the orb engine. A mod gets each file it imports or names, as from src/shared:
-
-    SHARED_DIRS   where an imported shared file can come from, in order (`./hash.js`: the first folder that has hash.js)
-    CORE_VENDOR   vendored engines kept in core/, by the name a mod imports them under (`./vendor/<name>/`)
-    MOD_CORE      files in core/ that ship inside a mod's own folder: (core path, path in the mod)
 """
-import json
 import re
 import shutil
 import sys
@@ -28,7 +26,6 @@ CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
 MOD_CORE = {
     'agent-chat': [('readers', 'readers'), ('model/chat', 'model'), ('model/harnesses', 'harnesses')],
     'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),
-                        ('model/sidebar/snapshots.js', 'snapshots.js'),
                         ('scripts/past_sessions.py', 'past_sessions.py')],
 }
 
@@ -167,8 +164,6 @@ def build_mod(name, dest):
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):
             shutil.copy2(CORE / 'icons' / 'app' / icon, dest / 'stats' / icon)
-        probe = (REPO / 'scripts' / 'context-relay.py').read_text(encoding='utf-8')
-        write(dest / 'context-probe.js', 'export const contextProbe = ' + json.dumps(probe) + ';\n')
 
 
 def build(into):

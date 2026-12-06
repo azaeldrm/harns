@@ -67,12 +67,11 @@ check("no Hermes home here: says so", [f for t, f in read(tempfile.mkdtemp(), 99
 
 first = dict((t, f) for t, f in out if t in ("OFFSET", "HINT"))
 def again(off, hint, known=db + "#new"):
-    """A read after the first, going on from where the last ended (OFFSET, HINT), as the log readers do (read_tail)."""
     return run(home, "--created", str(990 * 1000), "--known", known, "--offset", off, "--hint", hint)
 def said(o): return [(t, f[-1]) for t, f in o if t in ("M", "C", "O", "R")]
 def field(o, tag): return next((f[0] for t, f in o if t == tag), None)
 quiet = again(first["OFFSET"][0], first["HINT"][0])
-check("nothing new since the last read: no messages and no starting over", (said(quiet), [t for t, f in quiet if t == "RESET"]), ([], []))
+check("a read after the first goes on from where the last ended (OFFSET, HINT): nothing new, no messages, no starting over", (said(quiet), [t for t, f in quiet if t == "RESET"]), ([], []))
 con = sqlite3.connect(db)
 con.execute("insert into messages (session_id, role, content, timestamp) values ('new', 'user', 'and the memory?', 1050)")
 con.execute("insert into messages (session_id, role, content, timestamp) values ('new', 'assistant', 'Memory is fine.', 1051)")

@@ -1,6 +1,5 @@
 import subprocess, time, zlib
 
-# Sources of terminal sessions (CLI, TUI); the gateway's (telegram, …) are other conversations.
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
 HERMES_CACHE = os.path.join(HOME, ".cache", "harns", "hermes-homes.json")
 
@@ -93,8 +92,10 @@ def hermes_texts(con, sid, count=3):
     return [split_hc(str(c))[1] for (c,) in rows if c and str(c).strip()][:count]
 
 def find_hermes():
-    """This terminal's session: one written since it started (any home); a known one kept while newest or beside peers;
-    else the one the screen shows."""
+    """This terminal's session: one written since it started (any home) from a terminal (HERMES_TERMINAL_SOURCES: CLI,
+    TUI; the gateway's, telegram and the like, are other conversations); a known one kept while newest or beside peers
+    (alone, a newer session is this Hermes's /new; with other Hermes terminals here it's likelier theirs, so the known
+    one is kept); else the one the screen shows."""
     since = A.created / 1000 - 10 if A.created else 0
     marks = ",".join("?" * len(HERMES_TERMINAL_SOURCES))
     found = []
@@ -110,7 +111,6 @@ def find_hermes():
         return None
     found.sort(key=lambda r: r[0], reverse=True)
     paths = [db + "#" + sid for _, db, sid, _ in found]
-    # Alone, a newer session is this Hermes's /new; with other Hermes terminals here it's likelier theirs, so keep it.
     if A.known and (A.known == paths[0] or (A.peers and A.known in paths)): return A.known
     cons = {db + "#" + sid: con for _, db, sid, con in found}
     path = pick_session(list(cons), lambda p: hermes_texts(cons[p], p.split("#", 1)[1]))
@@ -136,12 +136,12 @@ def hermes_marks(con, sid, a, b):
     return [marks.get(upto, "%d.%08x" % (n, crc)) for upto in (a, b)]
 
 def parse_hermes(path):
-    """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over."""
+    """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot: a row
+    Hermes adds meanwhile waits for the next read rather than being given twice."""
     db, sid = path.split("#", 1)
     con = hermes_open(db)
     if con is None: return
     hermes_runs_with(con, sid)
-    # one snapshot: a row Hermes adds meanwhile waits for the next read, not given twice
     con.execute("begin")
     newest = con.execute("select coalesce(max(id), 0) from messages where " + HERMES_ROWS, (sid,)).fetchone()[0]
     after = read_rows(path, newest, lambda a, b: hermes_marks(con, sid, a, b))
@@ -163,4 +163,17 @@ def parse_hermes(path):
             add_tick(at)
             set_output(str(call_id or ""), hermes_output(content))
 
+def hermes_start():
+    """The model a new Hermes session starts with: model.default in its home's config.yaml (any home, a container's
+    included), there before the session's first message reaches state.db."""
+    for home in hermes_homes():
+        try:
+            with open(os.path.join(home, "config.yaml"), encoding="utf-8") as f: text = f.read()
+        except OSError: continue
+        block = re.search(r"(?m)^model:[ \t]*\n((?:[ \t]+.*(?:\n|$))*)", text)
+        found = block and re.search(r"(?m)^[ \t]+default:[ \t]*['\"]?([^'\"\n#]+?)['\"]?[ \t]*$", block.group(1))
+        if found: return {"model": found.group(1).strip()}
+    return {}
+
 READERS["hermes"] = (find_hermes, parse_hermes)
+STARTS["hermes"] = hermes_start

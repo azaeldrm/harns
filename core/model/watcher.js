@@ -22,7 +22,6 @@ export function watcherStep(s, i) {
     if (i.busy > 0 && !s.stoppedByUser) return { running: true, startedAt: i.now, idleSince: null, stoppedByUser: false };
     return s;
   }
-  // the cap holds until the person next opens the app (like Stop): a busy agent right after must not start a fresh watch
   if (i.now - s.startedAt >= i.maxMs) return { ...WATCHER_IDLE, stoppedByUser: true, reason: "max" };
   const idleSince = i.busy > 0 ? null : s.idleSince ?? i.now;
   if (idleSince != null && i.now - idleSince >= i.idleStopMs) return { ...WATCHER_IDLE, reason: "idle" };
