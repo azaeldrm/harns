@@ -17,6 +17,17 @@ test("a card's title drops the agent's own prefix; plain terminals show their pr
   assert.deepEqual([shell.title, shell.folder, shell.state], ["lazygit", "docker", "shell"]);
 });
 
+test("a main agy session is named by the title it logged; a sub-agent by its terminal's name; a given name and a terminal title come first", () => {
+  const agy = { address: "t9", status: { app: "antigravity", state: "idle" }, name: "tbx-root", cwd: "/srv/code/tab-extreme-linux" };
+  assert.equal(agentView(agy).title, "tbx-root");
+  assert.equal(agentView({ ...agy, loggedTitle: "Tab Extreme Linux Orchestration Plan" }).title, "Tab Extreme Linux Orchestration Plan");
+  assert.equal(agentView({ ...agy, parent: "t1", name: "tbx-source-neon", loggedTitle: "Source survey" }).title, "tbx-source-neon");
+  assert.equal(agentView({ ...agy, parent: "t1", name: undefined, loggedTitle: "Source survey" }).title, "Source survey");
+  assert.equal(agentView({ ...agy, loggedTitle: "Logged", labels: { "harns.title": "Mine" } }).title, "Mine");
+  const cc = { address: "t3", status: { app: "claude-code", state: "idle" }, title: "Claude Code - Visual Revamp", cwd: "/srv/code/harns", name: "vr" };
+  assert.equal(agentView({ ...cc, loggedTitle: "Older logged title" }).title, "Visual Revamp");
+});
+
 test("rows: agents (pinned first) with their sub-agents' lead marks, then plain terminals (the fixture's plain bash, t5)", () => {
   const fx = JSON.parse(readFileSync(new URL("./fixtures/events.json", import.meta.url), "utf8"));
   const s = fx.events.slice(0, 2).reduce(applyEvent, fromSnapshot(fx.snapshot));
