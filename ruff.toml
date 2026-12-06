@@ -1,0 +1,20 @@
+# Rules that find bugs; no formatter and no style rules. Run through `npm run lint:python`, which pins the version.
+required-version = "==0.17.6"
+# The oldest Python the readers and probes meet on a machine: newer syntax is an error.
+target-version = "py39"
+extend-include = ["dev/test-sshd/fake/claude"]
+extend-exclude = [
+  # built from harns-layout/src and core by harns-layout/scripts/package.py
+  "harns-layout/layouts/*/mods",
+  "harns-layout/mods/*/mods",
+  # one program in ten files: scripts/lint-python.mjs checks them joined, as they run
+  "core/readers",
+]
+
+[lint]
+select = ["F", "E9", "B", "PLE", "PLW"]
+ignore = [
+  "PLW0603", # `global`: the readers are one script with module state
+  "PLW1510", # subprocess.run without check=: callers read the return code
+  "PLW2901", # reassigning a loop variable, on purpose (`line = line.strip()`)
+]
