@@ -1,13 +1,13 @@
 Q =r'"((?:[^"\\]|\\.)*)"'
 
-def unquote(s):
+def codex_unquote(s):
     try: return json.loads('"' + s + '"')
     except ValueError: return s
 
 def codex_call(tool, src, whole):
     if tool == "exec_command":
         m = re.search(r'"?cmd"?\s*:\s*' + Q, src)
-        return {"k": "shell", "d": short(unquote(m.group(1)), 400) if m else ""}
+        return {"k": "shell", "d": short(codex_unquote(m.group(1)), 400) if m else ""}
     if tool == "apply_patch":
         pat = r"\*\*\* (?:Add|Update|Delete) File: (.+?)(?=\\n|\r?\n|\"|`|$)"
         found = re.findall(pat, src) or re.findall(pat, whole)
@@ -18,10 +18,10 @@ def codex_call(tool, src, whole):
         return {"k": "edit", "d": ", ".join(files), "n": max(1, len(files))}
     if tool == "view_image":
         m = re.search(r'"?path"?\s*:\s*' + Q, src)
-        return {"k": "image", "d": leaf(unquote(m.group(1))) if m else ""}
+        return {"k": "image", "d": leaf(codex_unquote(m.group(1))) if m else ""}
     if tool == "web__run":
         m = re.search(r'"?q(?:uery)?"?\s*:\s*' + Q, src)
-        return {"k": "web", "d": short(unquote(m.group(1)), 160) if m else ""}
+        return {"k": "web", "d": short(codex_unquote(m.group(1)), 160) if m else ""}
     return {"k": "other", "d": tool}
 
 def codex_output(payload):
@@ -29,7 +29,7 @@ def codex_output(payload):
     text = re.sub(r"^Script completed\s*\r?\nWall time[^\n]*\n(Output:\s*\n)?", "", text)
     text = re.sub(r"^Wall time:[^\n]*\n", "", text)
     if text.lstrip().startswith("{") and re.search(r'"(chunk_id|output)":', text):
-        outs = [unquote(m) for m in re.findall(r'"output":"((?:[^"\\]|\\.)*)"', text)]
+        outs = [codex_unquote(m) for m in re.findall(r'"output":"((?:[^"\\]|\\.)*)"', text)]
         text = "\n".join(o for o in outs if o.strip())
     return "" if text.strip() == "{}" else text
 
