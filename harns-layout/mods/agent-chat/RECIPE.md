@@ -48,7 +48,9 @@ The chat and the terminal share the stack's place in your layout.
   - messages queued with Alt+Enter above the reply box, one line each with × to drop it;
   - a reply box that grows to four lines, with a round send button in the theme's accent (a Stop
     button while the agent works); under it, the model (a menu to switch it), effort, mode and
-    context used, or a line naming the terminal it sends to until those are known;
+    context used: from the log, or before the first message from what the agent's screen shows
+    (`screenMeta`), so a new chat looks like an ongoing one less what isn't known yet; a line naming
+    the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.
 - **Empty chat:** herdr's logo with "Opening this … conversation…", "Waiting for this …
   conversation to start." or "No messages in this session yet." With the block's `backdrop` prop, a dimmed

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import claudeCode from "../model/harnesses/claude-code.js";
 import antigravity from "../model/harnesses/antigravity.js";
-import { modeKey, screenValue, sessionLine } from "../model/chat/session-line.js";
+import codex from "../model/harnesses/codex.js";
+import pi from "../model/harnesses/pi.js";
+import hermes from "../model/harnesses/hermes.js";
+import { modeKey, screenMeta, screenValue, sessionLine } from "../model/chat/session-line.js";
 
 const meta = { model: "claude-opus-5-5", effort: "high", mode: "acceptEdits", usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 0 } };
 
@@ -34,6 +37,42 @@ test("reading a value off the screen, and a mode's key from its name", () => {
   assert.equal(modeKey({}, "Auto mode", "auto"), "auto");
 });
 
+test("before the log: the model, mode and effort the start screen shows, and nothing it doesn't", () => {
+  const start = [
+    " ▐▛███▛█   Claude Code v2.1.334",
+    "▝▜██████▀  Opus 5.5 · Claude Max",
+    " ▝▝   ▝▝   ~\\Programming\\harns",
+    "─".repeat(40),
+    "❯ Try \"edit <filepath> to…\"",
+    "─".repeat(40),
+    "  ⏵⏵ auto mode on (shift+tab to cycle)",
+  ].join("\n");
+  assert.deepEqual(screenMeta(claudeCode, start), { model: "claude-opus-5-5", mode: "auto" });
+  const line = sessionLine(screenMeta(claudeCode, start), claudeCode);
+  assert.deepEqual([line.model.text, line.mode.text, line.effort, line.context], ["Opus 5.5", "Auto mode", null, null]);
+  assert.ok(line.model.choices.length > 1, "the model can be switched before the first message");
+  assert.deepEqual(screenMeta(claudeCode, "Claude Code v2.1.334\nloading…"), {}, "a screen still starting gives nothing");
+  assert.deepEqual(screenMeta(claudeCode, "Sonnet 5.55 and NotOpus 5.5"), {}, "a model's name only as a whole word");
+  assert.deepEqual(screenMeta({ switching: { screenMode: { pattern: "(Plan mode)", none: "Default mode" } } }, "nothing"), {},
+    "a pattern's none isn't taken before the log");
+  const agy = `>\n${"─".repeat(40)}\n? for shortcuts${" ".repeat(40)}plan · Gemini 4 Hydrogen · high`;
+  assert.deepEqual(screenMeta(antigravity, agy), { model: "gemini-4-hydrogen", mode: "plan", effort: "high" });
+});
+
+test("before the log, harnesses without a model list: what Codex, Pi and Hermes show, as they write it", () => {
+  const codexStart = [">_ OpenAI Codex (v0.174.0)", "   ~\\Programming\\harns", "", "› Ask Codex to do anything", "",
+    "  GPT-6.1-Sol low · ~\\Programming\\harns", "  ← for agents · ? for shortcuts"].join("\n");
+  assert.deepEqual(screenMeta(codex, codexStart), { model: "GPT-6.1-Sol", effort: "low" });
+  assert.deepEqual(screenMeta(codex, "  GPT-6.1-Sol · ~/srv"), { model: "GPT-6.1-Sol" }, "a model with no effort shown");
+  const piStart = [" Packages:", " - pi-web-access", "─".repeat(40),
+    " π Maya-XS (local) •  high •  harns-cap                     0/1M (0.0%) ─────", "─".repeat(40), " >", "─".repeat(40)].join("\n");
+  assert.deepEqual(screenMeta(pi, piStart), { model: "Maya-XS", effort: "high" });
+  assert.equal(screenValue(pi.switching.screenEffort, "Thinking level: medium"), "medium", "Shift+Tab's message still reads");
+  const hermesBar = "❯ \n" + "─".repeat(40) + "\n ☤ Maya-XS · ~361K/1M · [███░░░░░░░] ~34% · ◎ 96.7% · ~/workspace      / commands";
+  assert.deepEqual(screenMeta(hermes, hermesBar), { model: "Maya-XS" });
+  assert.equal(sessionLine(screenMeta(codex, codexStart), codex).model.text, "GPT-6.1-Sol", "shown as the screen writes it");
+});
+
 test("Antigravity: its footer names the mode (none in default) and the effort; its model id carries the effort", () => {
   const foot = (left) => `>\n${"─".repeat(40)}\n? for shortcuts${" ".repeat(60)}${left}Gemini 4 Hydrogen · high`;
   const { screenMode, screenEffort } = antigravity.switching;
@@ -42,6 +81,9 @@ test("Antigravity: its footer names the mode (none in default) and the effort; i
   assert.equal(screenValue(screenMode, foot("accept-edits · ")), "Accept edits");
   assert.equal(screenValue(screenMode, foot(""), true), "Default");
   assert.equal(screenValue(screenEffort, foot("auto · ")), "high");
+  assert.equal(screenValue(screenEffort, foot("")), "high", "in default mode too, where the footer names no mode");
+  assert.deepEqual(screenMeta(antigravity, foot("")), { model: "gemini-4-hydrogen", effort: "high" });
+  assert.equal(screenValue(screenEffort, "a line ending · high\nmore below"), "high", "the effort ends its line");
   const line = sessionLine({ model: "gemini-4-hydrogen-medium", effort: "medium", context: 13481 }, antigravity);
   assert.equal(line.model.text, "Gemini 4 Hydrogen");
   assert.equal(line.model.choices[0].on, true);

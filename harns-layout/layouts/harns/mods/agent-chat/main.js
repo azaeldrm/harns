@@ -6,7 +6,7 @@ import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, cha
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
-import { screenValue, sessionLine } from "./model/session-line.js";
+import { screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
@@ -48,6 +48,9 @@ const BACKDROP_SCENE = "herdr-chat.backdrop", BACKDROP_DIM = 0.3, BACKDROP_CHAT_
 const BUTTON_ROOM = 150;
 
 const SPARK = ["·", "✢", "✶", "✻", "✽", "✻", "✶", "✢"];
+
+/** How often a conversation that hasn't started has its screen read for the line under the box (meta), in ms. */
+const START_READ = 3000;
 
 /** The tab shown now, the active space's active tab, or null with no space open. */
 const shownTab = () => spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id ?? null;
@@ -190,6 +193,30 @@ export default class HerdrChat extends View {
   /** Whether the agent's conversation hasn't started: no log yet, rather than loading or failing. */
   fresh(active) {
     return Boolean(active) && !this.reader.session.path && !this.reader.readError && /hasn't written|Waiting for this/.test(this.note || "");
+  }
+
+  /**
+   * What the line under the box is drawn from: the log's meta, or before the conversation has a log, what its screen
+   * shows (screenMeta: the model, mode and effort the harness prints at start), so the chat looks the same before the
+   * first message as after it, less what isn't known yet. The screen is read at most every START_READ ms while the
+   * conversation is fresh; the log takes over once it's written.
+   */
+  meta(active, cx) {
+    const meta = this.reader.session.meta;
+    if (!this.fresh(active)) return meta;
+    if (cx && !this.startReading && Date.now() - (this.startReadAt ?? 0) >= START_READ) {
+      const key = this.key;
+      this.startReading = true;
+      this.startReadAt = Date.now();
+      cx.timer.after(0, cx => cx.spawn(async cx => {
+        try {
+          const seen = screenMeta(active.harness, (await readScreen(active, 0)) ?? "");
+          const before = this.startSeen?.key === key ? JSON.stringify(this.startSeen.meta) : null;
+          if (this.key === key && JSON.stringify(seen) !== before) { this.startSeen = { key, meta: seen }; cx.notify(); }
+        } finally { this.startReading = false; }
+      }));
+    }
+    return this.startSeen?.key === this.key ? { ...meta, ...this.startSeen.meta } : meta;
   }
 
   /** The empty chat for a conversation that hasn't started: the agent's logo and an invitation to write. */
@@ -506,9 +533,10 @@ export default class HerdrChat extends View {
    * models to switch to.
    */
   modelChip(t, active) {
-    const look = active ? runsWith(this.reader.session.meta, active.harness) : null;
+    const meta = this.meta(active);
+    const look = active ? runsWith(meta, active.harness) : null;
     if (!look?.model) return null;
-    const { model } = sessionLine(this.reader.session.meta, active.harness, this.seen());
+    const { model } = sessionLine(meta, active.harness, this.seen());
     const canSwitch = model.choices.length > 0;
     const chip = h_flex().id("model-chip").h(22).px(6).gap(5).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.foreground)
       .tooltip(look.model.id)
@@ -528,12 +556,13 @@ export default class HerdrChat extends View {
    * the sidebar's does.
    */
   sessionLine(t, active, chip = null) {
-    const look = active ? runsWith(this.reader.session.meta, active.harness) : null;
+    const meta = this.meta(active);
+    const look = active ? runsWith(meta, active.harness) : null;
     if (!look || (!chip && !look.effort && !look.mode && !look.context)) return null;
     const item = (id, glyph, text, tip) => h_flex().id(id).h(22).px(6).gap(5).items_center().rounded(6).text_size(11.5).text_color(t.muted)
       .tooltip(tip).child(icon(glyph, 12, t.dim)).child(text);
     const sw = active.harness?.switching ?? {};
-    const line = sessionLine(this.reader.session.meta, active.harness, this.seen());
+    const line = sessionLine(meta, active.harness, this.seen());
     const switchEffort = Boolean(line.effort?.choices.length);
     const clickable = el => el.cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground));
     const effortText = this.seenOnScreen("effort", look.effort) ?? look.effort;
@@ -615,6 +644,7 @@ export default class HerdrChat extends View {
       canJump: !this.card.showing && active?.status !== "blocked",
     });
     const status = this.status(t, active);
+    this.meta(active, cx);
     const font = chatFont(shared(CHAT_FONT_KEY));
     return v_flex().id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
