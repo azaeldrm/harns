@@ -30,5 +30,5 @@ Work happens on homelab-compute; validation runs on an **Expo cloud Android emul
 - `HC_TEST_HOST=homelab-compute npm run test:integration` (real hc and the test container)
 - Cloud flows: `scripts/cloud-validate.sh smoke` (see `e2e/ALL`)
 
-Debug-only code (`src/dev/`, the `dev/*` routes) sits behind `DEV_ENABLED`, a build-time constant, so release builds
-drop it.
+Debug-only code (`src/dev/`, the `dev/*` routes) sits behind `__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1"`,
+written out at each use, so release builds drop it (`scripts/release-bundle.mjs` at the root checks).

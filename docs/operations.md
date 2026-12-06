@@ -1,0 +1,53 @@
+# Operations
+
+What the code and the checks can't tell you about devices, builds and the desktop app. Read the part you need.
+
+## Android builds
+
+- Build locally and register the dev client with `npx eas-cli upload`: EAS's cloud builders run out of memory on Skia.
+- `app/android/` is generated: `npx expo prebuild -p android --clean --no-install` in `app/`, then write `sdk.dir` to
+  `android/local.properties`.
+- Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
+- Set `EXPO_PUBLIC_COMMIT=<sha>` for a release. Stop the Gradle daemon first and `--rerun`
+  `createBundleReleaseJsAndAssets`, or the old value is kept. Then run `app/scripts/release-check.sh`.
+
+## Tests that need a machine
+
+- `HC_TEST_HOST=<host> npm run test:integration` in `app/`: real hc.
+- `HARNS_TEST_SSHD=1 HC_TEST_HOST=<host> ./gradlew test` in `app/modules/harns-ssh/jvm`: real SSH, with `dev/test-sshd` up.
+- `./gradlew :harns-voice:testDebugUnitTest -PreactNativeArchitectures=arm64-v8a` in `app/android`, after a prebuild.
+- `hc send` from an agent wraps its text in an `<hc>` note, so a slash command doesn't run: use `hc keys`. `/effort` and
+  `/model` also change Claude Code's default for new sessions.
+
+## Voice (`app/modules/harns-voice`)
+
+- Needs `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`; the first build downloads transcribe.cpp.
+- After changing a `.patch` or the patch list, delete the module's `android/.cxx` and `android/build`, or the build
+  reports "Reversed patch".
+- Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
+  operations. `HarnsVoice.transcribeFile(path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
+
+## Cloud emulator
+
+- Sessions bill by the minute from a 20-hour budget (`.local/cloud-log.md`). Use one session for a round of checks and
+  stop it; JS changes load from Metro without a restart.
+- Build for it alone: `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`.
+- For a machine with an agent, start `dev/test-sshd`, copy `dev/test-sshd/fake/claude` to
+  `/home/harnstest/.local/bin/claude` in it and run it there with `hc run --bg`.
+- The developer menu opens over the app on first launch (Back closes it), and its floating button covers the chat's ⋯.
+- Find the empty composer by `id="composer-input"`. Double tap with one `press … --count 2 --interval-ms 400`. Give
+  `record start` an absolute path.
+
+## The herdr desktop app
+
+- Its API reference is `~/.config/herdr-app/AGENTS.md`. Load a mod once with `herdr-app check <mod folder>`.
+- `harns-layout/scripts/install.py` changes the live app.
+- `herdr-app shot` returns the last drawn frame, which is stale while the window is covered.
+- A dialog opens only once other overlays close; `herdr-app status` lists them.
+- Two animated elements with the same id in one view take each other's position: make ids unique to their owner.
+- An animated WebP starts over whenever its mod redraws. Use a sprite sheet stepped by the clock (`src/shared/orbs.js`),
+  one row per file; a large one shakes, so draw it live (`src/shared/live-orb.js`).
+- `fs.writeFile` saves binary data as an empty file: write base64 text and let the system decode it.
+- Sizes from `on_size_change` are zoomed pixels: convert them with `designPx`.
+- A reload starts views over: keep what the person made or chose in shared state (agent-chat's `Kept`).
+- Screenshots use the demo project (`scripts/demo.py`), never real sessions' folders and branches.
