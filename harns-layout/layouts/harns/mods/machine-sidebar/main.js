@@ -875,7 +875,8 @@ export default class Agents extends View {
 
   /**
    * The orb that stands in for an agent's bot in Monochrome (Tree): its own while it works, listening while it needs
-   * you, and breathing while it's idle or done. Null outside Monochrome, or once the pool is handed out.
+   * you, and breathing while it's idle or done. Null outside Monochrome, and for a render that finds the pool short
+   * (orbs.js), which grows it for the next.
    */
   orbFor(t, address, status) {
     if (!orbsOn(t) || !address) return null;
@@ -885,7 +886,7 @@ export default class Agents extends View {
   /**
    * An agent's status mark (compact: a ! for blocked, under a "Needs you" header); hovering any of them gives the
    * context window used. In Monochrome a working agent's mark is its orb and one that needs you leads with a listening
-   * orb, while the pool lasts (orbs.js); with `orbed` the bot already carries it, so the mark leaves it out.
+   * orb (orbs.js); with `orbed` the bot already carries it, so the mark leaves it out.
    */
   status(t, a, compact = false) {
     const context = a.address ? (shared('agents.context') ?? {})[a.address] : null;
@@ -1094,6 +1095,7 @@ export default class Agents extends View {
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     if (this.menu) return v_flex().size_full().bg(theme().background).px(24).pt(20).pb(16).child(this.menu.render());
     this.rememberFolders();
+    if (this.orbs.short) cx.timer.after(1, cx => { if (this.orbs.grow(cx)) cx.notify(); });
     this.orbs.begin();
     const home = atHome(layout);
     if (!spaces().length && !home) showHome(run, layout, setShared);
