@@ -11,7 +11,6 @@ files that live in core/ but ship inside a mod's own folder are MOD_CORE, as (co
     python scripts/package.py           write them
     python scripts/package.py --check   fail if any is stale (npm test runs this)
 """
-import json
 import re
 import shutil
 import sys

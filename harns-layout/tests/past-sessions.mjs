@@ -1,4 +1,4 @@
-import { pastSessions, pastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, keepListing, sinceFor, openKey, listProgram, PAST_PER_MACHINE } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
+import { pastSessions, pastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, keepListing, openKey, listProgram } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
 
 let failed = 0;
 const check = (name, got, want) => {

@@ -1,4 +1,4 @@
-import sqlite3, subprocess, time, zlib
+import subprocess, time, zlib
 
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
 HERMES_CACHE = os.path.join(HOME, ".cache", "harns", "hermes-homes.json")

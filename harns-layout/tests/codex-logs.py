@@ -20,7 +20,7 @@ def rollout(home, name, started, cwd, source, said, mtime):
     os.utime(path, (mtime, mtime))
     return str(path)
 
-def read(home, work, created, argv, known=None, screen=None, need=None):
+def read(home, work, created, argv, known=None, screen=None, need=None, rows=None):
     agent = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", *argv], cwd=work)
     try:
         args = [sys.executable, "-I", str(reader), "--app", "codex", "--pid", str(agent.pid), "--created", str(int(created * 1000)), "--cwd", work]
@@ -32,6 +32,7 @@ def read(home, work, created, argv, known=None, screen=None, need=None):
     path = next((urllib.parse.unquote(l[5:]) for l in out.splitlines() if l.startswith("PATH|")), "")
     said = [urllib.parse.unquote(l.split("|", 3)[3]) for l in out.splitlines() if l.startswith("M|")]
     if need is not None: need.append("NEED|screen" in out.splitlines())
+    if rows is not None: rows += [[urllib.parse.unquote(x) for x in l.split("|")] for l in out.splitlines()]
     return path, said
 
 failed = []
@@ -69,6 +70,19 @@ with tempfile.TemporaryDirectory() as home:
     check("resumed inside codex: a screen showing none of it keeps the launch log", path, launch)
     path, said = read(home, work, started, ["codex"], known=picked)
     check("resumed inside codex, remembered", path, picked)
+
+with tempfile.TemporaryDirectory() as home:
+    work = os.path.realpath(tempfile.mkdtemp(dir=home))
+    log = rollout(home, f"2026/11/11/rollout-calls-{ID}.jsonl", now - 60, work, "cli", "done", now - 10)
+    command = 'grep "100%25" a.txt\necho "é"'
+    calls = [{"type": "function_call", "name": "exec_command", "call_id": "c1", "arguments": json.dumps({"cmd": command})},
+             {"type": "function_call_output", "call_id": "c1", "output": json.dumps({"chunk_id": "1", "output": 'one\n"two" 5%20'}, separators=(",", ":"))}]
+    with open(log, "a") as f:
+        f.writelines(json.dumps({"type": "response_item", "payload": p}, separators=(",", ":")) + "\n" for p in calls)
+    rows = []
+    read(home, work, now - 60, ["codex", "resume", ID], rows=rows)
+    check("a command's JSON escapes are read, its % signs kept", [json.loads(r[2])["d"] for r in rows if r[0] == "C"], [" ".join(command.split())])
+    check("so are its output's", [r[2] for r in rows if r[0] == "O"], ['one\n"two" 5%20'])
 
 if failed: sys.exit("FAIL\n  " + "\n  ".join(failed))
 print("PASS Codex logs: resumed sessions (also from inside Codex), their parts, and never the approval reviewer's")

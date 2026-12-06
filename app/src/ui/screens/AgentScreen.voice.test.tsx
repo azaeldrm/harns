@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { useAttachments } from "@/stores/attachments";
 import { useMachines, useTerminals } from "@/stores";
 import { hexForNow } from "@/services/voice";
@@ -29,8 +29,8 @@ describe("dictating in the chat", () => {
     hexForNow(false);
   });
   // a chat with an empty box (an earlier test's draft cleared), where the mic sits in send's place
-  const open = async () => { const v = await render(<AgentScreen />); await act(async () => { fireEvent.changeText(v.getByLabelText("Message"), ""); }); return v; };
-  const tap = async (v: any, label: string) => act(async () => { fireEvent.press(v.getByLabelText(label)); });
+  const open = async () => { const v = await render(<AgentScreen />); await fireEvent.changeText(v.getByLabelText("Message"), ""); return v; };
+  const tap = async (v: any, label: string) => fireEvent.press(v.getByLabelText(label));
 
   it("the model not downloaded: the line offers the download, or Hex meanwhile", async () => {
     HarnsVoice.listen.mockResolvedValueOnce("restart immich");

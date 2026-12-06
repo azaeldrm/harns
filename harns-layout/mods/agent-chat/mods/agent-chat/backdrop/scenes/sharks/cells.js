@@ -81,7 +81,7 @@ export class SharkCells {
     if (!this.cols) return;
     const t = world.time;
     this.consumeEvents(world);
-    this.rasterizeSharks(world.sharks, t);
+    this.rasterizeSharks(world.sharks);
     this.depositWake(world);
     this.diffuse(dt);
     this.markFish(world);
@@ -247,7 +247,7 @@ export class SharkCells {
   }
 
   /** An undulating spine from the sim's, then every cell near it sampled against the shape. */
-  rasterizeSharks(sharks, t) {
+  rasterizeSharks(sharks) {
     const { sharkFlag, sharkShade, sharkKey, sharkDepth, sharkKind, spine, arc, cw, ch, cols, rows } = this;
     sharkFlag.fill(0);
     for (const sh of sharks) {

@@ -10,7 +10,7 @@ import { viewing } from "./viewing";
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
 const link = (machine: string, address: string) => `harns://agent/${encodeURIComponent(machine)}/${encodeURIComponent(address)}`;
-const firstLine = (s: unknown) => String(s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+const firstLine = (s: unknown) => (typeof s === "string" ? s : "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
 /**
  * The needs-you notification for a blocked agent (SPEC §5.6): "<title> needs you", the status message or the prompt's

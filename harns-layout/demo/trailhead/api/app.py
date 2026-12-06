@@ -1,5 +1,4 @@
 """The trailhead API: serves the trail list as JSON on http://localhost:8787/trails."""
-import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 

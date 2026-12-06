@@ -15,7 +15,7 @@ export default function Diagnostics() {
   const [needle, setNeedle] = useState("");
   const log = (s: string) => setLines((l) => [...l, s]);
   /** Runs `fn`, retrying twice when the machine was unreachable (the cloud emulator's tunnel drops a connection now and then). */
-  const run = (label: string, fn: () => Promise<string>) => async () => {
+  const run = (label: string, fn: () => Promise<string>) => () => void (async () => {
     for (let attempt = 1; ; attempt++) {
       try { log(`${label}: ${await fn()}`); return; } catch (e) {
         const code = (e as { code?: string }).code ?? "";
@@ -23,7 +23,7 @@ export default function Diagnostics() {
         log(`${label}: error ${code} ${(e as Error).message}`); return;
       }
     }
-  };
+  })();
 
   /** Runs `command` over a fresh link and returns what it printed. */
   const exec = async (name: string, user: string, command: string) => {
