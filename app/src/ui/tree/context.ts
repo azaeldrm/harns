@@ -8,11 +8,13 @@ import { READ, readerArgsFor } from "@/services/reading";
 import { execKept } from "@/services/remote-script";
 import { HARNESSES } from "@/services/send";
 import { useMachines, useTerminals } from "@/stores";
+import type { Logged } from "@/stores/terminals";
 
 /**
  * Each agent's context use, from its own session log as the desktop reads it: one brief read of every agent on a
  * machine (the bundled reader in core's batch, kept on the machine), the tokens its newest reply read of the model's
- * window (core's contextShares). Nothing extra needs installing on the machines. Each reading keeps when its terminal
+ * window (core's contextShares), and the title its harness keeps with the conversation (agy's, which sets no terminal
+ * title; core's agentView names the agent by it). Nothing extra needs installing on the machines. Each reading keeps when its terminal
  * started: an address used again doesn't show the last agent's.
  */
 export type Reading = { percent: number; createdMs: number };
@@ -86,15 +88,22 @@ async function readContext(machineId: string) {
       (await run(unsure.map((i, n) => targets[i].read({ screen: screens[n] })))).forEach((out, n) => { if (out != null) outs[unsure[n]] = out; });
     }
     const shares = contextShares(outs, targets), before = useContextStore.getState().byMachine[machineId] ?? {};
-    const next: Record<string, Reading> = {};
+    const next: Record<string, Reading> = {}, titlesBefore = useTerminals.getState().logged[machineId] ?? {}, titles: Record<string, Logged> = {};
     targets.forEach((t, i) => {
-      const out = outs[i], held = before[t.address];
-      if (out == null) { if (held?.createdMs === t.createdMs) next[t.address] = held; return; }
+      const out = outs[i], held = before[t.address], heldTitle = titlesBefore[t.address];
+      if (out == null) {
+        if (held?.createdMs === t.createdMs) next[t.address] = held;
+        if (heldTitle?.createdMs === t.createdMs) titles[t.address] = heldTitle;
+        return;
+      }
       const r = parseReader(out);
       if (r.path) known.set(keyOf(machineId, t), { path: r.path, hint: r.hint ?? "" });
       if (shares[t.address] != null) next[t.address] = { percent: shares[t.address], createdMs: t.createdMs };
+      const logged = (r.meta as { title?: unknown } | null)?.title, title = typeof logged === "string" ? logged.trim() : "";
+      if (title) titles[t.address] = { title, createdMs: t.createdMs };
     });
     useContextStore.getState().set(machineId, next);
+    useTerminals.getState().setLogged(machineId, titles);
   } finally { reading.delete(machineId); }
 }
 

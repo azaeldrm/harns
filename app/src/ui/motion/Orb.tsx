@@ -42,16 +42,14 @@ function framesFor(state: OrbState, loop: OrbLoop, size: number): SkPicture[] {
 
 /**
  * A harns orb: the thinking-orbs engine's loop as vector dots (and lines), drawn with Skia. Frames are recorded once per
- * state and size; each frame the UI thread only picks the picture for the shared clock. Idle (breathing) orbs and
- * any orb with animations off show one frame and run no clock.
+ * state and size; each frame the UI thread only picks the picture for the shared clock. Idle and done agents breathe,
+ * as the desktop's do; an orb with animations off shows one frame and runs no clock.
  */
 export const Orb = memo(function Orb({ state, size = 22 }: { state: OrbState; size?: number }) {
   const animate = useMotion();
   const loop = useMemo(() => loopFor(state), [state]);
   const pictures = useMemo(() => framesFor(state, loop, size), [state, loop, size]);
-  // idle and done agents (breathing) hold still: a tree is mostly them, and each animating orb is a GPU surface redrawn
-  // while the list scrolls (measured on the S24: 90th-percentile frame 32 ms with every orb live, 20 ms with them still)
-  return animate && pictures.length > 1 && state !== "breathing"
+  return animate && pictures.length > 1
     ? <Live pictures={pictures} fps={loop.fps} size={size} state={state} />
     : <Canvas style={{ width: size, height: size }} accessibilityLabel={`orb ${state}`}><Picture picture={pictures[0]} /></Canvas>;
 });
