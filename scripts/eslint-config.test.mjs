@@ -1,10 +1,12 @@
 // The repository's own lint rules, run through the real config: blocks replace each other's options, so a rule can be
 // written and never apply. Each is broken here on purpose.
+// With CI=true typescript-eslint reads each file from disk once, so it would lint the real file instead of the code given here.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
+process.env.TSESTREE_SINGLE_RUN = "false";
 const eslint = new ESLint({ cwd: fileURLToPath(new URL("..", import.meta.url)) });
 const lint = async (filePath, code) => (await eslint.lintText(code, { filePath }))[0].messages;
 const rules = async (file, code) => [...new Set((await lint(file, code)).map((m) => m.ruleId))];
