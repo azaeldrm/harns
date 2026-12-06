@@ -15,11 +15,12 @@ spec.loader.exec_module(relay)
 
 
 class ContextRelayTests(unittest.TestCase):
-    def test_claude_statusline_captures_native_percent_and_nothing_else(self):
+    def test_claude_statusline_captures_percent_model_and_effort_and_nothing_else(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             (home / '.claude').mkdir()
-            data = {'session_id': 'session-one', 'context_window': {
+            data = {'session_id': 'session-one', 'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'},
+                    'effort': {'level': 'medium'}, 'transcript_path': '/logs/session-one.jsonl', 'context_window': {
                 'used_percentage': 42, 'context_window_size': 200000,
                 'current_usage': {'input_tokens': 4000, 'cache_read_input_tokens': 80000}},
                 'rate_limits': {'five_hour': {'used_percentage': 12}}}
@@ -28,7 +29,10 @@ class ContextRelayTests(unittest.TestCase):
                 runpy.run_path(str(Path(__file__).parents[1] / 'scripts/context-relay.py'), run_name='__main__')
             snapshot = json.loads((home / '.config/harness/context/t3.claude.json').read_text())
             self.assertEqual(snapshot['percent'], 42)
+            self.assertEqual((snapshot['model'], snapshot['effort'], snapshot['transcriptPath']),
+                             ('claude-opus-5-5', 'medium', '/logs/session-one.jsonl'))
             self.assertNotIn('tokens', snapshot)
+            self.assertNotIn('mode', snapshot)
             self.assertFalse((home / '.claude/herdr-usage.json').exists())
 
     def test_a_reused_address_keeps_its_newest_snapshot(self):

@@ -32,7 +32,9 @@ if __name__ == '__main__':
         try:
             data = json.load(sys.stdin)
             context = data.get('context_window') or {}
-            save('claude', dict(sessionId=data.get('session_id'), percent=context.get('used_percentage')))
+            save('claude', dict(sessionId=data.get('session_id'), percent=context.get('used_percentage'),
+                                model=(data.get('model') or {}).get('id'), effort=(data.get('effort') or {}).get('level'),
+                                transcriptPath=data.get('transcript_path')))
             original = ROOT.parent / 'claude-statusline-original.json'
             if original.exists():
                 import subprocess

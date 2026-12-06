@@ -223,7 +223,15 @@ def claude_entry(o):
             elif c.get("type") == "thinking": add_reasoning(c.get("thinking"))
             elif c.get("type") == "tool_use": add_call(claude_call(str(c.get("name", "")), c.get("input")), str(c.get("id", "")))
 
+def claude_start():
+    """What Claude Code runs with as its status line last reported it (context-relay.py's snapshot of this terminal),
+    there from the session's first draw: the model id and effort level. The status line isn't told the permission
+    mode, so that one comes from the screen (screenMode) until the log has it."""
+    s = relay_snapshot("claude")
+    return {"model": s.get("model"), "effort": s.get("effort")}
+
 READERS["claude-code"] = (find_claude, parse_claude)
+STARTS["claude-code"] = claude_start
 
 def claude_listed_skills(path):
     """The skills Claude Code told its model about, built-in and plugin ones too; a name's newest description wins."""

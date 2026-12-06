@@ -409,7 +409,8 @@ connection).
   `https://api.anthropic.com/api/oauth/usage`. That request and `codex app-server` are its only
   network use beyond herdr's own machine connections;
 - reads the context snapshots the relays write in `~/.config/harness/context/` (session
-  identifiers and context counts only; the relays send nothing anywhere), and files and Markdown
+  identifiers, the log's path, context counts, and the model and effort or thinking level only;
+  the relays send nothing anywhere), and files and Markdown
   shown in the Files panel (images beside a Markdown file are read from its machine; web images
   show as links and are never fetched);
 - reads `harness.json` in the Herdr home for an optional nickname, and keeps its readings in

@@ -19,6 +19,7 @@ ap.add_argument("--entries", type=int, default=400)
 ap.add_argument("--skills", default="")
 ap.add_argument("--commands", default="")
 ap.add_argument("--daemon", default="")
+ap.add_argument("--address", default="")
 A = ap.parse_args()
 
 HOME = os.path.expanduser("~")
@@ -33,7 +34,9 @@ def esc(s): return quote(str(s), safe="")
 def emit(line): out.append(line)
 
 def done(note):
-    emit("PATH|"); emit("HINT|" + esc(state["hint"])); emit("NOTE|" + esc(note)); flush(); sys.exit(0)
+    emit("PATH|"); emit("HINT|" + esc(state["hint"]))
+    if state["meta"]: emit("META|" + esc(json.dumps(state["meta"], separators=(",", ":"))))
+    emit("NOTE|" + esc(note)); flush(); sys.exit(0)
 
 def flush(): sys.stdout.write("\n".join(out) + "\n")
 
@@ -308,8 +311,29 @@ def iso_ms(s):
 
 READERS = {}
 DAEMONS = {}
+STARTS = {}
 ROOT_VARS = {}
 WHERE = {}
+
+def relay_snapshot(tool):
+    """This terminal's (`--address`) newest relay snapshot for `tool`, or {}: what context-relay.py (Claude Code's status
+    line) or Pi's harness-context extension last wrote to ~/.config/harness/context/<address>.<tool>.json."""
+    address = A.address.split("/")[-1]
+    if not re.fullmatch(r"t[0-9a-z]+", address): return {}
+    try:
+        with open(os.path.join(HOME, ".config", "harness", "context", address + "." + tool + ".json"), encoding="utf-8-sig") as f:
+            o = json.load(f)
+        return o if isinstance(o, dict) else {}
+    except (OSError, ValueError): return {}
+
+def runs_from_start():
+    """Fills in what the session runs with (model, effort, mode) where its log is silent, as before its first message:
+    from where the harness keeps it then (STARTS[app]: a relay snapshot, its session's settings, its config)."""
+    if A.app not in STARTS: return
+    try: found = STARTS[A.app]() or {}
+    except Exception: return
+    for k, v in found.items():
+        if v and not state["meta"].get(k): state["meta"][k] = v
 
 def user_roots(paths):
     """A harness's personal folders as paths here: `~` expanded, `{name}` replaced by each folder ROOT_VARS gives for it.

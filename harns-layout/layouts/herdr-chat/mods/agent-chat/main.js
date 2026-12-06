@@ -49,7 +49,7 @@ const BUTTON_ROOM = 150;
 
 const SPARK = ["·", "✢", "✶", "✻", "✽", "✻", "✶", "✢"];
 
-/** How often a conversation that hasn't started has its screen read for the line under the box (meta), in ms. */
+/** How often a conversation without messages has its screen read for what the line under the box lacks (meta), in ms. */
 const START_READ = 3000;
 
 /** The tab shown now, the active space's active tab, or null with no space open. */
@@ -196,15 +196,20 @@ export default class HerdrChat extends View {
   }
 
   /**
-   * What the line under the box is drawn from: the log's meta, or before the conversation has a log, what its screen
-   * shows (screenMeta: the model, mode and effort the harness prints at start), so the chat looks the same before the
-   * first message as after it, less what isn't known yet. The screen is read at most every START_READ ms while the
-   * conversation is fresh; the log takes over once it's written.
+   * What the line under the box is drawn from: the reader's meta, which before the first message comes from where the
+   * harness keeps it then (the readers' STARTS: Claude Code's status line, Codex's thread settings, Pi's extension, a
+   * config), so the chat looks the same before the first message as after it, less what isn't known yet. While the
+   * conversation has no messages and that leaves the model, mode or effort out, its screen fills them in (screenMeta,
+   * read at most every START_READ ms); the reader's values win.
    */
   meta(active, cx) {
     const meta = this.reader.session.meta;
-    if (!this.fresh(active)) return meta;
-    if (cx && !this.startReading && Date.now() - (this.startReadAt ?? 0) >= START_READ) {
+    if (!active || this.reader.session.messages.length) return meta;
+    const known = Object.fromEntries(Object.entries(meta ?? {}).filter(([, v]) => v != null && v !== ""));
+    const sw = active.harness?.switching ?? {};
+    const lacking = (!known.model && Boolean(active.harness?.models || sw.screenModel)) || (!known.mode && Boolean(sw.screenMode))
+      || (!known.effort && Boolean(sw.screenEffort));
+    if (cx && lacking && !this.startReading && Date.now() - (this.startReadAt ?? 0) >= START_READ) {
       const key = this.key;
       this.startReading = true;
       this.startReadAt = Date.now();
@@ -216,7 +221,7 @@ export default class HerdrChat extends View {
         } finally { this.startReading = false; }
       }));
     }
-    return this.startSeen?.key === this.key ? { ...meta, ...this.startSeen.meta } : meta;
+    return this.startSeen?.key === this.key ? { ...this.startSeen.meta, ...known } : meta;
   }
 
   /** The empty chat for a conversation that hasn't started: the agent's logo and an invitation to write. */

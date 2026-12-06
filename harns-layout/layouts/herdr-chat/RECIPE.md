@@ -51,7 +51,9 @@ status bar) with the chat and the terminal sharing the work area.
   - messages queued with Alt+Enter above the reply box, one line each with × to drop it;
   - a reply box that grows to four lines, with a round send button in the theme's accent (a Stop
     button while the agent works); under it, the model (a menu to switch it), effort, mode and
-    context used: from the log, or before the first message from what the agent's screen shows
+    context used: from the log, or before the first message from where the harness keeps them then
+    (Claude Code's status line and Pi's extension, through the context relays; Codex's thread settings
+    and config; Hermes's and agy's settings), and what those leave out from the agent's screen
     (`screenMeta`), so a new chat looks like an ongoing one less what isn't known yet; a line naming
     the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.

@@ -163,6 +163,7 @@ export function readerArgs(t, at) {
   if (at.screen != null) args.push("--screen", at.screen);
   if (at.peers) args.push("--peers", String(at.peers));
   if (t.cwd) args.push("--cwd", t.cwd);
+  if (t.address) args.push("--address", t.address);
   if (at.path) args.push("--known", at.path);
   if (at.hint) args.push("--hint", at.hint);
   if (at.leaf) args.push("--leaf", at.leaf);

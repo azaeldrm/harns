@@ -101,4 +101,19 @@ def parse_pi(path):
             add_tick(iso_time(o.get("timestamp")))
             set_output(str(m.get("toolCallId", "")), "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict) and c.get("type") == "text"))
 
+def pi_start():
+    """What Pi runs with before its session file exists (Pi writes it with the first message): as its harness-context
+    extension last reported this terminal (the model and thinking level), else settings.json's defaults for new
+    sessions. The model's name and window come with it, as for a logged reply."""
+    s = relay_snapshot("pi")
+    model, provider, level = s.get("model"), s.get("provider"), s.get("thinkingLevel")
+    if not model:
+        try:
+            with open(os.path.join(HOME, ".pi", "agent", "settings.json"), encoding="utf-8") as f: d = json.load(f)
+        except (OSError, ValueError): d = {}
+        model, provider, level = d.get("defaultModel"), d.get("defaultProvider"), level or d.get("defaultThinkingLevel")
+    if model and not state["meta"].get("model"): pi_model_facts(state["meta"], str(provider or ""), model)
+    return {"model": model, "effort": level}
+
 READERS["pi"] = (find_pi, parse_pi)
+STARTS["pi"] = pi_start

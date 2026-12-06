@@ -163,4 +163,17 @@ def parse_hermes(path):
             add_tick(at)
             set_output(str(call_id or ""), hermes_output(content))
 
+def hermes_start():
+    """The model a new Hermes session starts with: model.default in its home's config.yaml (any home, a container's
+    included), there before the session's first message reaches state.db."""
+    for home in hermes_homes():
+        try:
+            with open(os.path.join(home, "config.yaml"), encoding="utf-8") as f: text = f.read()
+        except OSError: continue
+        block = re.search(r"(?m)^model:[ \t]*\n((?:[ \t]+.*(?:\n|$))*)", text)
+        found = block and re.search(r"(?m)^[ \t]+default:[ \t]*['\"]?([^'\"\n#]+?)['\"]?[ \t]*$", block.group(1))
+        if found: return {"model": found.group(1).strip()}
+    return {}
+
 READERS["hermes"] = (find_hermes, parse_hermes)
+STARTS["hermes"] = hermes_start

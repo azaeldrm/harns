@@ -10,8 +10,11 @@ find, parse = READERS[A.app]
 path = find()
 if state["need"]: emit("NEED|" + state["need"])
 if not path and state["need"]: done("Finding this %s conversation…" % label)
-if not path: done(state["waiting"] or "Waiting for this %s conversation to start." % label)
+if not path:
+    runs_from_start()
+    done(state["waiting"] or "Waiting for this %s conversation to start." % label)
 parse(path)
+runs_from_start()
 emit("PATH|" + esc(path))
 emit("HINT|" + esc(state["hint"]))
 emit("OFFSET|%d" % state["next"])
