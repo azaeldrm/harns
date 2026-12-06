@@ -49,8 +49,8 @@ The chat and the terminal share the stack's place in your layout.
   - a reply box that grows to four lines, with a round send button in the theme's accent (a Stop
     button while the agent works); under it, the model (a menu to switch it), effort, mode and
     context used: from the log, or before the first message from where the harness keeps them then
-    (Claude Code's status line and Pi's extension, through the context relays; Codex's thread settings
-    and config; Hermes's and agy's settings), and what those leave out from the agent's screen
+    (Claude Code's and Pi's settings, Codex's thread settings and config, Hermes's and agy's
+    settings), and what those leave out from the agent's screen
     (`screenMeta`), so a new chat looks like an ongoing one less what isn't known yet; a line naming
     the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.

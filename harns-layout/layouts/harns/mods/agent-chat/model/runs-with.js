@@ -19,8 +19,10 @@ export function tokens(n) {
 export function runsWith(meta, harness = {}) {
   meta = meta ?? {};
   const listed = (harness.models ?? meta.models ?? []).map(m => ({ id: m.id, name: m.name ?? modelName(m.id), switchTo: m.alias ?? m.id, efforts: m.efforts, window: m.window }));
-  const current = meta.model ? listed.find(m => m.id === meta.model || String(meta.model).startsWith(m.id)) : null;
-  const model = meta.model ? { id: meta.model, name: current?.name ?? modelName(meta.model) } : null;
+  const byId = meta.model ? listed.find(m => m.id === meta.model || String(meta.model).startsWith(m.id)) : null;
+  const byAlias = meta.model && !byId ? listed.find(m => m.switchTo === String(meta.model).replace(/\[.*\]$/, "")) : null;
+  const current = byId ?? byAlias;
+  const model = meta.model ? { id: byAlias ? byAlias.id : meta.model, name: current?.name ?? modelName(meta.model) } : null;
   const efforts = harness.efforts ?? current?.efforts ?? [];
   const window = Number.isFinite(meta.window) && meta.window > 0 ? meta.window : current?.window ?? null;
   const used = Number.isFinite(meta.context) && meta.context > 0 ? meta.context : null;

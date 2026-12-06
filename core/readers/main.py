@@ -23,6 +23,9 @@ if state["chain"] is not None: emit("LEAF|" + esc(state["chain"]))
 if state["fresh"]: emit("RESET")
 if state["clipped"]: emit("NOTE|" + esc("Showing the recent part of this session."))
 if state["fresh"] and not entries: emit("NOTE|" + esc("No messages in this session yet."))
+if A.brief:
+    flush()
+    sys.exit(0)
 def recent(es):
     """The newest MAX_ENTRIES entries, ticks (times) not counted."""
     n = 0

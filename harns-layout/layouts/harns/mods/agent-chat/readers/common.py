@@ -19,7 +19,7 @@ ap.add_argument("--entries", type=int, default=400)
 ap.add_argument("--skills", default="")
 ap.add_argument("--commands", default="")
 ap.add_argument("--daemon", default="")
-ap.add_argument("--address", default="")
+ap.add_argument("--brief", action="store_true")
 A = ap.parse_args()
 
 HOME = os.path.expanduser("~")
@@ -315,20 +315,9 @@ STARTS = {}
 ROOT_VARS = {}
 WHERE = {}
 
-def relay_snapshot(tool):
-    """This terminal's (`--address`) newest relay snapshot for `tool`, or {}: what context-relay.py (Claude Code's status
-    line) or Pi's harness-context extension last wrote to ~/.config/harness/context/<address>.<tool>.json."""
-    address = A.address.split("/")[-1]
-    if not re.fullmatch(r"t[0-9a-z]+", address): return {}
-    try:
-        with open(os.path.join(HOME, ".config", "harness", "context", address + "." + tool + ".json"), encoding="utf-8-sig") as f:
-            o = json.load(f)
-        return o if isinstance(o, dict) else {}
-    except (OSError, ValueError): return {}
-
 def runs_from_start():
     """Fills in what the session runs with (model, effort, mode) where its log is silent, as before its first message:
-    from where the harness keeps it then (STARTS[app]: a relay snapshot, its session's settings, its config)."""
+    from where the harness itself keeps it then (STARTS[app]: its settings, its config, its session file)."""
     if A.app not in STARTS: return
     try: found = STARTS[A.app]() or {}
     except Exception: return

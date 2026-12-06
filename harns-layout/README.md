@@ -28,7 +28,7 @@ the Linux distribution) and its CPU, RAM and GPU load, which the machine's card 
 machine to start an agent or a terminal there, or an agent to message, interrupt, pin, rename or close it without
 leaving where you are. Alt+Up and Alt+Down
 walk the agents; Alt+Shift+Up and Alt+Shift+Down jump to the next machine's. Alt+Left and Alt+Right
-switch an agent's tab between Chat and Terminal.
+switch an agent's tab between Chat and Terminal; Ctrl+Alt+B opens or closes the Files panel.
 
 ![Starting an agent on a machine](docs/new-agent.png)
 
@@ -85,24 +85,21 @@ Needs the Herdr app, and Python 3 on each machine. Ask your agent to add the har
 `./install.sh` (on Windows, `python scripts/install.py` in PowerShell).
 
 The installer copies harns into `~/.config/herdr-app` (or `HERDR_APP_HOME`), adds its program icons and keys to yours
-without replacing any you set, sets up the context relays on this computer (below), checks every mod and switches to
-`harns`; `ctrl-shift-l` switches back. A `harns` layout you changed is kept beside the new one as
-`harns.json.before-install-<time>`. Options: `--no-switch`, `--no-relays`, and `--no-chat` to leave an installed
-agent-chat as it is.
+without replacing any you set, checks every mod and switches to `harns`; `ctrl-shift-l` switches back. A `harns`
+layout you changed is kept beside the new one as `harns.json.before-install-<time>`. Options: `--no-switch`, and
+`--no-chat` to leave an installed agent-chat as it is. Nothing is installed on your other machines: harns reads what
+the agents themselves write there.
 
 For a nickname instead of the computer's own name, set Name in harns's Settings (General).
 
 ## Context bars
 
-Each agent's card shows how full its context window is. Claude Code's and Pi's come from a relay, Codex's from its log
-(or its footer, when `context-remaining` is one of its `tui.status_line` items); the Claude Code and Codex quota bars
-need no relay. The installer sets the relays up on this computer; for another machine, run
-`python scripts/install-context.py --on MACHINE`. They write:
-
-- `~/.config/harness/context-relay.py`, with the snapshots it keeps in `context/` beside it;
-- `~/.pi/agent/extensions/harness-context.ts` (Pi sessions already running pick it up after `/reload`);
-- `statusLine` in `~/.claude/settings.json`, backed up once as `settings.json.before-harness-context`. A status line
-  you had is kept in `~/.config/harness/claude-statusline-original.json`, and the relay still runs it.
+Each agent's card shows how much of its model's context window it uses, from the agent's own session log: the tokens
+its newest reply read, of the window its harness gives for that model (Claude Code's model catalog, Codex's log, Pi's
+model store). It's read by the chat as it reads every session, here and on other machines, so nothing is installed
+anywhere. Claude Code may compact earlier than its model's full window (its own `/context` says when), and the bar
+goes away after a compaction until the next reply. Codex falls back to its footer's "Context N% left" when its log
+isn't found.
 
 ## Simulator
 
@@ -138,7 +135,7 @@ are entries in `core/probes/gpus.js` (in the monorepo's `core/`), with a place f
 - Each mod's source is in `src/`; what several share is in `src/shared/`, or in the monorepo's `core/` when the
   Android app uses it too (the one icon set in `core/icons/`, model code, probes, the session readers), and a mod gets
   what it imports or names when it's built. The listings' `mods/` folders are built
-  from it by `scripts/package.py`: don't edit them. Edit `src/`, then run the installer (`--no-switch --no-relays`
+  from it by `scripts/package.py`: don't edit them. Edit `src/`, then run the installer (`--no-switch`
   while developing): it builds the listings and copies harns's into `~/.config/herdr-app`.
 - A listing is a folder under `layouts/` (or, for a mod on its own, `mods/`) with its `RECIPE.md`, `preview.png` and
   files; `package.py`'s `LISTINGS` says which mods each one ships.

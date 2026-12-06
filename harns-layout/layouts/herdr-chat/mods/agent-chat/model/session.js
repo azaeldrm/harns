@@ -1,5 +1,6 @@
 import { foldActivity, CALL_SOURCE } from "./transcript.js";
 import { hcFrom, hcNotice } from "./hc-notes.js";
+import { runsWith } from "./runs-with.js";
 
 /** A session's state before anything is read. */
 export function blankSession(path = "", hint = "") {
@@ -163,12 +164,27 @@ export function readerArgs(t, at) {
   if (at.screen != null) args.push("--screen", at.screen);
   if (at.peers) args.push("--peers", String(at.peers));
   if (t.cwd) args.push("--cwd", t.cwd);
-  if (t.address) args.push("--address", t.address);
   if (at.path) args.push("--known", at.path);
   if (at.hint) args.push("--hint", at.hint);
   if (at.leaf) args.push("--leaf", at.leaf);
   if (t.remote) args.push("--tail", String(REMOTE_TAIL_MB), "--entries", String(REMOTE_ENTRIES));
+  if (at.brief) args.push("--brief");
   return args;
+}
+
+/**
+ * Each agent's context used, in percent, by address: from brief reads of their sessions (readerArgs with `brief`, run
+ * as one batchProgram, `outs` in the order of `targets`, each { address, harness }), the tokens its log's newest reply
+ * read of the model's window (runsWith). For the machine tree's bars; an agent whose log doesn't say is left out.
+ */
+export function contextShares(outs, targets) {
+  const shares = {};
+  targets.forEach((t, i) => {
+    if (outs?.[i] == null) return;
+    const share = runsWith(parseReader(outs[i]).meta, t.harness ?? {}).context?.share;
+    if (share != null) shares[t.address] = share;
+  });
+  return shares;
 }
 
 const SPLIT = "--herdr-chat-session--";

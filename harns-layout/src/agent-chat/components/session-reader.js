@@ -1,14 +1,15 @@
-import { appHome, watchFolder } from "herdr";
+import { appHome, watchFolder, shared, setShared } from "herdr";
 import { readFile } from "fs/promises";
 import { sessionOf, chatKey } from "../common.js";
 import { base64Utf8, onWindows, python } from "../platform.js";
-import { target, agentTargets, readScreen } from "../terminal.js";
+import { target, agentTargets, subAgentTargets, readScreen } from "../terminal.js";
 import { supportedNames } from "../harnesses/index.js";
 import { justOpened } from "../opened.js";
 import { Kept } from "../kept.js";
 import { openedStore } from "../draft.js";
 import { blankSession, parseReaderInSlices, applyRead, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, splitBatch } from "../model/session.js";
 import { menuArgs } from "../model/skills.js";
+import { runsWith } from "../model/runs-with.js";
 
 const SESSIONS_KEPT = 32;
 const READ_AFTER = [1000, 4000];
@@ -79,11 +80,33 @@ export async function readSkills(t, path) {
   return python(["-c", boot, ...args], t.machine ? { on: t.machine } : undefined);
 }
 
-/** Reads several sessions on one machine (null: this one) in one Python run; each one's output, or null. */
+/** How long one machine's background batch may take, in ms: a busy machine's sessions outlast exec's 30 s default. */
+const BATCH_TIMEOUT = 180000;
+
+/** The longest command line Windows runs (32,767 characters), less room for the command's own words. */
+const COMMAND_ROOM = 32000;
+
+/**
+ * Reads several sessions on one machine (null: this one) in Python runs of as many as fit one command line (Windows':
+ * the reader rides in it, so a busy machine's sessions take several runs); each one's output, or null if a run fails.
+ */
 async function runReaders(machine, list) {
   const program = batchProgram(await readerCode(machine));
-  const r = await python(["-c", program, base64Utf8(JSON.stringify(list.map(([t, at]) => readerArgs(t, at))))], machine ? { on: machine } : undefined);
-  return r?.code === 0 ? splitBatch(r.stdout) : null;
+  const args = list.map(([t, at]) => readerArgs(t, at));
+  const room = onWindows() ? COMMAND_ROOM - program.length : Infinity;
+  const runs = [[]];
+  for (const a of args) {
+    const run = runs.at(-1);
+    if (run.length && base64Utf8(JSON.stringify([...run, a])).length > room) runs.push([a]);
+    else run.push(a);
+  }
+  const outs = [];
+  for (const run of runs) {
+    const r = await python(["-c", program, base64Utf8(JSON.stringify(run))], machine ? { on: machine, timeout: BATCH_TIMEOUT } : { timeout: BATCH_TIMEOUT });
+    if (r?.code !== 0) return null;
+    outs.push(...splitBatch(r.stdout));
+  }
+  return outs;
 }
 
 /** Other agents of the same program on the same machine (the reader tells sessions apart by them). */
@@ -103,6 +126,22 @@ export class SessionReader {
     this.session.note = "Loading conversation…";
     this.key = ""; this.lastRead = 0; this.sessions = new Map();
     this.facts = null; this.dueReads = [];
+  }
+
+  /**
+   * Shares a session's context used (its log's newest reply's tokens of the model's window, runsWith) in shared
+   * `herdr-chat.context`, by the agent's address, as { percent, updatedAt }: the chat reads every agent's session, so
+   * the sidebar's context bars need nothing installed on the machines. The reader keeps the whole set itself and
+   * writes it when a value changes, so readings shared in quick succession don't overwrite one another.
+   */
+  shareContext(t, s) {
+    const share = runsWith(s.meta, t.harness).context?.share;
+    this.contexts ??= { ...(shared("herdr-chat.context") ?? {}) };
+    const held = this.contexts[t.address];
+    if (share == null ? !held : held?.percent === share) return;
+    if (share == null) delete this.contexts[t.address];
+    else this.contexts[t.address] = { percent: share, updatedAt: Date.now() / 1000 };
+    setShared("herdr-chat.context", { ...this.contexts });
   }
 
   /** Reads what changed in herdr's agent list since the last look: the session on screen, others in the background. */
@@ -210,6 +249,7 @@ export class SessionReader {
         const update = await parseReaderInSlices(r.stdout, () => cx.sleep(0));
         if (!mine()) return;
         changed = this.merge(update, t) || Boolean(this.readError);
+        this.shareContext(t, this.session);
         this.readError = "";
         if (!t.remote) this.watch(cx, this.session.path);
       } catch (e) {
@@ -275,7 +315,7 @@ export class SessionReader {
 
   /**
    * Reads every other agent's session in the background (those on `machines`, or all), so switching to one shows it at
-   * once.
+   * once, and its sub-agents' too, so each one's context is shared (shareContext).
    */
   warm(cx, machines) {
     if (this.warming) {
@@ -285,7 +325,7 @@ export class SessionReader {
     this.warming = true;
     cx.spawn(async cx => {
       try {
-        const all = agentTargets(), live = new Set(), groups = new Map();
+        const all = [...agentTargets(), ...subAgentTargets()], live = new Set(), groups = new Map();
         for (const t of all) {
           const key = chatKey(t);
           live.add(key);
@@ -304,10 +344,12 @@ export class SessionReader {
           if (!outs) return;
           for (const [i, x] of list.entries()) {
             if (outs[i] == null || x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
-            const r = await parseReaderInSlices(outs[i], () => cx.sleep(0));
+            let r = await parseReaderInSlices(outs[i], () => cx.sleep(0));
+            if (!r.path && r.need) r = await this.readByScreen(x, cx) ?? r;
             if (!r.path || x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
             const s = x.s ?? { ...blankSession(x.at.path, x.at.hint), open: this.opened(x.key) };
             applyRead(s, r);
+            this.shareContext(x.t, s);
             s.readAt = Date.now();
             if (!x.s) this.sessions.set(x.key, s);
             this.rememberPath(sessionOf(x.t), s.path, s.hint, s.meta?.cwd);
@@ -321,6 +363,21 @@ export class SessionReader {
         if (next) this.warm(cx, next === 'all' ? undefined : next);
       }
     });
+  }
+
+  /**
+   * A background read the reader couldn't settle without the screen (several sessions could be the terminal's): the
+   * terminal's screen read and the session read again with it, as the shown one is, at most every 15 s per terminal;
+   * the update, or null.
+   */
+  async readByScreen(x, cx) {
+    this.screensAskedAt ??= new Map();
+    if (Date.now() - (this.screensAskedAt.get(x.key) ?? 0) < 15000) return null;
+    this.screensAskedAt.set(x.key, Date.now());
+    const shown = await readScreen(x.t, 40).catch(() => null);
+    if (shown == null) return null;
+    const out = await runReader(x.t, { ...x.at, screen: shown.slice(-3000) }).catch(() => null);
+    return out?.code === 0 ? parseReaderInSlices(out.stdout, () => cx.sleep(0)) : null;
   }
 
   /** The row under the conversation while a read is slow: "checking", "silent" (no answer), or "". */

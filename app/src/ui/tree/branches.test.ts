@@ -9,20 +9,18 @@ describe("branches", () => {
   });
 });
 
-describe("context bars (core's freshContext, as the desktop)", () => {
-  const { parseContext } = require("./context");
-  it("leaves out a snapshot older than its terminal: a reused address doesn't show the last program's context", () => {
-    const out = [JSON.stringify({ address: "t1", percent: 40, updatedAt: 200 }), JSON.stringify({ address: "t2", percent: 90, updatedAt: 100 })].join("\n");
-    const terminals = [{ address: "t1", state: "live", created_ms: 150_000 }, { address: "t2", state: "live", created_ms: 150_000 }];
-    expect(parseContext(out, terminals)).toEqual({ t1: 40 });
-  });
-});
-
-describe("context bars before the terminal list arrives", () => {
-  const { parseContext } = require("./context");
-  it("counts every reading until the terminals are known (no empty bars on launch)", () => {
-    const out = JSON.stringify({ address: "t1", percent: 40, updatedAt: 200 });
-    expect(parseContext(out, [])).toEqual({ t1: 40 });
-    expect(parseContext(out)).toEqual({ t1: 40 });
+describe("context bars read from the agents' own logs", () => {
+  const { contextTargets } = require("./context");
+  it("reads every live agent the reader knows, briefly, each with its peers counted", () => {
+    const terminals = {
+      t1: { address: "t1", state: "live", pid: 11, created_ms: 1000, cwd: "/a", status: { app: "claude-code" } },
+      t2: { address: "t2", state: "live", pid: 12, created_ms: 2000, cwd: "/b", status: { app: "claude-code" } },
+      t3: { address: "t3", state: "live", pid: 13, created_ms: 3000, cwd: "/c", foreground: { name: "bash" } },
+      t4: { address: "t4", state: "finished", pid: 14, created_ms: 4000, cwd: "/d", status: { app: "codex" } },
+    };
+    const targets = contextTargets("homelab", terminals);
+    expect(targets.map((t: any) => t.address)).toEqual(["t1", "t2"]);
+    expect(targets[0].args).toContain("--brief");
+    expect(targets[0].args.join(" ")).toContain("--peers 1");
   });
 });
