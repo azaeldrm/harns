@@ -1,0 +1,18 @@
+● Explored 1 file (deploy.sh)
+● Ran (./deploy.sh --check staging) (ctrl+o to expand)
+
+Command
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Reason: `deploy.sh` changes what the staging server runs, which cannot be automatically undone.
+Requesting permission for:
+   ./deploy.sh staging --now
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with './deploy.sh'
+  3. Yes, and always allow for commands that start with './deploy.sh' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                                                              auto · Orchestrator · Gemini 4 Neon · high

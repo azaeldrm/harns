@@ -14,7 +14,7 @@ const SHAPE = {
   label: v => typeof v === "string" && v.length > 0,
   images: v => ["mention", "paste", "path"].includes(v),
   mirror: v => typeof v === "boolean",
-  prompt: v => v && typeof v === "object" && Object.keys(v).every(k => ["columns", "notes", "byNumber", "boxed"].includes(k)),
+  prompt: v => v && typeof v === "object" && Object.keys(v).every(k => ["columns", "notes", "byNumber", "boxed", "working"].includes(k)),
   box: (v, h) => v === null ? h.mirror === false : Boolean(v && (v.style === "rules" || (v.style === "mark" && typeof v.mark === "string" && v.mark.length > 0))),
   skills: v => Boolean(v && Array.isArray(v.triggers) && v.triggers.length && typeof v.invoke === "string" && v.triggers.includes(v.invoke[0]) && Array.isArray(v.user) && Array.isArray(v.project) && Array.isArray(v.skip) && Object.keys(v).every(k => ["triggers", "invoke", "user", "project", "skip", "enterTwice"].includes(k))),
   commands: v => Boolean(v && Array.isArray(v.builtin) && v.builtin.length && v.builtin.every(c => Array.isArray(c) && /^[a-z][\w-]*$/.test(c[0]) && typeof c[1] === "string" && c[1])
