@@ -100,7 +100,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     run previews`) into `harns-settings/scene-previews.js`, and the scenes' names come from
     `src/shared/backdrop-scenes.js`, which agent-chat plays from too. Picking a scene turns the background on.
 - **Tab bar** (42 px, `chrome` `#0b0d0e`, drags the window): the space's tabs as labels (the name given to the tab,
-  else the conversation title its agent sets, else the program's name) with the program icon, the active one underlined in the accent (2 px) with a close button;
+  else the conversation title its agent sets or keeps in its own files (agy's), else its terminal's name, else the program's) with the program icon, the active one underlined in the accent (2 px) with a close button;
   then +, Files, Changes, Simulator (Windows and Linux), and the window buttons on Windows and Linux.
 - **Work area** (12 px padding): the shown tab, as a chat (where a new agent session starts unless its default
   view is Terminal) or as terminal cards (10 px radius, 1 px `border`, a 42 px header with the Chat / Terminal
@@ -181,7 +181,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   Tabs show the same spinner, or a dot for blocked and done.
 - **Context readings:** each agent's share of its model's window, from its own log, as agent-chat
   reads every session (shared `herdr-chat.context`, by address): the tokens the newest reply read,
-  of the window from Claude Code's model catalog, Codex's log or Pi's model store; nothing is
+  of the window from Claude Code's model catalog, Codex's log, Pi's model store or agy's conversation file; nothing is
   installed on the machines. Claude Code's count waits for the next reply after a compaction.
   Codex's is also read from its log's newest `token_count`, from the
   log agent-chat found for it (shared `herdr-chat.paths`); else its footer's "Context N% left",
