@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Enforces harns's "no comments in code, only docstrings" rule (harns-layout/AGENTS.md) over the code the desktop
+ * Enforces harns's "no comments in code, only docstrings" rule over the code the desktop
  * layout ships: harns-layout's sources, scripts and tests, and core/, whose code package.py copies into the mods. In
  * JavaScript only `/** *\/` docstrings may stand; `//` and plain `/* *\/` comments fail. In Python only docstrings,
  * a first-line shebang or coding line, and markers code reads (`# harns: ...`) may stand. Vendored and generated
@@ -145,7 +145,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   if (problems.length) {
     console.log(problems.join("\n"));
-    console.log(`\n${problems.length} comment${problems.length === 1 ? "" : "s"} in code: turn each into a docstring or drop it (harns-layout/AGENTS.md, Conventions).`);
+    console.log(`\n${problems.length} comment${problems.length === 1 ? "" : "s"} in code: turn each into a docstring or drop it (what one can't hold goes in RECIPE.md or the commit message).`);
     process.exit(1);
   }
   console.log(`No comments in code: ${targets.length} files checked.`);
