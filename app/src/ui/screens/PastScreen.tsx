@@ -2,7 +2,7 @@ import { useFocusEffect, router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
-import { dayGroups } from "@harns/core/model/sidebar/past-sessions.js";
+import { dayGroups, type PAST_HARNESSES } from "@harns/core/model/sidebar/past-sessions.js";
 import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-controller";
 import { pastView, resume, runningLogs, sidebarTerms } from "@/services/past-sessions";
 import { links } from "@/services/links";
@@ -17,7 +17,7 @@ import { useTopInset } from "@/ui/insets";
 import { folderName } from "@harns/core/model/paths.js";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
-const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", agy: "antigravity" };
+const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", agy: "antigravity" } satisfies Record<keyof typeof PAST_HARNESSES, Program>;
 
 /** "5m", "2h", "3d": how long ago a session was last written. */
 export function age(at: number, now = Date.now()): string {
