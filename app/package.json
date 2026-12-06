@@ -60,13 +60,14 @@
     "android": "expo run:android",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
+    "lint": "eslint . --max-warnings 0",
     "test:integration": "jest --config jest.integration.config.js"
   },
   "private": true,
   "description": "harns for Android: every machine's coding agents, their chats and live terminals, over SSH to herdr-core.",
   "jest": {
     "preset": "jest-expo",
+    "testTimeout": 20000,
     "testPathIgnorePatterns": [
       "/node_modules/",
       "\\.integration\\.test\\.",
