@@ -20,7 +20,7 @@ export class RainScene {
   }
 
   drop(anywhere) {
-    const { W, H } = this, ch = this.grid.ch;
+    const { H } = this, ch = this.grid.ch;
     return {
       x: (Math.floor(Math.random() * this.grid.cols) + 0.5) * this.grid.cw,
       y: anywhere ? Math.random() * H : -Math.random() * H * 0.3,

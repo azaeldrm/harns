@@ -1,4 +1,4 @@
-import sqlite3, subprocess, time, zlib
+import subprocess, time, zlib
 
 # Sources of terminal sessions (CLI, TUI); the gateway's (telegram, …) are other conversations.
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
