@@ -1,15 +1,33 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
 import { find } from "./layout.js";
 import { sessionTitle } from "./session-title.js";
 import { brandIcons } from "./tones.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 
 export default class Tabs extends View {
-  init() {
+  init(_props, cx) {
     this.pressed = null;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    cx.spawn(async () => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c === "toggle-files") this.toggleFiles();
+      }
+    });
+  }
+
+  /**
+   * Closes the right panel when it's open, whichever it shows, and otherwise opens it on Files (the `harns-tabs:toggle-files` key command).
+   */
+  toggleFiles() {
+    const panel = find(layout(), "panel");
+    if (!panel) return;
+    if (!panel.hidden) { run("layout.hide", { id: "panel" }); return; }
+    if (!(shared("workspace.panels") ?? ["files", "changes"]).includes("files")) return;
+    run("layout.select", { stack: "panel-body", child: "files" });
+    run("layout.show", { id: "panel" });
   }
 
   /**
