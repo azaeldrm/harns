@@ -13,7 +13,7 @@ export default {
   label: "Antigravity",
   images: "path",
   mirror: false,
-  prompt: {},
+  prompt: { working: "^\\s*esc to cancel\\b" },
   box: null,
   modes: { default: "Default", auto: "Auto mode", plan: "Plan mode", "accept-edits": "Accept edits" },
   models: [{ id: "gemini-4-hydrogen", alias: "gemini-4-hydrogen-medium", name: "Gemini 4 Hydrogen" }],

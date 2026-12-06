@@ -3,7 +3,7 @@ import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
 import { switchTo, sessionOf, chatKey } from "../common.js";
 import { onWindows } from "../platform.js";
 import { target, readPrompt, pressKeys, sendMessage, inputBox } from "../terminal.js";
-import { parsePrompt, looksLikePrompt, keysFor, typedAnswer, sameOption, previewKey, fullPreview, guessStep, stepName } from "../model/prompts.js";
+import { parsePrompt, looksLikePrompt, keysFor, typedAnswer, sameOption, previewKey, fullPreview, guessStep, stepName, wrappedLines } from "../model/prompts.js";
 import { askDaemon } from "./session-reader.js";
 import { shared } from "herdr";
 import { COLUMN, mono, icon, keyButton, checkbox } from "../ui/primitives.js";
@@ -11,6 +11,9 @@ import { designPx } from "../measure.js";
 import { answerStore } from "../draft.js";
 
 const BODY_HEIGHT = 264;
+const ABOUT_HEIGHT = 200;
+const ABOUT_LINE = 17;
+const ABOUT_CHAR = 6.7;
 const ROW_CHARS = 96;
 const DESC_CHARS = 110;
 const PREVIEW_OPTIONS = 0.36;
@@ -40,10 +43,19 @@ function bodyHeight(q, grown = 0) {
   return Math.min(BODY_HEIGHT + grown, Math.max(rows + grown + answers, preview));
 }
 
+/**
+ * The height of what a prompt says above its question (the command it asks to run, why), as it wraps in a chat `width`
+ * wide, up to where it scrolls: all of it shows unless it's long, so nobody approves a command they can't see.
+ */
+function aboutHeight(q, width) {
+  const inner = Math.min(COLUMN, Math.max(280, width - 48)) - 40;
+  return Math.min(ABOUT_HEIGHT, wrappedLines(q.question.slice(0, -1), Math.floor(inner / ABOUT_CHAR)) * ABOUT_LINE + 10);
+}
+
 export class QuestionCard {
   /**
    * A question on the agent's screen: read, shown as a card, answered with the harness's keys. `host` is the view: its
-   * `sending` lock, `note`, `key`, `list` and `zoom`.
+   * `sending` lock, `note`, `key`, `list`, `width` and `zoom`.
    */
   constructor(host) {
     this.host = host;
@@ -380,7 +392,7 @@ export class QuestionCard {
               .child(s.label);
           }))
           .when(!q.daemon, el => el.child(key("k-forward", "→", "right")))))
-        .when(q.question.length > 1, el => el.child(div().flex_none().h(Math.min(90, q.question.slice(0, -1).length * 17 + 10)).overflow_y_scrollbar().px(8).py(4).rounded(6).bg(t.background)
+        .when(q.question.length > 1, el => el.child(div().flex_none().h(aboutHeight(q, this.host.width)).overflow_y_scrollbar().px(8).py(4).rounded(6).bg(t.background)
           .font_family(mono()).text_size(11).text_color(t.muted).child(q.question.slice(0, -1).join("\n"))))
         .child(div().text_size(13).text_color(t.foreground).child(q.question.at(-1) ?? ""))
         .when(Boolean(q.review?.warning), el => el.child(div().text_size(11.5).text_color(t.blocked).child(q.review.warning)))
@@ -458,7 +470,7 @@ export class QuestionCard {
         if (text !== this.screen) {
           this.screen = text; this.choices = parsePrompt(t.harness, text);
           this.showPreview(cx, t);
-          this.unread = !this.choices && looksLikePrompt(text);
+          this.unread = !this.choices && looksLikePrompt(text, t.harness);
           this.syncRowBox();
           this.readStep(cx, t);
           cx.notify();

@@ -42,10 +42,12 @@ function pullPreview(screen) {
 
 /**
  * The line that closes a prompt, or -1. The review step has no footer, so its question closes it, or, where Claude
- * Code leaves that out too, its title with the cursor on an option below it.
+ * Code leaves that out too, its title with the cursor on an option below it. A harness's `working` pattern is the line it
+ * shows under its box while it works, which says how to stop it in a prompt's words (agy's "esc to cancel").
  */
-function findFooter(lines, end) {
-  for (let y = end; y >= Math.max(0, end - 6); y--) if (FOOTER.test(lines[y])) return y;
+function findFooter(lines, end, working) {
+  const busy = working ? new RegExp(working, "i") : null;
+  for (let y = end; y >= Math.max(0, end - 6); y--) if (FOOTER.test(lines[y]) && !busy?.test(lines[y])) return y;
   for (let y = end; y >= Math.max(0, end - 6); y--) if (REVIEW.test(lines[y])) return lines.length;
   let title = end;
   while (title >= 0 && !REVIEW_TITLE.test(lines[title])) title--;
@@ -53,12 +55,27 @@ function findFooter(lines, end) {
   return -1;
 }
 
-/** Whether the screen ends like a prompt, even one whose choices can't be read. */
-export function looksLikePrompt(screen) {
+/** Whether the screen ends like a prompt of `harness`, even one whose choices can't be read. */
+export function looksLikePrompt(screen, harness) {
   const lines = screenLines(screen);
   let end = lines.length - 1;
   while (end >= 0 && !lines[end].trim()) end--;
-  return findFooter(lines, end) >= 0;
+  return findFooter(lines, end, harness?.prompt?.working) >= 0;
+}
+
+/** How many lines `texts` take when each wraps at words within `chars` characters (a longer word breaks). */
+export function wrappedLines(texts, chars) {
+  let lines = 0;
+  for (const text of texts) {
+    let at = 0;
+    lines++;
+    for (const word of String(text).split(" ")) {
+      if (at && at + 1 + word.length > chars) { lines++; at = 0; }
+      at += (at ? 1 : 0) + word.length;
+      while (at > chars) { lines++; at -= chars; }
+    }
+  }
+  return lines;
 }
 
 /** What a preview belongs to: this question and the option the cursor is on. */
@@ -190,7 +207,7 @@ export function guessStep(steps, previous, moved) {
  * Rows below the cursor, read first, look like descriptions until the cursor's row shows their indent: those at an
  * option's indent are options (agy's "> Yes, I trust this folder" / "  No, exit"), and a real description sits deeper.
  */
-export function parseChoices(shown, { byNumber = false, columns = false } = {}) {
+export function parseChoices(shown, { byNumber = false, columns = false, working } = {}) {
   const { screen, preview } = pullPreview(shown);
   const lines = screenLines(screen);
   const RULE = /^\s*[─━═]{8,}\s*$/;
@@ -199,7 +216,7 @@ export function parseChoices(shown, { byNumber = false, columns = false } = {}) 
   const NUMBERED = /^(\s*)(?:[❯›>▸➤]\s+)?(\d+)[.)]\s+(.+)$/;
   let end = lines.length - 1;
   while (end >= 0 && !lines[end].trim()) end--;
-  const footer = findFooter(lines, end);
+  const footer = findFooter(lines, end, working);
   if (footer < 0) return null;
   let y = footer - 1;
   let more = false;
