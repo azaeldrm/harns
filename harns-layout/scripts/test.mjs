@@ -6,12 +6,13 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const python = [['python3'], ['python'], ['py', '-3']].find(([exe, ...args]) =>
   spawnSync(exe, [...args, '-c', 'import sys; sys.exit(sys.version_info[0] != 3)']).status === 0);
 
-const node = ['usage', 'token-usage', 'turns', 'probes', 'snapshots', 'markdown', 'simulator', 'os-icons', 'assets',
+const node = ['usage', 'token-usage', 'turns', 'probes', 'markdown', 'simulator', 'os-icons', 'assets',
   'sweep', 'backdrop', 'diagrams', 'copy', 'caret', 'retracted', 'runs-with', 'codex-daemon', 'previews', 'skills', 'sessions',
   'read-cue', 'fold', 'measure', 'drafts', 'focus', 'prompts', 'harnesses', 'structure', 'views', 'links', 'queue', 'kept',
-  'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'agent-menu', 'toast-tone', 'past-sessions'];
+  'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'agent-menu', 'toast-tone', 'past-sessions',
+  'python-on-machines'];
 const scripts = ['steering', 'codex-logs', 'opencode', 'hermes', 'antigravity', 'session-pick', 'images', 'reader_names', 'process-tree',
-  'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions'];
+  'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions', 'runs-before-start'];
 
 const unixOnly = new Set(['steering.py', 'hermes.py', 'antigravity.py', 'images.py', 'codex-daemon.py', 'skills.py', 'step-row.py', 'sessions.mjs']);
 const here = name => process.platform !== 'win32' || !unixOnly.has(name);

@@ -57,6 +57,42 @@ export function screenValue(read, screen, last = false) {
   return last ? read.none ?? null : null;
 }
 
+/**
+ * What a harness's screen shows of the line before its conversation has a log, as runsWith's meta: the model (of its
+ * models, the one whose name the screen shows first: Claude Code's banner, Antigravity's footer; for a harness without
+ * a list, its screenModel pattern's first group, as the screen writes it: Codex's line under its box, Pi's footer,
+ * Hermes's status line), and the mode and effort by its screenMode and screenEffort patterns. Only what's shown
+ * counts: a pattern's `none` isn't taken, since a screen still starting shows nothing either.
+ */
+export function screenMeta(harness, screen) {
+  const text = String(screen ?? "");
+  const sw = harness?.switching ?? {};
+  const meta = {};
+  const at = (name) => text.search(new RegExp(`(^|[^\\w.])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.])`));
+  const shown = (harness?.models ?? []).filter((m) => m.name).map((m) => [at(m.name), m]).filter(([i]) => i >= 0)
+    .sort((a, b) => a[0] - b[0])[0];
+  const named = shown ? null : screenValue(sw.screenModel, text)?.trim();
+  if (shown || named) meta.model = shown ? shown[1].id : named;
+  const mode = screenValue(sw.screenMode, text);
+  if (mode) meta.mode = modeKey(harness, mode, null);
+  const effort = screenValue(sw.screenEffort, text);
+  if (effort) meta.effort = effort;
+  return meta;
+}
+
+/**
+ * What the line is drawn from (runsWith's meta) when the log may not say yet: the harness's settings for new sessions
+ * (meta.start) under what the log says, under what the screen shows (`seen`, screenMeta) while there are no messages
+ * (`started` false): a model given on the command line or changed before the first message is on the screen only. With
+ * messages the log wins over the screen, and once it names the model it's all there is.
+ */
+export function lineMeta(meta, seen, started) {
+  const { start, ...rest } = meta ?? {};
+  const logged = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && v !== ""));
+  if (!started) return { ...start, ...logged, ...seen };
+  return logged.model ? logged : { ...start, ...seen, ...logged };
+}
+
 /** A mode's key from its display name (the harness's own names: "Accept edits" → "acceptEdits"), or the logged key. */
 export function modeKey(harness, text, logged) {
   if (logged) return logged;

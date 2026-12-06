@@ -100,4 +100,16 @@ def parse_antigravity(path):
             add_tick(at)
             set_output("s%s" % step, re.sub(r"(?m)\A(?:(?:Created|Completed) At: .*\n)+", "", str(o.get("content") or "")))
 
+def antigravity_start():
+    """The model and effort a new agy session starts with: its settings.json's model ("Gemini 4 Hydrogen (High)"), as the
+    log's ids write it (gemini-4-hydrogen-high), with that effort."""
+    try:
+        with open(os.path.join(AGY, "settings.json"), encoding="utf-8") as f: model = str(json.load(f).get("model") or "")
+    except (OSError, ValueError, AttributeError): return {}
+    m = re.match(r"^(.*?)\s*\((\w+)\)\s*$", model)
+    name, effort = (m.group(1), m.group(2).lower()) if m else (model, None)
+    slug = re.sub(r"[^a-z0-9.]+", "-", name.lower()).strip("-")
+    return {"model": slug + ("-" + effort if effort else ""), "effort": effort} if slug else {}
+
 READERS["antigravity"] = (find_antigravity, parse_antigravity)
+STARTS["antigravity"] = antigravity_start

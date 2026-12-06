@@ -27,7 +27,6 @@ CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
 MOD_CORE = {
     'agent-chat': [('readers', 'readers'), ('model/chat', 'model'), ('model/harnesses', 'harnesses')],
     'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),
-                        ('model/sidebar/snapshots.js', 'snapshots.js'),
                         ('scripts/past_sessions.py', 'past_sessions.py')],
 }
 
@@ -166,8 +165,6 @@ def build_mod(name, dest):
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):
             shutil.copy2(CORE / 'icons' / 'app' / icon, dest / 'stats' / icon)
-        probe = (REPO / 'scripts' / 'context-relay.py').read_text(encoding='utf-8')
-        write(dest / 'context-probe.js', 'export const contextProbe = ' + json.dumps(probe) + ';\n')
 
 
 def build(into):
