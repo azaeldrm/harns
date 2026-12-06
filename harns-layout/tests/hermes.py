@@ -65,9 +65,9 @@ check("the one the screen shows", [f for t, f in read(home, 50 * 1000, screen="T
 check("none since the terminal started: waiting", [f for t, f in read(home, 5000 * 1000) if t == "NOTE"], [["Waiting for this Hermes conversation to start."]])
 check("no Hermes home here: says so", [f for t, f in read(tempfile.mkdtemp(), 990 * 1000) if t == "NOTE"], [["Couldn't find where this Hermes keeps its sessions."]])
 
-# reads after the first go on from where the last ended (OFFSET, HINT), as the log readers do (read_tail)
 first = dict((t, f) for t, f in out if t in ("OFFSET", "HINT"))
 def again(off, hint, known=db + "#new"):
+    """A read after the first, going on from where the last ended (OFFSET, HINT), as the log readers do (read_tail)."""
     return run(home, "--created", str(990 * 1000), "--known", known, "--offset", off, "--hint", hint)
 def said(o): return [(t, f[-1]) for t, f in o if t in ("M", "C", "O", "R")]
 def field(o, tag): return next((f[0] for t, f in o if t == tag), None)

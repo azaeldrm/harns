@@ -21,9 +21,9 @@ def log(path, lines, age):
 
 
 def listing(home, limit=60, since=0, raw=False):
-    """What past_sessions.py prints with `home` as the home folder, sessions as (harness, id, title, cwd)."""
+    """What past_sessions.py prints with `home` as the home folder, sessions as (harness, id, title, cwd). PATH has no
+    docker either: this machine's own Hermes containers aren't the test's."""
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "HERMES_HOME")}
-    # no docker either: this machine's own Hermes containers aren't the test's
     env.update({"HOME": home, "USERPROFILE": home, "XDG_DATA_HOME": os.path.join(home, "data"), "PATH": os.path.join(home, "no-bin")})
     out = subprocess.run([sys.executable, "-I", LISTER, str(limit), str(since)], capture_output=True, text=True, env=env).stdout
     return json.loads(out) if raw else [(s["a"], s["id"], s["title"], s["cwd"]) for s in json.loads(out)]
