@@ -8,4 +8,5 @@ One repository for everything harns:
 | [`harns-layout/`](harns-layout/) | The **harns** and **herdr-chat** layouts and the **agent-chat** and **markdown-files** mods for the Herdr desktop app, as listed on herdr.dev |
 | [`core/`](core/) | What both share: the session readers (run on each machine through `hc`), probes, pure model code, icons, the orb engine and the theme tokens |
 
-`npm install` at the root installs every workspace; `npm test` runs every workspace's tests.
+`npm install` at the root installs every workspace; `npm test` runs every workspace's tests and
+`npm run check` everything CI does.
