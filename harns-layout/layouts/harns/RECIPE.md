@@ -195,7 +195,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
-  the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). These keys are
+  the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
+  (`harns-tabs.toggle-files`) closes the right panel when it's open and otherwise opens it on Files. These keys are
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.
