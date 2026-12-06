@@ -19,6 +19,7 @@ ap.add_argument("--entries", type=int, default=400)
 ap.add_argument("--skills", default="")
 ap.add_argument("--commands", default="")
 ap.add_argument("--daemon", default="")
+ap.add_argument("--brief", action="store_true")
 A = ap.parse_args()
 
 HOME = os.path.expanduser("~")
@@ -33,7 +34,9 @@ def esc(s): return quote(str(s), safe="")
 def emit(line): out.append(line)
 
 def done(note):
-    emit("PATH|"); emit("HINT|" + esc(state["hint"])); emit("NOTE|" + esc(note)); flush(); sys.exit(0)
+    emit("PATH|"); emit("HINT|" + esc(state["hint"]))
+    if state["meta"]: emit("META|" + esc(json.dumps(state["meta"], separators=(",", ":"))))
+    emit("NOTE|" + esc(note)); flush(); sys.exit(0)
 
 def flush(): sys.stdout.write("\n".join(out) + "\n")
 
@@ -308,8 +311,17 @@ def iso_ms(s):
 
 READERS = {}
 DAEMONS = {}
+STARTS = {}
 ROOT_VARS = {}
 WHERE = {}
+
+def runs_from_start():
+    """What a session with no messages yet starts with, by the harness's own settings (STARTS[app]), as META's `start`:
+    apart from what its log says, so a default never stands in for what the session really runs with (lineMeta)."""
+    if A.app not in STARTS: return
+    try: found = {k: v for k, v in (STARTS[A.app]() or {}).items() if v}
+    except Exception: return
+    if found: state["meta"]["start"] = found
 
 def user_roots(paths):
     """A harness's personal folders as paths here: `~` expanded, `{name}` replaced by each folder ROOT_VARS gives for it.

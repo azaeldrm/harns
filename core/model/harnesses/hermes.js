@@ -15,6 +15,7 @@ export default {
   prompt: { boxed: true },
   box: null,
   folder: false,
+  switching: { screenModel: { pattern: "☤ ([^·\\n]+?) · " } },
   skills: { triggers: ["/"], invoke: "/", user: ["{hermes}/skills"], project: [], skip: [] },
   commands: { builtin: HERMES, user: [], project: [], notIn: { container: HERMES_NOT_IN_CONTAINER } },
   reader: "hermes",

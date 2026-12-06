@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contextText, freshContext, healthFill } from "../model/context-use.js";
 
-test("only live terminals' snapshots count, and not one older than its terminal (a reused address)", () => {
+test("only live terminals' readings count, and not one older than its terminal (a reused address)", () => {
   const values = { t1: { percent: 40, updatedAt: 200 }, t2: { percent: 90, updatedAt: 100 }, t3: { percent: 5, updatedAt: 300 } };
   const terminals = [
     { address: "box/t1", state: "live", created_ms: 150_000 },

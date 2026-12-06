@@ -157,7 +157,6 @@ def carry_over(home, backup):
 
 def main():
     switch = '--no-switch' not in sys.argv[1:]
-    relays = '--no-relays' not in sys.argv[1:]
     chat = '--no-chat' not in sys.argv[1:]
     repo = Path(__file__).resolve().parent.parent
     share = repo / SHARE
@@ -209,9 +208,6 @@ def main():
             print(result.stdout + result.stderr, file=sys.stderr)
             fail(f'herdr-app check failed for mods/{mod}')
     print(f'Checked {len(checked)} mods in {home / "mods"}')
-
-    if relays and subprocess.run([sys.executable, str(repo / 'scripts' / 'install-context.py')]).returncode != 0:
-        fail('Installing the relays failed (scripts/install-context.py). --no-relays skips them.')
 
     layout = (share / 'layouts' / f'{LAYOUT}.json').read_text(encoding='utf-8')
     needed = sorted(set(re.findall(r'"mod":\s*"([^"]+)"', layout)))

@@ -11,5 +11,9 @@ export default {
   commands: { builtin: PI, user: ["~/.pi/agent/prompts"], project: [".pi/prompts"], extensions: { user: ["~/.pi/agent/extensions"], project: [".pi/extensions"] } },
   reader: "pi",
   efforts: ["off", "minimal", "low", "medium", "high", "xhigh"],
-  switching: { nextEffort: ["shift+tab"], screenEffort: { pattern: "Thinking level: (\\w+)" } },
+  switching: {
+    nextEffort: ["shift+tab"],
+    screenEffort: { pattern: "(?:Thinking level: |π [^•\\n]*•\\W*)(off|minimal|low|medium|high|xhigh)\\b" },
+    screenModel: { pattern: "π ([^•\\n(]+?)\\s*(?:\\([^)\\n]*\\)\\s*)?•" },
+  },
 };

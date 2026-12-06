@@ -10,8 +10,11 @@ find, parse = READERS[A.app]
 path = find()
 if state["need"]: emit("NEED|" + state["need"])
 if not path and state["need"]: done("Finding this %s conversation…" % label)
-if not path: done(state["waiting"] or "Waiting for this %s conversation to start." % label)
+if not path:
+    runs_from_start()
+    done(state["waiting"] or "Waiting for this %s conversation to start." % label)
 parse(path)
+if state["fresh"] and not entries: runs_from_start()
 emit("PATH|" + esc(path))
 emit("HINT|" + esc(state["hint"]))
 emit("OFFSET|%d" % state["next"])
@@ -20,6 +23,9 @@ if state["chain"] is not None: emit("LEAF|" + esc(state["chain"]))
 if state["fresh"]: emit("RESET")
 if state["clipped"]: emit("NOTE|" + esc("Showing the recent part of this session."))
 if state["fresh"] and not entries: emit("NOTE|" + esc("No messages in this session yet."))
+if A.brief:
+    flush()
+    sys.exit(0)
 def recent(es):
     """The newest MAX_ENTRIES entries, ticks (times) not counted."""
     n = 0

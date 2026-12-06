@@ -17,6 +17,17 @@ export function agentTargets() {
   return agents().filter(x => harnessFor(x.app)).map(a => agentTarget(a, terms));
 }
 
+/**
+ * Sub-agents (terminals an agent started, running a harness the chat reads) as targets like agentTargets', for the
+ * background reads that share each one's context: herdr's agents() lists only the agents in panes.
+ */
+export function subAgentTargets() {
+  const terms = terminals(), listed = new Set(agents().map(a => a.address));
+  const appOf = t => t.report?.app ?? t.program?.key;
+  return terms.filter(t => t.parent && !listed.has(t.address) && harnessFor(appOf(t)) && (t.state ?? "live") === "live")
+    .map(t => agentTarget({ address: t.address, pane: null, app: appOf(t), program: t.program, status: t.status, title: t.title }, terms));
+}
+
 function agentTarget(a, terms) {
   const term = terms.find(x => x.address === a.address), harness = harnessFor(a.app);
   return {

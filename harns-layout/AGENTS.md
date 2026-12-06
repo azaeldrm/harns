@@ -39,7 +39,7 @@ python scripts/package.py                        # build the listings from src/
 npm test                                         # checks the listings are current, then runs every test and the lint
 node ../scripts/lint-comments.mjs                # no comments in code, only docstrings (here and in ../core)
 herdr-app check layouts/harns/mods/<mod>         # load a mod once
-python scripts/install.py --no-switch --no-relays   # install into the live app
+python scripts/install.py --no-switch             # install into the live app
 python scripts/demo.py [--on <machine>] [--branch <b>]   # build the demo project in ~/.cache/harns-demo
 herdr-app status                                 # what the app shows, and errors
 npm install && npm run vendor:pele               # update the vendored Pele (mermaid)

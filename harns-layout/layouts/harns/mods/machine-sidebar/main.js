@@ -212,7 +212,6 @@ export default class Agents extends View {
       cx.notify();
     });
     this.noticeTurns(cx);
-    this.watchLocalContext(cx);
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
@@ -344,8 +343,13 @@ export default class Agents extends View {
     return classic() ? this.machineIcon(machine) : `mods/machine-sidebar/icons/${machine?.name ? "server" : "laptop"}.svg`;
   }
 
-  /** Once a second: reads the context of machines where a turn ended, an agent came or went, or that came online. */
+  /**
+   * Once a second: reads the context of machines where a turn ended, an agent came or went, or that came online, and
+   * of every machine when agent-chat shared a new reading (`herdr-chat.context`).
+   */
   noticeTurns(cx) {
+    const chatContext = JSON.stringify(shared("herdr-chat.context") ?? {});
+    if (chatContext !== this.chatContext) { this.chatContext = chatContext; refreshContext(this, cx, undefined, { footers: false }); }
     const now = look(agents(), machines());
     const first = !this.seen;
     if (!first && machinesChanged(this.seen, now)) this.refreshHosts(cx);
@@ -358,18 +362,6 @@ export default class Agents extends View {
     const ready = this.due.filter(d => d.at <= Date.now());
     this.due = this.due.filter(d => d.at > Date.now());
     for (const host of new Set(ready.map(d => d.host))) refreshContext(this, cx, host);
-  }
-
-  /** Reads this computer's context each time its relays write a snapshot. */
-  watchLocalContext(cx) {
-    const sep = home().includes("\\") ? "\\" : "/";
-    const dir = [home(), ".config", "harness", "context"].join(sep);
-    cx.spawn(async cx => {
-      for (;;) {
-        try { await watchFolder(dir); } catch { return; }
-        refreshContext(this, cx, null, { footers: false });
-      }
-    });
   }
 
   /**

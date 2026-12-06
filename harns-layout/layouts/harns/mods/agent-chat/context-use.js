@@ -1,11 +1,11 @@
 /**
- * An agent's context use, read the same way by the desktop's sidebar and chat and by the phone: which relay snapshots
- * count, and how the share reads in words and as the health bar. Pure: callers pass the terminals and the setting.
+ * An agent's context use, read the same way by the desktop's sidebar and chat and by the phone: which readings count,
+ * and how the share reads in words and as the health bar. Pure: callers pass the terminals and the setting.
  */
 import { rangeColor } from "./tones.js";
 
 /**
- * The snapshots that belong to live terminals, by address (`host/id`, or `id` for this computer): one older than its
+ * The readings that belong to live terminals, by address (`host/id`, or `id` for this computer): one older than its
  * terminal's start is a previous program's in a reused address, and is left out. `values`: id → { percent, updatedAt }.
  */
 export function freshContext(values, terminals, host = null) {
