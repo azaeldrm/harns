@@ -4,6 +4,7 @@ required-version = "==0.17.6"
 target-version = "py39"
 extend-include = ["dev/test-sshd/fake/claude"]
 extend-exclude = [
+  ".claude", # a person's own agent skills
   # built from harns-layout/src and core by harns-layout/scripts/package.py
   "harns-layout/layouts/*/mods",
   "harns-layout/mods/*/mods",
