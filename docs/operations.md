@@ -27,8 +27,11 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
   operations. `HarnsVoice.transcribeFile(path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
 
+- The voice benchmark (marked BENCHMARK) is no longer reachable from Settings and is to be removed.
+
 ## Cloud emulator
 
+- Read the `eas-simulator` skill (Expo plugin) first.
 - Sessions bill by the minute from a 20-hour budget (`.local/cloud-log.md`). Use one session for a round of checks and
   stop it; JS changes load from Metro without a restart.
 - Build for it alone: `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`.
@@ -41,7 +44,9 @@ What the code and the checks can't tell you about devices, builds and the deskto
 ## The herdr desktop app
 
 - Its API reference is `~/.config/herdr-app/AGENTS.md`. Load a mod once with `herdr-app check <mod folder>`.
-- `harns-layout/scripts/install.py` changes the live app.
+- `harns-layout/scripts/install.py` changes the live app (`--no-switch --no-relays` while developing). When the person wants
+  a change there, install it and look at it.
+- Drive an effect tied to an event (a ripple on landing) from the view, one native `transition` per step.
 - `herdr-app shot` returns the last drawn frame, which is stale while the window is covered.
 - A dialog opens only once other overlays close; `herdr-app status` lists them.
 - Two animated elements with the same id in one view take each other's position: make ids unique to their owner.
