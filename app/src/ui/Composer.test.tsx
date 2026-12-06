@@ -60,13 +60,13 @@ describe("Composer mic", () => {
     const onChangeText = jest.fn();
     const view = await render(<Composer {...base} text="restart now" onChangeText={onChangeText} dictate={async () => "immich"} />);
     await fireEvent(view.getByTestId("composer-input"), "selectionChange", { nativeEvent: { selection: { start: 8, end: 8 } } });
-    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    await fireEvent.press(view.getByTestId("composer-mic"));
     expect(onChangeText).toHaveBeenCalledWith("restart immich now");
   });
   it("without the cursor ever placed, what was said goes at the end", async () => {
     const onChangeText = jest.fn();
     const view = await render(<Composer {...base} text="check" onChangeText={onChangeText} dictate={async () => "the disk"} />);
-    await act(async () => { fireEvent.press(view.getByTestId("composer-mic")); });
+    await fireEvent.press(view.getByTestId("composer-mic"));
     expect(onChangeText).toHaveBeenCalledWith("check the disk");
   });
   it("while the agent works, the mic sits beside Stop", async () => {
@@ -111,7 +111,7 @@ describe("Composer dictating in the box (on this phone)", () => {
     };
     return rec;
   };
-  const press = async (v: any, id: string) => act(async () => { fireEvent.press(v.getByTestId(id)); });
+  const press = async (v: any, id: string) => fireEvent.press(v.getByTestId(id));
 
   it("tapping the mic records: ✕ for the paperclip, dot, waveform and timer for the session's icons, ✓ for send", async () => {
     const { Text } = require("react-native");
@@ -287,7 +287,7 @@ describe("Composer attachments", () => {
   it("removes an attachment with its ×, but not one still sending", async () => {
     const onRemove = jest.fn();
     const v = await render(<Composer {...base} onRemove={onRemove} attachments={[{ name: "a.png", path: "/w/a.png" }, { name: "b.png", uploading: true }]} />);
-    fireEvent.press(v.getByLabelText("Remove a.png"));
+    await fireEvent.press(v.getByLabelText("Remove a.png"));
     expect(onRemove).toHaveBeenCalledWith("a.png");
     expect(v.queryByLabelText("Remove b.png")).toBeNull();
   });

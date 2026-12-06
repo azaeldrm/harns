@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, ScrollHandle, Textarea, TextareaState } from "gpui-base";
-import { machines, agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, watchFolder, exec, pickFolder, knownAgents, appHome } from "herdr";
+import { machines, agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome } from "herdr";
 import { readFile } from "fs/promises";
 
 import { machineMetrics } from "./machine-metrics.js";
@@ -168,7 +168,7 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.loginBar) return;
     if (props()?.agentMenu || props()?.machineMenu) return;
-    if (props()?.agentMessage) { this.initMessage(cx); return; }
+    if (props()?.agentMessage) { this.initMessage(); return; }
     if (props()?.home) {
       this.menu = new Home();
       this.menu.init(cx, { form: "space", icons: "mods/machine-sidebar/icons", onStart: () => closeOverlay(props().overlay) });
@@ -1032,7 +1032,7 @@ export default class Agents extends View {
   }
 
   /** The message box's input (props `{ agentMessage }`), focused, sending on Enter. */
-  initMessage(cx) {
+  initMessage() {
     this.message = TextareaState.new({ placeholder: "Message it without leaving here", rows: 1 });
     this.message.set_auto_grow(1, 3);
     this.message.set_soft_wrap(true);

@@ -19,7 +19,7 @@ describe("New agent", () => {
   });
   it("can't start without a task and a folder", async () => {
     const view = await render(<NewAgentScreen />);
-    fireEvent.changeText(view.getByLabelText("Task"), "Fix the tests");
+    await fireEvent.changeText(view.getByLabelText("Task"), "Fix the tests");
     expect(view.getByLabelText("Start").props.accessibilityState?.disabled ?? view.getByLabelText("Start").props.disabled).toBeTruthy();
   });
   it("Hermes asks for no folder: its chip goes once it's the agent", async () => {

@@ -2,7 +2,6 @@ import type { Driver } from "@/storage/db";
 
 /** node:sqlite behind expo-sqlite's synchronous shape, so database code runs for real in tests. */
 export function nodeDriver(): Driver {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(":memory:");
   return {

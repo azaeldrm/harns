@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, appHome, props, openOverlay, closeOverlay } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, openOverlay, closeOverlay } from "herdr";
 import { MARKDOWN, MERMAID, parse, resolveLink } from "./parse.js";
 import { document } from "./markdown.js";
 import { hasQueuedDiagrams, renderQueuedDiagrams } from "./diagrams.js";

@@ -24,7 +24,7 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
     tick();
     const id = setInterval(tick, 1500);
     return () => { live = false; clearInterval(id); };
-  }, [terminal, program, conn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [terminal, program, conn]);
 
   const choose = async (i: number) => {
     if (!conn) return;

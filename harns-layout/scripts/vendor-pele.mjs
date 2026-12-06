@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, mkdirSync, copyFileSync, rmSync, readdirSync, statSync, writeFileSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, rmSync, readdirSync, statSync, writeFileSync } from "fs";
 import { dirname, join, relative as nativeRelative, resolve } from "path";
 import { fileURLToPath } from "url";
 

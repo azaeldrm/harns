@@ -119,8 +119,8 @@ export class BackdropView extends View {
       .font_family("JetBrains Mono").text_size(font).line_height(`${ch}px`)
       .on_size_change((size, cx) => { this.px = size; if (designPx(size.width, this.zoom) > 0) this.layout(); cx.notify(); })
       .on_mouse_move(e => this.pointer(e, true))
-      .on_hover((hovered, cx) => { if (!hovered) this.scene.pointer.active = false; })
-      .on_mouse_down("left", (e, cx) => { if (this.pointer(e, true)) this.scene.splash(this.scene.pointer.x, this.scene.pointer.y); })
+      .on_hover(hovered => { if (!hovered) this.scene.pointer.active = false; })
+      .on_mouse_down("left", e => { if (this.pointer(e, true)) this.scene.splash(this.scene.pointer.x, this.scene.pointer.y); })
       .child(div().id("backdrop-zoom").absolute().top(0).left(-30000).w(PROBE_PX).h(PROBE_PX)
         .on_size_change((size, cx) => { const z = zoomFrom(size); if (Math.abs(z - this.zoom) > 0.001) { this.zoom = z; this.layout(); cx.notify(); } }))
       .children(runs);

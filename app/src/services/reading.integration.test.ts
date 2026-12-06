@@ -1,4 +1,4 @@
-import { spawn, execFileSync, type ChildProcess } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 import { HcConnection } from "@harns/core/hc/connection.js";
 import { programOf } from "@harns/core/model/agents.js";
 import { SessionReader } from "./reading";
