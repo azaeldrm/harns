@@ -4,7 +4,7 @@ import { Text } from "@/ui/Text";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "../Icon";
 import { Logo } from "../motion/Logo";
-import { Orb, useOrbsHeldWhileScrolling } from "../motion/Orb";
+import { Orb } from "../motion/Orb";
 import { useTheme } from "../theme";
 import { UsageStrip } from "../usage/UsageViews";
 import { MachineSection } from "./MachineTree";
@@ -15,7 +15,6 @@ import { useTopInset } from "@/ui/insets";
 /** The Machines tab: every linked machine's agents, as harns's sidebar shows them, and New agent in the top bar. */
 export function MachinesScreen() {
   const t = useTheme();
-  const held = useOrbsHeldWhileScrolling();
   const top = useTopInset();
   const machines = useMachines((s) => s.machines);
   const states = useMachines((s) => s.states);
@@ -40,7 +39,7 @@ export function MachinesScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView {...held} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
+        <ScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
           {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
         </ScrollView>
       )}

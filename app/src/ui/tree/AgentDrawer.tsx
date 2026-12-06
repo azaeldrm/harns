@@ -6,7 +6,6 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 import { useMachines, useTerminals, useUi } from "@/stores";
 import type { Machine } from "@/stores/machines";
 import { Icon } from "@/ui/Icon";
-import { useOrbsHeldWhileScrolling } from "@/ui/motion/Orb";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
@@ -93,7 +92,6 @@ export function AgentDrawer({ children, enabled = true }: { children: ReactNode;
 
 function DrawerTree({ onNew }: { onNew: () => void }) {
   const t = useTheme();
-  const held = useOrbsHeldWhileScrolling();
   const machines = useMachines((s) => s.machines);
   const states = useMachines((s) => s.states);
   const byMachine = useTerminals((s) => s.byMachine);
@@ -104,7 +102,7 @@ function DrawerTree({ onNew }: { onNew: () => void }) {
         <Text style={{ flex: 1, color: t.c.foreground, fontSize: 18, fontWeight: "600" }}>Agents</Text>
         <Pressable accessibilityLabel="New agent" onPress={onNew} style={styles.ib}><Icon name="plus" size={22} color={t.c.foreground} /></Pressable>
       </View>
-      <ScrollView {...held} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Agent list">
+      <ScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Agent list">
         {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
       </ScrollView>
     </>
