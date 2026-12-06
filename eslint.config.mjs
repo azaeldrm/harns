@@ -6,10 +6,22 @@ import tseslint from "typescript-eslint";
 
 const unused = ["error", { args: "after-used", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_", argsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }];
 
+// `no-restricted-syntax` options replace each other when two blocks match a file, so each folder gets one whole list.
+const hcRules = [
+  { selector: "Literal[value='doc.set']", message: "hc documents belong to the desktop apps (herdr-app, ovis-layout): writing one overwrites the person's layout on every machine." },
+  { selector: "CallExpression[arguments.0.value='terminal.run'] > ObjectExpression > Property[key.name=/^(argv|cwd)$/]", message: "Start programs with startIn (services/launch.ts): hc runs argv without the login PATH, so ~/.local/bin isn't found, and doesn't expand ~ in cwd." },
+];
+const devRules = [
+  { selector: "CallExpression[callee.name='trace']:not(IfStatement:has(MemberExpression[property.name='EXPO_PUBLIC_HARNS_DEV']) CallExpression)", message: 'Guard it here with if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1"): Metro drops the call from a release only where the check is written out.' },
+];
+const herdrRules = [
+  { selector: "CallExpression[callee.property.name='toString'][arguments.0.value=/^base64(url)?$/]", message: "herdr's Buffer encodes base64 as an empty string: use toBase64 (src/markdown-files/bytes.js)." },
+];
+
 /** Rules that find bugs, for every hand-written JS and TS file. Layout is left to the author: there is no formatter. */
 export default defineConfig([
   globalIgnores([
-    "**/.local/", "**/.expo/", "app/android/", "app/ios/", "app/expo-env.d.ts", "app/modules/*/android/", "app/modules/*/jvm/",
+    ".claude/", "**/.local/", "**/.expo/", "app/android/", "app/ios/", "app/expo-env.d.ts", "app/modules/*/android/", "app/modules/*/jvm/",
     // built from harns-layout/src and core by harns-layout/scripts/package.py
     "harns-layout/layouts/*/mods/", "harns-layout/mods/*/mods/",
     // third-party code: Pele (scripts/vendor-pele.mjs), thinking-orbs (scripts/vendor-orbs.mjs), ascii-sharks
@@ -26,8 +38,9 @@ export default defineConfig([
   { files: ["core/**/*.js"], languageOptions: { globals: globals["shared-node-browser"] } },
   // herdr's mod runtime
   { files: ["harns-layout/src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"], localStorage: "readonly", window: "readonly" } } },
+  { files: ["app/src/**/*.{ts,tsx}", "core/**/*.js"], ignores: ["**/*.test.*"], rules: { "no-restricted-syntax": ["error", ...hcRules, ...devRules] } },
+  { files: ["harns-layout/src/**/*.js"], rules: { "no-restricted-syntax": ["error", ...herdrRules] } },
   { files: ["harns-layout/demo/**/*.js"], languageOptions: { globals: globals.browser } },
-  { files: ["harns-layout/scripts/*.ts"], extends: [tseslint.configs.base], languageOptions: { globals: globals.node } },
 
   {
     files: ["app/**/*.{js,ts,tsx}"],

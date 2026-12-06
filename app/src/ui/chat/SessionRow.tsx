@@ -48,6 +48,9 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   };
   // the change under way: a newer pick, or leaving the chat, stops an older one between key presses
   const run = useRef(0);
+  const busy = useRef(false);
+  // resolves once the screen shows the last key pressed: a newer pick waits for it, or it would start from an old screen
+  const settled = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => { run.current++; }, []);
   /** What the screen shows for the effort or mode now, without waiting; null if it doesn't show. */
   const readNow = async (what: "effort" | "mode"): Promise<string | null> => {
@@ -59,13 +62,12 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
    * What the screen shows once it has moved on from `before` after a key, retried while the harness redraws; `before`
    * again if it never moves, null if it never shows.
    */
-  const readBack = async (what: "effort" | "mode", before: string | null, mine: number): Promise<string | null> => {
+  const readBack = async (what: "effort" | "mode", before: string | null): Promise<string | null> => {
     const read = line.screen[what];
     if (!read || !conn) return null;
     let last: string | null = null;
     for (const [i, wait] of [150, 300, 600, 1200].entries()) {
       await new Promise((r) => setTimeout(r, wait));
-      if (run.current !== mine) return null;
       const screen = (await conn.call("terminal.read", { terminal: address, lines: 0 }))?.text ?? "";
       last = screenValue(read, screen, i === 3) || last;
       if (last && last.toLowerCase() !== before?.toLowerCase()) return last;
@@ -80,14 +82,20 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   const reach = async (what: "effort" | "mode", keys: string[], target: string, count: number, logged: string | null, from: string | null) => {
     if (!conn) return;
     const mine = ++run.current;
+    busy.current = true;
     const is = (a: string | null, b: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
     try {
+      await settled.current;
+      if (run.current !== mine) return;
       const start = (await readNow(what)) ?? from;
+      if (is(start, target)) { if (start) setSeen((s) => ({ ...s, [what]: { logged, text: start } })); return; }
       let at = start;
       for (let i = 0; i < count; i++) {
         if (run.current !== mine) return;
-        await conn.call("terminal.keys", { terminal: address, keys });
-        const text = await readBack(what, at, mine);
+        const before = at;
+        const moved = conn.call("terminal.keys", { terminal: address, keys }).then(() => readBack(what, before));
+        settled.current = moved.catch(() => {});
+        const text = await moved;
         if (run.current !== mine) return;
         if (!text || is(text, at)) break;
         at = text;
@@ -97,6 +105,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
       }
       onError?.(`Couldn't reach ${target}`);
     } catch (e) { if (run.current === mine) onError?.((e as Error).message || "Couldn't switch"); }
+    finally { if (run.current === mine) busy.current = false; }
   };
 
   const pickModel = (c: Choice) => {
@@ -122,7 +131,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
     setMenu(null);
     const m = line.mode;
     if (!m?.cycle) return;
-    if (key === m.key) { run.current++; return; } // back to where it is: just stop a change under way
+    if (key === m.key && !busy.current) return; // during a change, a press on its way may be about to leave this mode
     void reach("mode", m.cycle, name, modes.length + 1, m.logged, m.full);
   };
 

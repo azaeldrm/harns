@@ -12,6 +12,7 @@ const steps = [
   { name: "lint (Python)", cmd: "npm", args: ["run", "lint:python"] },
   { name: "types", cmd: "npm", args: ["run", "typecheck", "-w", "app"] },
   { name: "tests", cmd: "npm", args: ["test"] },
+  { name: "release bundle", cmd: "node", args: ["scripts/release-bundle.mjs"] },
   ...modules.map((m) => ({ name: `Kotlin tests (${m})`, cmd: windows ? "gradlew.bat" : "./gradlew", args: ["test", "--console=plain"], cwd: `${root}app/modules/${m}/jvm` })),
 ];
 
