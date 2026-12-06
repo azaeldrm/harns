@@ -6,19 +6,6 @@ import tseslint from "typescript-eslint";
 
 const unused = ["error", { args: "after-used", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_", argsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }];
 
-/** The layout's code is documented in docstrings: a mod is read as it ships, without this repository's history around it. */
-const docstringsOnly = {
-  meta: { type: "suggestion", schema: [] },
-  create: (context) => ({
-    Program() {
-      for (const c of context.sourceCode.getAllComments()) {
-        if (c.type === "Shebang" || (c.type === "Block" && c.value.startsWith("*")) || /^\s*eslint-/.test(c.value)) continue;
-        context.report({ loc: c.loc, message: "No comments in the layout's code: say it in the docstring (/** */) of the function, method or class, in RECIPE.md, or in the commit message." });
-      }
-    },
-  }),
-};
-
 // `no-restricted-syntax` options replace each other when two blocks match a file, so each folder gets one whole list.
 const hcRules = [
   { selector: "Literal[value='doc.set']", message: "hc documents belong to the desktop apps (herdr-app, ovis-layout): writing one overwrites the person's layout on every machine." },
@@ -53,13 +40,7 @@ export default defineConfig([
   { files: ["harns-layout/src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"], localStorage: "readonly", window: "readonly" } } },
   { files: ["app/src/**/*.{ts,tsx}", "core/**/*.js"], ignores: ["**/*.test.*"], rules: { "no-restricted-syntax": ["error", ...hcRules, ...devRules] } },
   { files: ["harns-layout/src/**/*.js"], rules: { "no-restricted-syntax": ["error", ...herdrRules] } },
-  {
-    files: ["harns-layout/{src,scripts,tests}/**/*.{js,mjs,ts}"],
-    plugins: { harns: { rules: { "docstrings-only": docstringsOnly } } },
-    rules: { "harns/docstrings-only": "error" },
-  },
   { files: ["harns-layout/demo/**/*.js"], languageOptions: { globals: globals.browser } },
-  { files: ["harns-layout/scripts/*.ts"], extends: [tseslint.configs.base], languageOptions: { globals: globals.node } },
 
   {
     files: ["app/**/*.{js,ts,tsx}"],

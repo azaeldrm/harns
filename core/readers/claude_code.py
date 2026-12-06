@@ -159,7 +159,7 @@ def claude_branch(recs, known):
 
 def parse_claude(path):
     lines = read_tail(path)
-    claude_runs_with(lines)
+    claude_runs_with(lines, path)
     known = [k.rsplit(".", 1) for k in A.leaf.split(",") if "." in k]
     recs = claude_records(lines)
     branch, base = claude_branch(recs, known)
@@ -182,21 +182,43 @@ def parse_claude(path):
     tail = base + [[r["u"], "v" if r["v"] else "t"] for r in branch]
     state["chain"] = ",".join("%s.%s" % (u, f) for u, f in tail[-CLAUDE_KEPT:])
 
-def claude_runs_with(lines):
+def claude_runs_with(lines, path):
     """What the session runs with, from the newest lines that say it: model, effort and context used (an assistant reply's
-    usage: what its request read), and the permission mode."""
+    usage: what its request read), and the permission mode. A compaction newer than that reply makes the context 0
+    (unknown until the next reply), which replaces the count a client holds from before it."""
     meta = state["meta"]
+    compacted = False
     for line in reversed(lines):
+        if "model" not in meta and '"subtype":"compact_boundary"' in line: compacted = True
         if "model" not in meta and '"type":"assistant"' in line and '"usage"' in line:
             o = loads(line) or {}
             m, u = o.get("message") or {}, (o.get("message") or {}).get("usage") or {}
             if o.get("isSidechain") or str(m.get("model", "")).startswith("<"): continue
             meta["model"] = m.get("model")
             if o.get("effort"): meta["effort"] = o.get("effort")
-            meta["context"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            if not compacted: meta["context"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         if "mode" not in meta and '"permission-mode"' in line:
             meta["mode"] = (loads(line) or {}).get("permissionMode")
         if "model" in meta and "mode" in meta: break
+    if compacted and "context" not in meta: meta["context"] = 0
+    if meta.get("model"): meta["window"] = claude_window(meta["model"], path)
+
+def claude_window(model, log):
+    """A model's context window as Claude Code's own model catalog has it (<config>/cache/model-catalog/*.json, each
+    model's runtime.max_input_tokens), or None: the model's exact id, else the longest id it starts with. The config
+    folder is the one `log` is in, else the usual ones."""
+    base, best = str(model or "").split("[")[0], None
+    for d in [os.path.dirname(os.path.dirname(os.path.dirname(log)))] + claude_dirs():
+        for path in glob.glob(os.path.join(d, "cache", "model-catalog", "*.json")):
+            try:
+                with open(path, encoding="utf-8") as f: models = ((json.load(f).get("catalog") or {}).get("config") or {}).get("models") or []
+            except (OSError, ValueError, AttributeError): continue
+            for m in models:
+                mid, window = str(m.get("id") or ""), ((m.get("runtime") or {}).get("max_input_tokens"))
+                if mid and isinstance(window, int) and base.startswith(mid) and (best is None or len(mid) > len(best[0])):
+                    best = (mid, window)
+        if best: return best[1]
+    return None
 
 def claude_entry(o):
         if o.get("isSidechain") or o.get("isMeta") or o.get("isCompactSummary"): return
@@ -223,7 +245,24 @@ def claude_entry(o):
             elif c.get("type") == "thinking": add_reasoning(c.get("thinking"))
             elif c.get("type") == "tool_use": add_call(claude_call(str(c.get("name", "")), c.get("input")), str(c.get("id", "")))
 
+def claude_start():
+    """What a new Claude Code session starts with before its log exists, as its settings choose: the model and effort
+    level from the project's .claude/settings.local.json, then its .claude/settings.json, then the config folder's
+    settings.json (a model may be an alias, "opus"). The permission mode comes from the screen until the log has it."""
+    files = [os.path.join(A.cwd, ".claude", n) for n in ("settings.local.json", "settings.json")] if A.cwd else []
+    files += [os.path.join(d, "settings.json") for d in claude_process_dirs() + claude_dirs()]
+    found = {}
+    for path in files:
+        try:
+            with open(path, encoding="utf-8-sig") as f: d = json.load(f)
+        except (OSError, ValueError): continue
+        if not isinstance(d, dict): continue
+        if d.get("model") and "model" not in found: found["model"] = str(d["model"])
+        if d.get("effortLevel") and "effort" not in found: found["effort"] = str(d["effortLevel"])
+    return found
+
 READERS["claude-code"] = (find_claude, parse_claude)
+STARTS["claude-code"] = claude_start
 
 def claude_listed_skills(path):
     """The skills Claude Code told its model about, built-in and plugin ones too; a name's newest description wins."""

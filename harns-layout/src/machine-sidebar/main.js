@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, ScrollHandle, Textarea, TextareaState } from "gpui-base";
-import { machines, agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, watchFolder, exec, pickFolder, knownAgents, appHome } from "herdr";
+import { machines, agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome } from "herdr";
 import { readFile } from "fs/promises";
 
 import { machineMetrics } from "./machine-metrics.js";
@@ -162,20 +162,6 @@ function hopParts(t, badge, box, top, [a, b], scale, hop) {
   ];
 }
 
-/**
- * Each session's title by its address, as the tree names it, for the chat to name a message's sender by it and not by its
- * terminal id. Agents only: a plain shell's "bash" names nothing. Sub-agents are named as their rows name them, agents
- * with a tab by `label`, and a helper terminal an agent started takes its parent's title.
- */
-function sessionTitles(all, list, label) {
-  const titles = Object.fromEntries([
-    ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]),
-    ...list.map(a => [a.address, label(a) || a.space_name || ""]),
-  ].filter(([address, v]) => address && v));
-  for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
-  return titles;
-}
-
 const READ_AFTER = [1000, 4000];
 
 export default class Agents extends View {
@@ -226,7 +212,6 @@ export default class Agents extends View {
       cx.notify();
     });
     this.noticeTurns(cx);
-    this.watchLocalContext(cx);
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
@@ -358,8 +343,13 @@ export default class Agents extends View {
     return classic() ? this.machineIcon(machine) : `mods/machine-sidebar/icons/${machine?.name ? "server" : "laptop"}.svg`;
   }
 
-  /** Once a second: reads the context of machines where a turn ended, an agent came or went, or that came online. */
+  /**
+   * Once a second: reads the context of machines where a turn ended, an agent came or went, or that came online, and
+   * of every machine when agent-chat shared a new reading (`herdr-chat.context`).
+   */
   noticeTurns(cx) {
+    const chatContext = JSON.stringify(shared("herdr-chat.context") ?? {});
+    if (chatContext !== this.chatContext) { this.chatContext = chatContext; refreshContext(this, cx, undefined, { footers: false }); }
     const now = look(agents(), machines());
     const first = !this.seen;
     if (!first && machinesChanged(this.seen, now)) this.refreshHosts(cx);
@@ -372,18 +362,6 @@ export default class Agents extends View {
     const ready = this.due.filter(d => d.at <= Date.now());
     this.due = this.due.filter(d => d.at > Date.now());
     for (const host of new Set(ready.map(d => d.host))) refreshContext(this, cx, host);
-  }
-
-  /** Reads this computer's context each time its relays write a snapshot. */
-  watchLocalContext(cx) {
-    const sep = home().includes("\\") ? "\\" : "/";
-    const dir = [home(), ".config", "harness", "context"].join(sep);
-    cx.spawn(async cx => {
-      for (;;) {
-        try { await watchFolder(dir); } catch { return; }
-        refreshContext(this, cx, null, { footers: false });
-      }
-    });
   }
 
   /**
@@ -872,8 +850,25 @@ export default class Agents extends View {
   }
 
   /**
+   * Publishes each session's title as the tree names it (shared `agents.titles`, by address), so the chat names a
+   * message another agent sent by its sender's title rather than its terminal id: sub-agents as their rows name them,
+   * agents with a tab by `titleOf` (the tree's label). Only agents count (a plain shell's "bash" names nothing), and a
+   * helper terminal an agent started takes its parent's title. Shared state is written only when a title changes.
+   */
+  publishTitles(all, list, titleOf) {
+    const titles = Object.fromEntries([
+      ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]),
+      ...list.map(a => [a.address, titleOf(a)]),
+    ].filter(([address, v]) => address && v));
+    for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
+    const key = JSON.stringify(titles);
+    if (key !== this.titlesKey) { this.titlesKey = key; setShared("agents.titles", titles); }
+  }
+
+  /**
    * The orb that stands in for an agent's bot in Monochrome (Tree): its own while it works, listening while it needs
-   * you, and breathing while it's idle or done. Null outside Monochrome, or once the pool is handed out.
+   * you, and breathing while it's idle or done. Null outside Monochrome, and for a render that finds the pool short
+   * (orbs.js), which grows it for the next.
    */
   orbFor(t, address, status) {
     if (!orbsOn(t) || !address) return null;
@@ -883,7 +878,7 @@ export default class Agents extends View {
   /**
    * An agent's status mark (compact: a ! for blocked, under a "Needs you" header); hovering any of them gives the
    * context window used. In Monochrome a working agent's mark is its orb and one that needs you leads with a listening
-   * orb, while the pool lasts (orbs.js); with `orbed` the bot already carries it, so the mark leaves it out.
+   * orb (orbs.js); with `orbed` the bot already carries it, so the mark leaves it out.
    */
   status(t, a, compact = false) {
     const context = a.address ? (shared('agents.context') ?? {})[a.address] : null;
@@ -1092,6 +1087,7 @@ export default class Agents extends View {
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     if (this.menu) return v_flex().size_full().bg(theme().background).px(24).pt(20).pb(16).child(this.menu.render());
     this.rememberFolders();
+    if (this.orbs.short) cx.timer.after(1, cx => { if (this.orbs.grow(cx)) cx.notify(); });
     this.orbs.begin();
     const home = atHome(layout);
     if (!spaces().length && !home) showHome(run, layout, setShared);
@@ -1276,9 +1272,7 @@ export default class Agents extends View {
       });
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
-    const titles = sessionTitles(all, list, label);
-    const titlesKey = JSON.stringify(titles);
-    if (titlesKey !== this.titlesKey) { this.titlesKey = titlesKey; setShared("agents.titles", titles); }
+    this.publishTitles(all, list, a => label(a) || a.space_name || "");
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));
 
     /**

@@ -32,5 +32,5 @@ test("one shared clock: two orbs of the same loop at the same time are on the sa
   const loop = { frames: 833, fps: 60 };
   assert.equal(frameAt(loop, 12345), frameAt(loop, 12345));
   assert.equal(frameAt(loop, 1000), 60);
-  assert.equal(frameAt(loop, 13884), 0); // 833 frames at 60 fps = 13.883 s: the loop wraps to its first frame
+  assert.equal(frameAt(loop, 13884), 0, "833 frames at 60 fps last 13.883 s: the loop wraps to its first frame");
 });

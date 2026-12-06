@@ -30,12 +30,6 @@ test("herdr's Buffer doesn't encode base64", async () => {
   assert.deepEqual(await rules(mod, 'export const text = bytes => bytes.toString("base64");\n'), ["no-restricted-syntax"]);
 });
 
-test("the layout's code has docstrings and no comments", async () => {
-  for (const c of ["// why", "/* why */"]) assert.deepEqual(await rules(mod, `${c}\nexport const a = 1;\n`), ["harns/docstrings-only"], c);
-  assert.deepEqual(await rules(mod, "/** Why. */\nexport const a = 1;\n"), []);
-  assert.deepEqual(await rules(model, "// why\nexport const a = 1;\n"), []);
-});
-
 test("a promise nobody waits for is an error in the app", async () => {
   assert.deepEqual(await rules(service, "export const go = (work: () => Promise<void>) => { work(); };\n"), ["@typescript-eslint/no-floating-promises"]);
 });

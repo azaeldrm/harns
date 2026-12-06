@@ -44,7 +44,7 @@ What the code and the checks can't tell you about devices, builds and the deskto
 ## The herdr desktop app
 
 - Its API reference is `~/.config/herdr-app/AGENTS.md`. Load a mod once with `herdr-app check <mod folder>`.
-- `harns-layout/scripts/install.py` changes the live app (`--no-switch --no-relays` while developing). When the person wants
+- `harns-layout/scripts/install.py` changes the live app (`--no-switch` while developing). When the person wants
   a change there, install it and look at it.
 - Drive an effect tied to an event (a ripple on landing) from the view, one native `transition` per step.
 - `herdr-app shot` returns the last drawn frame, which is stale while the window is covered.

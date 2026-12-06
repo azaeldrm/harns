@@ -1,4 +1,4 @@
-// The core workspace: what moved here stays importable, pure and equal to what the layout ships.
+/** The core workspace: what moved here stays importable, pure and equal to what the layout ships. */
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 const CORE = fileURLToPath(new URL("..", import.meta.url));
-// import() takes a file URL on Windows, and python3 there is the Store stub
+/** import() takes a file URL on Windows, and python3 there is the Store stub */
 const load = (p) => import(pathToFileURL(p).href);
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 const LAYOUT = join(CORE, "..", "harns-layout");
@@ -69,10 +69,9 @@ test("the orb engine resolves presets 20 and 64 for every state harns shows", as
   }
 });
 
-test("no file under harns-layout/src duplicates a file in core", () => {
+test("no file under harns-layout/src duplicates a file in core, but licences, which travel with what was made from their code", () => {
   if (!existsSync(join(LAYOUT, "src"))) return;
   const coreHashes = new Map(walk(CORE).filter((f) => !/[\\/]tests[\\/]/.test(f) && !f.endsWith("package.json") && !f.endsWith("README.md")).map((f) => [sha(f), relative(CORE, f)]));
-  // Licence files travel with what was made from the code they cover (render-orbs.py puts the engine's beside its sheets).
   const dupes = walk(join(LAYOUT, "src")).filter((f) => coreHashes.has(sha(f)) && !/[\\/]LICENSE[^\\/]*$/.test(f))
     .map((f) => `${relative(LAYOUT, f)} = core/${coreHashes.get(sha(f))}`);
   assert.deepEqual(dupes, []);
