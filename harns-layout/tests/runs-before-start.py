@@ -34,9 +34,9 @@ def run(home, app, *extra, env=None):
 
 
 def meta(home, app, *extra, env=None, keys=("model", "effort", "mode", "window")):
-    """The META the reader reports (only `keys`), and its NOTE."""
+    """What the reader reports a session starts with (META's `start`, only `keys`), and its NOTE."""
     out = run(home, app, *extra, env=env)
-    found = next((json.loads(v) for t, v in out if t == "META"), {})
+    found = next((json.loads(v) for t, v in out if t == "META"), {}).get("start", {})
     return {k: found[k] for k in keys if k in found}, next((v for t, v in out if t == "NOTE"), "")
 
 
@@ -69,11 +69,18 @@ with tempfile.TemporaryDirectory() as home:
     check("a logged Claude Code reply: its window from Claude Code's own model catalog (the longest id it starts with)",
           (found.get("model"), found.get("window"), found.get("context")), ("claude-opus-5-5", 1000000, 10000))
     check("a brief read reports what it runs with and no messages", [t for t, _ in out if t in ("M", "C", "O", "R")], [])
+    write(home, ".claude/settings.json", json.dumps({"model": "sonnet", "effortLevel": "high"}))
+    path, size = os.path.join(logs, "s1.jsonl"), os.path.getsize(os.path.join(logs, "s1.jsonl"))
+    again = ("claude-code", "--cwd", project, "--hint", "4242", "--known", path, "--offset")
+    check("a later read with nothing new reports nothing: settings never stand in for what the session runs with",
+          [t for t, _ in run(home, *again, str(size)) if t == "META"], [])
     boundary = {"type": "system", "subtype": "compact_boundary", "sessionId": "s1", "uuid": "u3", "parentUuid": None, "content": "Conversation compacted"}
     with open(os.path.join(logs, "s1.jsonl"), "a", encoding="utf-8") as f: f.write(json.dumps(boundary, separators=(",", ":")) + "\n")
+    later = next((json.loads(v) for t, v in run(home, *again, str(size)) if t == "META"), {})
+    check("a later read of a compaction clears the count a client holds", later, {"context": 0})
     found = next((json.loads(v) for t, v in run(home, "claude-code", "--cwd", project, "--hint", "4242", "--brief") if t == "META"), {})
-    check("after a compaction, no context until the next reply says it (the model stays)",
-          (found.get("model"), found.get("context")), ("claude-opus-5-5", None))
+    check("after a compaction, a context of 0 until the next reply says it (the model stays)",
+          (found.get("model"), found.get("context")), ("claude-opus-5-5", 0))
 
 with tempfile.TemporaryDirectory() as home:
     write(home, ".codex/config.toml", 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "low"\n\n[tui]\nmodel = "not-this"\n')

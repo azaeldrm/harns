@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import claudeCode from "../model/harnesses/claude-code.js";
 import codex from "../model/harnesses/codex.js";
-import { contextShares, readerArgs } from "../model/chat/session.js";
+import { applyRead, batchRuns, blankSession, contextShares, parseReader, readerArgs } from "../model/chat/session.js";
 import { runsWith } from "../model/chat/runs-with.js";
 
 const meta = (m) => `PATH|x\nMETA|${encodeURIComponent(JSON.stringify(m))}\n`;
@@ -36,4 +36,22 @@ test("a model named by its alias (Claude Code's settings: \"opus\") is the harne
   assert.equal(runsWith({ model: "opus[1m]" }, claudeCode).model.name, "Opus 5.5", "with a variant in brackets too");
   assert.equal(runsWith({ model: "claude-opus-5-5" }, claudeCode).model.id, "claude-opus-5-5", "an id stays itself");
   assert.equal(runsWith({ model: "opusplan" }, claudeCode).model.name, "opusplan", "an unknown alias shows as written");
+});
+
+test("a batch is split to fit the command line, in order, and an overlong list still gets a run", () => {
+  const encode = (t) => Buffer.from(t).toString("base64");
+  const lists = [["a".repeat(60)], ["b".repeat(60)], ["c".repeat(400)], ["d"], ["e"]];
+  const runs = batchRuns(lists, 200, encode);
+  assert.deepEqual(runs.flat(), lists, "every list once, in order");
+  assert.deepEqual(runs.map((r) => r.length), [2, 1, 2]);
+  assert.deepEqual(batchRuns([], 200, encode), []);
+});
+
+test("a context of 0 (compacted) replaces the count a client holds", () => {
+  const s = blankSession();
+  applyRead(s, parseReader(`PATH|x\nRESET\nMETA|${encodeURIComponent(JSON.stringify({ model: "claude-opus-5-5", context: 400000, window: 1000000 }))}\n`));
+  assert.equal(runsWith(s.meta, claudeCode).context.share, 40);
+  applyRead(s, parseReader(`PATH|x\nMETA|${encodeURIComponent('{"context":0}')}\n`));
+  assert.equal(runsWith(s.meta, claudeCode).context, null);
+  assert.equal(runsWith(s.meta, claudeCode).model.name, "Opus 5.5");
 });

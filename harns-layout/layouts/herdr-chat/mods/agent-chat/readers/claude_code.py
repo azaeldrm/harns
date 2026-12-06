@@ -159,7 +159,7 @@ def claude_branch(recs, known):
 
 def parse_claude(path):
     lines = read_tail(path)
-    claude_runs_with(lines)
+    claude_runs_with(lines, path)
     known = [k.rsplit(".", 1) for k in A.leaf.split(",") if "." in k]
     recs = claude_records(lines)
     branch, base = claude_branch(recs, known)
@@ -182,10 +182,10 @@ def parse_claude(path):
     tail = base + [[r["u"], "v" if r["v"] else "t"] for r in branch]
     state["chain"] = ",".join("%s.%s" % (u, f) for u, f in tail[-CLAUDE_KEPT:])
 
-def claude_runs_with(lines):
+def claude_runs_with(lines, path):
     """What the session runs with, from the newest lines that say it: model, effort and context used (an assistant reply's
-    usage: what its request read), and the permission mode. A compaction newer than that reply leaves the context out
-    until the next reply says it, rather than the count from before the compaction."""
+    usage: what its request read), and the permission mode. A compaction newer than that reply makes the context 0
+    (unknown until the next reply), which replaces the count a client holds from before it."""
     meta = state["meta"]
     compacted = False
     for line in reversed(lines):
@@ -200,15 +200,15 @@ def claude_runs_with(lines):
         if "mode" not in meta and '"permission-mode"' in line:
             meta["mode"] = (loads(line) or {}).get("permissionMode")
         if "model" in meta and "mode" in meta: break
-    if meta.get("model") and "window" not in meta:
-        window = claude_window(meta["model"])
-        if window: meta["window"] = window
+    if compacted and "context" not in meta: meta["context"] = 0
+    if meta.get("model"): meta["window"] = claude_window(meta["model"], path)
 
-def claude_window(model):
+def claude_window(model, log):
     """A model's context window as Claude Code's own model catalog has it (<config>/cache/model-catalog/*.json, each
-    model's runtime.max_input_tokens), or None: the model's exact id, else the longest id it starts with."""
+    model's runtime.max_input_tokens), or None: the model's exact id, else the longest id it starts with. The config
+    folder is the one `log` is in, else the usual ones."""
     base, best = str(model or "").split("[")[0], None
-    for d in claude_process_dirs() + claude_dirs():
+    for d in [os.path.dirname(os.path.dirname(os.path.dirname(log)))] + claude_dirs():
         for path in glob.glob(os.path.join(d, "cache", "model-catalog", "*.json")):
             try:
                 with open(path, encoding="utf-8") as f: models = ((json.load(f).get("catalog") or {}).get("config") or {}).get("models") or []

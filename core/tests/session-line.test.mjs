@@ -5,7 +5,7 @@ import antigravity from "../model/harnesses/antigravity.js";
 import codex from "../model/harnesses/codex.js";
 import pi from "../model/harnesses/pi.js";
 import hermes from "../model/harnesses/hermes.js";
-import { modeKey, screenMeta, screenValue, sessionLine } from "../model/chat/session-line.js";
+import { lineMeta, modeKey, screenMeta, screenValue, sessionLine } from "../model/chat/session-line.js";
 
 const meta = { model: "claude-opus-5-5", effort: "high", mode: "acceptEdits", usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 0 } };
 
@@ -89,4 +89,21 @@ test("Antigravity: its footer names the mode (none in default) and the effort; i
   assert.equal(line.model.choices[0].on, true);
   assert.equal(line.model.choices[0].line, "/model gemini-4-hydrogen-medium");
   assert.deepEqual(line.effort.choices.map((c) => [c.text, c.line]), [["low", "/effort low"], ["medium", "/effort medium"], ["high", "/effort high"], ["xhigh", "/effort xhigh"]]);
+});
+
+test("the line's values: settings under the log under the screen before the first message; then the log", () => {
+  const start = { model: "opus", effort: "high" };
+  assert.deepEqual(lineMeta({ start }, null, false), start);
+  assert.deepEqual(lineMeta({ start }, { model: "claude-sonnet-5-5", mode: "auto" }, false), { model: "claude-sonnet-5-5", effort: "high", mode: "auto" },
+    "a model given on the command line shows on the screen only");
+  assert.deepEqual(lineMeta({ start }, { mode: "auto" }, true), { ...start, mode: "auto" }, "sent, not answered yet: the line stays");
+  assert.deepEqual(lineMeta({ start, model: "claude-haiku-5-5", effort: null }, { mode: "auto" }, true), { model: "claude-haiku-5-5" },
+    "once the log names the model, neither settings nor the old screen fill in");
+});
+
+test("a model written as the screen shows it is the listed one, so its menu works", () => {
+  const models = [{ id: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: ["low", "high"] }];
+  const line = sessionLine({ model: "GPT-6.1-Sol", effort: "low", models }, codex);
+  assert.equal(line.model.id, "gpt-6.1-sol");
+  assert.equal(line.model.choices[0].on, true);
 });

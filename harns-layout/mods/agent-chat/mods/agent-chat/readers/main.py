@@ -14,7 +14,7 @@ if not path:
     runs_from_start()
     done(state["waiting"] or "Waiting for this %s conversation to start." % label)
 parse(path)
-runs_from_start()
+if state["fresh"] and not entries: runs_from_start()
 emit("PATH|" + esc(path))
 emit("HINT|" + esc(state["hint"]))
 emit("OFFSET|%d" % state["next"])

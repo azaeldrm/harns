@@ -316,13 +316,12 @@ ROOT_VARS = {}
 WHERE = {}
 
 def runs_from_start():
-    """Fills in what the session runs with (model, effort, mode) where its log is silent, as before its first message:
-    from where the harness itself keeps it then (STARTS[app]: its settings, its config, its session file)."""
+    """What a session with no messages yet starts with, by the harness's own settings (STARTS[app]), as META's `start`:
+    apart from what its log says, so a default never stands in for what the session really runs with (lineMeta)."""
     if A.app not in STARTS: return
-    try: found = STARTS[A.app]() or {}
+    try: found = {k: v for k, v in (STARTS[A.app]() or {}).items() if v}
     except Exception: return
-    for k, v in found.items():
-        if v and not state["meta"].get(k): state["meta"][k] = v
+    if found: state["meta"]["start"] = found
 
 def user_roots(paths):
     """A harness's personal folders as paths here: `~` expanded, `{name}` replaced by each folder ROOT_VARS gives for it.

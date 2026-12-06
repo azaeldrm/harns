@@ -1,7 +1,7 @@
 import { appHome, exec } from "herdr";
 import { onWindows } from "./python.js";
 
-export { base64Utf8, onWindows, python } from "./python.js";
+export { base64Utf8, onWindows, python, runsWindows } from "./python.js";
 
 /** A file of this mod, as a path for programs to open. */
 export function modFile(name) {

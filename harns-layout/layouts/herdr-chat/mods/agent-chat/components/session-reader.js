@@ -1,19 +1,22 @@
-import { appHome, watchFolder, shared, setShared } from "herdr";
+import { appHome, watchFolder, shared, setShared, terminals } from "herdr";
 import { readFile } from "fs/promises";
 import { sessionOf, chatKey } from "../common.js";
-import { base64Utf8, onWindows, python } from "../platform.js";
+import { base64Utf8, onWindows, python, runsWindows } from "../platform.js";
 import { target, agentTargets, subAgentTargets, readScreen } from "../terminal.js";
 import { supportedNames } from "../harnesses/index.js";
 import { justOpened } from "../opened.js";
 import { Kept } from "../kept.js";
 import { openedStore } from "../draft.js";
-import { blankSession, parseReaderInSlices, applyRead, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, splitBatch } from "../model/session.js";
+import { blankSession, parseReaderInSlices, applyRead, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
 import { menuArgs } from "../model/skills.js";
 import { runsWith } from "../model/runs-with.js";
 
 const SESSIONS_KEPT = 32;
 const READ_AFTER = [1000, 4000];
 const QUIET_EVERY = 1500;
+
+/** How often a machine's working sub-agents have their context read, in ms (else when one starts or ends a turn). */
+const SUBS_EVERY = 30000;
 const WAIT_EVERY = 3000;
 const RETRY_AFTER = 5000;
 const STALE_AFTER = 3000, CHECK_AFTER = 300, SILENT_AFTER = 5000;
@@ -44,11 +47,11 @@ async function compressedSource(folder) {
 }
 
 /**
- * The reader for a Python run on `machine`. Windows' command line can't carry it whole: this computer reads the mod's
- * folder, and other machines get it compressed.
+ * The reader for a Python run on `machine`, whatever systems the two run: this computer reads the mod's folder, and other
+ * machines get it compressed, which fits Windows' command line at either end. Whole only where this computer's Python
+ * couldn't compress it.
  */
 async function readerCode(machine) {
-  if (!onWindows()) return embeddedReader(await readerSource());
   const folder = base64Utf8(`${appHome()}/mods/agent-chat/readers`);
   if (!machine) return readerFromFolder(folder);
   const compressed = await compressedSource(folder);
@@ -86,31 +89,27 @@ const BATCH_TIMEOUT = 180000;
 /** The longest command line Windows runs (32,767 characters), less room for the command's own words. */
 const COMMAND_ROOM = 32000;
 
+/** The longest single argument Linux takes (128 KB), less a margin. */
+const ARGUMENT_ROOM = 120000;
+
 /**
- * Reads several sessions on one machine (null: this one) in Python runs of as many as fit one command line (Windows':
- * the reader rides in it, so a busy machine's sessions take several runs); each one's output, or null if a run fails.
+ * Reads several sessions on one machine (null: this one) in Python runs of as many as fit a command line (Windows' when
+ * either end runs it, the reader riding in it; else one argument); each one's output, or null where its run failed.
  */
 async function runReaders(machine, list) {
   const program = batchProgram(await readerCode(machine));
-  const args = list.map(([t, at]) => readerArgs(t, at));
-  const room = onWindows() ? COMMAND_ROOM - program.length : Infinity;
-  const runs = [[]];
-  for (const a of args) {
-    const run = runs.at(-1);
-    if (run.length && base64Utf8(JSON.stringify([...run, a])).length > room) runs.push([a]);
-    else run.push(a);
-  }
+  const room = onWindows() || await runsWindows(machine) ? COMMAND_ROOM - program.length : ARGUMENT_ROOM;
   const outs = [];
-  for (const run of runs) {
-    const r = await python(["-c", program, base64Utf8(JSON.stringify(run))], machine ? { on: machine, timeout: BATCH_TIMEOUT } : { timeout: BATCH_TIMEOUT });
-    if (r?.code !== 0) return null;
-    outs.push(...splitBatch(r.stdout));
+  for (const run of batchRuns(list.map(([t, at]) => readerArgs(t, at)), room, base64Utf8)) {
+    const r = await python(["-c", program, base64Utf8(JSON.stringify(run))], { ...(machine ? { on: machine } : {}), timeout: BATCH_TIMEOUT }).catch(() => null);
+    const got = r?.code === 0 ? splitBatch(r.stdout) : [];
+    outs.push(...run.map((_, i) => got[i] ?? null));
   }
   return outs;
 }
 
 /** Other agents of the same program on the same machine (the reader tells sessions apart by them). */
-function peersOf(t, all = agentTargets()) {
+function peersOf(t, all = [...agentTargets(), ...subAgentTargets()]) {
   return all.filter(a => a.app === t.app && a.address !== t.address && a.machine === t.machine).length;
 }
 
@@ -131,21 +130,69 @@ export class SessionReader {
   /**
    * Shares a session's context used (its log's newest reply's tokens of the model's window, runsWith) in shared
    * `herdr-chat.context`, by the agent's address, as { percent, updatedAt }: the chat reads every agent's session, so
-   * the sidebar's context bars need nothing installed on the machines. The reader keeps the whole set itself and
-   * writes it when a value changes, so readings shared in quick succession don't overwrite one another.
+   * the sidebar's context bars need nothing installed on the machines. Written when a value changes or is an earlier
+   * terminal's at the same address; terminals gone from a connected machine are left out then.
    */
   shareContext(t, s) {
     const share = runsWith(s.meta, t.harness).context?.share;
-    this.contexts ??= { ...(shared("herdr-chat.context") ?? {}) };
-    const held = this.contexts[t.address];
-    if (share == null ? !held : held?.percent === share) return;
-    if (share == null) delete this.contexts[t.address];
-    else this.contexts[t.address] = { percent: share, updatedAt: Date.now() / 1000 };
-    setShared("herdr-chat.context", { ...this.contexts });
+    const all = { ...(shared("herdr-chat.context") ?? {}) }, held = all[t.address];
+    if (share == null ? !held : held?.percent === share && held.updatedAt * 1000 >= t.created) return;
+    if (share == null) delete all[t.address];
+    else all[t.address] = { percent: share, updatedAt: Date.now() / 1000 };
+    const hostOf = a => a.includes("/") ? a.split("/")[0] : "";
+    const terms = terminals(), hosts = new Set(terms.map(x => hostOf(x.address))), live = new Set(terms.map(x => x.address));
+    for (const a of Object.keys(all)) if (hosts.has(hostOf(a)) && !live.has(a)) delete all[a];
+    setShared("herdr-chat.context", all);
+  }
+
+  /**
+   * Has the context of sub-agents read (readSubAgents) on the machines where one came, or started or ended a turn, and
+   * every SUBS_EVERY where one works.
+   */
+  noticeSubAgents(cx) {
+    const at = Date.now(), subs = subAgentTargets();
+    const now = new Map(subs.map(t => [chatKey(t), `${t.status}|${t.turn}`]));
+    this.subDue ??= []; this.subReadAt ??= new Map(); this.subReading ??= new Set();
+    for (const t of subs) {
+      if (this.subFacts?.get(chatKey(t)) !== now.get(chatKey(t))) for (const ms of READ_AFTER) this.subDue.push({ machine: t.machine, at: at + ms });
+      else if (t.status === "working" && at - (this.subReadAt.get(t.machine) ?? 0) >= SUBS_EVERY) this.subDue.push({ machine: t.machine, at });
+    }
+    this.subFacts = now;
+    const ready = new Set(this.subDue.filter(d => d.at <= at && !this.subReading.has(d.machine)).map(d => d.machine));
+    this.subDue = this.subDue.filter(d => d.at > at || !ready.has(d.machine));
+    for (const machine of ready) this.readSubAgents(cx, machine, subs.filter(t => t.machine === machine && t.pid));
+  }
+
+  /**
+   * Shares the context of a machine's sub-agents from brief reads (what each runs with, no messages): their
+   * conversations aren't shown here, so nothing but where each one's log is stays in memory.
+   */
+  readSubAgents(cx, machine, subs) {
+    this.subReadAt.set(machine, Date.now());
+    if (!subs.length) return;
+    this.subReading.add(machine);
+    this.subPaths ??= new Map();
+    cx.spawn(async cx => {
+      try {
+        const peers = [...agentTargets(), ...subAgentTargets()];
+        const list = subs.map(t => ({ key: chatKey(t), t, at: { path: "", hint: "", ...this.subPaths.get(chatKey(t)), offset: 0, peers: peersOf(t, peers), brief: true } }));
+        const outs = await runReaders(machine, list.map(x => [x.t, x.at]));
+        for (const [i, x] of list.entries()) {
+          if (outs[i] == null) continue;
+          let r = parseReader(outs[i]);
+          if (!r.path && r.need) r = await this.readByScreen(x, cx) ?? r;
+          if (!r.path) continue;
+          this.subPaths.set(x.key, { path: r.path, hint: r.hint ?? "" });
+          this.shareContext(x.t, r);
+        }
+        for (const key of this.subPaths.keys()) if (!this.subFacts.has(key)) this.subPaths.delete(key);
+      } catch {} finally { this.subReading.delete(machine); }
+    });
   }
 
   /** Reads what changed in herdr's agent list since the last look: the session on screen, others in the background. */
   noticeAgents(cx) {
+    this.noticeSubAgents(cx);
     const all = agentTargets();
     const now = new Map(all.map(t => [chatKey(t), `${t.status}|${t.activity}|${t.turn}|${t.statusMs}`]));
     const first = !this.facts;
@@ -315,7 +362,7 @@ export class SessionReader {
 
   /**
    * Reads every other agent's session in the background (those on `machines`, or all), so switching to one shows it at
-   * once, and its sub-agents' too, so each one's context is shared (shareContext).
+   * once, and its context is shared (shareContext).
    */
   warm(cx, machines) {
     if (this.warming) {
@@ -325,7 +372,7 @@ export class SessionReader {
     this.warming = true;
     cx.spawn(async cx => {
       try {
-        const all = [...agentTargets(), ...subAgentTargets()], live = new Set(), groups = new Map();
+        const all = agentTargets(), peers = [...all, ...subAgentTargets()], live = new Set(), groups = new Map();
         for (const t of all) {
           const key = chatKey(t);
           live.add(key);
@@ -333,7 +380,7 @@ export class SessionReader {
           const s = this.sessions.get(key);
           const known = s ? null : paths.get(sessionOf(t));
           const at = s ? { path: s.path, hint: s.hint, offset: s.offset, leaf: s.leaf } : { path: known?.path ?? "", hint: known?.hint ?? "", offset: 0, leaf: "" };
-          at.peers = peersOf(t, all);
+          at.peers = peersOf(t, peers);
           const group = groups.get(t.machine) ?? [];
           group.push({ key, t, at, s });
           groups.set(t.machine, group);
@@ -341,7 +388,6 @@ export class SessionReader {
         await Promise.all([...groups].map(async ([machine, list]) => {
           let outs;
           try { outs = await runReaders(machine, list.map(x => [x.t, x.at])); } catch { return; }
-          if (!outs) return;
           for (const [i, x] of list.entries()) {
             if (outs[i] == null || x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
             let r = await parseReaderInSlices(outs[i], () => cx.sleep(0));

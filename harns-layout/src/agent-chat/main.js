@@ -6,7 +6,7 @@ import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, cha
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
-import { screenMeta, screenValue, sessionLine } from "./model/session-line.js";
+import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
@@ -196,32 +196,28 @@ export default class HerdrChat extends View {
   }
 
   /**
-   * What the line under the box is drawn from: the reader's meta, which before the first message comes from where the
-   * harness keeps it then (the readers' STARTS: Claude Code's status line, Codex's thread settings, Pi's extension, a
-   * config), so the chat looks the same before the first message as after it, less what isn't known yet. While the
-   * conversation has no messages and that leaves the model, mode or effort out, its screen fills them in (screenMeta,
-   * read at most every START_READ ms); the reader's values win.
+   * What the line under the box is drawn from (lineMeta): what the log says, and before it does, the harness's settings
+   * for new sessions under what its screen shows, so the chat looks the same before the first message as after it,
+   * less what isn't known yet. The screen is read every START_READ ms while the conversation has no messages and is
+   * drawn (with `cx`).
    */
   meta(active, cx) {
-    const meta = this.reader.session.meta;
-    if (!active || this.reader.session.messages.length) return meta;
-    const known = Object.fromEntries(Object.entries(meta ?? {}).filter(([, v]) => v != null && v !== ""));
-    const sw = active.harness?.switching ?? {};
-    const lacking = (!known.model && Boolean(active.harness?.models || sw.screenModel)) || (!known.mode && Boolean(sw.screenMode))
-      || (!known.effort && Boolean(sw.screenEffort));
-    if (cx && lacking && !this.startReading && Date.now() - (this.startReadAt ?? 0) >= START_READ) {
-      const key = this.key;
+    const { meta, messages } = this.reader.session, key = this.key;
+    if (cx && active && !messages.length && !this.startReading && Date.now() - (this.startReadAt ?? 0) >= START_READ) {
       this.startReading = true;
       this.startReadAt = Date.now();
       cx.timer.after(0, cx => cx.spawn(async cx => {
         try {
-          const seen = screenMeta(active.harness, (await readScreen(active, 0)) ?? "");
-          const before = this.startSeen?.key === key ? JSON.stringify(this.startSeen.meta) : null;
-          if (this.key === key && JSON.stringify(seen) !== before) { this.startSeen = { key, meta: seen }; cx.notify(); }
-        } finally { this.startReading = false; }
+          const shown = await readScreen(active, 0).catch(() => null);
+          if (this.key === key && shown != null) this.startSeen = { key, meta: screenMeta(active.harness, shown) };
+        } finally {
+          this.startReading = false;
+          cx.notify();
+          cx.timer.after(START_READ, cx => { if (this.key === key && !this.reader.session.messages.length) cx.notify(); });
+        }
       }));
     }
-    return this.startSeen?.key === this.key ? { ...this.startSeen.meta, ...known } : meta;
+    return lineMeta(meta, this.startSeen?.key === key ? this.startSeen.meta : null, messages.length > 0);
   }
 
   /** The empty chat for a conversation that hasn't started: the agent's logo and an invitation to write. */

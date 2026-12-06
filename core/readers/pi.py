@@ -111,8 +111,9 @@ def pi_start():
         with open(os.path.join(HOME, ".pi", "agent", "settings.json"), encoding="utf-8") as f: d = json.load(f)
     except (OSError, ValueError): d = {}
     model, provider, level = d.get("defaultModel"), d.get("defaultProvider"), d.get("defaultThinkingLevel")
-    if model and not state["meta"].get("model"): pi_model_facts(state["meta"], str(provider or ""), model)
-    return {"model": model, "effort": level}
+    found = {"model": model, "effort": level}
+    if model: pi_model_facts(found, str(provider or ""), model)
+    return found
 
 READERS["pi"] = (find_pi, parse_pi)
 STARTS["pi"] = pi_start

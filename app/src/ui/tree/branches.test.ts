@@ -10,7 +10,7 @@ describe("branches", () => {
 });
 
 describe("context bars read from the agents' own logs", () => {
-  const { contextTargets } = require("./context");
+  const { contextTargets, currentReadings } = require("./context");
   it("reads every live agent the reader knows, briefly, each with its peers counted", () => {
     const terminals = {
       t1: { address: "t1", state: "live", pid: 11, created_ms: 1000, cwd: "/a", status: { app: "claude-code" } },
@@ -20,7 +20,13 @@ describe("context bars read from the agents' own logs", () => {
     };
     const targets = contextTargets("homelab", terminals);
     expect(targets.map((t: any) => t.address)).toEqual(["t1", "t2"]);
-    expect(targets[0].args).toContain("--brief");
-    expect(targets[0].args.join(" ")).toContain("--peers 1");
+    expect(targets[0].read()).toContain("--brief");
+    expect(targets[0].read().join(" ")).toContain("--peers 1");
+    expect(targets[0].read({ screen: "shown" }).join(" ")).toContain("--screen shown");
+  });
+  it("leaves out a reading of an earlier terminal at the same address, and counts all until the terminals are known", () => {
+    const readings = { t1: { percent: 40, createdMs: 1000 }, t2: { percent: 90, createdMs: 1000 }, t3: { percent: 5, createdMs: 1000 } };
+    expect(currentReadings(readings, { t1: { created_ms: 1000 }, t2: { created_ms: 2000 } })).toEqual({ t1: 40 });
+    expect(currentReadings(readings, {})).toEqual({ t1: 40, t2: 90, t3: 5 });
   });
 });

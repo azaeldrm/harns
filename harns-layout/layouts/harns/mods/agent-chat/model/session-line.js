@@ -80,6 +80,19 @@ export function screenMeta(harness, screen) {
   return meta;
 }
 
+/**
+ * What the line is drawn from (runsWith's meta) when the log may not say yet: the harness's settings for new sessions
+ * (meta.start) under what the log says, under what the screen shows (`seen`, screenMeta) while there are no messages
+ * (`started` false): a model given on the command line or changed before the first message is on the screen only. With
+ * messages the log wins over the screen, and once it names the model it's all there is.
+ */
+export function lineMeta(meta, seen, started) {
+  const { start, ...rest } = meta ?? {};
+  const logged = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && v !== ""));
+  if (!started) return { ...start, ...logged, ...seen };
+  return logged.model ? logged : { ...start, ...seen, ...logged };
+}
+
 /** A mode's key from its display name (the harness's own names: "Accept edits" → "acceptEdits"), or the logged key. */
 export function modeKey(harness, text, logged) {
   if (logged) return logged;
