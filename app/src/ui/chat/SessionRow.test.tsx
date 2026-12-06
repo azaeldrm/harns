@@ -166,6 +166,18 @@ describe("the composer's session buttons", () => {
       expect(cc.mode()).toBe("Accept edits");
     });
 
+    it.each([1, 2, 3, 4, 5])("a second pick waits for the screen to show the first's last press (%i ticks in)", async (n) => {
+      const cc = claude(FIVE, 100);
+      const errors: string[] = [];
+      const v = await sheet((e) => errors.push(e));
+      await fireEvent.press(v.getByLabelText("Mode Plan mode"));
+      for (let i = 0; i < n * 2; i++) await act(async () => { jest.advanceTimersByTime(50); });
+      await fireEvent.press(v.getByLabelText(/^Effort medium, Mode /));
+      await fireEvent.press(v.getByLabelText("Mode Accept edits"));
+      await tick(60);
+      expect([cc.mode(), errors]).toEqual(["Accept edits", []]);
+    });
+
     it("a key that doesn't move the mode stops after one press", async () => {
       mockConn.call.mockImplementation(async (method: string) => (method === "terminal.read" ? { text: footer("Auto mode") } : {}));
       const errors: string[] = [];
