@@ -33,8 +33,8 @@ const herdrRules = [
 
 /** Rules that find bugs, for every hand-written JS and TS file. Layout is left to the author: there is no formatter. */
 export default defineConfig([
-  globalIgnores([".claude/**", 
-    "**/.local/", "**/.expo/", "app/android/", "app/ios/", "app/expo-env.d.ts", "app/modules/*/android/", "app/modules/*/jvm/",
+  globalIgnores([
+    ".claude/", "**/.local/", "**/.expo/", "app/android/", "app/ios/", "app/expo-env.d.ts", "app/modules/*/android/", "app/modules/*/jvm/",
     // built from harns-layout/src and core by harns-layout/scripts/package.py
     "harns-layout/layouts/*/mods/", "harns-layout/mods/*/mods/",
     // third-party code: Pele (scripts/vendor-pele.mjs), thinking-orbs (scripts/vendor-orbs.mjs), ascii-sharks
