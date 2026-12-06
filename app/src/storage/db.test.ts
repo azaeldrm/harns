@@ -3,7 +3,6 @@ import { SCHEMA_VERSION } from "./schema";
 
 /** node:sqlite behind the expo-sqlite shape, so migrations run for real in tests. */
 function nodeDriver(): Driver {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(":memory:");
   return {

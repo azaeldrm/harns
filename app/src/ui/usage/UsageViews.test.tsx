@@ -47,7 +47,7 @@ describe("Usage", () => {
   });
   it("a long press on the strip ticks and opens the usage sheet", async () => {
     const v = await render(<UsageStrip />);
-    fireEvent(v.getByLabelText("Usage strip"), "longPress");
+    await fireEvent(v.getByLabelText("Usage strip"), "longPress");
     expect(Haptics.impactAsync).toHaveBeenCalled();
     expect(router.push).toHaveBeenCalledWith("/usage");
   });

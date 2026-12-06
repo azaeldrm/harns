@@ -25,7 +25,7 @@ describe("links in chat", () => {
     const { Linking } = require("react-native");
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const v = await render(<Row row={{ kind: "message", role: "user", text: "Look at https://herdr.dev/docs.", key: "u-link" }} />);
-    fireEvent.press(v.getByText("https://herdr.dev/docs"));
+    await fireEvent.press(v.getByText("https://herdr.dev/docs"));
     expect(open).toHaveBeenCalledWith("https://herdr.dev/docs");
   });
 

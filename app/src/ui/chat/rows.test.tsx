@@ -102,7 +102,7 @@ describe("chat rows", () => {
     const { StyleSheet } = require("react-native");
     const style = StyleSheet.flatten(view.getByLabelText("hc: t1pm exited (signal 1)").props.style);
     expect([style.alignSelf, style.borderWidth]).toEqual(["center", 1]); // centred and outlined, as another agent's message
-    fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
+    await fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
     expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t1pm" } });
   });
 });

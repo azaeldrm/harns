@@ -89,7 +89,7 @@ export function FilesSheet() {
   const pr = prs[cwd];
   useEffect(() => {
     if (!conn || !known || tab !== "pr" || pr !== undefined) return;
-    pullRequest(conn, cwd).catch(() => null).then((found) => setPrs((p) => ({ ...p, [cwd]: found })));
+    void pullRequest(conn, cwd).catch(() => null).then((found) => setPrs((p) => ({ ...p, [cwd]: found })));
   }, [tab, known, conn, cwd, pr]);
 
   const md = useMemo(() => ({

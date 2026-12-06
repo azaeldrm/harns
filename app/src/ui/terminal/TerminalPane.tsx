@@ -4,9 +4,8 @@ import { Text } from "@/ui/Text";
 import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
 import { AttachSession } from "@/services/attach";
 import { useLink } from "@/services/use-link";
-import { useTerminals } from "@/stores";
+import { useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
-import { useSettings } from "@/stores";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 
 /** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
