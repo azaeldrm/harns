@@ -1,4 +1,4 @@
-import { appHome, exec } from "herdr";
+import { exec } from "herdr";
 import * as fs from "fs/promises";
 import { diagramDir } from "./diagrams.js";
 import { onWindows, modFile } from "./platform.js";

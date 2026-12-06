@@ -1,5 +1,3 @@
-import sqlite3
-
 def opencode_db():
     """Where OpenCode keeps its sessions: one SQLite file under the data folder."""
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")

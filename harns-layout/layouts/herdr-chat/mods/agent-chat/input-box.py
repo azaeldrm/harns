@@ -84,7 +84,7 @@ def render(paint, rows, cols):
                 params, _, final = m.groups()
                 private = params[:1] in ("?", "=", ">", "!")
                 nums = [int(x) if x.isdigit() else 0 for x in params.lstrip("?=>!").split(";")] if params else []
-                arg = lambda k, d=1: nums[k] if len(nums) > k and nums[k] else d
+                arg = lambda k, d=1, nums=nums: nums[k] if len(nums) > k and nums[k] else d
                 if private:
                     pass
                 elif final in "Hf":

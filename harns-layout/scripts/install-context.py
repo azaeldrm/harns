@@ -1,4 +1,4 @@
-import base64, json, os, shutil, subprocess, sys
+import base64, subprocess, sys
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
