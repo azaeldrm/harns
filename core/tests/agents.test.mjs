@@ -17,15 +17,15 @@ test("a card's title drops the agent's own prefix; plain terminals show their pr
   assert.deepEqual([shell.title, shell.folder, shell.state], ["lazygit", "docker", "shell"]);
 });
 
-test("rows: agents (pinned first) with their sub-agents' lead marks, then plain terminals", () => {
+test("rows: agents (pinned first) with their sub-agents' lead marks, then plain terminals (the fixture's plain bash, t5)", () => {
   const fx = JSON.parse(readFileSync(new URL("./fixtures/events.json", import.meta.url), "utf8"));
-  const s = fx.events.slice(0, 2).reduce(applyEvent, fromSnapshot(fx.snapshot)); // + a plain bash terminal t5
+  const s = fx.events.slice(0, 2).reduce(applyEvent, fromSnapshot(fx.snapshot));
   const rows = machineRows(tree(s));
   assert.deepEqual(rows.map((r) => [r.kind, r.view.address, r.marks.join("")]), [
     ["agent", "t1", ""],
     ["sub", "t2", "├"],
     ["sub", "t3", "└"],
-    ["sub", "t4", "└"], // marks ["", "└"]: under t3, the last child, so its first level draws nothing
+    ["sub", "t4", "└"],
     ["terminal", "t5", ""],
   ]);
   const t4 = rows.find((r) => r.view.address === "t4");
@@ -38,10 +38,9 @@ test("the machine's line (trunk): curves into the machine's own rows only, passe
   assert.deepEqual(machineRows(tree(s)).map((r) => [r.view.address, r.trunk]), [
     ["t1", "├"], ["t2", "│"], ["t3", "│"], ["t4", "│"], ["t5", "└"],
   ]);
-  // no plain terminal: the last agent's sub-agents sit below the line's end
   const t = (x) => ({ terminal: x, children: [] });
   const rows = machineRows([{ terminal: { address: "a1", status: { app: "claude-code" } }, children: [t({ address: "a2", status: { app: "claude-code" } })] }]);
-  assert.deepEqual(rows.map((r) => r.trunk), ["└", ""]);
+  assert.deepEqual(rows.map((r) => r.trunk), ["└", ""], "with no plain terminal, the last agent's sub-agents sit below the line's end");
 });
 
 test("finished terminals leave the tree; a live child of a finished one takes its place", () => {

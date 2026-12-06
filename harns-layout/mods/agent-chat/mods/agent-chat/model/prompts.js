@@ -183,6 +183,13 @@ export function guessStep(steps, previous, moved) {
   return (steps.find(s => !s.done) ?? steps.at(-1))?.label ?? "";
 }
 
+/**
+ * The menu a prompt on screen offers, read up from its footer: its question, tabs and steps, and its options (number,
+ * label, description, which is selected, checked or answered, and which take typed text), or null if it isn't one.
+ * `byNumber` takes a menu answered by number, with no cursor; `columns` splits a row's description off at a wide gap.
+ * Rows below the cursor, read first, look like descriptions until the cursor's row shows their indent: those at an
+ * option's indent are options (agy's "> Yes, I trust this folder" / "  No, exit"), and a real description sits deeper.
+ */
 export function parseChoices(shown, { byNumber = false, columns = false } = {}) {
   const { screen, preview } = pullPreview(shown);
   const lines = screenLines(screen);
@@ -208,8 +215,6 @@ export function parseChoices(shown, { byNumber = false, columns = false } = {}) 
     if (numbered !== false && n) { numbered = true; block.unshift({ y, line }); continue; }
     if (numbered === true && RULE.test(line)) continue;
     if (numbered === null && c) {
-      // options below the cursor, read first, looked like descriptions: those at an option's indent are options
-      // (agy's "> Yes, I trust this folder" / "  No, exit"); a real description sits deeper
       for (const b of block) if (b.desc && /^(\s*)\S/.exec(b.line)?.[1].length === c[1].length + 2) delete b.desc;
       numbered = false; block.unshift({ y, line }); continue;
     }

@@ -1,5 +1,6 @@
 import { foldActivity, CALL_SOURCE } from "./transcript.js";
 import { hcFrom, hcNotice } from "./hc-notes.js";
+import { runsWith } from "./runs-with.js";
 
 /** A session's state before anything is read. */
 export function blankSession(path = "", hint = "") {
@@ -167,7 +168,24 @@ export function readerArgs(t, at) {
   if (at.hint) args.push("--hint", at.hint);
   if (at.leaf) args.push("--leaf", at.leaf);
   if (t.remote) args.push("--tail", String(REMOTE_TAIL_MB), "--entries", String(REMOTE_ENTRIES));
+  if (at.brief) args.push("--brief");
   return args;
+}
+
+/**
+ * Each agent's context used, in percent, by address: from brief reads of their sessions (readerArgs with `brief`, run
+ * as one batchProgram, `outs` in the order of `targets`, each { address, harness }), the tokens its log's newest reply
+ * read of the model's window (runsWith). For the machine tree's bars; an agent whose log doesn't say is left out.
+ * @returns {Record<string, number>}
+ */
+export function contextShares(outs, targets) {
+  const shares = {};
+  targets.forEach((t, i) => {
+    if (outs?.[i] == null) return;
+    const share = runsWith(parseReader(outs[i]).meta, t.harness ?? {}).context?.share;
+    if (share != null) shares[t.address] = share;
+  });
+  return shares;
 }
 
 const SPLIT = "--herdr-chat-session--";
@@ -193,10 +211,12 @@ export function readerFromFolder(folderBase64) {
   return `compile(${folderSource(folderBase64)},'read_session.py','exec')`;
 }
 
-/** A `python3 -c` program that prints the reader's source, compressed, for compressedReader. */
+/**
+ * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. Docstrings and comments
+ * are left out of what travels (with Python 3.9+; else, or if the result doesn't compile, it sends all of it): a
+ * quarter of the Windows command-line budget back.
+ */
 export function compressProgram(folderBase64) {
-  // docstrings and comments left out of what travels (with Python 3.9+; else, or if the result doesn't compile, all of
-  // it): a quarter of the Windows command-line budget back
   return [
     "import ast,base64,zlib",
     `s=${folderSource(folderBase64)}`,
@@ -224,6 +244,20 @@ export function compressedReader(zlibBase64) {
 /** A `python3 -c` program that runs the reader once, with the arguments that follow it. */
 export function readerProgram(code) {
   return `import sys;sys.argv[0]='read_session';exec(${code})`;
+}
+
+/**
+ * The argument lists for batchProgram split into runs, in order, each `encode`d in at most `room` characters (what the
+ * command line leaves), so one that doesn't fit doesn't stop the others; a list too long on its own gets its own run.
+ */
+export function batchRuns(lists, room, encode) {
+  const runs = [];
+  for (const list of lists) {
+    const run = runs.at(-1);
+    if (run && encode(JSON.stringify([...run, list])).length <= room) run.push(list);
+    else runs.push([list]);
+  }
+  return runs;
 }
 
 /** A `python3 -c` program that runs the reader once per argument list, in one process for all of a machine's agents. */

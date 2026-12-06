@@ -1,6 +1,8 @@
-// Turns hc's OpenRPC schema (core/hc/hc-schema.json, from `hc schema`) into core/hc/hc-api.generated.d.ts:
-// each method's params and result as TypeScript, plus the component schemas. `--check` fails if the file is stale.
-// Refresh the schema after an hc upgrade: hc schema > core/hc/hc-schema.json && node core/scripts/gen-hc-types.mjs
+/**
+ * Turns hc's OpenRPC schema (core/hc/hc-schema.json, from `hc schema`) into core/hc/hc-api.generated.d.ts:
+ * each method's params and result as TypeScript, plus the component schemas. `--check` fails if the file is stale.
+ * Refresh the schema after an hc upgrade: hc schema > core/hc/hc-schema.json && node core/scripts/gen-hc-types.mjs
+ */
 import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
@@ -10,13 +12,17 @@ const out = `${root}hc/hc-api.generated.d.ts`;
 
 const name = (ref) => ref.split("/").pop();
 const key = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k));
+/**
+ * A JSON schema as a TypeScript type: "unknown" for an external ref (the OpenRPC meta-schema) and for an empty schema,
+ * which allows any value.
+ */
 function ts(s, indent = "") {
   if (!s || s === true) return "unknown";
-  if (s.$ref) return s.$ref.startsWith("#/") ? name(s.$ref) : "unknown"; // external refs (OpenRPC meta-schema)
+  if (s.$ref) return s.$ref.startsWith("#/") ? name(s.$ref) : "unknown";
   if (s.anyOf || s.oneOf) return (s.anyOf ?? s.oneOf).map((x) => ts(x, indent)).join(" | ");
   if (s.enum) return s.enum.map((v) => JSON.stringify(v)).join(" | ");
   const types = (Array.isArray(s.type) ? s.type : [s.type]).filter(Boolean);
-  if (types.length === 0) return "unknown"; // an empty schema: any value
+  if (types.length === 0) return "unknown";
   return types.map((t) => {
     switch (t) {
       case "string": return "string";

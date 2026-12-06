@@ -30,7 +30,8 @@ def pi_message(line):
     return content_text(m.get("content")) if m.get("role") in ("user", "assistant") else None
 
 def pi_runs_with(lines):
-    """The model, thinking level and context (input + cache) of Pi's newest reply; a later level change wins."""
+    """The model, thinking level and context (input + cache) of Pi's newest reply that reported its usage (a reply cut
+    short logs it all as zeros); a later level change wins."""
     meta = state["meta"]
     for line in reversed(lines):
         if "effort" not in meta and '"thinkingLevel"' in line:
@@ -40,6 +41,7 @@ def pi_runs_with(lines):
         if "model" not in meta and '"role":"assistant"' in line and '"usage"' in line:
             m = (loads(line) or {}).get("message") or {}
             u = m.get("usage") or {}
+            if not any(int(u.get(k) or 0) for k in ("input", "output", "cacheRead", "cacheWrite")): continue
             if m.get("model"):
                 meta["model"] = m.get("model")
                 pi_model_facts(meta, str(m.get("provider") or ""), meta["model"])
@@ -101,4 +103,17 @@ def parse_pi(path):
             add_tick(iso_time(o.get("timestamp")))
             set_output(str(m.get("toolCallId", "")), "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict) and c.get("type") == "text"))
 
+def pi_start():
+    """What Pi runs with before its session file exists (Pi writes it with the first message): settings.json's
+    defaults for new sessions, the model and thinking level. The model's name and window come with it, as for a logged
+    reply."""
+    try:
+        with open(os.path.join(HOME, ".pi", "agent", "settings.json"), encoding="utf-8") as f: d = json.load(f)
+    except (OSError, ValueError): d = {}
+    model, provider, level = d.get("defaultModel"), d.get("defaultProvider"), d.get("defaultThinkingLevel")
+    found = {"model": model, "effort": level}
+    if model: pi_model_facts(found, str(provider or ""), model)
+    return found
+
 READERS["pi"] = (find_pi, parse_pi)
+STARTS["pi"] = pi_start
