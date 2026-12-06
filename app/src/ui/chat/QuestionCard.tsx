@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { answer, previewKey, readPrompt } from "@/services/answer";
 import { useTheme } from "../theme";
@@ -9,7 +9,8 @@ type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<
 /**
  * When the agent waits on a question (status blocked), its options read from its screen the way its harness draws them
  * (agent-chat's prompt parser); tapping one presses the keys that choose it, only while the screen still shows the
- * same question.
+ * same question. What the screen shows above the question (the command or edit it asks about, and why) comes first, in
+ * the terminal's font, so nothing is approved unseen; a long one scrolls.
  */
 export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn; terminal: string; program: string | null; message?: string }) {
   const t = useTheme();
@@ -42,9 +43,16 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
       </View>
     );
   }
+  const lines: string[] = [].concat(prompt.question ?? []);
+  const context = lines.slice(0, -1);
   return (
     <View style={[styles.card, { borderColor: t.c.blocked, backgroundColor: t.c.surface, opacity: answered ? 0.55 : 1 }]} accessibilityLabel="Question">
-      <Text style={[styles.q, { color: t.c.blocked }]}>{[].concat(prompt.question ?? []).at(-1) || message || "Needs you"}</Text>
+      {context.length > 0 && (
+        <ScrollView style={[styles.context, { backgroundColor: t.c.background, borderColor: t.c.border }]} nestedScrollEnabled accessibilityLabel="What it asks about">
+          <Text selectable style={{ color: t.c.foreground, fontFamily: t.font.mono, fontSize: 12.5, lineHeight: 18 }}>{context.join("\n")}</Text>
+        </ScrollView>
+      )}
+      <Text style={[styles.q, { color: t.c.blocked }]}>{lines.at(-1) || message || "Needs you"}</Text>
       {prompt.options.map((o: any, i: number) => (
         <Pressable key={`${o.n}-${o.label}`} disabled={answered} onPress={() => void choose(i)} accessibilityRole="button" accessibilityLabel={`option ${o.n} ${o.label}`}
           style={[styles.opt, { borderColor: o.selected ? t.c.accent : t.c.border, backgroundColor: t.c.background }]}>
@@ -59,6 +67,8 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, marginVertical: 8, gap: 6 },
   q: { fontSize: 13, fontWeight: "600" },
+  // tall enough for a reason and a command of a few lines without scrolling
+  context: { maxHeight: 220, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   opt: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, borderWidth: 1 },
   n: { width: 20, height: 20, borderRadius: 5, textAlign: "center", fontSize: 11, lineHeight: 20, overflow: "hidden" },
 });

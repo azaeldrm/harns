@@ -14,17 +14,23 @@ const firstLine = (s: unknown) => (typeof s === "string" ? s : "").split("\n").m
 
 /**
  * The needs-you notification for a blocked agent (SPEC §5.6): "<title> needs you", the status message or the prompt's
- * question as the body, and Yes / No when the prompt on its screen offers both.
+ * question as the body's first line, what the prompt asks about (its command) below it, and Yes / No when the prompt on
+ * its screen offers both.
  */
 export function needsYouNotice(machineId: string, machineName: string, t: any, prompt: any): Notice {
   const v = agentView(t);
-  const question = firstLine([].concat(prompt?.question ?? []).at(-1));
+  const lines = ([] as unknown[]).concat(prompt?.question ?? []).filter((l): l is string => typeof l === "string").map((l) => l.trim()).filter(Boolean);
+  const question = firstLine(lines.at(-1));
   const yes = yesNoIndex(prompt, "yes"), no = yesNoIndex(prompt, "no");
   const both = yes != null && no != null;
+  const summary = firstLine(t?.status?.msg) || question || "It's waiting on you.";
+  // what it asks about (the command, and why), shown when the notification is expanded: Yes from the lock screen
+  // shouldn't approve a command the person hasn't seen
+  const about = (summary === question ? lines.slice(0, -1) : lines).join("\n");
   return {
     id: `needs:${machineId}/${t.address}`, channel: "needs-you",
     title: `${v.title} needs you`,
-    body: [firstLine(t?.status?.msg) || question || "It's waiting on you.", machineName].filter(Boolean).join(" · "),
+    body: [[summary, machineName].filter(Boolean).join(" · "), about].filter(Boolean).join("\n"),
     link: link(machineId, t.address),
     yes: both ? "Yes" : null, no: both ? "No" : null,
     expect: both ? previewKey(prompt) : undefined,
