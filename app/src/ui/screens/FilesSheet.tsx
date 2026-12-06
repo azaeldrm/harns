@@ -43,7 +43,8 @@ export function FilesSheet() {
   const openFile = useCallback((p: string) => {
     if (!conn) return;
     setViewing({ path: p, text: null });
-    readFile(conn, p).then((text) => setViewing({ path: p, text })).catch((e) => setViewing({ path: p, text: `Couldn't read it: ${e.message}` }));
+    const show = (text: string) => setViewing((v) => (v?.path === p ? { path: p, text } : v)); // unless it was closed, or another opened
+    readFile(conn, p).then(show).catch((e) => show(`Couldn't read it: ${e.message}`));
   }, [conn]);
   // a file a reply named opens straight away
   useEffect(() => { if (known && path) openFile(resolvePath(cwd, path)); }, [path, known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,7 +76,8 @@ export function FilesSheet() {
   const showDiff = (c: Change) => {
     if (!conn) return;
     setOpen({ path: c.path, hunks: null });
-    fileDiff(conn, cwd, c.path).then((hunks) => setOpen({ path: c.path, hunks })).catch(() => setOpen({ path: c.path, hunks: [] }));
+    const show = (hunks: Hunk[]) => setOpen((o) => (o?.path === c.path ? { path: c.path, hunks } : o));
+    fileDiff(conn, cwd, c.path).then(show).catch(() => show([]));
   };
 
   // ── Pull request ──
