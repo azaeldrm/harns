@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, time, urllib.parse
+import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.parse
 from reader_bundle import bundle
 
 reader = bundle()
@@ -56,6 +56,33 @@ check("the person's words without agy's metadata, its calls with their results, 
 check("each result goes to its own call", [f[0] for t, f in out if t in ("C", "O")], ["s2", "s3", "s2", "s3"])
 check("the model, the effort its id carries, the context, and agy's default mode (no --mode)", json.loads(field(out, "META")),
       {"mode": "auto", "model": "gemini-4-hydrogen-high", "effort": "high", "context": 1500})
+def varint(n):
+    """A number as protobuf writes it."""
+    out = b""
+    while True:
+        n, low = n >> 7, n & 127
+        out += bytes([low | (128 if n else 0)])
+        if not n: return out
+
+def number(field, n): return varint(field << 3) + varint(n)
+def nested(field, data): return varint(field << 3 | 2) + varint(len(data)) + data
+
+root = os.path.join(home, ".gemini", "antigravity-cli")
+os.makedirs(os.path.join(root, "conversations"))
+con = sqlite3.connect(os.path.join(root, "conversations", "c-mine.db"))
+con.execute("create table gen_metadata (idx integer, data blob, size integer)")
+request = lambda window: nested(1, number(2, 9) + nested(9, nested(10, number(1, 1400) + number(4, window)))) + nested(3, b"x" * 300)
+con.executemany("insert into gen_metadata values (?, ?, 0)", [(0, request(840000)), (1, request(512000))])
+con.commit()
+names = sqlite3.connect(os.path.join(root, "conversation_summaries.db"))
+names.execute("create table conversation_summaries (conversation_id text, title text, workspace_uris text)")
+names.executemany("insert into conversation_summaries values (?, ?, ?)", [("c-else", "Another", None), ("c-mine", "Check The Disk", json.dumps(["file://" + work]))])
+names.commit()
+told = json.loads(field(run(home, "--created", str(started), "--cwd", work), "META"))
+check("the window agy noted with its newest request, and the conversation's title", (told.get("window"), told.get("title")), (512000, "Check The Disk"))
+con.execute("insert into gen_metadata values (2, ?, 0)", (bytes([10, 255, 255]),)); con.commit()
+told = json.loads(field(run(home, "--created", str(started), "--cwd", work), "META"))
+check("a record of another shape leaves the window out, not the rest", (told.get("window"), told.get("context")), (None, 1500))
 check("a first read is whole", [t for t, f in out if t == "RESET"], ["RESET"])
 more = run(home, "--created", str(started), "--cwd", work, "--known", path, "--offset", field(out, "OFFSET"))
 check("a read after it gives only what's new (nothing here)", (said(more), [t for t, f in more if t == "RESET"]), ([], []))
@@ -76,6 +103,17 @@ more = run(home, "--created", str(started), "--cwd", work, "--known", path, "--o
 check("a request that itself mentions agy's tags comes through whole", said(more), [("M", "Explain <USER_REQUEST>x</USER_REQUEST> tags please")])
 with open(os.path.join(home, ".gemini", "antigravity-cli", "history.jsonl"), "a") as f: f.write('["not", "a record"]\n{"conversationId": 3, "workspace": null}\n')
 check("a history line of another shape doesn't stop the search", [f for t, f in run(home, "--created", str(started), "--cwd", work) if t == "PATH"], [[path]])
+conversation(home, "c-newer", [user("another agy here"), reply("Something newer in the same folder.")], workspace=work)
+os.utime(path, (time.time() - 5, time.time() - 5))
+check("another agy in the folder: the session already known stays", [f for t, f in run(home, "--created", str(started), "--cwd", work, "--peers", "1", "--known", path) if t == "PATH"], [[path]])
+if os.path.isdir("/proc"):
+    open(os.path.join(root, "conversations", "c-unwritten.db"), "w").close()
+    for cid, want in (("c-mine", [path]), ("c-unwritten", [""])):
+        agy = subprocess.Popen([sys.executable, "-c", "import sys, time; f = open(sys.argv[1]); print(1, flush=True); time.sleep(30)", os.path.join(root, "conversations", cid + ".db")], stdout=subprocess.PIPE)
+        agy.stdout.readline()
+        out = run(home, "--created", str(started), "--cwd", work, "--peers", "3", "--pid", str(agy.pid))
+        check("with several in the folder, the one its process has open, no screen needed: " + cid, ([f for t, f in out if t == "PATH"], [t for t, f in out if t == "NEED"]), ([want], []))
+        agy.kill()
 check("none written since the terminal started: waiting", [f for t, f in run(home, "--created", str(int((time.time() + 3600) * 1000)), "--cwd", work) if t == "NOTE"],
       [["Waiting for this Antigravity conversation to start."]])
 sys.exit(1 if failed else 0)

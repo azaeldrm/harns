@@ -128,21 +128,30 @@ export class SessionReader {
   }
 
   /**
-   * Shares a session's context used (its log's newest reply's tokens of the model's window, runsWith) in shared
-   * `herdr-chat.context`, by the agent's address, as { percent, updatedAt }: the chat reads every agent's session, so
-   * the sidebar's context bars need nothing installed on the machines. Written when a value changes or is an earlier
+   * Shares what a session's log says that the other mods show, by the agent's address: the context used (its newest
+   * reply's tokens of the model's window, runsWith) as `herdr-chat.context` { percent, updatedAt }, and the title its
+   * harness keeps with it as `herdr-chat.titles` { title, updatedAt }. The chat reads every agent's session, so nothing
+   * is installed on the machines for them.
+   */
+  shareFacts(t, s) {
+    const percent = runsWith(s.meta, t.harness).context?.share, title = s.meta?.title;
+    this.shareFact("herdr-chat.context", t, percent == null ? null : { percent });
+    this.shareFact("herdr-chat.titles", t, title ? { title } : null);
+  }
+
+  /**
+   * Keeps `value` (null: none) for agent `t` in shared `key`. Written when it changes or the one there is an earlier
    * terminal's at the same address; terminals gone from a connected machine are left out then.
    */
-  shareContext(t, s) {
-    const share = runsWith(s.meta, t.harness).context?.share;
-    const all = { ...(shared("herdr-chat.context") ?? {}) }, held = all[t.address];
-    if (share == null ? !held : held?.percent === share && held.updatedAt * 1000 >= t.created) return;
-    if (share == null) delete all[t.address];
-    else all[t.address] = { percent: share, updatedAt: Date.now() / 1000 };
+  shareFact(key, t, value) {
+    const all = { ...(shared(key) ?? {}) }, held = all[t.address];
+    if (!value ? !held : held && held.updatedAt * 1000 >= t.created && Object.keys(value).every(k => held[k] === value[k])) return;
+    if (!value) delete all[t.address];
+    else all[t.address] = { ...value, updatedAt: Date.now() / 1000 };
     const hostOf = a => a.includes("/") ? a.split("/")[0] : "";
     const terms = terminals(), hosts = new Set(terms.map(x => hostOf(x.address))), live = new Set(terms.map(x => x.address));
     for (const a of Object.keys(all)) if (hosts.has(hostOf(a)) && !live.has(a)) delete all[a];
-    setShared("herdr-chat.context", all);
+    setShared(key, all);
   }
 
   /**
@@ -183,7 +192,7 @@ export class SessionReader {
           if (!r.path && r.need) r = await this.readByScreen(x, cx) ?? r;
           if (!r.path) continue;
           this.subPaths.set(x.key, { path: r.path, hint: r.hint ?? "" });
-          this.shareContext(x.t, r);
+          this.shareFacts(x.t, r);
         }
         for (const key of this.subPaths.keys()) if (!this.subFacts.has(key)) this.subPaths.delete(key);
       } catch {} finally { this.subReading.delete(machine); }
@@ -296,7 +305,7 @@ export class SessionReader {
         const update = await parseReaderInSlices(r.stdout, () => cx.sleep(0));
         if (!mine()) return;
         changed = this.merge(update, t) || Boolean(this.readError);
-        this.shareContext(t, this.session);
+        this.shareFacts(t, this.session);
         this.readError = "";
         if (!t.remote) this.watch(cx, this.session.path);
       } catch (e) {
@@ -362,7 +371,7 @@ export class SessionReader {
 
   /**
    * Reads every other agent's session in the background (those on `machines`, or all), so switching to one shows it at
-   * once, and its context is shared (shareContext).
+   * once, and its context and title are shared (shareFacts).
    */
   warm(cx, machines) {
     if (this.warming) {
@@ -395,7 +404,7 @@ export class SessionReader {
             if (!r.path || x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
             const s = x.s ?? { ...blankSession(x.at.path, x.at.hint), open: this.opened(x.key) };
             applyRead(s, r);
-            this.shareContext(x.t, s);
+            this.shareFacts(x.t, s);
             s.readAt = Date.now();
             if (!x.s) this.sessions.set(x.key, s);
             this.rememberPath(sessionOf(x.t), s.path, s.hint, s.meta?.cwd);

@@ -16,7 +16,7 @@ import { Home } from "./home.js";
 import { showHome, showWork, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
-import { sessionTitle } from "./session-title.js";
+import { namedSession } from "./named.js";
 import { folderName } from "./paths.js";
 import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
 import { age, uptime } from "./time.js";
@@ -972,7 +972,7 @@ export default class Agents extends View {
     if (!a) return null;
     const tab = spaces().flatMap(s => s.tabs).find(x => x.id === a.tab);
     const pane = tab ? lead(tab) : null;
-    const name = sessionTitle(pane ?? a) || a.name || a.title || a.program?.name || address;
+    const name = namedSession(pane ?? a, address) || a.title || a.program?.name || address;
     const folder = agentFolder(a, pane) || a.cwd || null;
     const pinned = JSON.parse(localStorage.getItem("pins") ?? "[]").includes(address);
     return { agent: { address, name, tab: tab?.id ?? null }, folder, pinned, tabPanes: tab ? panes().filter(p => p.tab === tab.id).length : 0 };
@@ -1146,7 +1146,7 @@ export default class Agents extends View {
       const tab = tabs.find(tab => tab.id === a.tab);
       const pane = tab ? lead(tab) : null;
       const source = pane ?? { title: a.title, program: a.program, app: a.app };
-      return sessionTitle(source) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
+      return namedSession(source, a.address) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
     };
 
     /**
