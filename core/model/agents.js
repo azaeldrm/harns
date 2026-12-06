@@ -3,7 +3,7 @@
  * or a plain terminal), the card's title, folder, state and pin, and the tree flattened into rows with the lead marks
  * (│ ├ └) its lines are drawn from.
  */
-import { sessionTitle } from "./session-title.js";
+import { nameOfSession, sessionTitle } from "./session-title.js";
 import { folderName } from "./paths.js";
 
 /**
@@ -43,6 +43,16 @@ export function seenLabels(t) {
 }
 
 /**
+ * What to call an agent's session, as the desktop does: its terminal title (sessionTitle), else the title its harness
+ * keeps with the conversation (`t.loggedTitle`, which the phone sets from the reader's meta.title, for this terminal's
+ * start only: agy sets no terminal title), else its terminal's name. A sub-agent is named by whoever started it, so its
+ * terminal's name comes before the logged title.
+ */
+function sessionName(t, pane) {
+  return t?.parent ? sessionTitle(pane) || t.name || nameOfSession({}, { logged: t.loggedTitle }) : nameOfSession(pane, { logged: t?.loggedTitle, name: t?.name });
+}
+
+/**
  * One terminal as a card or row. A finished sub-session reads as idle: it reports to the agent that started it, so its
  * finishing shows no check (as the desktop's sidebar).
  */
@@ -50,7 +60,7 @@ export function agentView(t) {
   const program = programOf(t);
   const cwd = t?.foreground?.cwd ?? t?.cwd ?? "";
   const title = t?.labels?.["harns.title"] ? t.labels["harns.title"] : program
-    ? sessionTitle({ program: { name: PROGRAMS[program].name, key: program }, title: t.title, app: t.status?.app, cwd }) || t.name || PROGRAMS[program].name
+    ? sessionName(t, { program: { name: PROGRAMS[program].name, key: program }, title: t.title, app: t.status?.app, cwd }) || PROGRAMS[program].name
     : t?.foreground?.name ?? t?.name ?? "shell";
   return {
     address: t.address,
