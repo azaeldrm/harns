@@ -1,5 +1,5 @@
 import { Canvas, Picture, Skia, createPicture, type SkPicture } from "@shopify/react-native-skia";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { makeMutable, useDerivedValue } from "react-native-reanimated";
 import { ORB_EPOCH, ink, loopFor, type OrbLoop, type OrbState } from "./orb-model";
 import { useMotion } from "./useMotion";
@@ -63,44 +63,13 @@ const TICK_MS = 33;
 const orbNow = makeMutable(0);
 let live = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
-/** The lists scrolling now: the clock steps only while there are none. */
-const scrolling = new Set<object>();
-const step = () => { if (!scrolling.size) orbNow.value = Date.now() - ORB_EPOCH; };
 function useOrbClock() {
   useEffect(() => {
-    if (live++ === 0) timer = setInterval(step, TICK_MS);
+    if (live++ === 0) timer = setInterval(() => { orbNow.value = Date.now() - ORB_EPOCH; }, TICK_MS);
     return () => { if (--live === 0 && timer) { clearInterval(timer); timer = null; } };
   }, []);
   return orbNow;
 }
-
-/** A drag ends; the fling that may follow starts within this long, or the list has stopped. */
-const SETTLE_MS = 150;
-
-/**
- * A list's scroll handlers that hold every orb still while it's dragged or flung, and let them move again once it stops.
- * Spread them on the ScrollView.
- */
-export function useOrbsHeldWhileScrolling() {
-  const [me] = useState<object>(() => ({}));
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // a list that goes while scrolling doesn't keep the orbs held
-  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); scrolling.delete(me); }, [me]);
-  return useMemo(() => {
-    const clear = () => { if (settle.current) { clearTimeout(settle.current); settle.current = null; } };
-    const hold = () => { clear(); scrolling.add(me); };
-    const release = () => { clear(); scrolling.delete(me); };
-    return {
-      onScrollBeginDrag: hold,
-      onMomentumScrollBegin: hold,
-      onScrollEndDrag: () => { clear(); settle.current = setTimeout(release, SETTLE_MS); },
-      onMomentumScrollEnd: release,
-    };
-  }, [me]);
-}
-
-/** Whether the orb clock is held by a list scrolling (tests). */
-export const orbsHeld = () => scrolling.size > 0;
 
 function Live({ pictures, fps, size, state }: { pictures: SkPicture[]; fps: number; size: number; state: OrbState }) {
   const now = useOrbClock();
