@@ -162,6 +162,20 @@ function hopParts(t, badge, box, top, [a, b], scale, hop) {
   ];
 }
 
+/**
+ * Each session's title by its address, as the tree names it, for the chat to name a message's sender by it and not by its
+ * terminal id. Agents only: a plain shell's "bash" names nothing. Sub-agents are named as their rows name them, agents
+ * with a tab by `label`, and a helper terminal an agent started takes its parent's title.
+ */
+function sessionTitles(all, list, label) {
+  const titles = Object.fromEntries([
+    ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]),
+    ...list.map(a => [a.address, label(a) || a.space_name || ""]),
+  ].filter(([address, v]) => address && v));
+  for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
+  return titles;
+}
+
 const READ_AFTER = [1000, 4000];
 
 export default class Agents extends View {
@@ -1262,13 +1276,7 @@ export default class Agents extends View {
       });
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
-    // each session's title as the tree names it, for the chat to name a message's sender by it (not its terminal id)
-    // agents only (a plain shell's "bash" names nothing); a helper terminal an agent started takes its parent's title
-    const titles = Object.fromEntries([
-      ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]), // sub-agents, as their rows name them
-      ...list.map(a => [a.address, label(a) || a.space_name || ""]),                                                // agents with a tab, as the tree does
-    ].filter(([address, v]) => address && v));
-    for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
+    const titles = sessionTitles(all, list, label);
     const titlesKey = JSON.stringify(titles);
     if (titlesKey !== this.titlesKey) { this.titlesKey = titlesKey; setShared("agents.titles", titles); }
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));

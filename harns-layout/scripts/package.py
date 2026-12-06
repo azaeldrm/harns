@@ -4,6 +4,13 @@ and an agent installing a listing read it from the repository).
 
     python scripts/package.py           write them
     python scripts/package.py --check   fail if any is stale (npm test runs this)
+
+What the layout shares with the Android app lives in the monorepo's core/ (../core): pure model code, probes, the session
+readers, the icon set and the orb engine. A mod gets each file it imports or names, as from src/shared:
+
+    SHARED_DIRS   where an imported shared file can come from, in order (`./hash.js`: the first folder that has hash.js)
+    CORE_VENDOR   vendored engines kept in core/, by the name a mod imports them under (`./vendor/<name>/`)
+    MOD_CORE      files in core/ that ship inside a mod's own folder: (core path, path in the mod)
 """
 import json
 import re
@@ -15,14 +22,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / 'src'
 SHARED = SRC / 'shared'
-# What the layout shares with the Android app lives in the monorepo's core/ (../core): pure model code, probes, the
-# session readers, the icon set and the orb engine. A mod still gets each file it imports or names, as from src/shared.
 CORE = REPO.parent / 'core'
-# Where an imported shared file can come from, in order (`./hash.js` → the first folder that has hash.js).
 SHARED_DIRS = [SHARED, CORE / 'model', CORE / 'probes']
-# Vendored engines kept in core/, by the name a mod imports them under (`./vendor/<name>/`).
 CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
-# Files that live in core/ but ship inside a mod's own folder: (core path, path in the mod).
 MOD_CORE = {
     'agent-chat': [('readers', 'readers'), ('model/chat', 'model'), ('model/harnesses', 'harnesses')],
     'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),

@@ -452,7 +452,6 @@ export class Composer {
   render(t, active, footer = null) {
     const ready = (Boolean(this.input.value().trim()) || this.attachments.length > 0) && !this.host.sending && Boolean(active);
     const stopping = active?.status === "working" && !this.input.value().trim() && !this.attachments.length;
-    // send (or stop) ends the row under the box, after the model, effort, mode and context
     const button = stopping
       ? div().id("stop").size(32).flex_none().flex().items_center().justify_center().rounded(16)
         .bg(t.foreground).text_color(t.background).tooltip("Stop (Esc)")
