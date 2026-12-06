@@ -1,7 +1,7 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
 import { execKept } from "./remote-script";
 import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
-import { agentView, programOf } from "@harns/core/model/agents.js";
+import { agentView, programOf, type PROGRAMS } from "@harns/core/model/agents.js";
 import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
 import { parseSessionKey } from "./session-key";
@@ -119,7 +119,7 @@ export function openKeys(paths: Record<string, string | undefined>): Set<string>
   return new Set(Object.entries(paths).flatMap(([k, p]) => { const at = parseSessionKey(k); return at && p ? [openKey(at.machineId, p)] : []; }));
 }
 
-const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
+const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" } satisfies Record<keyof typeof PROGRAMS, keyof typeof PAST_HARNESSES>;
 const sameDir = (a?: string, b?: string) => Boolean(a && b) && a!.replace(/\/+$/, "") === b!.replace(/\/+$/, "");
 
 /**

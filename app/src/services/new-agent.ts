@@ -3,8 +3,9 @@ import { startIn } from "./launch";
 import { HARNESSES } from "./send";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
-export const STARTABLE = ["claude-code", "codex", "pi", "opencode", "hermes", "antigravity"] as const;
-export type Startable = (typeof STARTABLE)[number];
+/** Every program harns knows (core/model/agents.js) can be started: a new one there needs its command here. */
+export type Startable = keyof typeof PROGRAMS;
+export const STARTABLE = Object.keys(PROGRAMS) as Startable[];
 const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
 /** Whether a program works where it's started, so New agent asks for a folder: not Hermes, which works in its own (a container's). */
 export const choosesFolder = (program: Startable) => HARNESSES[program]?.folder !== false;
