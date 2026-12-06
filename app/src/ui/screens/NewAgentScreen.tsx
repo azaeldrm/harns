@@ -40,9 +40,11 @@ export function NewAgentScreen() {
 
   const probeConn = useLink(machine);
   useEffect(() => {
-    setInstalled(null); setFolder((f) => (machine === params.machine && f === params.folder ? f : null));
-    const conn = probeConn;
-    conn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 }).then((r: any) => setInstalled(installedPrograms(decode(r?.stdout)))).catch(() => setInstalled(new Set()));
+    let live = true; // another machine may be chosen before this one answers
+    setInstalled(null);
+    probeConn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 })
+      .then((r: any) => installedPrograms(decode(r?.stdout))).catch(() => new Set<Startable>()).then((found) => { if (live) setInstalled(found); });
+    return () => { live = false; };
   }, [machine, probeConn]);
 
   const m = machines.find((x) => x.id === machine);
@@ -91,7 +93,7 @@ export function NewAgentScreen() {
       <Composer text={text} onChangeText={setText} onSend={() => void start()} ready={ready} busy={busy} sendLabel="Start" inputLabel="Task" placeholder="Describe the task…" />
       <Sheet open={picker === "machine"} onClose={() => setPicker(null)} label="Machines">
         <Text style={[styles.sheetH, { color: t.c.idle }]}>Start on</Text>
-        {machines.map((x) => row(x.id, x.name, () => { setMachine(x.id); setPicker(asksFolder ? "folder" : null); }, { icon: "server", disabled: states[x.id]?.state !== "connected", right: states[x.id]?.state === "connected" ? "" : "Offline", on: x.id === machine }))}
+        {machines.map((x) => row(x.id, x.name, () => { if (x.id !== machine) setFolder(null); setMachine(x.id); setPicker(asksFolder ? "folder" : null); }, { icon: "server", disabled: states[x.id]?.state !== "connected", right: states[x.id]?.state === "connected" ? "" : "Offline", on: x.id === machine }))}
       </Sheet>
       <Sheet open={picker === "folder"} onClose={() => setPicker(null)} label="Folders">
         <Text style={[styles.sheetH, { color: t.c.idle }]}>Folder on {m?.name}</Text>
