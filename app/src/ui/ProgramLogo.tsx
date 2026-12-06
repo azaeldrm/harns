@@ -1,7 +1,9 @@
+import type { PROGRAMS } from "@harns/core/model/agents.js";
 import { SvgXml } from "react-native-svg";
 import { useTheme } from "./theme";
 
-export type Program = "claude-code" | "codex" | "pi" | "opencode" | "hermes" | "antigravity" | "cursor";
+/** Every program harns knows, and Cursor: a new one needs its logo here. */
+export type Program = keyof typeof PROGRAMS | "cursor";
 
 const PI = (a: string, b: string, c: string) =>
   `<svg viewBox="0 0 4 4" shape-rendering="crispEdges"><rect x="0" y="0" width="3" height="1" fill="${a}"/><rect x="2" y="1" width="1" height="1" fill="${a}"/><rect x="0" y="1" width="1" height="3" fill="${b}"/><rect x="1" y="2" width="1" height="1" fill="${b}"/><rect x="3" y="2" width="1" height="2" fill="${c}"/></svg>`;
