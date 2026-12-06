@@ -55,15 +55,19 @@ export function FilesSheet() {
   });
 
   // ── Changes ──
-  const [list, setList] = useState<Change[] | null>(null);
+  // by folder, so a reply for the folder the agent left can't stand in for the one it's in
+  const [lists, setLists] = useState<Record<string, Change[]>>({});
+  const list = lists[cwd] ?? null;
   const [open, setOpen] = useState<{ path: string; hunks: Hunk[] | null } | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  const [listErrors, setListErrors] = useState<Record<string, string | null>>({});
+  const listError = listErrors[cwd] ?? null;
   /** Reads the changes, once more after a failure (a dropped exec), then says why it couldn't. */
   const readChanges = useCallback(async () => {
     if (!conn) return;
+    const setListError = (why: string | null) => setListErrors((e) => ({ ...e, [cwd]: why }));
     setListError(null);
     for (let attempt = 1; attempt <= 2; attempt++) {
-      try { setList(await changes(conn, cwd)); return; } catch (e) {
+      try { const found = await changes(conn, cwd); setLists((l) => ({ ...l, [cwd]: found })); return; } catch (e) {
         if ((e as { code?: string }).code === "not_git") { setListError(`${cwd} isn't a git repository.`); return; }
         if (attempt === 2) setListError(`Couldn't read the changes: ${(e as Error).message}`);
       }
@@ -81,8 +85,12 @@ export function FilesSheet() {
   };
 
   // ── Pull request ──
-  const [pr, setPr] = useState<any>(undefined);
-  useEffect(() => { if (known && tab === "pr" && pr === undefined) pullRequest(conn!, cwd).then(setPr).catch(() => setPr(null)); }, [tab, known]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [prs, setPrs] = useState<Record<string, any>>({});
+  const pr = prs[cwd];
+  useEffect(() => {
+    if (!conn || !known || tab !== "pr" || pr !== undefined) return;
+    pullRequest(conn, cwd).catch(() => null).then((found) => setPrs((p) => ({ ...p, [cwd]: found })));
+  }, [tab, known, conn, cwd, pr]);
 
   const md = useMemo(() => ({
     body: { color: t.c.foreground, fontFamily: t.font.ui, fontSize: 14, lineHeight: 22 },

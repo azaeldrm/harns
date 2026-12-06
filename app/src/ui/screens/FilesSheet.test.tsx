@@ -23,6 +23,23 @@ beforeEach(() => {
   api.listDir.mockResolvedValue([{ name: "one.ts", path: "/a/one.ts", dir: false }, { name: "two.ts", path: "/a/two.ts", dir: false }]);
 });
 
+describe("when the agent moves to another folder", () => {
+  it("reads that folder's changes", async () => {
+    const v = await render(<FilesSheet />);
+    expect(await v.findByLabelText("change in-a.ts")).toBeTruthy();
+    await act(async () => { inFolder("/b"); });
+    expect(await v.findByLabelText("change in-b.ts")).toBeTruthy();
+    expect(v.queryByLabelText("change in-a.ts")).toBeNull();
+  });
+  it("looks up that folder's pull request", async () => {
+    mockTab = "pr";
+    const v = await render(<FilesSheet />);
+    expect(await v.findByText(/from \/a/)).toBeTruthy();
+    await act(async () => { inFolder("/b"); });
+    expect(await v.findByText(/from \/b/)).toBeTruthy();
+  });
+});
+
 describe("a reply that comes after the person moved on", () => {
   it("doesn't reopen a file that was closed, or replace the one opened since", async () => {
     mockTab = "files";
