@@ -146,7 +146,9 @@ def scan_commands(spec):
     return list(found.values())
 
 def emit_skills():
-    """Writes the harness's skills (what its own log lists, then its folders' others) and the commands added to it."""
+    """Writes the harness's skills (what its own log lists, then its folders' others) and the commands added to it, then
+    where it runs when that changes what it can do: WHERE[app]() gives tags as W lines, e.g. "container" for a Hermes
+    in a container, whose commands needing this machine's audio or clipboard can't work."""
     if A.skills:
         spec = loads(A.skills) or {}
         listed = SKILL_LOGS[A.app](A.known) if A.app in SKILL_LOGS and A.known else []

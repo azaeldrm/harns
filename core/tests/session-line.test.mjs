@@ -14,15 +14,15 @@ test("the model with the models to switch to, each with the line that switches",
   assert.ok(model.choices.every((c) => typeof c.line === "string" && c.line.startsWith("/model")));
 });
 
-test("the effort menu ticks what the screen showed after a tap, until the log catches up", () => {
+test("the effort menu ticks what the screen showed after a tap, until the log catches up (a harness cycling efforts by key has no list)", () => {
   const plain = sessionLine(meta, claudeCode).effort;
-  if (!plain.choices.length) return; // a harness that cycles efforts by key has no list
+  if (!plain.choices.length) return;
   assert.equal(plain.choices.find((c) => c.on).key, "high");
   const seen = sessionLine(meta, claudeCode, { effort: { logged: "high", text: "xhigh" } }).effort;
   assert.equal(seen.text, "xhigh");
   assert.equal(seen.choices.find((c) => c.on)?.key, "xhigh");
-  // the log moved on: what the screen showed no longer applies
-  assert.equal(sessionLine({ ...meta, effort: "low" }, claudeCode, { effort: { logged: "high", text: "xhigh" } }).effort.text, "low");
+  assert.equal(sessionLine({ ...meta, effort: "low" }, claudeCode, { effort: { logged: "high", text: "xhigh" } }).effort.text, "low",
+    "once the log moves on, what the screen showed no longer applies");
 });
 
 test("reading a value off the screen, and a mode's key from its name", () => {

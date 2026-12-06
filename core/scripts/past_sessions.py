@@ -195,7 +195,7 @@ def hermes(limit):
 def agy(limit):
     """agy's (Antigravity CLI's) conversations from its summaries, newest first, without sub-conversations: the folder
     from the summary or its prompt history, the title from the summary or its first prompt. The path is its log, as the
-    session reader gives it."""
+    session reader gives it. A file URI becomes a path for this system (file:///C:/x as C:/x on Windows)."""
     root = os.path.join(HOME, ".gemini", "antigravity-cli")
     where, out = {}, []
     try:
@@ -225,7 +225,6 @@ def agy(limit):
             title = re.sub(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', r"\1", m.group(1).strip()) if m else None
         try: at, start = stamp(changed), stamp(str(first.get("created_at") or changed).replace("Z", "+00:00"))
         except ValueError: continue
-        # a file URI as a path for this system (file:///C:/x as C:/x on Windows)
         cwd = unquote(uri[7:]) if uri.startswith("file://") else where.get(cid, "~")
         if re.match(r"^/[A-Za-z]:", cwd): cwd = cwd[1:]
         if title: out.append({"a": "agy", "id": cid, "title": clean(title), "cwd": cwd, "start": int(start * 1000), "at": int(at * 1000), "path": log})

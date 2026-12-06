@@ -36,7 +36,8 @@ what it is.
 
 ```sh
 python scripts/package.py                        # build the listings from src/
-npm test                                         # checks the listings are current, then runs every test
+npm test                                         # checks the listings are current, then runs every test and the lint
+node ../scripts/lint-comments.mjs                # no comments in code, only docstrings (here and in ../core)
 herdr-app check layouts/harns/mods/<mod>         # load a mod once
 python scripts/install.py --no-switch --no-relays   # install into the live app
 python scripts/demo.py [--on <machine>] [--branch <b>]   # build the demo project in ~/.cache/harns-demo
@@ -70,6 +71,7 @@ of the live app, set `git -c core.hooksPath=<empty folder>` for those commands.
 - No comments in code, only docstrings: a `/** */` block right above a function, method or class in JavaScript, its
   docstring in Python, saying its purpose in full sentences wrapped at about 120 columns. What a docstring can't hold
   goes in `RECIPE.md` or the commit message. Shebangs and markers code reads (`# harns: points adb` in `adb.sh`) stay.
+  `npm test` enforces it over `src/`, `scripts/`, `tests/` and `../core` (`../scripts/lint-comments.mjs`).
 - Logic lives in modules that take herdr's functions as arguments, with tests.
 - What the person makes or chooses is kept in shared state (agent-chat's `Kept`), not on a view: a reload starts views
   over.

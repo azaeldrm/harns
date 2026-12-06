@@ -1,7 +1,9 @@
-// What hc types into an agent, told apart from what the person typed: a message another agent sent with `hc send`
-// (`<hc from="t8q sdk57-impl">…</hc>`) and hc's own notices about terminals the agent started (`<hc>t1pm exited (signal
-// 1). Read: hc read t1pm</hc>`). Both clients draw them their own way: a notice as a quiet line, a sent message as a
-// bubble that names its sender.
+/**
+ * What hc types into an agent, told apart from what the person typed: a message another agent sent with `hc send`
+ * (`<hc from="t8q sdk57-impl">…</hc>`) and hc's own notices about terminals the agent started (`<hc>t1pm exited (signal
+ * 1). Read: hc read t1pm</hc>`). Both clients draw them their own way: a notice as a quiet line, a sent message as a
+ * bubble that names its sender.
+ */
 
 /** `<hc from="…">text</hc>` as { from: { address, name, machine }, text }; null for anything else. */
 export function hcFrom(body) {
@@ -16,13 +18,13 @@ export function hcFrom(body) {
 }
 
 /**
- * `<hc>…</hc>` (hc's notice) as { text, terminal }: what happened, without hc's "Read: hc read t1pm" pointer, and the
- * terminal it's about (the first word, when it's an address); null for anything else.
+ * `<hc>…</hc>` (hc's notice) as { text, terminal }: what happened, on its first line, without the terminal's last lines
+ * hc may add or its "Read: hc read t1pm" pointer, and the terminal it's about (the first word, when it's an address);
+ * null for anything else.
  */
 export function hcNotice(body) {
   const m = /^\s*<hc>([\s\S]*?)<\/hc>\s*$/.exec(String(body ?? ""));
   if (!m) return null;
-  // what happened, on its first line: hc may add the terminal's last lines and always a "Read: hc read t1px" pointer
   const text = m[1].trim().replace(/\.?\s*(?:Read|See):\s*hc read \S+\s*$/i, "").replace(/\.?\s*Last lines:[\s\S]*$/i, "")
     .split("\n")[0].replace(/…$/, "").trim();
   const first = /^(\S+)/.exec(text)?.[1] ?? "";
