@@ -38,7 +38,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
     chat: open("chat"),
     terminal: open("terminal"),
     interrupt: run(act?.interrupt),
-    pin: run(() => act!.pin(!v.pinned)),
+    pin: run(act ? () => act.pin(!v.pinned) : undefined),
     rename: () => o.rename(v.title),
     copy: run(() => Clipboard.setStringAsync(folder ?? "")),
     new: () => { o.done(); router.push({ pathname: "/new", params: { machine, ...(folder ? { folder } : {}) } }); },
