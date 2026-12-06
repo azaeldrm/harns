@@ -25,7 +25,7 @@ export default {
       names: { auto: "Auto mode", plan: "Plan mode", "accept-edits": "Accept edits" },
       none: "Default",
     },
-    screenEffort: { pattern: "· [^·\\n]+ · (low|medium|high|xhigh)\\b" },
+    screenEffort: { pattern: "· (low|medium|high|xhigh)(?=[ \\t]*(?:\\n|$))" },
   },
   skills: { triggers: ["/"], invoke: "/", user: ["~/.agents/skills", "~/.gemini/config/skills"], project: [".agents/skills", ".agent/skills", "_agents/skills", "_agent/skills"], skip: [] },
   commands: { builtin: ANTIGRAVITY, user: [], project: [] },

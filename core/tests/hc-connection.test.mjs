@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { HcConnection } from "../hc/connection.js";
 import { KIND, encodeFrame, frameDecoder } from "../hc/frames.js";
 
-/** A fake hc on the other end: records what the client sends, lets the test answer. */
+/**
+ * A fake hc on the other end: records what the client sends (the plain hello line, which starts with "{", as a line;
+ * everything else as frames), lets the test answer.
+ */
 function fakeHc() {
   const sent = [];
   const decode = frameDecoder((f) => sent.push(f));
-  // the plain hello line starts with "{"; everything else is frames
   const conn = new HcConnection({ write: (b) => { if (b[0] === 0x7b) sent.push({ line: JSON.parse(new TextDecoder().decode(b)) }); else decode(b); } }, { timeoutMs: 500 });
   const reply = (obj) => conn.receive(encodeFrame(0, KIND.DATA, JSON.stringify(obj)));
   return { conn, sent, reply };
@@ -128,11 +130,11 @@ test("a stream reply that comes after its open timed out closes the stream hc op
   assert.equal(close?.kind, KIND.CLOSE);
 });
 
-test("open takes its own timeout", async () => {
+test("open takes its own timeout, past the connection's 500 ms default", async () => {
   const { conn, sent, reply } = fakeHc();
   conn.framed = true;
   const p = conn.open("terminal.attach", { terminal: "t1" }, { onData() {} }, 2000);
-  await new Promise((r) => setTimeout(r, 700)); // past the connection's 500 ms default
+  await new Promise((r) => setTimeout(r, 700));
   const [req] = rpcs(sent);
   reply({ jsonrpc: "2.0", id: req.id, result: { channel: 3 } });
   assert.equal((await p).channel, 3);

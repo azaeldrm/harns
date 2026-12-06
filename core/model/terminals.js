@@ -15,7 +15,11 @@ export function fromSnapshot(snapshot) {
   return { seq: snapshot.seq ?? 0, terminals };
 }
 
-/** The state after one event (params of an `event` notification); older or repeated events change nothing. */
+/**
+ * The state after one event (params of an `event` notification); older or repeated events change nothing. hc's
+ * `finished` carries the exit facts but not `state`, so it sets "finished" itself: without that a finished terminal
+ * stayed "live".
+ */
 export function applyEvent(state, event) {
   const { type, terminal: address, seq, data = {} } = event;
   if (!local(address) || (seq != null && seq <= state.seq)) return state;
@@ -24,7 +28,6 @@ export function applyEvent(state, event) {
   else if (type === "removed") delete terminals[address];
   else if (!terminals[address]) return state;
   else if (type === "foreground") terminals[address] = { ...terminals[address], foreground: data };
-  // hc's `finished` carries the exit facts but not `state`: without it a finished terminal stayed "live" here
   else if (type === "finished") terminals[address] = { ...terminals[address], ...data, state: "finished" };
   else if (type === "restarted") terminals[address] = { ...terminals[address], ...lifecycle(data), state: "live", restarts: (terminals[address].restarts ?? 0) + 1 };
   else terminals[address] = { ...terminals[address], ...lifecycle(data), labels: type === "labels" ? data.labels ?? {} : terminals[address].labels };

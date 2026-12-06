@@ -179,8 +179,11 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   context bar; names and icons are gray but for the agent in front's, white. A working sub-agent's logo hops over its
   bot too, and its name stays gray; the hop's places scale with the icon (16 px agents, 14 px sub-agents).
   Tabs show the same spinner, or a dot for blocked and done.
-- **Context readings:** Claude Code and Pi report through the relays (Watch out). Codex's
-  reading is its log's newest `token_count` (last input tokens of the model's window), from the
+- **Context readings:** each agent's share of its model's window, from its own log, as agent-chat
+  reads every session (shared `herdr-chat.context`, by address): the tokens the newest reply read,
+  of the window from Claude Code's model catalog, Codex's log or Pi's model store; nothing is
+  installed on the machines. Claude Code's count waits for the next reply after a compaction.
+  Codex's is also read from its log's newest `token_count`, from the
   log agent-chat found for it (shared `herdr-chat.paths`); else its footer's "Context N% left",
   when `context-remaining` is one of its `tui.status_line` items and the terminal is wide enough
   for Codex to show it. A machine's readings are fetched when one of its agents
@@ -195,7 +198,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
-  the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). These keys are
+  the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
+  (`harns-tabs.toggle-files`) closes the right panel when it's open and otherwise opens it on Files. These keys are
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.
@@ -345,10 +349,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 - **Programs it runs** through `exec(..., {on: machine})`: per platform
   (`platforms.js`) a PowerShell or Python 3 stats probe every second, the
   account probe above (an HTTPS request to Anthropic and a short-lived `codex app-server`),
-  `nvidia-smi`, `uname -s` and `hostname`. Context bars read the relays' snapshots after
-  turns end: this computer's directly (no process, as the relays write them), another
-  machine's with `scripts/context-relay.py`'s collect() there; and Codex's logs (a small
-  Python read of each one's newest `token_count`), else their footers with `hc read`. Token usage runs `TOKEN_PROBE`
+  `nvidia-smi`, `uname -s` and `hostname`. Context bars take what agent-chat read from each
+  session's log, and Codex's logs (a small Python read of each one's newest `token_count`),
+  else their footers with `hc read`. Token usage runs `TOKEN_PROBE`
   (`token-usage.js`, Python 3, `python3` then `python`) on each machine: Claude Code's `projects/**/*.jsonl` (each
   reply's `usage` once per message and request, `CLAUDE_CONFIG_DIR` honored), Codex's `sessions/*/*/*/*.jsonl` (the
   growth of `total_token_usage`, `CODEX_HOME` honored), OpenCode's `opencode.db` `message` table and Pi's
@@ -408,15 +411,14 @@ connection).
   keychain item on macOS) and sends its token only to Anthropic's usage endpoint,
   `https://api.anthropic.com/api/oauth/usage`. That request and `codex app-server` are its only
   network use beyond herdr's own machine connections;
-- reads the context snapshots the relays write in `~/.config/harness/context/` (session
-  identifiers and context counts only; the relays send nothing anywhere), and files and Markdown
+- reads the agents' own session logs, settings and model catalogs (for the chat, the context bars and the line
+  under the reply box), and files and Markdown
   shown in the Files panel (images beside a Markdown file are read from its machine; web images
   show as links and are never fetched);
 - reads `harness.json` in the Herdr home for an optional nickname, and keeps its readings in
   shared `machine.*` values.
 
-The installer writes only in the Herdr home, apart from the relays (see the README for the
-files they add or change). Over an older install it carries the renamed mods' saved state (`data/<name>`) and the
+The installer writes only in the Herdr home. Over an older install it carries the renamed mods' saved state (`data/<name>`) and the
 keys bound to their commands to the new names (`machine-agents` is `machine-sidebar`, `workspace-status-machine` is
 `harns-status`, `harness-files` is `markdown-files`, `harness-simulator` is `emulator`, `herdr-chat` is `agent-chat`,
 and the other `harness-*` are `harns-*`), then removes the old copies (one another installed layout still uses stays), the mods harns no longer has (`machine-stats`, `machine-metrics`,
@@ -436,19 +438,16 @@ and the other `harness-*` are `harns-*`), then removes the old copies (one anoth
     `machine-metrics.js` and `machine-data.js`;
   - the icons it loads from its own `icons/` (`mods/<mod>/icons/<name>.svg`): those it names, each choice where it picks
     one, and the whole set where it builds a name it doesn't spell out;
-  - for `machine-sidebar`, the stats icons and rings (`stats/`) and `context-relay.py` as `context-probe.js`.
+  - for `machine-sidebar`, the stats icons and rings (`stats/`).
   Edit `src/` and run it; `npm test` stops while a built copy is stale, then tests the built mods, and checks that no
   mod names a picture it doesn't have or one in another of these mods.
 - The chat and the toggle need agent-chat; without it those blocks show errors. It's one of this folder's mods, and the
   installer installs it with the rest (`--no-chat` leaves an installed copy as it is).
-- Claude's and Pi's context readings come from the relays (`scripts/install-context.py`) on each
-  machine: the installer sets them up on this computer, and `--on MACHINE` on the others.
-  Pi's is a global extension publishing `getContextUsage()` every second; Claude's is the
-  status line, keeping the session ID and `context_window` fields and passing the same input
-  to a status line that was there before. Snapshots are keyed by `HC_TERMINAL_ID`, qualified
-  with the machine name and checked against the terminal's creation time, never matched by
-  folder. Claude reports no percentage early in a session; keep it unknown rather than 0%.
-  `/reload` sent to Pi with `hc send` arrives as a message, so it's typed. The usage meters need only a machine where Claude Code and Codex are signed in. Claude's usage
+- Context readings come from the agents' own logs, read where the agents run: nothing is installed on a machine for
+  them, so a machine can't be left without. A reading is known only once a reply records its usage; keep it unknown
+  rather than 0%. Claude Code's own percentage is of the window it compacts at, which can be smaller than the
+  model's (an account setting it reports only to its status line); the bar is the model's window, from Claude
+  Code's model catalog, the same measure for every harness. The usage meters need only a machine where Claude Code and Codex are signed in. Claude's usage
   comes from Anthropic's OAuth usage endpoint with the `anthropic-beta: oauth-2025-04-20`
   header.
 - Other machines need Python 3. GPU rings read NVIDIA cards through `nvidia-smi`; other vendors

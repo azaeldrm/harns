@@ -3,14 +3,32 @@ import { appHome, exec } from "herdr";
 /** Whether this computer runs Windows, by the shape of the app's home folder. */
 export function onWindows() { return appHome().includes("\\"); }
 
+const systems = {};
+
 /**
- * Runs Python 3 with `args`: python3 here and on other machines, the py launcher (or python) on Windows; null when
- * there's none.
+ * Whether `machine` (null: this computer) runs Windows, asked once and remembered: no `uname` there, or one that Git or
+ * Cygwin brought. A machine that can't say counts as not, and is asked again.
+ */
+export async function runsWindows(machine) {
+  if (!machine) return onWindows();
+  if (machine in systems) return systems[machine];
+  const unix = await exec("uname", ["-s"], { on: machine }).catch(() => null);
+  if (unix?.code === 0) return (systems[machine] = /^(MINGW|MSYS|CYGWIN)/i.test(unix.stdout.trim()));
+  const windows = await exec("cmd.exe", ["/c", "ver"], { on: machine }).catch(() => null);
+  return windows?.code === 0 && /windows/i.test(windows.stdout) ? (systems[machine] = true) : false;
+}
+
+/**
+ * Runs Python 3 with `args` here or on another machine (`opts.on`): python3, or on a Windows machine the py launcher or
+ * python (its python3 may be only the Store's placeholder); null when there's none.
  */
 export async function python(args, opts) {
-  if (opts?.on || !onWindows()) return exec("python3", args, opts);
+  if (!await runsWindows(opts?.on)) return exec("python3", args, opts);
   for (const [cmd, pre] of [["py", ["-3"]], ["python", []]]) {
-    const r = await exec(cmd, [...pre, ...args], opts).catch(() => null);
+    const r = await exec(cmd, [...pre, ...args], opts).catch(e => {
+      if (opts?.on && !/not found|cannot find|os error 2\b/i.test(String(e?.message ?? e))) throw e;
+      return null;
+    });
     if (r && !(r.code === 9009 || (r.code !== 0 && /not recognized|not found|was not found/i.test(r.stderr || "")))) return r;
   }
   return null;

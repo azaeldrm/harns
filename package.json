@@ -10,7 +10,8 @@
   ],
   "scripts": {
     "check": "node scripts/check.mjs",
-    "lint": "npm run lint:js && npm run lint:python",
+    "lint": "npm run lint:js && npm run lint:python && npm run lint:comments",
+    "lint:comments": "node scripts/lint-comments.mjs",
     "lint:js": "eslint . --max-warnings 0",
     "lint:python": "node scripts/lint-python.mjs",
     "test": "node scripts/test-all.mjs"

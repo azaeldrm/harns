@@ -35,10 +35,12 @@ export class HcConnection {
     if (rest.length) this.decode(rest);
   }
 
-  /** The handshake; resolves with hc's hello result (generation, version, core, framed, methods, features). */
+  /**
+   * The handshake; resolves with hc's hello result (generation, version, core, framed, methods, features). Framing is
+   * switched on while the reply is parsed, so frames right behind it in the same chunk decode as frames.
+   */
   async hello(params = {}) {
     const id = this.nextId++;
-    // framed is switched while the reply is parsed: frames right behind it in the same chunk decode as frames
     const reply = this.wait(id, "hello", this.timeoutMs, (result) => { this.framed = Boolean(result?.framed); });
     this.transport.write(new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id, method: "hello", params: { generation: 1, framed: true, ...params } }) + "\n"));
     const result = await reply;
@@ -54,10 +56,13 @@ export class HcConnection {
     return reply;
   }
 
-  /** Opens a stream (terminal.attach, events.subscribe); `handlers`: { onData(bytes), onClose(reason), credit: "auto"|"manual" }. */
+  /**
+   * Opens a stream (terminal.attach, events.subscribe); `handlers`: { onData(bytes), onClose(reason), credit:
+   * "auto"|"manual" }. The channel is registered while hc's reply is parsed: its first DATA frame can share a chunk with
+   * the reply, and waiting for the await to resume would drop it (and never credit it). RESIZE carries cols and rows as
+   * u16 LE (hc ignores a u32 pair: checked against hc in the app's attach test).
+   */
   async open(method, params, handlers, timeoutMs = this.timeoutMs) {
-    // the channel is registered while hc's reply is parsed: its first DATA frame can share a chunk with the reply,
-    // and waiting for the await to resume would drop it (and never credit it)
     let ch = null;
     const result = await this.call(method, params, timeoutMs, (r) => {
       ch = { id: r.channel, handlers, closing: null };
@@ -70,7 +75,6 @@ export class HcConnection {
       channel: id,
       write: (bytes) => send(KIND.DATA, bytes),
       automaticInput: (bytes) => send(result.automatic_input ? KIND.AUTOMATIC_INPUT : KIND.DATA, bytes),
-      // RESIZE carries cols and rows as u16 LE (hc ignores a u32 pair: checked against hc in app's attach test)
       resize: (cols, rows) => send(KIND.RESIZE, u16(cols, rows)),
       focus: (on) => send(KIND.FOCUS, new Uint8Array([on ? 1 : 0])),
       credit: (bytes) => send(KIND.CREDIT, u32(bytes)),
@@ -89,11 +93,13 @@ export class HcConnection {
     });
   }
 
+  /**
+   * Settles the call a reply answers. A stream's reply that came after its caller gave up (a slow link) closes the
+   * stream hc opened, or it would stay open with nobody reading it.
+   */
   settle(msg) {
     const p = this.pending.get(msg.id);
     if (!p) {
-      // a stream's reply that came after its caller gave up (a slow link): close the stream hc opened, or it stays open
-      // with nobody reading it
       if (Number.isInteger(msg.result?.channel) && msg.result.channel > 0) this.transport.write(encodeFrame(msg.result.channel, KIND.CLOSE));
       return;
     }
@@ -120,9 +126,11 @@ export class HcConnection {
     }
   }
 
-  /** The transport ended: every pending call and open stream fails. */
+  /**
+   * The transport ended: every pending call and open stream fails. The tables are emptied first, so a handler that
+   * reacts by failing again (or reconnecting) finds nothing left.
+   */
   fail(error = Object.assign(new Error("connection lost"), { kind: "lost" })) {
-    // empty the tables first: a handler that reacts by failing again (or reconnecting) must find nothing left
     const pending = [...this.pending.values()], channels = [...this.channels.values()];
     this.pending.clear();
     this.channels.clear();
