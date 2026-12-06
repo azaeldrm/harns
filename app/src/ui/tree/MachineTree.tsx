@@ -58,7 +58,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
         </Pressable>
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
-      {!folded && rows.map((r: Row, i: number) => (
+      {!folded && rows.map((r: Row) => (
         <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20} tight={r.kind === "sub"}>
           {r.kind === "agent" ? <AgentCard machine={machine} row={r} branch={branches?.[r.view.cwd]} context={context?.[r.view.address]} selected={selected === `${machine.id}/${r.view.address}`} />
             : r.kind === "sub" ? <SubRow machine={machine} row={r} selected={selected === `${machine.id}/${r.view.address}`} />

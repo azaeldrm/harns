@@ -25,7 +25,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
   const v = agentView(term);
   const conn = links.service(machine)?.conn;
   const act = conn ? agentActions(conn, address) : null;
-  const run = (fn?: () => Promise<unknown>) => async () => { await fn?.().catch(() => {}); o.done(); };
+  const run = (fn?: () => Promise<unknown>) => () => void (async () => { try { await fn?.(); } catch {} o.done(); })();
   const folder = v.cwd || null;
   const shell = !v.program; // a plain terminal: its own short menu
   const without = o.inChat ? [...PHONE_WITHOUT, "chat", "terminal"] : PHONE_WITHOUT;

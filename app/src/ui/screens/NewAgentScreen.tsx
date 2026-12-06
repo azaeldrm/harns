@@ -42,7 +42,7 @@ export function NewAgentScreen() {
   useEffect(() => {
     let live = true; // another machine may be chosen before this one answers
     setInstalled(null);
-    probeConn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 })
+    void probeConn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 })
       .then((r: any) => installedPrograms(decode(r?.stdout))).catch(() => new Set<Startable>()).then((found) => { if (live) setInstalled(found); });
     return () => { live = false; };
   }, [machine, probeConn]);

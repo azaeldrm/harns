@@ -52,7 +52,7 @@ describe("Settings", () => {
     const granted = await render(<SettingsScreen />);
     await act(async () => {});
     expect(granted.queryByLabelText("Allow notifications and background")).toBeNull();
-    granted.unmount();
+    await granted.unmount();
     perms.watchPermissionsGranted.mockResolvedValue(false);
     const missing = await render(<SettingsScreen />);
     await act(async () => {});

@@ -59,7 +59,7 @@ export function useSentImage(machine: string | undefined, path: string): string 
     if (f.exists && (f.size ?? 0) > 0) { setUri(f.uri); return; }
     if (!conn) return;
     let live = true;
-    fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); });
+    void fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); });
     return () => { live = false; };
   }, [machine, path, conn]);
   return uri;

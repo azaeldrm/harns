@@ -18,7 +18,7 @@ class LinkManager {
     this.sync(useMachines.getState().machines);
     useMachines.subscribe((s) => this.sync(s.machines));
     AppState.addEventListener("change", (s: AppStateStatus) => {
-      for (const { svc } of this.services.values()) s === "active" ? svc.foreground() : s === "background" && svc.background();
+      for (const { svc } of this.services.values()) if (s === "active") svc.foreground(); else if (s === "background") svc.background();
     });
   }
 

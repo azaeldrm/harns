@@ -22,17 +22,17 @@ describe("machine header", () => {
   it("a tap folds the machine's agents to a count and its most urgent mark; another unfolds them", async () => {
     const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
     expect(v.queryAllByLabelText(/^agent /).length + v.queryAllByText("Spec review").length).toBeGreaterThan(0);
-    await act(async () => { fireEvent.press(v.getByLabelText("homelab-compute")); });
+    await fireEvent.press(v.getByLabelText("homelab-compute"));
     expect(v.queryByText("Spec review")).toBeNull();
     expect(v.getByLabelText("2 agents")).toBeTruthy();
     expect(v.getAllByLabelText("Needs you").length).toBe(1);
-    await act(async () => { fireEvent.press(v.getByLabelText("homelab-compute")); });
+    await fireEvent.press(v.getByLabelText("homelab-compute"));
     expect(v.getByText("Spec review")).toBeTruthy();
   });
 
   it("a long press ticks and opens the machine's details", async () => {
     const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
-    fireEvent(v.getByLabelText("homelab-compute"), "longPress");
+    await fireEvent(v.getByLabelText("homelab-compute"), "longPress");
     expect(Haptics.impactAsync).toHaveBeenCalled();
     expect(router.push).toHaveBeenCalledWith({ pathname: "/machine-card", params: { machine: "m1" } });
   });

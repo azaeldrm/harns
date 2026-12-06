@@ -11,7 +11,7 @@ import { PastScreen, age } from "./PastScreen";
 
 const db = nodeDriver(); migrate(db);
 const mockPast = new PastStore(db, memoryBacking(), () => ({ m1: "homelab-compute" }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: (fn: () => void) => { const { useEffect } = require("react"); useEffect(fn, []); } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useFocusEffect: (fn: () => void) => { const { useEffect } = require("react"); useEffect(() => fn(), [fn]); } }));
 jest.mock("@/services/past-controller", () => ({ refreshPast: jest.fn(async () => {}), PAST_REFRESH_MS: 30000, searchPast: (q: string) => mockPast.search(q) }));
 
 // a fixed midday, so "5 hours ago" is today whatever time the tests run (just after midnight it was yesterday); only

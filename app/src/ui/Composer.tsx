@@ -128,7 +128,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   };
   const cancel = () => { round.current++; quiet(); record?.cancel(); setPhase("idle"); };
   // leaving the chat drops a dictation under way
-  useEffect(() => () => { round.current++; if (phaseRef.current !== "idle") { quiet(); recRef.current?.cancel(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { round.current++; if (phaseRef.current !== "idle") { quiet(); recRef.current?.cancel(); } }, []);
   const listen = async () => {
     // the cursor, unless the box was never touched (then the end)
     at.current = selection.current && selection.current.end <= latest.current.length ? selection.current : undefined;

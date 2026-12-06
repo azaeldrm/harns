@@ -133,7 +133,7 @@ describe("MachineService", () => {
     const states: string[] = [];
     const svc = new MachineService(hc.open, { onState: (s) => states.push(s), onTerminals: () => {} });
     svc.start();
-    await jest.runAllTicks();
+    jest.runAllTicks();
     svc.background();
     jest.advanceTimersByTime(BACKGROUND_CLOSE_MS);
     expect(states.at(-1)).toBe("offline");
@@ -152,7 +152,7 @@ describe("MachineService", () => {
     const states: string[] = [];
     const svc = new MachineService(hc.open, { onState: (s) => states.push(s), onTerminals: () => {} });
     svc.start();
-    await jest.runAllTicks();
+    jest.runAllTicks();
     svc.background(); // AppState → background: LinkManager schedules the close first
     svc.setWatched(true); // then the watcher starts and holds the link
     jest.advanceTimersByTime(BACKGROUND_CLOSE_MS * 3);

@@ -23,7 +23,7 @@ describe("QuestionCard", () => {
     const conn = connShowing(screen, screen);
     const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" />);
     await act(async () => {});
-    await act(async () => { fireEvent.press(view.getAllByLabelText(/^option /)[0]); });
+    await fireEvent.press(view.getAllByLabelText(/^option /)[0]);
     const keys = conn.call.mock.calls.find((c) => c[0] === "terminal.keys");
     expect(keys?.[1]).toMatchObject({ terminal: "t3" });
     expect((keys?.[1] as unknown as { keys: string[] }).keys.at(-1)).toBe("enter");
@@ -33,7 +33,7 @@ describe("QuestionCard", () => {
     const conn = connShowing(screen, "$ ");
     const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" />);
     await act(async () => {});
-    await act(async () => { fireEvent.press(view.getAllByLabelText(/^option /)[0]); });
+    await fireEvent.press(view.getAllByLabelText(/^option /)[0]);
     expect(conn.call.mock.calls.some((c) => c[0] === "terminal.keys")).toBe(false);
   });
 
@@ -45,7 +45,7 @@ describe("QuestionCard", () => {
     try {
       const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" />);
       await act(async () => {});
-      await act(async () => { fireEvent.press(view.getAllByLabelText(/^option /)[0]); });
+      await fireEvent.press(view.getAllByLabelText(/^option /)[0]);
       await act(async () => { jest.advanceTimersByTime(1600); });
       await act(async () => {});
       expect(view.getByText("Do you want to make this edit?")).toBeTruthy();

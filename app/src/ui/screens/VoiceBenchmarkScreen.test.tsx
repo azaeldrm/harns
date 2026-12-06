@@ -86,7 +86,7 @@ describe("Voice benchmark", () => {
 
   it("stops the benchmark when the screen closes", async () => {
     const v = await render(<VoiceBenchmarkScreen />);
-    v.unmount();
+    await v.unmount();
     expect(HarnsVoice.benchmarkStop).toHaveBeenCalled();
   });
 });
