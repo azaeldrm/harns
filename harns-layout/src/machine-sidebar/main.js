@@ -858,6 +858,22 @@ export default class Agents extends View {
   }
 
   /**
+   * Publishes each session's title as the tree names it (shared `agents.titles`, by address), so the chat names a
+   * message another agent sent by its sender's title rather than its terminal id: sub-agents as their rows name them,
+   * agents with a tab by `titleOf` (the tree's label). Only agents count (a plain shell's "bash" names nothing), and a
+   * helper terminal an agent started takes its parent's title. Shared state is written only when a title changes.
+   */
+  publishTitles(all, list, titleOf) {
+    const titles = Object.fromEntries([
+      ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]),
+      ...list.map(a => [a.address, titleOf(a)]),
+    ].filter(([address, v]) => address && v));
+    for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
+    const key = JSON.stringify(titles);
+    if (key !== this.titlesKey) { this.titlesKey = key; setShared("agents.titles", titles); }
+  }
+
+  /**
    * The orb that stands in for an agent's bot in Monochrome (Tree): its own while it works, listening while it needs
    * you, and breathing while it's idle or done. Null outside Monochrome, or once the pool is handed out.
    */
@@ -1262,15 +1278,7 @@ export default class Agents extends View {
       });
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
-    // each session's title as the tree names it, for the chat to name a message's sender by it (not its terminal id)
-    // agents only (a plain shell's "bash" names nothing); a helper terminal an agent started takes its parent's title
-    const titles = Object.fromEntries([
-      ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]), // sub-agents, as their rows name them
-      ...list.map(a => [a.address, label(a) || a.space_name || ""]),                                                // agents with a tab, as the tree does
-    ].filter(([address, v]) => address && v));
-    for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
-    const titlesKey = JSON.stringify(titles);
-    if (titlesKey !== this.titlesKey) { this.titlesKey = titlesKey; setShared("agents.titles", titles); }
+    this.publishTitles(all, list, a => label(a) || a.space_name || "");
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));
 
     /**

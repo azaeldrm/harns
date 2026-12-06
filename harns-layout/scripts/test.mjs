@@ -21,6 +21,7 @@ const steps = [
   ...(python ? scripts.filter(t => here(`${t}.py`)).map(t => [`tests/${t}.py`, python[0], [...python.slice(1), `tests/${t}.py`]]) : []),
   ...node.filter(t => here(`${t}.mjs`)).map(t => [`tests/${t}.mjs`, process.execPath, [`tests/${t}.mjs`]]),
   ['Pele matches its pin', process.execPath, ['scripts/vendor-pele.mjs', '--check']],
+  ['No comments in code', process.execPath, ['../scripts/lint-comments.mjs']],
 ].filter(Boolean);
 
 if (python && spawnSync(python[0], [...python.slice(1), 'scripts/package.py', '--check'], { cwd: repo, stdio: 'inherit' }).status !== 0) {

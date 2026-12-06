@@ -6,13 +6,16 @@
 import { sessionTitle } from "./session-title.js";
 import { folderName } from "./paths.js";
 
+/**
+ * The agent programs harns can read, by key: the name shown and the names their process or hc's app go by (hc names
+ * Antigravity's app `antigravity`, and the process launched as `agy` shows as that).
+ */
 export const PROGRAMS = {
   "claude-code": { name: "Claude Code", match: ["claude", "claude-code"] },
   codex: { name: "Codex", match: ["codex"] },
   pi: { name: "Pi", match: ["pi"] },
   opencode: { name: "OpenCode", match: ["opencode"] },
   hermes: { name: "Hermes", match: ["hermes"] },
-  // hc names its app `antigravity`; the process launched as `agy` shows as that
   antigravity: { name: "Antigravity", match: ["antigravity", "agy"] },
 };
 
@@ -39,7 +42,10 @@ export function seenLabels(t) {
   return unseen(t) && Number.isFinite(t?.turn) ? { "herdr.seen": String(t.turn) } : null;
 }
 
-/** One terminal as a card or row. */
+/**
+ * One terminal as a card or row. A finished sub-session reads as idle: it reports to the agent that started it, so its
+ * finishing shows no check (as the desktop's sidebar).
+ */
 export function agentView(t) {
   const program = programOf(t);
   const cwd = t?.foreground?.cwd ?? t?.cwd ?? "";
@@ -52,7 +58,6 @@ export function agentView(t) {
     title,
     folder: folderName(cwd) || "~",
     cwd,
-    // a sub-session reports to the agent that started it, so its finishing shows no check (as the desktop's sidebar)
     state: t?.status?.state === "done" && (t?.parent || !unseen(t)) ? "idle" : t?.status?.state ?? (program ? "idle" : "shell"),
     needsYou: t?.status?.state === "blocked",
     pinned: Boolean(t?.labels?.["herdr.pinned"]),
@@ -76,7 +81,10 @@ export function liveNodes(nodes) {
 /**
  * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
  * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
- * then its plain terminals. Each row's `trunk` is the machine's line there (see below).
+ * then its plain terminals. Each row's `trunk` is the machine's line there, in the same marks: its agents and terminals
+ * curve off it (├, └ for the last); a sub-agent hangs from its parent, so the line only passes it (│), and below the
+ * machine's last own row there's none (""). The desktop draws an agent and its sub-agents as one block, so its line
+ * never meets them; flat rows need this.
  * @returns {{ kind: "agent" | "sub" | "terminal", view: any, marks: string[], trunk: string }[]}
  */
 export function machineRows(roots) {
@@ -91,9 +99,6 @@ export function machineRows(roots) {
   });
   for (const { n, v } of agents) { rows.push({ kind: "agent", view: v, marks: [] }); subs(n, []); }
   for (const { v } of shells) rows.push({ kind: "terminal", view: v, marks: [] });
-  // the machine's own line, in the same marks: its agents and terminals curve off it (├, └ for the last); a sub-agent
-  // hangs from its parent, so the line only passes it (│), and below the machine's last own row there's none ("").
-  // The desktop draws an agent and its sub-agents as one block, so its line never meets them; flat rows need this.
   let lastTop = -1;
   rows.forEach((r, i) => { if (r.kind !== "sub") lastTop = i; });
   rows.forEach((r, i) => { r.trunk = i > lastTop ? "" : r.kind === "sub" ? "│" : i === lastTop ? "└" : "├"; });

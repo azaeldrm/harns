@@ -19,7 +19,8 @@ guide: `app/AGENTS.md` (Expo rules) and `harns-layout/AGENTS.md` (layouts, mods,
 ## Commands
 
 ```sh
-npm install && npm test                      # every workspace's tests (+ package.py --check)
+npm install && npm test                      # every workspace's tests (+ package.py --check and the comment lint)
+npm run lint                                 # no comments in harns-layout or core, only docstrings
 (cd app && HC_TEST_HOST=homelab-compute npm run test:integration)   # against real hc
 (cd app/modules/harns-ssh/jvm && HARNS_TEST_SSHD=1 HC_TEST_HOST=homelab-compute ./gradlew test)
 (cd app/modules/harns-terminal/jvm && ./gradlew test)

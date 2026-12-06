@@ -1,4 +1,4 @@
-// Times as harns writes them, the same on the desktop and the phone.
+/** Times as harns writes them, the same on the desktop and the phone. */
 
 /** A turn's length: "8s", "42s", "3m 05s", "1h 02m". */
 export function turnDuration(secs) {
