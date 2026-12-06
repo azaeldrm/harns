@@ -1,5 +1,5 @@
 import { Canvas, Picture, Skia, createPicture, type SkPicture } from "@shopify/react-native-skia";
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { makeMutable, useDerivedValue } from "react-native-reanimated";
 import { ORB_EPOCH, ink, loopFor, type OrbLoop, type OrbState } from "./orb-model";
 import { useMotion } from "./useMotion";
@@ -42,16 +42,14 @@ function framesFor(state: OrbState, loop: OrbLoop, size: number): SkPicture[] {
 
 /**
  * A harns orb: the thinking-orbs engine's loop as vector dots (and lines), drawn with Skia. Frames are recorded once per
- * state and size; each frame the UI thread only picks the picture for the shared clock. Idle (breathing) orbs and
- * any orb with animations off show one frame and run no clock.
+ * state and size; each frame the UI thread only picks the picture for the shared clock. Idle and done agents breathe,
+ * as the desktop's do; an orb with animations off shows one frame and runs no clock.
  */
 export const Orb = memo(function Orb({ state, size = 22 }: { state: OrbState; size?: number }) {
   const animate = useMotion();
   const loop = useMemo(() => loopFor(state), [state]);
   const pictures = useMemo(() => framesFor(state, loop, size), [state, loop, size]);
-  // idle and done agents (breathing) hold still: a tree is mostly them, and each animating orb is a GPU surface redrawn
-  // while the list scrolls (measured on the S24: 90th-percentile frame 32 ms with every orb live, 20 ms with them still)
-  return animate && pictures.length > 1 && state !== "breathing"
+  return animate && pictures.length > 1
     ? <Live pictures={pictures} fps={loop.fps} size={size} state={state} />
     : <Canvas style={{ width: size, height: size }} accessibilityLabel={`orb ${state}`}><Picture picture={pictures[0]} /></Canvas>;
 });
@@ -65,13 +63,44 @@ const TICK_MS = 33;
 const orbNow = makeMutable(0);
 let live = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
+/** The lists scrolling now: the clock steps only while there are none. */
+const scrolling = new Set<object>();
+const step = () => { if (!scrolling.size) orbNow.value = Date.now() - ORB_EPOCH; };
 function useOrbClock() {
   useEffect(() => {
-    if (live++ === 0) timer = setInterval(() => { orbNow.value = Date.now() - ORB_EPOCH; }, TICK_MS);
+    if (live++ === 0) timer = setInterval(step, TICK_MS);
     return () => { if (--live === 0 && timer) { clearInterval(timer); timer = null; } };
   }, []);
   return orbNow;
 }
+
+/** A drag ends; the fling that may follow starts within this long, or the list has stopped. */
+const SETTLE_MS = 150;
+
+/**
+ * A list's scroll handlers that hold every orb still while it's dragged or flung, and let them move again once it stops.
+ * Spread them on the ScrollView.
+ */
+export function useOrbsHeldWhileScrolling() {
+  const [me] = useState<object>(() => ({}));
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a list that goes while scrolling doesn't keep the orbs held
+  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); scrolling.delete(me); }, [me]);
+  return useMemo(() => {
+    const clear = () => { if (settle.current) { clearTimeout(settle.current); settle.current = null; } };
+    const hold = () => { clear(); scrolling.add(me); };
+    const release = () => { clear(); scrolling.delete(me); };
+    return {
+      onScrollBeginDrag: hold,
+      onMomentumScrollBegin: hold,
+      onScrollEndDrag: () => { clear(); settle.current = setTimeout(release, SETTLE_MS); },
+      onMomentumScrollEnd: release,
+    };
+  }, [me]);
+}
+
+/** Whether the orb clock is held by a list scrolling (tests). */
+export const orbsHeld = () => scrolling.size > 0;
 
 function Live({ pictures, fps, size, state }: { pictures: SkPicture[]; fps: number; size: number; state: OrbState }) {
   const now = useOrbClock();

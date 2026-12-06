@@ -1,9 +1,10 @@
-import { act, render } from "@testing-library/react-native";
+import { act, render, renderHook } from "@testing-library/react-native";
 import { AccessibilityInfo, Text } from "react-native";
 import { bobPose, fadePose, introPose, INTRO_STAGGER } from "./logo-keyframes";
 import { Splash, SPLASH, SPLASH_FADE_MS, SPLASH_MS } from "./Splash";
 import { ink, loopFor, presetFor } from "./orb-model";
 import { useMotion } from "./useMotion";
+import { orbsHeld, useOrbsHeldWhileScrolling } from "./Orb";
 
 describe("motion", () => {
   it("useMotion turns off when Android's reduce motion is on", async () => {
@@ -62,5 +63,40 @@ describe("cubicBezier", () => {
     expect(cubicBezier(0.42, 0, 0.58, 1, 0)).toBeCloseTo(0, 5);
     expect(cubicBezier(0.42, 0, 0.58, 1, 1)).toBeCloseTo(1, 5);
     expect(cubicBezier(0.42, 0, 0.58, 1, 0.5)).toBeCloseTo(0.5, 4);
+  });
+});
+
+describe("orbs held while a list scrolls", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("a drag holds them; a fling keeps them held until it stops", async () => {
+    const { result, unmount } = await renderHook(() => useOrbsHeldWhileScrolling());
+    await act(async () => result.current.onScrollBeginDrag());
+    expect(orbsHeld()).toBe(true);
+    await act(async () => { result.current.onScrollEndDrag(); result.current.onMomentumScrollBegin(); jest.advanceTimersByTime(500); });
+    expect(orbsHeld()).toBe(true);
+    await act(async () => result.current.onMomentumScrollEnd());
+    expect(orbsHeld()).toBe(false);
+    await unmount();
+  });
+
+  it("a drag let go without a fling lets them move again shortly after", async () => {
+    const { result, unmount } = await renderHook(() => useOrbsHeldWhileScrolling());
+    await act(async () => { result.current.onScrollBeginDrag(); result.current.onScrollEndDrag(); });
+    expect(orbsHeld()).toBe(true);
+    await act(async () => jest.advanceTimersByTime(200));
+    expect(orbsHeld()).toBe(false);
+    await unmount();
+  });
+
+  it("a list that goes mid-scroll doesn't leave them held, and one list stopping doesn't free another's", async () => {
+    const a = await renderHook(() => useOrbsHeldWhileScrolling()), b = await renderHook(() => useOrbsHeldWhileScrolling());
+    await act(async () => { a.result.current.onScrollBeginDrag(); b.result.current.onScrollBeginDrag(); });
+    await act(async () => a.result.current.onMomentumScrollEnd());
+    expect(orbsHeld()).toBe(true);
+    await b.unmount();
+    expect(orbsHeld()).toBe(false);
+    await a.unmount();
   });
 });
