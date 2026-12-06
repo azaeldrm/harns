@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { parseChoices, parsePrompt, keysFor, looksLikePrompt, typedAnswer, previewKey, fullPreview, guessStep, stepName } from "../layouts/herdr-chat/mods/agent-chat/model/prompts.js";
+import { parseChoices, parsePrompt, keysFor, looksLikePrompt, wrappedLines, typedAnswer, previewKey, fullPreview, guessStep, stepName } from "../layouts/herdr-chat/mods/agent-chat/model/prompts.js";
 import claudeCode from "../layouts/herdr-chat/mods/agent-chat/harnesses/claude-code.js";
 import codex from "../layouts/herdr-chat/mods/agent-chat/harnesses/codex.js";
 import pi from "../layouts/herdr-chat/mods/agent-chat/harnesses/pi.js";
@@ -181,6 +181,16 @@ const agyTrust = read(antigravity, "agy-trust");
 check("Antigravity: the trust question, its options and the cursor on Yes", labels(agyTrust) === "Yes, I trust this folder,No, exit" && agyTrust.options[0].selected && agyTrust.question.some(l => l.includes("Do you trust the contents of this project?")));
 check("Antigravity: No is reached with an arrow, Yes with Enter", keysFor(antigravity, agyTrust, 1).join() === "down,enter" && keysFor(antigravity, agyTrust, 0).join() === "enter");
 check("Antigravity: its idle screen is no prompt", read(antigravity, "agy-idle") === null && !looksLikePrompt(screen("agy-idle")));
+check("Antigravity: working (its esc to cancel stops the task) is no prompt, wide or narrow", read(antigravity, "agy-working") === null
+  && !looksLikePrompt(screen("agy-working"), antigravity) && !looksLikePrompt("○ Running (npm test)\n>\nesc to cancel", antigravity));
+const agyCommand = read(antigravity, "agy-command");
+check("Antigravity: a command to approve, over the line it also works with: the command, the question and its options",
+  agyCommand?.question.at(-2) === "./deploy.sh staging --now" && agyCommand.question.at(-1) === "Run this command?" && agyCommand.options.length === 4 && agyCommand.options[0].selected);
+check("a long reason counts as the lines it wraps to, so the command under it stays in view", wrappedLines(agyCommand.question.slice(0, -1), 60) === 4 && wrappedLines(agyCommand.question.slice(0, -1), 200) === 3
+  && wrappedLines(["a".repeat(25)], 10) === 3 && wrappedLines(["", "x"], 10) === 2);
+check("Antigravity: a question asked over that line still is one",
+  parsePrompt(antigravity, screen("agy-trust").trimEnd().replace(/\n[^\n]*$/, "\nesc to cancel        auto · Gemini 4 Hydrogen · high"))?.options.length === 2);
+check("another harness's esc to cancel still ends a prompt", looksLikePrompt("  Press enter to confirm or esc to cancel", codex) && looksLikePrompt("Esc to cancel · Tab to amend", claudeCode));
 check("an agent's idle screen is no prompt", !looksLikePrompt("› Ask Codex to do anything\n\n  GPT · medium\n  ? for shortcuts"));
 
 const tabs = [{ label: "Ask Mur", done: true }, { label: "Saved/Offline", done: true }, { label: "Samples", done: false }, { label: "Round 2", done: false }, { label: "Submit", done: false }];
