@@ -81,9 +81,11 @@ export function classified(e) {
 /**
  * Applies the reader's update `r` to session `s`: new entries added, rows rebuilt, note set. Returns whether anything
  * shown changed: an update with nothing new keeps `s.messages` (the same array), so the view needn't redraw or rebuild
- * rows.
+ * rows. An answer that only asks for the screen (several sessions could be the terminal's) leaves a session already found
+ * as it is, until one that's sure.
  */
 export function applyRead(s, r) {
+  if (r.need && !r.path && s.path) return false;
   const note = s.note;
   if (r.hint != null) s.hint = r.hint;
   if (r.offset != null) s.offset = r.offset;

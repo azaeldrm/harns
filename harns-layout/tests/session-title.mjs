@@ -1,4 +1,4 @@
-import { sessionTitle } from '../layouts/harns/mods/harns-tabs/session-title.js';
+import { nameOfSession, sessionTitle } from '../layouts/harns/mods/harns-tabs/session-title.js';
 import { folderName } from '../layouts/harns/mods/harns-tabs/paths.js';
 
 let failed = 0;
@@ -20,6 +20,11 @@ check('a path says nothing', sessionTitle({ program: claude, title: '~/code/app'
 check('a prompt says nothing', sessionTitle({ program: claude, title: 'azael@homelab: ~', cwd: '/srv/app' }), '');
 check('the folder after the conversation is taken off', sessionTitle({ program: claude, title: 'review the PR - app', cwd: '/srv/app' }), 'review the PR');
 check('the part after the bar in a Codex title is taken off', sessionTitle({ program: codex, title: 'plan the release | gpt', cwd: '/srv/app' }), 'plan the release');
+const agy = { name: 'Antigravity', key: 'antigravity', agent: true };
+check("a silent terminal takes the title its harness keeps", nameOfSession({ program: agy, title: '' }, { logged: 'Tab Extreme Linux Plan', name: 'tbx-root' }), 'Tab Extreme Linux Plan');
+check("without one, its terminal's name", nameOfSession({ program: agy, title: 'Antigravity' }, { logged: '', name: 'tbx-root' }), 'tbx-root');
+check('what the terminal title says comes first', nameOfSession({ program: claude, title: 'fix the login' }, { logged: 'x', name: 'y' }), 'fix the login');
+check('nothing said anywhere', nameOfSession({ program: agy, title: '' }), '');
 check('no pane, no title', sessionTitle(undefined), '');
 check('a Windows folder name', folderName('C:\\Users\\Azael\\harns\\'), 'harns');
 check('a Unix folder name', folderName('/srv/code/murmur'), 'murmur');

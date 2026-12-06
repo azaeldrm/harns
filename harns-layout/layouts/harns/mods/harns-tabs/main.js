@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
 import { find } from "./layout.js";
-import { sessionTitle } from "./session-title.js";
+import { namedSession } from "./named.js";
 import { brandIcons } from "./tones.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 
@@ -70,7 +70,7 @@ export default class Tabs extends View {
       const on = c.active && !home;
       const agent = panes().find(p => p.tab === c.id && p.program?.agent);
       const program = agent?.program ?? panes().find(p => p.tab === c.id)?.program;
-      const name = /^(tb)?\d+$/.test(c.name) ? sessionTitle(agent) || program?.name || "Terminal" : c.name;
+      const name = /^(tb)?\d+$/.test(c.name) ? namedSession(agent, agent?.terminal) || program?.name || "Terminal" : c.name;
       return h_flex().id(`tab-${c.id}`).h_full().px(14).gap(8).items_center().flex_none().text_size(12.8)
         .border_b(2).border_color(on ? t.accent : t.chrome).bg(t.chrome).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover))

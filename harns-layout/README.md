@@ -96,7 +96,7 @@ For a nickname instead of the computer's own name, set Name in harns's Settings 
 
 Each agent's card shows how much of its model's context window it uses, from the agent's own session log: the tokens
 its newest reply read, of the window its harness gives for that model (Claude Code's model catalog, Codex's log, Pi's
-model store). It's read by the chat as it reads every session, here and on other machines, so nothing is installed
+model store, Antigravity's conversation file). It's read by the chat as it reads every session, here and on other machines, so nothing is installed
 anywhere. Claude Code may compact earlier than its model's full window (its own `/context` says when), and the bar
 goes away after a compaction until the next reply. Codex falls back to its footer's "Context N% left" when its log
 isn't found.
