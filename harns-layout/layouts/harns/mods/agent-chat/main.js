@@ -292,7 +292,7 @@ export default class HerdrChat extends View {
     return h_flex().id("chat-header").h(42).px(14).gap(9).items_center().flex_none()
       .on_hover((hovered, cx) => { if (this.headerHovered !== hovered) { this.headerHovered = hovered; cx.notify(); } })
       .when(Boolean(glyph), el => el.child(glyph))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(active?.title || active?.label || ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(active?.title || this.reader.session.meta?.title || active?.label || ""))
       .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
       .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));

@@ -12,15 +12,59 @@ def agy_folder(p):
     if re.match(r"^/[A-Za-z]:", p): p = p[1:]
     return os.path.normcase(os.path.normpath(p)) if p else ""
 
+def agy_query(name, sql, args=()):
+    """Rows of one of agy's databases (a path under its folder), read-only; [] when it can't be read."""
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(AGY, name), safe="/:\\"), uri=True, timeout=2)
+        try: return con.execute(sql, args).fetchall()
+        finally: con.close()
+    except sqlite3.Error: return []
+
+def proto_field(data, want):
+    """The last value of field `want` in a protobuf message (a number, or a nested message's or string's bytes), or None."""
+    def varint(i):
+        value = shift = 0
+        while True:
+            byte = data[i]; i += 1; value |= (byte & 127) << shift; shift += 7
+            if byte < 128: return value, i
+    i, found = 0, None
+    while i < len(data):
+        key, i = varint(i)
+        kind, value = key & 7, None
+        if kind == 0: value, i = varint(i)
+        elif kind == 1: i += 8
+        elif kind == 5: i += 4
+        elif kind == 2:
+            size, i = varint(i)
+            value, i = data[i:i + size], i + size
+        else: return None
+        if key >> 3 == want: found = value
+    return found
+
+def agy_window(cid):
+    """The context window agy works with for a conversation, as it noted with its newest request: the maximum in that
+    request's ContextWindowMetadata (gen_metadata, fields 1.9.10, then 4) in the conversation's own database; or None."""
+    for (data,) in agy_query(os.path.join("conversations", cid + ".db"), "select data from gen_metadata order by idx desc limit 1"):
+        try:
+            for field in (1, 9, 10): data = proto_field(data, field) or b""
+            window = proto_field(data, 4)
+        except (IndexError, TypeError): return None
+        return window if isinstance(window, int) and window > 0 else None
+    return None
+
+def agy_title(cid):
+    """The title agy gave a conversation (its summaries), or "": agy sets no terminal title that says it."""
+    for (title,) in agy_query("conversation_summaries.db", "select title from conversation_summaries where conversation_id = ?", (cid,)):
+        return short(title, 200) if title else ""
+    return ""
+
 def agy_workspaces():
     """Each conversation's folder, from agy's summaries (workspace_uris) and prompt history."""
     found = {}
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(AGY, "conversation_summaries.db"), safe="/:\\"), uri=True, timeout=2)
-        for cid, uris in con.execute("select conversation_id, workspace_uris from conversation_summaries"):
-            first = next(iter(u for u in (loads(uris) or []) if isinstance(u, str)), "") if isinstance(loads(uris), list) else ""
-            if first.startswith("file://"): found[cid] = agy_folder(first)
-    except sqlite3.Error: pass
+    for cid, uris in agy_query("conversation_summaries.db", "select conversation_id, workspace_uris from conversation_summaries"):
+        listed = loads(uris or "")
+        first = next((u for u in listed if isinstance(u, str)), "") if isinstance(listed, list) else ""
+        if first.startswith("file://"): found[cid] = agy_folder(first)
     try:
         with open(os.path.join(AGY, "history.jsonl"), encoding="utf-8") as f:
             for line in f:
@@ -41,16 +85,35 @@ def agy_mode():
             if a.startswith("--mode="): return a[7:]
     return "auto"
 
+def agy_open():
+    """The conversations the terminal's agy has open, by the databases its process holds (/proc, Linux), without those of
+    agents inside another conversation; [] where that can't be seen."""
+    for pid in terminal_pids() if os.path.isdir("/proc") else []:
+        held = set()
+        for fd in glob.glob("/proc/%d/fd/*" % pid):
+            try: m = re.search(r"/conversations/([^/]+)\.db$", os.readlink(fd))
+            except OSError: continue
+            if m: held.add(m.group(1))
+        if len(held) > 1:
+            inner = {c for c, parent in agy_query("conversation_summaries.db", "select conversation_id, parent_conversation_id from conversation_summaries") if parent}
+            held = held - inner or held
+        if held: return sorted(held)
+    return []
+
 def find_antigravity():
-    """agy's conversation log: those of the terminal's folders written since it started, else (a conversation resumed
-    from another folder) any, which the screen must confirm."""
+    """agy's conversation log: the one its process has open; else, where that can't be seen, those of the terminal's
+    folders written since it started, or (a conversation resumed from another folder) any, which the screen must confirm.
+    With other agys here, one already known stays while it's among them: a newer one is likelier theirs."""
+    held = [os.path.join(AGY, "brain", c, ".system_generated", "logs", "transcript_full.jsonl") for c in agy_open()]
+    if len(held) == 1: return held[0] if os.path.exists(held[0]) else None
     logs = glob.glob(os.path.join(AGY, "brain", "*", ".system_generated", "logs", "transcript_full.jsonl"))
     where, cwds = agy_workspaces(), [agy_folder(c) for c in candidate_cwds()]
     files = written_since_start([p for p in logs if where.get(p.split(os.sep)[-4]) in cwds])
     confirm = not files
     if confirm: files = written_since_start(logs)
     if not files: return None
-    if A.known and files[0] == A.known: return A.known
+    if held: files = [p for p in files if p in held] or files
+    if A.known and (files[0] == A.known or (A.peers and A.known in files)): return A.known
     return pick_session(files, log_texts(agy_text), confirm)
 
 def agy_said(content):
@@ -78,6 +141,9 @@ def parse_antigravity(path):
     result in the steps after it (GENERIC), so call i of step s is answered by step s+1+i."""
     meta = state["meta"]
     meta["mode"] = agy_mode()
+    cid = path.split(os.sep)[-4]
+    for key, value in (("window", agy_window(cid)), ("title", agy_title(cid))):
+        if value: meta[key] = value
     for line in read_tail(path):
         o = loads(line)
         if not isinstance(o, dict): continue
@@ -95,7 +161,8 @@ def parse_antigravity(path):
                 meta["model"] = model
                 effort = re.search(r"-(low|medium|high|xhigh)$", model)
                 if effort: meta["effort"] = effort.group(1)
-            meta["context"] = int(o.get("input_tokens") or 0) + int(o.get("cache_read_tokens") or 0)
+            used = int(o.get("input_tokens") or 0) + int(o.get("cache_read_tokens") or 0)
+            if used: meta["context"] = used
         elif kind == "GENERIC":
             add_tick(at)
             set_output("s%s" % step, re.sub(r"(?m)\A(?:(?:Created|Completed) At: .*\n)+", "", str(o.get("content") or "")))

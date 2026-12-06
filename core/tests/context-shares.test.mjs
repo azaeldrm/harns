@@ -55,3 +55,14 @@ test("a context of 0 (compacted) replaces the count a client holds", () => {
   assert.equal(runsWith(s.meta, claudeCode).context, null);
   assert.equal(runsWith(s.meta, claudeCode).model.name, "Opus 5.5");
 });
+
+test("an answer that only asks for the screen leaves a conversation already found as it is", () => {
+  const s = blankSession(), unsure = parseReader("NEED|screen\nPATH|\nHINT|\nNOTE|Finding\n");
+  applyRead(s, unsure);
+  assert.equal(s.note, "Finding", "none found yet: it says so");
+  applyRead(s, parseReader(`PATH|x\nRESET\nMETA|${encodeURIComponent('{"title":"The plan"}')}\nM|user||hello\n`));
+  assert.equal(applyRead(s, unsure), false);
+  assert.deepEqual([s.path, s.messages.length, s.meta.title, s.note], ["x", 1, "The plan", ""]);
+  applyRead(s, parseReader("PATH|\nRESET\nHINT|\nNOTE|Waiting\n"));
+  assert.deepEqual([s.path, s.messages.length, s.note], ["", 0, "Waiting"], "a sure answer that there's none yet still clears it");
+});

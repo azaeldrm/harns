@@ -30,3 +30,12 @@ export function sessionTitle(pane) {
   const telling = session && session !== prog && !/^\S*[\\/]\S*$/.test(session) && !session.includes("@") && session.toLowerCase() !== pane?.program?.key && session !== folder;
   return telling ? session : "";
 }
+
+/**
+ * What to call an agent's session: what its terminal title says (sessionTitle), else the title its harness keeps with
+ * the conversation (`logged`, the reader's meta.title: agy sets no terminal title), else the name its terminal was
+ * given; "" when none says anything.
+ */
+export function nameOfSession(pane, { logged, name } = {}) {
+  return sessionTitle(pane) || clean(logged) || clean(name);
+}
