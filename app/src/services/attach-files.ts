@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { links } from "@/services/links";
 import { shrinkPlan, upload, MAX_IMAGE_BYTES, type Picked } from "@/services/uploads";
 import { keepSent } from "@/services/sent-images";
+import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
 
 /** Shrinks an image over 250 KB (JPEG), else reads it as is; returns it as Base64. Without a width, it's measured first. */
@@ -24,7 +25,8 @@ export async function prepareImage(uri: string, name: string, size: { bytes: num
 
 /** Sends `p` beside the agent with hc put, shown above its composer while it goes (and where it landed, or why not). */
 export async function attachFile(machine: string, address: string, p: Picked): Promise<void> {
-  const key = `${machine}/${address}`;
+  const key = currentSessionKey(machine, address);
+  if (!key) return; // the agent isn't listed (gone): nothing to attach beside
   const { add, update } = useAttachments.getState();
   add(key, { name: p.name, uploading: true, bytes: p.bytes });
   try {

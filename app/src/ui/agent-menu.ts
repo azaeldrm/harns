@@ -6,6 +6,7 @@ import { actionOf, menuItems } from "@harns/core/model/agent-menu.js";
 import { agentActions } from "@/services/agent-actions";
 import { refreshPast } from "@/services/past-controller";
 import { links } from "@/services/links";
+import { sessionKey } from "@/services/session-key";
 import { useTerminals } from "@/stores";
 import { views } from "@/ui/terminal/views";
 import type { IconName } from "@/ui/Icon";
@@ -31,7 +32,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
   const without = o.inChat ? [...PHONE_WITHOUT, "chat", "terminal"] : PHONE_WITHOUT;
   const groups = menuItems({ sub: Boolean(term.parent), shell, pinned: v.pinned, folder, canRename: true, without });
   const open = (view: "chat" | "terminal") => () => {
-    views.set(`${machine}/${address}`, view);
+    views.set(sessionKey(machine, address, term.created_ms), view);
     router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
   };
   const doIt: Record<string, () => void> = {

@@ -1,14 +1,15 @@
 import { run, shared, setShared, terminals, layout } from "herdr";
 import { Kept } from "./kept.js";
+import { sessionKey as keyOf } from "./session-key.js";
 
 export { SUPPORTED } from "./harnesses/index.js";
 export const ICONS = "mods/agent-chat/icons";
 
 const views = new Kept("views", 200);
 
-/** A session: one program's run in a terminal (an address is reused once its terminal ends). */
+/** A session: one program's run in a terminal (an address is reused once its terminal ends), keyed as the phone keys it. */
 export function sessionOf(t) {
-  return t ? `${t.address}:${t.created}` : "";
+  return t ? keyOf(null, t.address, t.created) : "";
 }
 
 /** The chat's key for an agent: its session and program ("" for none). */

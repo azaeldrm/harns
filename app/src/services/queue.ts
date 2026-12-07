@@ -5,11 +5,12 @@ import { send } from "@/services/send";
 import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useTerminals } from "@/stores/terminals";
+import { parseSessionKey } from "@/services/session-key";
 
 /** A message held until its agent's turn ends: what was typed, the files already beside the agent, how to send it. */
 export type Queued = { text: string; imagePaths: string[]; program: string | null; sessionPath?: string };
 
-/** The desktop's queue (Alt+Enter), kept in MMKV per session (`machine/address`) for a day, so a restart keeps it. */
+/** The desktop's queue (Alt+Enter), kept in MMKV per session (`machine/address@created`) for a day, so a restart keeps it. */
 export const queue = new MessageQueue(new Kept<Queued[]>("queue", 200, mmkvBacking(), 24 * 3600_000));
 
 /** Re-renders what shows the queue (the strip above the composer) when it changes. */
@@ -36,11 +37,18 @@ export async function drain(now = Date.now()): Promise<void> {
   try {
     const byMachine = useTerminals.getState().byMachine;
     for (const owner of queue.owners()) {
-      const slash = owner.indexOf("/");
-      const machine = owner.slice(0, slash), terminal = owner.slice(slash + 1);
-      const term = byMachine[machine]?.terminals?.[terminal];
+      const session = parseSessionKey(owner);
+      const listed = session ? byMachine[session.machineId]?.terminals : undefined;
+      const term = session ? listed?.[session.address] : undefined;
+      // its session ended (another program may have its address now) or it's from before sessions were keyed: drop it
+      if (!session || (listed && (!term || term.created_ms !== session.createdMs || term.state === "finished"))) {
+        queue.put(owner, []);
+        useQueue.getState().bump();
+        continue;
+      }
+      const machine = session.machineId, terminal = session.address;
       const conn = links.service(machine)?.conn;
-      if (!term || !conn) continue; // not linked yet, or the agent isn't listed: try again later
+      if (!term || !conn) continue; // not linked yet: try again later
       const status = term.status?.state ?? "idle";
       const next = queue.take(owner, status, now) as Queued | null;
       if (!next) continue;
