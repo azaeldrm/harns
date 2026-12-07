@@ -69,6 +69,12 @@ test("the paths the agent instructions name exist", () => {
   }
 });
 
+test("the app is left out of Android backups and phone-to-phone transfers", () => {
+  const plugins = JSON.parse(read("app/app.json")).expo.plugins;
+  assert.ok(plugins.includes("./plugins/with-no-backup.js"),
+    "the SSH key is sealed with a Keystore key that never leaves the phone: a restored copy can't be opened, so nothing is copied and a new phone starts fresh (add its machines again)");
+});
+
 test("the desktop's hc send passes the message after --", () => {
   // hc parses a message that starts with "-" ("- fix lint", "--help") as its own option unless -- comes first
   const sources = tracked.filter((f) => /^harns-layout\/src\/.*\.js$/.test(f) && !f.includes("/vendor/"));
