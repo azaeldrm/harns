@@ -21,7 +21,25 @@ describe("needs-you notifications", () => {
     expect(n.expect).toBeTruthy();
   });
   it("the status message wins over the prompt's question", () => {
-    expect(needsYouNotice("m1", "hc", { ...term, status: { ...term.status, msg: "Allow edit to web/main.js?" } }, prompt).body).toBe("Allow edit to web/main.js? · hc");
+    const body = needsYouNotice("m1", "hc", { ...term, status: { ...term.status, msg: "Allow edit to web/main.js?" } }, prompt).body;
+    expect(body.split("\n")[0]).toBe("Allow edit to web/main.js? · hc");
+    expect(body).toContain("touch perm-test.txt");
+  });
+  it("Yes from the lock screen comes with the command it approves, below the question (agy)", () => {
+    const agyScreen = readFileSync(path.join(__dirname, "../ui/chat/fixtures/agy-command.txt"), "utf8");
+    const p = parsePrompt(HARNESSES.antigravity, agyScreen);
+    const n = needsYouNotice("m1", "hc", { ...term, status: { state: "blocked", app: "antigravity" } }, p);
+    expect(n.yes).toBe("Yes");
+    expect(n.body.split("\n")).toEqual(["Run this command? · hc", "Reason: `deploy.sh` changes what the staging server runs, which cannot be automatically undone.", "Requesting permission for:", "./deploy.sh staging --now"]);
+  });
+  it("a command too long to read in the notification gets No and Open, not Yes", () => {
+    const long = { question: ["Requesting permission for:", `./deploy.sh ${"--flag ".repeat(40)}`, "Run this command?"], options: [{ n: 1, label: "Yes, run command" }, { n: 2, label: "No, cancel" }] };
+    const n = needsYouNotice("m1", "hc", { ...term, status: { state: "blocked", app: "antigravity" } }, long);
+    expect([n.yes, n.no]).toEqual([null, "No"]);
+    expect(n.expect).toBeTruthy();
+  });
+  it("Claude Code's command is in the body too", () => {
+    expect(needsYouNotice("m1", "hc", term, prompt).body.split("\n").slice(1)).toContain("touch perm-test.txt");
   });
   it("without a readable prompt: no buttons, just Open", () => {
     const n = needsYouNotice("m1", "hc", term, null);

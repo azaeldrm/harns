@@ -19,6 +19,22 @@ describe("QuestionCard", () => {
     expect(view.getAllByLabelText(/^option /).length).toBeGreaterThanOrEqual(2);
   });
 
+  it("shows the command it asks about above the question, so nothing is approved unseen (agy)", async () => {
+    const agy = readFileSync(path.join(__dirname, "fixtures", "agy-command.txt"), "utf8"); // harns-layout's fixture
+    const view = await render(<QuestionCard conn={connShowing(agy)} terminal="t4" program="antigravity" />);
+    await act(async () => {});
+    const shown = view.getByLabelText("What it asks about");
+    expect(shown).toHaveTextContent(/\.\/deploy\.sh staging --now/);
+    expect(shown).toHaveTextContent(/Reason: `deploy\.sh` changes what the staging server runs/);
+    expect(view.getByText("Run this command?")).toBeTruthy();
+  });
+
+  it("shows Claude Code's command too", async () => {
+    const view = await render(<QuestionCard conn={connShowing(screen)} terminal="t3" program="claude-code" />);
+    await act(async () => {});
+    expect(view.getByLabelText("What it asks about")).toHaveTextContent(/touch perm-test\.txt/);
+  });
+
   it("tapping an option presses the keys that choose it", async () => {
     const conn = connShowing(screen, screen);
     const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" />);
