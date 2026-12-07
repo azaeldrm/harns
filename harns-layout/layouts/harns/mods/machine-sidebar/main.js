@@ -9,6 +9,7 @@ import { machineDetails } from "./details.js";
 import { osOf } from "./os.js";
 import { look, changedHosts, machinesChanged } from "./turns.js";
 import { agentFolder, sessionOf } from "./sessions.js";
+import { lead, lookups } from "./lookups.js";
 import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, keepListing, sinceFor, pastSessions, pastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
@@ -72,12 +73,6 @@ function contextBar(t, used, width, height = 3) {
     .when(share > 0, el => el.child(div().h_full().rounded_full().w(Math.max(2, Math.round(width * share / 100))).bg(color)));
 }
 
-function lead(tab, all = panes()) {
-  const mine = all.filter(p => p.tab === tab.id && p.terminal);
-  return mine.find(p => p.program?.agent) ?? mine.find(p => p.focused) ?? mine[0];
-}
-
-const paneBranch = a => panes().find(p => p.pane === a.pane)?.branch ?? spaces().find(s => s.id === a.space)?.branch ?? null;
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 /** A sub-agent without a pane isn't in agents(): its raw word, error counting as blocked. */
 const kidStatus = (k, listed) => {
@@ -251,7 +246,7 @@ export default class Agents extends View {
       .when(!collapsed, el => el.px(8))
       .on_hover((on, cx) => { if (on) this.detailsEnter(key, cx); else { if (this.muted === key) this.muted = null; this.detailsLeave(key, cx); } })
       .child((collapsed ? usageRailMark : usageStrip)(t, days, { icon: "mods/machine-sidebar/icons/coins.svg" }))
-      .child(this.hang(key, usageDetails(t, days, { icon: "mods/machine-sidebar/icons/coins.svg", errors: state?.errors }), 0));
+      .child(this.hang(key, () => usageDetails(t, days, { icon: "mods/machine-sidebar/icons/coins.svg", errors: state?.errors }), 0));
   }
 
   /**
@@ -430,13 +425,13 @@ export default class Agents extends View {
   /**
    * The card, hung from the row's top-right corner (the row must be relative), while it's the one up: `edge` px
    * further (the row's distance from the sidebar's edge) and then WORK_INSET, so the card lines up with the work
-   * area's window beside the sidebar.
+   * area's window beside the sidebar. `card` makes it, called only then: every row hangs one, and at most one is up.
    */
   hang(key, card, edge = 8) {
     return Popup.new(`details-${key}`, div()).absolute().top(-1).right(-1).size(1)
       .when(this.detailsKey === key && !this.drag?.moved && !this.mdrag?.moved, pop => pop.content(div().id(`details-hover-${key}`).pl(edge + WORK_INSET)
         .on_hover((on, cx) => { if (on) this.overCard = key; else { if (this.overCard === key) this.overCard = null; this.detailsLeave(key, cx); } })
-        .child(card)));
+        .child(card())));
   }
 
   /**
@@ -461,7 +456,7 @@ export default class Agents extends View {
           props: { machineMenu: machine.name ?? "@local" } });
       }))
       .child(trigger)
-      .child(this.hang(key, this.detailsCard(t, machine), edge));
+      .child(this.hang(key, () => this.detailsCard(t, machine), edge));
   }
 
   /**
@@ -525,16 +520,15 @@ export default class Agents extends View {
    * Status and for how long, its turn, where it runs (machine, space and tab, folder, branch), context used, and its
    * sub-agents.
    */
-  agentDetails(t, a, all, name) {
+  agentDetails(t, a, all, name, lists) {
     const now = Date.now();
     const term = all.find(x => x.address === a.address);
     const since = term?.status_ms ?? this.since(a);
     const word = { working: "Working", blocked: "Needs you", done: "Finished \u00b7 not yet seen", idle: "Idle" };
     const color = { working: t.working, blocked: t.blocked, done: alertColors(t).done }[a.status] ?? t.muted;
     const machine = a.address.includes("/") ? a.address.split("/")[0] : localMachineLabel();
-    const tab = spaces().flatMap(s => s.tabs).find(x => x.id === a.tab);
-    const folder = agentFolder(a, tab ? lead(tab) : null, all);
-    const branch = paneBranch(a);
+    const folder = agentFolder(a, lists.lead(lists.tab(a)), all);
+    const branch = lists.branch(a);
     const context = (shared("agents.context") ?? {})[a.address];
     const used = Number.isFinite(context?.percent) ? Math.max(0, Math.min(100, context.percent)) : null;
     const LABEL = 64;
@@ -971,7 +965,7 @@ export default class Agents extends View {
     const a = agents().find(x => x.address === address) ?? terminals().find(x => x.address === address);
     if (!a) return null;
     const tab = spaces().flatMap(s => s.tabs).find(x => x.id === a.tab);
-    const pane = tab ? lead(tab) : null;
+    const pane = tab ? lead(tab, panes()) : null;
     const name = namedSession(pane ?? a, address) || a.title || a.program?.name || address;
     const folder = agentFolder(a, pane) || a.cwd || null;
     const pinned = JSON.parse(localStorage.getItem("pins") ?? "[]").includes(address);
@@ -1141,12 +1135,16 @@ export default class Agents extends View {
         .when(!open, (el) => el.child(String(subs.length)));
     };
 
-    const tabs = spaces().flatMap(s => s.tabs);
-    const label = (a) => {
-      const tab = tabs.find(tab => tab.id === a.tab);
-      const pane = tab ? lead(tab) : null;
+    const lists = lookups(panes(), spaces()), contexts = shared("agents.context") ?? {}, labels = new Map();
+    const nameOf = (a) => {
+      const tab = lists.tab(a);
+      const pane = lists.lead(tab);
       const source = pane ?? { title: a.title, program: a.program, app: a.app };
-      return namedSession(source, a.address) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
+      return namedSession(source, a.address, all) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
+    };
+    const label = (a) => {
+      if (!labels.has(a.address)) labels.set(a.address, nameOf(a));
+      return labels.get(a.address);
     };
 
     /**
@@ -1168,11 +1166,10 @@ export default class Agents extends View {
       const isPinned = this.pins.includes(a.address);
       const full = isPinned;
       const name = label(a) || a.space_name || "";
-      const tab = tabs.find(x => x.id === a.tab);
-      const folder = folderName(agentFolder(a, tab ? lead(tab) : null));
-      const branch = paneBranch(a);
+      const folder = folderName(agentFolder(a, lists.lead(lists.tab(a)), all));
+      const branch = lists.branch(a);
       const where = [[folder !== name ? folder : "", "folder"], [branch, "branch"], [full && a.space_name !== name ? a.space_name : "", "layers"]].filter(([text]) => text);
-      const context = (shared("agents.context") ?? {})[a.address];
+      const context = contexts[a.address];
       const used = Number.isFinite(context?.percent) ? Math.max(0, Math.min(100, context.percent)) : null;
       const barWidth = pic ? 14 : 36;
       const bar = used == null ? null : contextBar(t, used, barWidth).tooltip(`Context: ${contextText(used)}`);
@@ -1200,7 +1197,7 @@ export default class Agents extends View {
           else { if (this.hovered === a.address) this.hovered = null; if (this.muted === a.address) this.muted = null; this.detailsLeave(a.address, cx); }
           cx.notify();
         })
-        .child(this.hang(a.address, this.agentDetails(t, a, all, name)))
+        .child(this.hang(a.address, () => this.agentDetails(t, a, all, name, lists)))
         .when(draggable, el => el
           .on_mouse_down("left", (e) => { this.drag = { address: a.address, machine: machineOf(a.address), y: e.position.y, moved: false }; this.drop = null; })
           .on_mouse_move((e, cx) => {
