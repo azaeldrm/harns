@@ -191,6 +191,7 @@ export const VOICE_LINES: Record<VoiceErrorCode, string> = {
   load: "The speech model couldn't load. Delete it in Settings › Voice input and download it again.",
   failed: "Transcription failed. Try again.",
   file: "Transcription failed. Try again.",
+  noContext: "Voice input isn't ready yet. Try again.",
 };
 
 const voiceError = (e: unknown): VoiceError => {

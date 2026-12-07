@@ -13,7 +13,10 @@ export type ModelState = {
 };
 
 /** Error codes the on-phone engine rejects with (`error.code`). */
-export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file";
+export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file" | "noContext";
+
+/** What listen() rejects with: harns isn't on screen, a request is already open, or no speech app answers. */
+export type ListenErrorCode = "noActivity" | "busy" | "none" | "noContext";
 
 type Native = {
   /** Which app answers a speech request here: Hex ("hex"), another speech app ("other"), or none (null). */
