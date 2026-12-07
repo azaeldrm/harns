@@ -33,17 +33,31 @@ describe("Usage", () => {
     expect(StyleSheet.flatten(v.getByTestId(`part-${busiest}-claude`).props.style).height).toBe("100%");
     expect(StyleSheet.flatten(v.getByTestId(`bar-${busiest}`).props.style).borderWidth).toBeUndefined();
   });
+  it("Antigravity's card shows only where a machine has agy, with its other model group as a small line", async () => {
+    const quota = useUsage.getState().quota;
+    useUsage.getState().set({ quota: { ...quota, Antigravity: { error: "Not installed" } } });
+    expect((await render(<UsageSheet />)).queryByLabelText("Antigravity quota")).toBeNull();
+    useUsage.getState().set({ quota: { ...quota, Antigravity: { fiveHour: { used: 43.5, resetsAt: null }, sevenDay: { used: 12, resetsAt: null },
+      also: [{ name: "Claude and GPT models", fiveHour: { used: 0.3, resetsAt: null }, sevenDay: { used: 0.2, resetsAt: null } }] } } });
+    const v = await render(<UsageSheet />);
+    expect(v.getByLabelText("Antigravity quota")).toBeTruthy();
+    expect(v.getByLabelText("logo antigravity")).toBeTruthy();
+    expect(v.getByLabelText("5-hour 57% left")).toBeTruthy();
+    expect(v.getByText("Claude and GPT models: 5-hour 100% · weekly 100% left")).toBeTruthy();
+    useUsage.getState().set({ quota });
+  });
+
   it("quota cards say what's left, or why not", async () => {
     const v = await render(<UsageSheet />);
     expect(v.getByLabelText("5-hour 62% left")).toBeTruthy();
     expect(v.getByLabelText("Weekly 71% left")).toBeTruthy();
     expect(v.getByText("Signed out")).toBeTruthy();
   });
-  it("the strip under the tree shows today's tokens and the quotas at a glance", async () => {
+  it("the strip under the tree shows today's tokens and no limits (they're in the sheet)", async () => {
     const v = await render(<UsageStrip />);
     expect(v.getByLabelText("Tokens today").props.children.join("")).toBe("1.6M today");
-    expect(v.getByLabelText("Claude 62% left")).toBeTruthy();
-    expect(v.getByLabelText("Codex quota unknown")).toBeTruthy();
+    expect(v.queryByLabelText(/^Claude |^Codex /)).toBeNull();
+    expect(v.queryByLabelText(/^logo /)).toBeNull();
   });
   it("a long press on the strip ticks and opens the usage sheet", async () => {
     const v = await render(<UsageStrip />);

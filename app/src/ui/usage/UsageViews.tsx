@@ -36,7 +36,15 @@ function QuotaLine({ label, left }: { label: string; left: number | null }) {
   );
 }
 
-function QuotaCard({ name, program, q }: { name: string; program: "claude-code" | "codex"; q?: Quota }) {
+/** A model group a service counts apart (Antigravity's Claude and GPT models), as one small line: what's left of each. */
+function AlsoLine({ g }: { g: NonNullable<Quota["also"]>[number] }) {
+  const t = useTheme();
+  const five = percentLeft(g.fiveHour), week = percentLeft(g.sevenDay);
+  const left = [five != null && `5-hour ${five}%`, week != null && `weekly ${week}%`].filter(Boolean).join(" · ");
+  return left ? <Text style={{ color: t.c.dim, fontSize: 11.5 }} accessibilityLabel={`${g.name}: ${left} left`}>{`${g.name}: ${left} left`}</Text> : null;
+}
+
+function QuotaCard({ name, program, q }: { name: string; program: "claude-code" | "codex" | "antigravity"; q?: Quota }) {
   const t = useTheme();
   return (
     <View style={[styles.qcard, { borderColor: t.c.border, backgroundColor: t.c.surface }]} accessibilityLabel={`${name} quota`}>
@@ -45,6 +53,7 @@ function QuotaCard({ name, program, q }: { name: string; program: "claude-code" 
         <>
           <QuotaLine label="5-hour" left={percentLeft(q.fiveHour)} />
           <QuotaLine label="Weekly" left={percentLeft(q.sevenDay)} />
+          {q.also?.map((g) => <AlsoLine key={g.name} g={g} />)}
         </>
       )}
     </View>
@@ -92,44 +101,31 @@ export function UsageSheet() {
       </View>
       <QuotaCard name="Claude Code" program="claude-code" q={quota.Claude} />
       <QuotaCard name="Codex" program="codex" q={quota.Codex} />
+      {/* only where a machine has agy: "Not installed" (or no reading yet) shows no card */}
+      {quota.Antigravity && quota.Antigravity.error !== "Not installed" && <QuotaCard name="Antigravity" program="antigravity" q={quota.Antigravity} />}
       {failed ? <Text style={{ color: t.c.dim, fontSize: 12, marginTop: 12 }}>Showing the last reading for {failed} machine{failed === 1 ? "" : "s"} that didn't answer.</Text> : null}
       {!at && <ActivityIndicator color={t.c.idle} style={{ marginTop: 16 }} />}
     </ScrollView>
   );
 }
 
-/** Under the tree: today's tokens, the 14 days as small columns (today in the accent), and both quotas at a glance;
- * a long press (with a haptic tick) opens the full reading as a sheet. */
+/** Under the tree: the 14 days as small columns (today in the accent) and today's tokens on the right, kept uncluttered: the limits
+ * are in the sheet, which a long press (with a haptic tick) opens. */
 export function UsageStrip() {
   const t = useTheme();
   const { days, today } = useDays();
-  const quota = useUsage((s) => s.quota);
   const top = Math.max(1, ...days.map((d: any) => d.fresh));
-  const fiveHourLeft = (x?: Quota) => (x && !x.error ? percentLeft(x.fiveHour) : null);
   return (
     <Pressable onLongPress={openUsage} delayLongPress={350} accessibilityRole="button" accessibilityLabel="Usage strip" accessibilityHint="Long press for usage details"
       style={[styles.strip, { borderTopColor: t.c.lineSoft }]}>
-      <View style={{ gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="coins" size={14} /><Text style={{ color: t.c.idle, fontSize: 13, fontWeight: "500" }}>Usage</Text></View>
-        <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Tokens today">{formatTokens(today?.fresh ?? 0)} today</Text>
-      </View>
       <View style={styles.cols}>
         {days.map((d: any, i: number) => (
           <View key={d.key} style={{ flex: 1, minHeight: 2, height: `${(d.fresh / top) * 100}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: i === days.length - 1 ? t.c.accent : t.c.border }} />
         ))}
       </View>
-      <View style={{ gap: 6 }}>
-        {(["Claude", "Codex"] as const).map((k) => {
-          const left = fiveHourLeft(quota[k]);
-          return (
-            <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLabel={`${k} ${left == null ? "quota unknown" : `${left}% left`}`}>
-              <ProgramLogo program={k === "Claude" ? "claude-code" : "codex"} size={14} />
-              <View style={{ width: 44, height: 4, borderRadius: 2, backgroundColor: t.c.tree, overflow: "hidden" }}>
-                <View style={{ width: `${left ?? 0}%`, height: "100%", backgroundColor: rangeColor(t.c, 1 - (left ?? 100) / 100) }} />
-              </View>
-            </View>
-          );
-        })}
+      <View style={{ gap: 2, alignItems: "flex-end" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="coins" size={14} /><Text style={{ color: t.c.idle, fontSize: 13, fontWeight: "500" }}>Usage</Text></View>
+        <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Tokens today">{formatTokens(today?.fresh ?? 0)} today</Text>
       </View>
     </Pressable>
   );
