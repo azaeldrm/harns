@@ -22,15 +22,24 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const restarts = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]?.restarts ?? 0);
 
   const conn = useLink(machine);
+  // the restarts this pane's attach already covers: one from before it opened isn't a reason to attach again
+  const attachedAt = useRef(restarts);
+  const restartsNow = useRef(restarts);
+  restartsNow.current = restarts;
   useEffect(() => {
     if (!conn) return; // attach once the link is up (and again after it comes back)
+    attachedAt.current = restartsNow.current;
     const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) }, undefined, size.current);
     session.current = s;
     void s.open();
     return () => { void s.close(); session.current = null; };
   }, [machine, address, conn]);
 
-  useEffect(() => { if (restarts) void session.current?.restarted(); }, [restarts]);
+  useEffect(() => {
+    if (restarts === attachedAt.current) return;
+    attachedAt.current = restarts;
+    void session.current?.restarted();
+  }, [restarts]);
 
   const release = () => setMods({ ctrl: false, alt: false });
   const onKey = (k: BarKey) => {
