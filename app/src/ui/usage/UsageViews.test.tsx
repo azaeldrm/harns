@@ -33,6 +33,20 @@ describe("Usage", () => {
     expect(StyleSheet.flatten(v.getByTestId(`part-${busiest}-claude`).props.style).height).toBe("100%");
     expect(StyleSheet.flatten(v.getByTestId(`bar-${busiest}`).props.style).borderWidth).toBeUndefined();
   });
+  it("Antigravity's card shows only where a machine has agy, with its other model group as a small line", async () => {
+    const quota = useUsage.getState().quota;
+    useUsage.getState().set({ quota: { ...quota, Antigravity: { error: "Not installed" } } });
+    expect((await render(<UsageSheet />)).queryByLabelText("Antigravity quota")).toBeNull();
+    useUsage.getState().set({ quota: { ...quota, Antigravity: { fiveHour: { used: 43.5, resetsAt: null }, sevenDay: { used: 12, resetsAt: null },
+      also: [{ name: "Claude and GPT models", fiveHour: { used: 0.3, resetsAt: null }, sevenDay: { used: 0.2, resetsAt: null } }] } } });
+    const v = await render(<UsageSheet />);
+    expect(v.getByLabelText("Antigravity quota")).toBeTruthy();
+    expect(v.getByLabelText("logo antigravity")).toBeTruthy();
+    expect(v.getByLabelText("5-hour 57% left")).toBeTruthy();
+    expect(v.getByText("Claude and GPT models: 5-hour 100% · weekly 100% left")).toBeTruthy();
+    useUsage.getState().set({ quota });
+  });
+
   it("quota cards say what's left, or why not", async () => {
     const v = await render(<UsageSheet />);
     expect(v.getByLabelText("5-hour 62% left")).toBeTruthy();

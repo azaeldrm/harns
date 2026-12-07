@@ -36,7 +36,15 @@ function QuotaLine({ label, left }: { label: string; left: number | null }) {
   );
 }
 
-function QuotaCard({ name, program, q }: { name: string; program: "claude-code" | "codex"; q?: Quota }) {
+/** A model group a service counts apart (Antigravity's Claude and GPT models), as one small line: what's left of each. */
+function AlsoLine({ g }: { g: NonNullable<Quota["also"]>[number] }) {
+  const t = useTheme();
+  const five = percentLeft(g.fiveHour), week = percentLeft(g.sevenDay);
+  const left = [five != null && `5-hour ${five}%`, week != null && `weekly ${week}%`].filter(Boolean).join(" · ");
+  return left ? <Text style={{ color: t.c.dim, fontSize: 11.5 }} accessibilityLabel={`${g.name}: ${left} left`}>{`${g.name}: ${left} left`}</Text> : null;
+}
+
+function QuotaCard({ name, program, q }: { name: string; program: "claude-code" | "codex" | "antigravity"; q?: Quota }) {
   const t = useTheme();
   return (
     <View style={[styles.qcard, { borderColor: t.c.border, backgroundColor: t.c.surface }]} accessibilityLabel={`${name} quota`}>
@@ -45,6 +53,7 @@ function QuotaCard({ name, program, q }: { name: string; program: "claude-code" 
         <>
           <QuotaLine label="5-hour" left={percentLeft(q.fiveHour)} />
           <QuotaLine label="Weekly" left={percentLeft(q.sevenDay)} />
+          {q.also?.map((g) => <AlsoLine key={g.name} g={g} />)}
         </>
       )}
     </View>
@@ -92,6 +101,8 @@ export function UsageSheet() {
       </View>
       <QuotaCard name="Claude Code" program="claude-code" q={quota.Claude} />
       <QuotaCard name="Codex" program="codex" q={quota.Codex} />
+      {/* only where a machine has agy: "Not installed" (or no reading yet) shows no card */}
+      {quota.Antigravity && quota.Antigravity.error !== "Not installed" && <QuotaCard name="Antigravity" program="antigravity" q={quota.Antigravity} />}
       {failed ? <Text style={{ color: t.c.dim, fontSize: 12, marginTop: 12 }}>Showing the last reading for {failed} machine{failed === 1 ? "" : "s"} that didn't answer.</Text> : null}
       {!at && <ActivityIndicator color={t.c.idle} style={{ marginTop: 16 }} />}
     </ScrollView>
