@@ -51,7 +51,23 @@ describe("quota", () => {
     expect(percentLeft(q.Claude.sevenDay, 1_900_000_000)).toBe(71);
     expect(percentLeft(q.Codex.fiveHour, 1_900_000_000)).toBe(84);
     const wanted = ((second.call.mock.calls[0] as any)[1].argv[2] as string).split("\n").find((l) => l.startsWith("wanted"));
-    expect(wanted).toBe('wanted = json.loads("[\\"Codex\\"]")'); // only asked for what's missing
+    expect(wanted).toBe('wanted = json.loads("[\\"Codex\\",\\"Antigravity\\"]")'); // only asked for what's missing
+  });
+  it("Antigravity's limits come with the model group it counts apart", async () => {
+    const agy = { fiveHour: { used: 43.5, resetsAt: 2_000_000_000 }, sevenDay: { used: 12, resetsAt: 2_000_100_000 },
+      also: [{ name: "Claude and GPT models", fiveHour: { used: 0.3, resetsAt: 2_000_000_000 }, sevenDay: { used: 0.2, resetsAt: 2_000_100_000 } }] };
+    const conn = { call: jest.fn(async () => ({ code: 0, stdout: b64(JSON.stringify({ ...probe, Codex: probe.Claude, Antigravity: agy })) })) };
+    const q = await readQuota([conn]);
+    expect(percentLeft(q.Antigravity.fiveHour, 1_900_000_000)).toBe(57);
+    expect(q.Antigravity.also?.[0]).toMatchObject({ name: "Claude and GPT models" });
+    expect(percentLeft(q.Antigravity.also?.[0].sevenDay, 1_900_000_000)).toBe(100);
+  });
+  it("a machine with agy that doesn't answer isn't passed off as agy not installed by another machine", async () => {
+    const away = { call: jest.fn(async () => { throw new Error("timed out"); }) };
+    const without = { call: jest.fn(async () => ({ code: 0, stdout: b64(JSON.stringify({ ...probe, Codex: probe.Claude, Antigravity: { error: "Not installed" } })) })) };
+    expect((await readQuota([away, without])).Antigravity.error).toBe("No answer");
+    expect((await readQuota([without, away])).Antigravity.error).toBe("No answer");
+    expect((await readQuota([without])).Antigravity.error).toBe("Not installed");
   });
   it("a window whose reset has passed shows all of it left", () => {
     expect(percentLeft({ used: 90, resetsAt: 100 }, 200)).toBe(100);
