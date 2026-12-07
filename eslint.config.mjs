@@ -50,6 +50,9 @@ export default defineConfig([
       // imports after jest.mock, and style
       "import/first": "off",
       "react/no-unescaped-entities": "off",
+      // a component written inside another is a new type on each render: React remounts it and all it holds (an Svg
+      // redrawn on every poll, a child's state lost)
+      "react/no-unstable-nested-components": ["error", { allowAsProps: true }],
       // what the React Compiler needs, which the app doesn't use: they report latest-value refs and Reanimated's
       // shared values, which are correct without it
       "react-hooks/immutability": "off",

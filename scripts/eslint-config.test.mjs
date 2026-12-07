@@ -35,3 +35,11 @@ test("herdr's Buffer doesn't encode base64", async () => {
 test("a promise nobody waits for is an error in the app", async () => {
   assert.deepEqual(await rules(service, "export const go = (work: () => Promise<void>) => { work(); };\n"), ["@typescript-eslint/no-floating-promises"]);
 });
+
+test("a component isn't written inside another", async () => {
+  const screen = "app/src/ui/screens/MachineCardSheet.tsx";
+  const code = (inner) => `import { Text } from "react-native";\n${inner}\n`;
+  // declared after the return, as MachineCardSheet's were: react-hooks/static-components doesn't see these
+  assert.deepEqual(await rules(screen, code("export function Card() {\n  return <Note />;\n  function Note() { return <Text>hi</Text>; }\n}")), ["react/no-unstable-nested-components"]);
+  assert.deepEqual(await rules(screen, code("function Note() { return <Text>hi</Text>; }\nexport function Card() { return <Note />; }")), []);
+});
