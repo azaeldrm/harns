@@ -7,6 +7,7 @@ import { Icon } from "@/ui/Icon";
 import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
+import { background } from "@/services/background";
 
 /**
  * Something shared from another app: which agent is it for? Lists every running agent (the last one opened first);
@@ -22,7 +23,7 @@ export function ShareSheet() {
   if (!pending) return null;
   const pick = (machine: string, address: string) => {
     useShare.getState().set(null);
-    void deliverShare(pending, { machine, address });
+    background(deliverShare(pending, { machine, address }));
   };
   const waiting = machines.length > 0 && machines.some((m) => !byMachine[m.id]);
   return (

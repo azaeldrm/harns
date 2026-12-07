@@ -2,6 +2,7 @@ import { HcConnection } from "@harns/core/hc/connection.js";
 import { applyEvent, fromMissed, fromSnapshot } from "@harns/core/model/terminals.js";
 import type { MachineState } from "@/stores/machines";
 import type { OpenTransport, Transport } from "./transport";
+import { background } from "@/services/background";
 
 export type TerminalsState = { seq: number; terminals: Record<string, any> };
 export type MachineEvents = {
@@ -39,7 +40,7 @@ export class MachineService {
 
   start() {
     this.stopped = false;
-    void this.connect();
+    background(this.connect());
   }
 
   stop() {
@@ -182,6 +183,6 @@ export class MachineService {
     const wait = BACKOFF_S[Math.min(this.attempt, BACKOFF_S.length - 1)];
     this.attempt++;
     this.events.onState("connecting", `retrying in ${wait}s (${reason})`);
-    this.timer = this.clock.setTimeout(() => { this.timer = null; if (!this.conn && !this.stopped) void this.connect(); }, wait * 1000);
+    this.timer = this.clock.setTimeout(() => { this.timer = null; if (!this.conn && !this.stopped) background(this.connect()); }, wait * 1000);
   }
 }
