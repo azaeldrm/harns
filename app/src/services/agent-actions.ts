@@ -1,4 +1,4 @@
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+import type { HcConn as Conn } from "@/services/hc";
 
 /** hc presses the stop key, then watches what the program does before it answers: allow it time. */
 export const INTERRUPT_TIMEOUT_MS = 30_000;

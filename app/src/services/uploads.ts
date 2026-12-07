@@ -1,6 +1,6 @@
 import { messageFor } from "./send";
+import type { HcConn as Conn } from "@/services/hc";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 /** Images over this are shrunk before they're sent (agent-chat's rule). */
 export const MAX_IMAGE_BYTES = 250 * 1024;
 

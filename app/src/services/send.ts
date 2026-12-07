@@ -11,13 +11,12 @@ import type { PROGRAMS } from "@harns/core/model/agents.js";
 import { viaDaemon, withImages } from "@harns/core/model/harnesses/routing.js";
 import { skillToken } from "@harns/core/model/chat/skills.js";
 import { execKept } from "./remote-script";
+import type { HcConn as Conn } from "@/services/hc";
 
 /** How long a send may take to be confirmed before it is reported as unconfirmed. */
 export const SEND_TIMEOUT_MS = 45_000;
 /** The pause before the second Enter a skill needs in Codex and OpenCode. */
 export const ENTER_AGAIN_MS = 400;
-
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
 /** The adapters the chat uses (models, prompt rules, how images are named). */
 export const HARNESSES: Record<string, any> = { "claude-code": claudeCode, codex, pi, opencode, hermes, antigravity } satisfies Record<keyof typeof PROGRAMS, unknown>;
