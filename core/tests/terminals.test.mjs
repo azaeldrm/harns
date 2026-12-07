@@ -44,3 +44,11 @@ test("a restart is counted, so a viewer knows to attach again", () => {
   assert.equal(s.terminals.t1.restarts, 1);
   assert.equal(s.terminals.t1.pid, 42);
 });
+
+test("a terminal that finishes mid-turn is no longer working or waiting (hc's finished carries no status)", () => {
+  const s = { seq: 0, terminals: { t1: { address: "t1", state: "live", status: { state: "blocked", app: "claude-code" } } } };
+  const after = applyEvent(s, { type: "finished", terminal: "t1", seq: 1, data: { exit_code: 137 } });
+  assert.equal(after.terminals.t1.state, "finished");
+  assert.equal(after.terminals.t1.status, undefined);
+  assert.equal(after.terminals.t1.exit_code, 137);
+});
