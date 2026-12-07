@@ -58,13 +58,15 @@ export const activity = (t) => t?.status?.state ?? "shell";
 
 /**
  * The tree the Machines tab draws: top-level terminals (no parent, or a parent that isn't here) newest first, each
- * with its children (sub-agents another started through hc) nested, oldest first under it as hc started them.
+ * with its children (sub-agents another started through hc) nested, oldest first under it as hc started them. A child
+ * nests only under a parent that's drawn: one whose parent finished (hc run --outlive-parent) stands on its own.
  */
 export function tree(state) {
   const all = Object.values(state.terminals).filter((t) => t.state !== "finished" || t.keep);
+  const shown = new Set(all.map((t) => t.address));
   const byParent = new Map();
   for (const t of all) {
-    const p = t.parent && state.terminals[t.parent] ? t.parent : null;
+    const p = t.parent && t.parent !== t.address && shown.has(t.parent) ? t.parent : null;
     if (!byParent.has(p)) byParent.set(p, []);
     byParent.get(p).push(t);
   }
