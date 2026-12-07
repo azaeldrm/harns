@@ -1,8 +1,8 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useState } from "react";
 import { useLink } from "@/services/use-link";
+import type { HcConn as Conn } from "@/services/hc";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 /** Images past this aren't fetched for a preview (the message shows the name instead). */
 export const MAX_PREVIEW_BYTES = 6 * 1024 * 1024;
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;

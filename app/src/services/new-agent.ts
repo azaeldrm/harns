@@ -1,8 +1,8 @@
 import { PROGRAMS } from "@harns/core/model/agents.js";
 import { startIn } from "./launch";
 import { HARNESSES } from "./send";
+import type { HcConn as Conn } from "@/services/hc";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 /** Every program harns knows (core/model/agents.js) can be started: a new one there needs its command here. */
 export type Startable = keyof typeof PROGRAMS;
 export const STARTABLE = Object.keys(PROGRAMS) as Startable[];

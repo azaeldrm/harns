@@ -6,8 +6,8 @@ import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
 import { parseSessionKey } from "./session-key";
 import type { Driver } from "@/storage/db";
+import type { HcConn as Conn } from "@/services/hc";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export type PastSession = { a: string; id: string; title: string; cwd: string; start?: number; at: number; path: string };
 export type KeptEntry = { at: number; limit: number; v: number; items: PastSession[] };
 export type KeptPast = Record<string, KeptEntry>;

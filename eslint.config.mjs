@@ -40,6 +40,15 @@ export default defineConfig([
   { files: ["harns-layout/src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"], localStorage: "readonly", window: "readonly" } } },
   { files: ["app/src/**/*.{ts,tsx}", "core/**/*.js"], ignores: ["**/*.test.*"], rules: { "no-restricted-syntax": ["error", ...hcRules, ...devRules] } },
   { files: ["harns-layout/src/**/*.js"], rules: { "no-restricted-syntax": ["error", ...herdrRules] } },
+  {
+    // replaces the block above's no-restricted-syntax for the app, so it carries those rules too
+    files: ["app/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.*", "app/src/services/hc.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...hcRules, ...devRules,
+        { selector: "TSMethodSignature[key.name=/^(call|open)$/]", message: "Type hc's connection with HcConn or HcStreams (app/src/services/hc.ts): hc's schema checks the method, params and result." }],
+    },
+  },
   { files: ["harns-layout/demo/**/*.js"], languageOptions: { globals: globals.browser } },
 
   {

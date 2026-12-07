@@ -1,7 +1,7 @@
 /** Files and changes on an agent's machine (SPEC §5.7, §6.1): read with file.read, git through machine.exec. */
 import { fileLink } from "@harns/core/model/chat/links.js";
+import type { HcConn as Conn } from "@/services/hc";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
 /**
@@ -73,7 +73,7 @@ export async function listDir(conn: Conn, dir: string): Promise<Entry[]> {
 
 export async function readFile(conn: Conn, path: string): Promise<string> {
   const r = await conn.call("file.read", { path, limit: 4000 });
-  return r?.text ?? r?.content ?? "";
+  return r?.text ?? "";
 }
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;

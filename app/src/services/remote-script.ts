@@ -5,7 +5,7 @@
  * call then sends only its arguments. A missing or stale file (another version of harns, a cleared cache) is
  * rewritten and the call retried once.
  */
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+import type { HcConn as Conn } from "@/services/hc";
 
 /** FNV-1a of the program, so a changed program gets a new file and an old harns keeps its own. */
 export function hashOf(text: string): string {
