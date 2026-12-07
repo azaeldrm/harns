@@ -22,6 +22,7 @@ import { folderName } from "./paths.js";
 import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
 import { age, uptime } from "./time.js";
 import { OrbPool, orbsOn, workState } from "./orbs.js";
+import { ring } from "./working.js";
 import { collectUsage, readMachineUsage, usageDays, usageDue, usagePlace } from "./token-usage.js";
 import { usageDetails, usageRailMark, usageStrip } from "./usage-card.js";
 import { contextText, healthBars, healthFill } from "./context-bar.js";
@@ -885,7 +886,7 @@ export default class Agents extends View {
     const orb = orbsOn(t) && !a.orbed && a.address && (a.status === "working" || a.status === "blocked")
       ? this.orbs.orb(a.status === "working" ? workState(a.address) : "listening") : null;
     if (a.status === "working" && orb) return mark(orb);
-    if (a.status === "working") return mark(svg("mods/machine-sidebar/icons/spinner.svg").size(15).flex_none().text_color(t.working).spin(900));
+    if (a.status === "working") return mark(ring("machine-sidebar", t.working, 15, () => svg("mods/machine-sidebar/icons/spinner.svg")));
     if (a.status === "done") return mark(svg("mods/machine-sidebar/icons/circle-check.svg").size(13).flex_none().text_color(alertColors(t).done));
     if (a.status === "blocked" && compact && orb) return mark(orb);
     if (a.status === "blocked" && compact) return mark(div().size(14).rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!"));

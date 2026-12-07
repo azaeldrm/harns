@@ -4,7 +4,8 @@ import { theme, run, props, window, shared, setShared, updates, layout, agents, 
 import { find, narrow } from "./layout.js";
 import { showHome } from "./open-home.js";
 import { COLORS_KEY, themeToApply } from "./harns-colors.js";
-import { OrbPool, orbsOn, played } from "./orbs.js";
+import { OrbPool, orbsOn } from "./orbs.js";
+import { played } from "./sprites.js";
 import { usageDays, usagePlace } from "./token-usage.js";
 import { usageDetails, usageSpark } from "./usage-card.js";
 

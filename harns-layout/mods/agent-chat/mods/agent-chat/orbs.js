@@ -3,17 +3,9 @@ import { theme } from "herdr";
 import { ORB_CLIPS } from "./orb-clips.js";
 import { orbsOn } from "./orb-states.js";
 import { zoomFrom } from "./measure.js";
+import { SPRITES, played } from "./sprites.js";
 
 export { orbsOn, workState, WORK_STATES } from "./orb-states.js";
-
-/**
- * Whether this herdr plays an animated picture natively (`image(src).sprite()`): on a clock all views share, without
- * redrawing the view it's in.
- */
-export const SPRITES = typeof image("").sprite === "function";
-
-/** An animated picture, played natively where herdr can, so a redraw of its view doesn't start it over. */
-export const played = el => SPRITES ? el.sprite() : el;
 
 /** Where every orb's time starts, so orbs side by side move together and a redraw never sets one back. */
 const CLOCK = Date.now();

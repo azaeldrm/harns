@@ -181,7 +181,11 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   blocked; the logo keeps the working colour). So there's no spinner, check or "Needs you" badge; on the rail every agent's second line is its
   context bar; names and icons are gray but for the agent in front's, white. A working sub-agent's logo hops over its
   bot too, and its name stays gray; the hop's places scale with the icon (16 px agents, 14 px sub-agents).
-  Tabs show the same spinner, or a dot for blocked and done.
+  Tabs show the same spinner, or a dot for blocked and done. Where herdr has `image(src).sprite()`, the spinner in tabs,
+  chat headers and the sidebar, and the pulse of the chat's activity line, are animated WebPs (`working/` in each mod,
+  drawn by `scripts/render-working.py`, see `working.js`), which redraw nothing: the spinner in each theme's working
+  colour, and for the pulse a veil of the background that fades over the text. Elsewhere, and in other colours or over a
+  moving backdrop, herdr turns the svg and fades the text itself.
 - **Context readings:** each agent's share of its model's window, from its own log, as agent-chat
   reads every session (shared `herdr-chat.context`, by address): the tokens the newest reply read,
   of the window from Claude Code's model catalog, Codex's log, Pi's model store or agy's conversation file; nothing is
