@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { links } from "@/services/links";
 import { useTerminals } from "@/stores";
+import { background } from "@/services/background";
 
 /** Each machine's git branch per folder, read with one machine.exec over its hc link every 30 s while shown. */
 const useBranchStore = create<{ byMachine: Record<string, Record<string, string>>; set(m: string, b: Record<string, string>): void }>((set) => ({
@@ -35,7 +36,7 @@ export function useBranches() {
     const tick = () => {
       for (const [m, st] of Object.entries(useTerminals.getState().byMachine)) { // the current terminals, not the first render's
         const dirs = [...new Set(Object.values(st.terminals).map((t: any) => t?.foreground?.cwd ?? t?.cwd).filter(Boolean))] as string[];
-        void readBranches(m, dirs);
+        background(readBranches(m, dirs));
       }
     };
     tick();

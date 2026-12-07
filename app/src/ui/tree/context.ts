@@ -9,6 +9,7 @@ import { execKept } from "@/services/remote-script";
 import { HARNESSES } from "@/services/send";
 import { useMachines, useTerminals } from "@/stores";
 import type { Logged } from "@/stores/terminals";
+import { background } from "@/services/background";
 
 /**
  * Each agent's context use, from its own session log as the desktop reads it: one brief read of every agent on a
@@ -117,7 +118,7 @@ export function useContextUse(machineId: string): Record<string, number> | undef
 export function useContextReader() {
   const ids = useMachines((s) => s.machines.map((m) => m.id).join(","));
   useEffect(() => {
-    const tick = () => { for (const id of ids.split(",").filter(Boolean)) void readContext(id); };
+    const tick = () => { for (const id of ids.split(",").filter(Boolean)) background(readContext(id)); };
     tick();
     const t = setInterval(tick, 30_000);
     return () => clearInterval(t);
