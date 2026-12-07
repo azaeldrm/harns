@@ -13,7 +13,7 @@ function Quote([string]$s) {
 }
 $hcArgs = @('send')
 if ($Force) { $hcArgs += '--force' }
-$hcArgs += @($Address, $text)
+$hcArgs += @('--', $Address, $text)
 
 $psi = [System.Diagnostics.ProcessStartInfo]::new()
 $psi.FileName = (Get-Command hc -CommandType Application | Select-Object -First 1).Source

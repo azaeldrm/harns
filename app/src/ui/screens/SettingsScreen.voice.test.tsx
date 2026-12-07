@@ -13,7 +13,7 @@ const press = async (v: any, label: string) => act(async () => fireEvent.press(v
 describe("Settings › Voice input", () => {
   const { HarnsVoice } = require("harns-voice");
   const { Alert } = require("react-native");
-  const size = 619_628_096;
+  const size = 886_381_728;
   const model = (o: object) => ({ status: "absent", percent: 0, problem: null, bytes: 0, size, ...o });
   afterEach(() => HarnsVoice.modelState.mockReturnValue(model({})));
 
@@ -25,12 +25,12 @@ describe("Settings › Voice input", () => {
   });
 
   it("says where the model is", () => {
-    expect(modelLine(model({}) as any)).toBe("Not downloaded · 620 MB");
-    expect(modelLine(model({ status: "downloading", percent: 42, bytes: 260_000_000 }) as any)).toBe("Downloading 42% · 260 MB of 620 MB");
+    expect(modelLine(model({}) as any)).toBe("Not downloaded · 886 MB");
+    expect(modelLine(model({ status: "downloading", percent: 42, bytes: 260_000_000 }) as any)).toBe("Downloading 42% · 260 MB of 886 MB");
     expect(modelLine(model({ status: "waiting" }) as any)).toBe("Waiting for Wi-Fi");
-    expect(modelLine(model({ status: "paused", percent: 10, bytes: 62_000_000 }) as any)).toBe("Paused at 10% · 62 MB of 620 MB");
+    expect(modelLine(model({ status: "paused", percent: 10, bytes: 62_000_000 }) as any)).toBe("Paused at 10% · 62 MB of 886 MB");
     expect(modelLine(model({ status: "failed", problem: "space" }) as any)).toBe("Download stopped: not enough space");
-    expect(modelLine(model({ status: "ready", percent: 100, bytes: size }) as any)).toBe("On this phone · 620 MB");
+    expect(modelLine(model({ status: "ready", percent: 100, bytes: size }) as any)).toBe("On this phone · 886 MB");
   });
 
   it("downloads on a tap, and follows the download's progress", async () => {
@@ -38,7 +38,7 @@ describe("Settings › Voice input", () => {
     await press(v, "Download");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith(false);
     await act(async () => emit("onDownload", model({ status: "downloading", percent: 7, bytes: 43_000_000 })));
-    expect(v.getByLabelText("Speech model state").props.children).toBe("Downloading 7% · 43 MB of 620 MB");
+    expect(v.getByLabelText("Speech model state").props.children).toBe("Downloading 7% · 43 MB of 886 MB");
     expect(v.getByLabelText("Cancel download")).toBeTruthy();
   });
 
@@ -53,7 +53,7 @@ describe("Settings › Voice input", () => {
     HarnsVoice.modelState.mockReturnValue(model({ status: "ready", percent: 100, bytes: size }));
     const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());
     const v = await render(<SettingsScreen />);
-    expect(v.getByLabelText("Speech model state").props.children).toBe("On this phone · 620 MB");
+    expect(v.getByLabelText("Speech model state").props.children).toBe("On this phone · 886 MB");
     await press(v, "Delete");
     expect(ask).toHaveBeenCalled();
     expect(HarnsVoice.deleteModel).toHaveBeenCalled();

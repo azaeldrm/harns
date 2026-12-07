@@ -15,27 +15,6 @@ export type ModelState = {
 /** Error codes the on-phone engine rejects with (`error.code`). */
 export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file";
 
-// ─── BENCHMARK (Settings › Voice input › Voice benchmark; src/services/voice-bench.ts) ───
-
-/** One of the benchmark's extra models (pinned like the main one; downloaded only on request). */
-export type BenchModel = {
-  id: "q8_0";
-  /** The file's name on Hugging Face. */
-  file: string;
-  size: number;
-  bytes: number;
-  status: ModelState["status"];
-  percent: number;
-};
-
-/** A configuration as the native side runs it. engine: which library (cpu = dictation's own). */
-export type BenchSpec = { id: string; engine: "cpu" | "i8mm" | "vulkan" | "opencl"; model: "q5_k_m" | "q8_0"; threads: number; gpu: boolean };
-
-/** What one configuration gave: timings (ms), the last run's text, where it ran and how ggml split its graphs. */
-export type BenchOutcome =
-  | { ok: false; reason: string }
-  | { ok: true; loadMs: number; runsMs: number[]; encodeMs: number[]; decodeMs: number[]; text: string | null; device: string; splits: string; status: string; audioMs: number };
-
 type Native = {
   /** Which app answers a speech request here: Hex ("hex"), another speech app ("other"), or none (null). */
   answerer(): "hex" | "other" | null;
@@ -53,27 +32,13 @@ type Native = {
   downloadModel(mobileData?: boolean): void;
   deleteModel(): Promise<void>;
   /**
-   * Test and benchmark hook: transcribes a 16 kHz mono WAV (16-bit PCM or 32-bit float) at `path` through the same
+   * Test hook: transcribes a 16 kHz mono WAV (16-bit PCM or 32-bit float) at `path` through the same
    * engine. `ms` is the transcription alone, `loadMs` the model's load (once per run of the app).
    */
   transcribeFile(path: string, hints: string | null): Promise<{ text: string | null; ms: number; loadMs: number; audioMs: number }>;
   addListener(event: "onLevel", fn: (e: { level: number; ms: number }) => void): EventSubscription;
   addListener(event: "onDownload", fn: (e: ModelState) => void): EventSubscription;
 
-  // BENCHMARK
-  benchmarkModels(): BenchModel[];
-  /** Downloads the benchmark's extra models (Wi-Fi first, as the main one); progress as onBenchmarkModels. */
-  downloadBenchmarkModels(mobileData?: boolean): void;
-  deleteBenchmarkModels(): Promise<void>;
-  /** Runs one configuration: its model's load, `warmups` untimed runs and `runs` timed ones over the bundled clip.
-   * Never rejects for a configuration that can't run: ok false and why. */
-  benchmarkRun(spec: BenchSpec, warmups: number, runs: number): Promise<BenchOutcome>;
-  /** Stops the configuration under way (it resolves with ok false, "stopped"). */
-  benchmarkStop(): void;
-  /** Configurations that were running when the app last closed mid-run (most likely they crashed it). */
-  benchmarkCrashed(): string[];
-  benchmarkForgetCrashes(): void;
-  addListener(event: "onBenchmarkModels", fn: (e: { models: BenchModel[] }) => void): EventSubscription;
 };
 
 /**
