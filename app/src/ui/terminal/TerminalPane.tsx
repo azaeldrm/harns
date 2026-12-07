@@ -7,6 +7,7 @@ import { useLink } from "@/services/use-link";
 import { useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
+import { base64ToText } from "@/services/base64";
 
 /** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
@@ -52,7 +53,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const onInput = (b64: string) => {
     const m = modsRef.current;
     if (m.ctrl || m.alt) {
-      const text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      const text = base64ToText(b64);
       session.current?.input(withModifiers(text, m));
       release();
     } else session.current?.inputBase64(b64);

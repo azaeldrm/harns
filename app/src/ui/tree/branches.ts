@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { links } from "@/services/links";
 import { useTerminals } from "@/stores";
+import { base64ToText as decode } from "@/services/base64";
 
 /** Each machine's git branch per folder, read with one machine.exec over its hc link every 30 s while shown. */
 const useBranchStore = create<{ byMachine: Record<string, Record<string, string>>; set(m: string, b: Record<string, string>): void }>((set) => ({
@@ -9,7 +10,6 @@ const useBranchStore = create<{ byMachine: Record<string, Record<string, string>
   set: (m, b) => set((s) => ({ byMachine: { ...s.byMachine, [m]: b } })),
 }));
 
-const decode = (b64: string) => { try { return decodeURIComponent(escape(atob(b64))); } catch { return ""; } };
 
 /** One shell line that prints "<dir>\t<branch>" for each folder that is a git checkout. */
 export function branchScript(dirs: string[]): string {

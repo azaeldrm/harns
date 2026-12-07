@@ -2,6 +2,7 @@ import { menuArgs, menuItems, parseSkills, parseWhere } from "@harns/core/model/
 import { HARNESSES } from "./send";
 import { READER_PROGRAM } from "./reading";
 import { execKept } from "./remote-script";
+import { base64ToText as decode } from "@/services/base64";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
@@ -11,7 +12,6 @@ export type MenuItem = { name: string; description: string; source: string; kind
 /** How long a session's list is used before it's read again (agent-chat's cadence). */
 export const MENU_FRESH_MS = 30_000;
 
-const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
 /** What a harness offers before its machine has been asked: its own commands. */
 export function builtinItems(program: string | null): MenuItem[] {

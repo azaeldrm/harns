@@ -16,8 +16,8 @@ import { Logo } from "@/ui/motion/Logo";
 import { Orb } from "@/ui/motion/Orb";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { base64ToText as decode } from "@/services/base64";
 
-const decode = (b64?: string) => { try { return b64 ? atob(b64) : ""; } catch { return ""; } };
 
 /** New agent (desktop Home): what it should do, then where (machine, folder) and with what; it starts there. */
 export function NewAgentScreen() {
