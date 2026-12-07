@@ -68,3 +68,9 @@ test("the paths the agent instructions name exist", () => {
     assert.deepEqual(missing, [], `${doc} names files that aren't there`);
   }
 });
+
+test("the app is left out of Android backups and phone-to-phone transfers", () => {
+  const plugins = JSON.parse(read("app/app.json")).expo.plugins;
+  assert.ok(plugins.includes("./plugins/with-no-backup.js"),
+    "the SSH key is sealed with a Keystore key that never leaves the phone: a restored copy can't be opened, so nothing is copied and a new phone starts fresh (add its machines again)");
+});
