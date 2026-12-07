@@ -10,12 +10,19 @@ import { viewing } from "./viewing";
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
 const link = (machine: string, address: string) => `harns://agent/${encodeURIComponent(machine)}/${encodeURIComponent(address)}`;
+/**
+ * Whether Android shows all of `body` when the notification is expanded: about nine lines of text beside its buttons, at
+ * about 33 characters a line on the S24 (30 assumed, as a margin).
+ */
+const SHOWN_LINES = 9, LINE_CHARS = 30;
+export const fitsExpanded = (body: string) => body.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / LINE_CHARS)), 0) <= SHOWN_LINES;
+
 const firstLine = (s: unknown) => (typeof s === "string" ? s : "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
 /**
  * The needs-you notification for a blocked agent (SPEC §5.6): "<title> needs you", the status message or the prompt's
  * question as the body's first line, what the prompt asks about (its command) below it, and Yes / No when the prompt on
- * its screen offers both.
+ * its screen offers both (Yes only when the expanded notification shows all of it).
  */
 export function needsYouNotice(machineId: string, machineName: string, t: any, prompt: any): Notice {
   const v = agentView(t);
@@ -27,12 +34,14 @@ export function needsYouNotice(machineId: string, machineName: string, t: any, p
   // what it asks about (the command, and why), shown when the notification is expanded: Yes from the lock screen
   // shouldn't approve a command the person hasn't seen
   const about = (summary === question ? lines.slice(0, -1) : lines).join("\n");
+  const body = [[summary, machineName].filter(Boolean).join(" · "), about].filter(Boolean).join("\n");
   return {
     id: `needs:${machineId}/${t.address}`, channel: "needs-you",
     title: `${v.title} needs you`,
-    body: [[summary, machineName].filter(Boolean).join(" · "), about].filter(Boolean).join("\n"),
+    body,
     link: link(machineId, t.address),
-    yes: both ? "Yes" : null, no: both ? "No" : null,
+    // Yes only when all it asks about can be read in the notification; otherwise No, or Open to read it in the chat
+    yes: both && fitsExpanded(body) ? "Yes" : null, no: both ? "No" : null,
     expect: both ? previewKey(prompt) : undefined,
   };
 }
