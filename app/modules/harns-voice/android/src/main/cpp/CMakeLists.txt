@@ -16,9 +16,8 @@ find_program(PATCH_EXECUTABLE patch REQUIRED)
 
 # The CPU features ggml compiles for. arm64: dotprod and fp16 arithmetic, which every phone this app is for has (the
 # S24 Ultra's Snapdragon 8 Gen 3 is Armv9.2). Not i8mm by default: ggml turns tinyBLAS off whenever i8mm is on, and
-# the Q5_K_M model's weights have no i8mm kernel (only Q6_K does), so its F16/F32 matrix products would lose more than
-# the Q6_K ones gain. The voice benchmark's libharnsvoice_i8mm.so (bench-engines.cmake) is built the other way to
-# measure that on the phone. x86_64 (the emulator): Android's own baseline, SSE4.2, nothing newer.
+# the Q5_K_M model's weights had no i8mm kernel (only Q6_K does), so its F16/F32 matrix products would lose more than
+# the Q6_K ones gain (Q8_0, the model now, wasn't measured with it). x86_64 (the emulator): Android's own baseline, SSE4.2, nothing newer.
 set(HARNS_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "GGML_CPU_ARM_ARCH for arm64-v8a")
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(CPU_ARGS -DGGML_CPU_ARM_ARCH=${HARNS_ARM_ARCH})
@@ -27,10 +26,6 @@ elseif(ANDROID_ABI STREQUAL "x86_64")
 else()
     message(FATAL_ERROR "harns-voice builds for arm64-v8a and x86_64 only, not ${ANDROID_ABI}")
 endif()
-
-# BENCHMARK (Settings › Voice input › Voice benchmark): extra engines, arm64 only, each its own JNI library so the
-# dictation path keeps libharnsvoice.so as it is. -PharnsVoiceBench=false leaves them out.
-option(HARNS_BENCH "Build the voice benchmark's extra engines (arm64-v8a)" ON)
 
 # transcribe.cpp's source, fetched and patched once; every engine below builds from it.
 ExternalProject_Add(transcribe_src
@@ -92,7 +87,7 @@ function(harns_engine NAME CLASS)
         list(APPEND libs ${BINARY_DIR}/ggml/src/${E_BACKEND}/lib${E_BACKEND}.a)
     endif()
 
-    add_library(${NAME} SHARED harnsvoice.cpp bench.cpp)
+    add_library(${NAME} SHARED harnsvoice.cpp)
     add_dependencies(${NAME} ${NAME}_tc)
     target_compile_features(${NAME} PRIVATE cxx_std_17)
     target_compile_options(${NAME} PRIVATE -fvisibility=hidden)
@@ -115,7 +110,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     # this library or the GPU isn't there. On the S24 Ultra: 11 s of speech in ~2.8 s against ~16 s on the CPU.
     # ggml's OpenCL backend (Qualcomm's Adreno kernels, embedded at build time; needs python3). transcribe.cpp has no OpenCL
     # switch of its own, but ggml's GGML_OPENCL builds it in and transcribe.cpp places a model on any registered GPU device
-    # (Bench: AUTO with that device's handle). Khronos OpenCL-Headers (Apache-2.0); the ICD loader (Apache-2.0) is built
+    # (harnsvoice.cpp's load() with HARNS_GPU). Khronos OpenCL-Headers (Apache-2.0); the ICD loader (Apache-2.0) is built
     # only to link against: the library needs libOpenCL.so, which Android lends an app that declares it
     # (<uses-native-library android:name="libOpenCL.so" android:required="false"/>); on a phone without one this library
     # doesn't load and dictation uses the CPU library.
@@ -151,8 +146,4 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         LINK_OPTIONS -L${OPENCL_STUB_DIR} -lOpenCL)
     # harnsvoice.cpp's load() puts the model on this library's GPU device
     target_compile_definitions(harnsvoice_opencl PRIVATE HARNS_GPU=1)
-endif()
-
-if(HARNS_BENCH AND ANDROID_ABI STREQUAL "arm64-v8a")
-    include(bench-engines.cmake)
 endif()

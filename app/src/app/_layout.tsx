@@ -47,7 +47,6 @@ export default function RootLayout() {
           <Stack.Screen name="agent/[machine]/[address]" />
           <Stack.Screen name="new" />
           <Stack.Screen name="connect" />
-          <Stack.Screen name="voice-benchmark" />
           <Stack.Screen name="agent-actions" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
           <Stack.Screen name="machine-card" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
           <Stack.Screen name="usage" options={{ presentation: "formSheet" }} />

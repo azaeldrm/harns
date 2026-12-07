@@ -44,3 +44,27 @@ test("a restart is counted, so a viewer knows to attach again", () => {
   assert.equal(s.terminals.t1.restarts, 1);
   assert.equal(s.terminals.t1.pid, 42);
 });
+
+test("a terminal that finishes mid-turn is no longer working or waiting (hc's finished carries no status)", () => {
+  const s = { seq: 0, terminals: { t1: { address: "t1", state: "live", status: { state: "blocked", app: "claude-code" } } } };
+  const after = applyEvent(s, { type: "finished", terminal: "t1", seq: 1, data: { exit_code: 137 } });
+  assert.equal(after.terminals.t1.state, "finished");
+  assert.equal(after.terminals.t1.status, undefined);
+  assert.equal(after.terminals.t1.exit_code, 137);
+});
+
+test("a sub-agent that outlives its finished parent stands on its own instead of vanishing with it", () => {
+  const s = { terminals: {
+    t1: { address: "t1", state: "finished", created_ms: 1 },
+    t2: { address: "t2", state: "live", parent: "t1", created_ms: 2 },
+  } };
+  assert.deepEqual(tree(s).map((n) => [n.terminal.address, n.depth]), [["t2", 0]]);
+});
+
+test("a kept finished parent still holds its sub-agents", () => {
+  const s = { terminals: {
+    t1: { address: "t1", state: "finished", keep: true, created_ms: 1 },
+    t2: { address: "t2", state: "live", parent: "t1", created_ms: 2 },
+  } };
+  assert.deepEqual(tree(s).map((n) => [n.terminal.address, n.children.map((c) => c.terminal.address)]), [["t1", ["t2"]]]);
+});

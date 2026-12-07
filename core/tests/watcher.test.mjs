@@ -56,3 +56,7 @@ test("after the cap, a busy agent doesn't start a fresh watch until the app is o
   s = watcherStep(s, { now: o.maxMs + 45_000, active: false, busy: 1, ...o });
   assert.equal(s.running, true);
 });
+
+test("a finished terminal isn't busy, whatever status it last had", () => {
+  assert.equal(busyCount({ m: { terminals: { t1: { state: "finished", status: { state: "working" } }, t2: { state: "live", status: { state: "blocked" } } } } }), 1);
+});

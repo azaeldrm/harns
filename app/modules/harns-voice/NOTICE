@@ -14,25 +14,15 @@ Built into libharnsvoice.so (fetched at build time, not stored in this repositor
   Silero VAD       vendored in transcribe.cpp, MIT, Copyright (c) 2020-present Silero Team
   LLVM libc++      the Android NDK's C++ library, linked statically: Apache License 2.0 with LLVM Exceptions
 
-Built only into the voice benchmark's libraries (libharnsvoice_i8mm.so, libharnsvoice_vulkan.so,
-libharnsvoice_opencl.so; src/main/cpp/bench-engines.cmake), fetched at build time at pinned commits:
+Built into libharnsvoice_opencl.so (dictation on the GPU, src/main/cpp/CMakeLists.txt), fetched at build time at a
+pinned commit:
 
-  Vulkan-Headers   https://github.com/KhronosGroup/Vulkan-Headers, commit b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2
-                   (vulkan-sdk-1.4.341.0): Apache License 2.0 (vulkan.hpp: Apache-2.0 OR MIT),
-                   Copyright 2015-2026 The Khronos Group Inc.
-  SPIRV-Headers    https://github.com/KhronosGroup/SPIRV-Headers, commit 04f10f650d514df88b76d25e83db360142c7b174
-                   (vulkan-sdk-1.4.341.0): MIT (Khronos), Copyright (c) 2015-2024 The Khronos Group Inc.
   OpenCL-Headers   https://github.com/KhronosGroup/OpenCL-Headers, commit 8a97ebc88daa3495d6f57ec10bb515224400186f
                    (v2025.07.22): Apache License 2.0, Copyright (c) 2008-2020 The Khronos Group Inc.
-  The Vulkan shaders (compiled by the NDK's glslc) and the OpenCL kernels (Qualcomm's Adreno kernels among them) are
-  ggml's own, MIT, as above.
+  The OpenCL kernels (Qualcomm's Adreno kernels among them) are ggml's own, MIT, as above.
   OpenCL-ICD-Loader (https://github.com/KhronosGroup/OpenCL-ICD-Loader, commit ad770a1b64c6b8d5f2ed4e153f22e4f45939f27f,
   Apache License 2.0) is built only to link libharnsvoice_opencl.so against and is not shipped: the phone's own
   libOpenCL.so is used at run time.
-
-Bundled for the voice benchmark: src/main/assets/harns-voice-bench.wav, 11 s of President John F. Kennedy's inaugural
-address (1961), a work of the US federal government, in the public domain (the clip whisper.cpp ships as
-samples/jfk.wav), 16 kHz mono.
 
 Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton):
 
@@ -46,12 +36,8 @@ Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Chri
 
 Downloaded by the person, at their request (Settings › Voice input), not shipped in the app:
 
-  Whisper large-v3-turbo, Q5_K_M GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
-                   revision 18ada752005f5fddef499256f9a458d0b37a203a, whisper-large-v3-turbo-Q5_K_M.gguf,
-                   619628096 bytes, SHA-256 06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2
+  Whisper large-v3-turbo, Q8_0 GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
+                   revision 18ada752005f5fddef499256f9a458d0b37a203a, whisper-large-v3-turbo-Q8_0.gguf,
+                   886381728 bytes, SHA-256 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220
                    MIT, Copyright (c) 2022 OpenAI (the weights); converted to GGUF by handy-computer (see its NOTICE
                    in LICENSES.md).
-
-  Whisper large-v3-turbo, Q8_0 GGUF (the voice benchmark only, downloaded when the owner asks)
-                   same repository and revision, whisper-large-v3-turbo-Q8_0.gguf, 886381728 bytes,
-                   SHA-256 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220; licences as above.

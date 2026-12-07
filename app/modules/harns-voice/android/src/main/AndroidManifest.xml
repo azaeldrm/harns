@@ -12,7 +12,7 @@
     <package android:name="ly.anoma.hex.preview" />
   </queries>
   <application>
-    <!-- BENCHMARK: the voice benchmark's OpenCL engine (libharnsvoice_opencl.so) runs on the phone's own OpenCL driver;
+    <!-- Dictation on the GPU (libharnsvoice_opencl.so) runs on the phone's own OpenCL driver;
          Android lends it only to apps that ask. Not required: phones without one install harns all the same. -->
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
   </application>
