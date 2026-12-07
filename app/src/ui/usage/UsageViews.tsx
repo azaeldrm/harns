@@ -109,7 +109,7 @@ export function UsageSheet() {
   );
 }
 
-/** Under the tree: today's tokens and the 14 days as small columns (today in the accent), kept uncluttered: the limits
+/** Under the tree: the 14 days as small columns (today in the accent) and today's tokens on the right, kept uncluttered: the limits
  * are in the sheet, which a long press (with a haptic tick) opens. */
 export function UsageStrip() {
   const t = useTheme();
@@ -118,14 +118,14 @@ export function UsageStrip() {
   return (
     <Pressable onLongPress={openUsage} delayLongPress={350} accessibilityRole="button" accessibilityLabel="Usage strip" accessibilityHint="Long press for usage details"
       style={[styles.strip, { borderTopColor: t.c.lineSoft }]}>
-      <View style={{ gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="coins" size={14} /><Text style={{ color: t.c.idle, fontSize: 13, fontWeight: "500" }}>Usage</Text></View>
-        <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Tokens today">{formatTokens(today?.fresh ?? 0)} today</Text>
-      </View>
       <View style={styles.cols}>
         {days.map((d: any, i: number) => (
           <View key={d.key} style={{ flex: 1, minHeight: 2, height: `${(d.fresh / top) * 100}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: i === days.length - 1 ? t.c.accent : t.c.border }} />
         ))}
+      </View>
+      <View style={{ gap: 2, alignItems: "flex-end" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="coins" size={14} /><Text style={{ color: t.c.idle, fontSize: 13, fontWeight: "500" }}>Usage</Text></View>
+        <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Tokens today">{formatTokens(today?.fresh ?? 0)} today</Text>
       </View>
     </Pressable>
   );
