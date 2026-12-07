@@ -76,4 +76,29 @@ describe("AttachSession", () => {
     await s.open();
     expect(f.calls[0].params).toMatchObject({ cols: 61, rows: 33 });
   });
+  it("a second attach while the first is on its way wins: the first's stream is closed and never draws", async () => {
+    const feed = jest.fn();
+    const streams: any[] = [], handlers: any[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const conn = { open: jest.fn(async (_m: string, _p: object, h: object) => {
+      const n = streams.length;
+      const stream = { write: jest.fn(), resize: jest.fn(), close: jest.fn(async () => "closed") };
+      streams.push(stream); handlers.push(h);
+      if (n === 0) await gate;
+      return stream;
+    }) };
+    const s = new AttachSession(() => conn, "t7", { feed });
+    const first = s.open();
+    await s.restarted();
+    handlers[0].onData(new TextEncoder().encode("old"));
+    handlers[1].onData(new TextEncoder().encode("new"));
+    release();
+    await first;
+    expect(feed.mock.calls).toEqual([[btoa("new")]]);
+    expect(streams[0].close).toHaveBeenCalled();
+    s.input("x");
+    expect(streams[1].write).toHaveBeenCalled();
+    expect(streams[0].write).not.toHaveBeenCalled();
+  });
 });
