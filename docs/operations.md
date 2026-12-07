@@ -27,8 +27,6 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
   operations. `HarnsVoice.transcribeFile(path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
 
-- The voice benchmark (marked BENCHMARK) is no longer reachable from Settings and is to be removed.
-
 ## Cloud emulator
 
 - Read the `eas-simulator` skill (Expo plugin) first.

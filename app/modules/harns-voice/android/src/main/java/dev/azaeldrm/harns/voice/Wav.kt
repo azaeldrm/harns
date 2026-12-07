@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * A 16 kHz mono WAV file's samples, for transcribeFile (a test and benchmark hook: the emulator has no microphone).
+ * A 16 kHz mono WAV file's samples, for transcribeFile (a test hook: the emulator has no microphone).
  * 16-bit PCM or 32-bit float only; anything else throws with what it is, since transcribe.cpp takes 16 kHz mono and
  * harns doesn't resample.
  */
