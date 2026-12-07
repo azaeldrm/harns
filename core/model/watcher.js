@@ -28,6 +28,6 @@ export function watcherStep(s, i) {
   return { ...s, idleSince };
 }
 
-/** Busy agents across machines: working or waiting on the person. */
+/** Busy agents across machines: live and working or waiting on the person. */
 export const busyCount = terminalsByMachine =>
-  Object.values(terminalsByMachine ?? {}).reduce((n, m) => n + Object.values(m?.terminals ?? {}).filter(t => ["working", "blocked"].includes(t?.status?.state)).length, 0);
+  Object.values(terminalsByMachine ?? {}).reduce((n, m) => n + Object.values(m?.terminals ?? {}).filter(t => t?.state !== "finished" && ["working", "blocked"].includes(t?.status?.state)).length, 0);

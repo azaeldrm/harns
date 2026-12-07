@@ -41,6 +41,16 @@ async function sendViaDaemon(conn: Conn, thread: string, text: string, images: s
   try { return Boolean(line && JSON.parse(decodeURIComponent(line.slice(7))).sent); } catch { return false; }
 }
 
+/**
+ * A send that failed, by what the composer and the queue do next: blocked (keep the draft), unconfirmed (no answer in
+ * time: it may well have gone, the daemon's or typed, and sending it again would send it twice), or send_failed.
+ */
+function sendError(e: unknown): Error {
+  const kind = (e as { kind?: string }).kind;
+  const code = kind === "blocked" ? "blocked" : kind === "timeout" ? "unconfirmed" : "send_failed";
+  return Object.assign(new Error(kind === "blocked" ? "The agent is waiting on a question" : (e as Error).message), { code });
+}
+
 export type Outgoing = { program: string | null; terminal: string; status: string; text: string; imagePaths: string[]; sessionPath?: string };
 
 /**
@@ -52,17 +62,18 @@ export async function send(conn: Conn, m: Outgoing): Promise<"daemon" | "typed">
   const h = m.program ? HARNESSES[m.program] : null;
   if (h && viaDaemon(h, m.status, m.text) && m.sessionPath) {
     const thread = codexThread(m.sessionPath);
-    if (thread && (await sendViaDaemon(conn, thread, m.text, m.imagePaths))) return "daemon";
+    try {
+      if (thread && (await sendViaDaemon(conn, thread, m.text, m.imagePaths))) return "daemon";
+    } catch (e) {
+      throw sendError(e);
+    }
   }
   const text = m.program ? messageFor(m.program, m.imagePaths, m.text) : m.text;
   try {
     // a slow link (a phone on a relayed tailnet path: seconds per round trip) can take well past hc's usual 10 s
     await conn.call("terminal.send", { terminal: m.terminal, text }, SEND_TIMEOUT_MS);
   } catch (e) {
-    const kind = (e as { kind?: string }).kind;
-    // a timeout isn't a refusal: the text may well have been typed, and sending it again would type it twice
-    const code = kind === "blocked" ? "blocked" : kind === "timeout" ? "unconfirmed" : "send_failed";
-    throw Object.assign(new Error(kind === "blocked" ? "The agent is waiting on a question" : (e as Error).message), { code });
+    throw sendError(e);
   }
   // Codex and OpenCode take the first Enter on a skill as choosing it from their list; a second one sends (agent-chat's rule)
   if (h?.skills?.enterTwice && skillToken(m.text, [h.skills.invoke[0]])) {

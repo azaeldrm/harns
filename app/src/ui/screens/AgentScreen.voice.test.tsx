@@ -46,10 +46,10 @@ describe("dictating in the chat", () => {
   it("Download starts it and says where to follow it", async () => {
     const v = await open();
     await tap(v, "Dictate");
-    await tap(v, "Download (620 MB)");
+    await tap(v, "Download (886 MB)");
     expect(HarnsVoice.downloadModel).toHaveBeenCalled();
     expect(v.getByLabelText("Send error").props.children).toMatch(/Settings › Voice input/);
-    expect(v.queryByLabelText("Download (620 MB)")).toBeNull();
+    expect(v.queryByLabelText("Download (886 MB)")).toBeNull();
   });
 
   it("no microphone permission: the line opens harns's settings", async () => {

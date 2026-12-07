@@ -28,10 +28,16 @@ export function applyEvent(state, event) {
   else if (type === "removed") delete terminals[address];
   else if (!terminals[address]) return state;
   else if (type === "foreground") terminals[address] = { ...terminals[address], foreground: data };
-  else if (type === "finished") terminals[address] = { ...terminals[address], ...data, state: "finished" };
+  else if (type === "finished") terminals[address] = { ...withoutStatus(terminals[address]), ...data, state: "finished" };
   else if (type === "restarted") terminals[address] = { ...terminals[address], ...lifecycle(data), state: "live", restarts: (terminals[address].restarts ?? 0) + 1 };
   else terminals[address] = { ...terminals[address], ...lifecycle(data), labels: type === "labels" ? data.labels ?? {} : terminals[address].labels };
   return { seq: seq ?? state.seq, terminals };
+}
+
+/** A terminal without its program's status: hc's `finished` carries none, and nothing runs to be working or waiting. */
+function withoutStatus(t) {
+  const { status: _, ...rest } = t;
+  return rest;
 }
 
 /** An event's fields, less a `state` that isn't a terminal's lifecycle (live/finished): only those may move it. */
@@ -58,13 +64,15 @@ export const activity = (t) => t?.status?.state ?? "shell";
 
 /**
  * The tree the Machines tab draws: top-level terminals (no parent, or a parent that isn't here) newest first, each
- * with its children (sub-agents another started through hc) nested, oldest first under it as hc started them.
+ * with its children (sub-agents another started through hc) nested, oldest first under it as hc started them. A child
+ * nests only under a parent that's drawn: one whose parent finished (hc run --outlive-parent) stands on its own.
  */
 export function tree(state) {
   const all = Object.values(state.terminals).filter((t) => t.state !== "finished" || t.keep);
+  const shown = new Set(all.map((t) => t.address));
   const byParent = new Map();
   for (const t of all) {
-    const p = t.parent && state.terminals[t.parent] ? t.parent : null;
+    const p = t.parent && t.parent !== t.address && shown.has(t.parent) ? t.parent : null;
     if (!byParent.has(p)) byParent.set(p, []);
     byParent.get(p).push(t);
   }
