@@ -53,11 +53,11 @@ describe("Usage", () => {
     expect(v.getByLabelText("Weekly 71% left")).toBeTruthy();
     expect(v.getByText("Signed out")).toBeTruthy();
   });
-  it("the strip under the tree shows today's tokens and the quotas at a glance", async () => {
+  it("the strip under the tree shows today's tokens and no limits (they're in the sheet)", async () => {
     const v = await render(<UsageStrip />);
     expect(v.getByLabelText("Tokens today").props.children.join("")).toBe("1.6M today");
-    expect(v.getByLabelText("Claude 62% left")).toBeTruthy();
-    expect(v.getByLabelText("Codex quota unknown")).toBeTruthy();
+    expect(v.queryByLabelText(/^Claude |^Codex /)).toBeNull();
+    expect(v.queryByLabelText(/^logo /)).toBeNull();
   });
   it("a long press on the strip ticks and opens the usage sheet", async () => {
     const v = await render(<UsageStrip />);
