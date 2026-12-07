@@ -127,19 +127,22 @@ while it works its own orb (one of working, searching, solving, connecting or we
 it needs you a listening orb (the red "Needs you" stays on the right), and while it's idle or done a breathing one (the
 done check stays on the right). Classic keeps its icons and shows the orbs as the right-hand marks. The spark
 before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading.
-The logo hop and the logo-carried marks give way to them. Each orb is a loop of 60 frames a second, prerendered into a
-sprite sheet of one file per row of frames (`orbs/<clip>/<row>.webp` in each mod that shows them, from
-`src/shared/orbs`, laid out as `orb-clips.js` says): its own small view shows the row through a window one frame wide,
-at the frame one shared clock is on, checked every 8 ms so a new frame lands in the screen refresh it falls in. A row
-is its own file because herdr drew a sheet slid upwards in its window a little narrower than its size, and the orb
-drifted along each row but the first, then jumped back. Drawing a frame is
-placing one picture, and a redraw of the sidebar (a hover) can't set it back, as it would an animated WebP, which herdr
-starts over whenever its view redraws. `scripts/render-orbs.py` draws the sheets from the vendored thinking-orbs engine
-with round antialiased dots at twice the size they're shown: each loop runs to where its orb comes back closest to its
-start (once round, for a motion that repeats), and crossfades its last second into its first frame. Home's large
-shaping orb is drawn live instead (`live-orb.js`, agent-chat carrying the engine): its 24 dots are round boxes placed
-where the engine puts them, redrawn every 16 ms, since herdr placed a large sheet a pixel or two off from frame to
-frame and the orb shook.
+The logo hop and the logo-carried marks give way to them. Each orb is a loop of 60 frames a second that
+`scripts/render-orbs.py` draws from the vendored thinking-orbs engine, with round antialiased dots at twice the size
+they're shown: it runs to where its orb comes back closest to its start (once round, for a motion that repeats), and
+crossfades its last second into its first frame. `orbs.js` shows it one of two ways:
+
+- **Where herdr has `image(src).sprite()`**, as an animated WebP (`orbs/<clip>.webp` in each mod that shows it). herdr
+  plays it on a clock all views share, so copies move together, a redraw doesn't start one over, and a new frame redraws
+  nothing. The animated logo plays the same way.
+- **Elsewhere**, from a sprite sheet of one file per row of frames (`orbs/<clip>/<row>.webp`, laid out as `orb-clips.js`
+  says): the orb's own small view shows the row through a window one frame wide, at the frame one shared clock is on,
+  checked every 8 ms so a new frame lands in the screen refresh it falls in. There herdr starts an animated WebP over
+  whenever its view redraws (a hover). A row is its own file because herdr drew a sheet slid upwards in its window a
+  little narrower than its size, and the orb drifted along each row but the first, then jumped back. Home's large
+  shaping orb is drawn live instead (`live-orb.js`, agent-chat carrying the engine): its 24 dots are round boxes placed
+  where the engine puts them, redrawn every 16 ms, since a large sheet landed a pixel or two off from frame to frame and
+  the orb shook.
 
 What a theme file can't hold comes from `tones.js`, by the family a theme's accent names (the logo's teal is harns, a
 gray is Monochrome, any other is Lively, so a mod outside harns keeps its colours): the range bars blend along from

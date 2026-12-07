@@ -31,7 +31,7 @@ import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";
 import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
-import { OrbPool, orbsOn, workState } from "./orbs.js";
+import { OrbPool, SPRITES, orbsOn, workState } from "./orbs.js";
 import { LiveOrb } from "./live-orb.js";
 
 function inputHighlight(cx) {
@@ -235,7 +235,8 @@ export default class HerdrChat extends View {
     this.home.init(cx, { form: "full", icons: "mods/agent-chat/icons", onStart: () => showWork(run, layout) });
     if (props()?.backdrop) this.backdrop = cx.new(BackdropView, { dim: BACKDROP_DIM, sceneKey: BACKDROP_SCENE });
     this.homeStamp = shared(HOME_SHOWN);
-    this.homeOrb = cx.new(LiveOrb, { state: "shaping", size: 64 });
+    this.orbs = new OrbPool(cx, "agent-chat", 0);
+    this.homeOrb = SPRITES ? null : cx.new(LiveOrb, { state: "shaping", size: 64 });
     this.homeTab = shownTab();
   }
 
@@ -243,7 +244,8 @@ export default class HerdrChat extends View {
    * Home's screen: the box and its choices centred over the backdrop. Asked for again (HOME_SHOWN), it starts over where
    * it was asked to (HOME_WHERE: a machine's or an agent's menu, its folder chosen), else on the active space's
    * machine; when another tab is shown meanwhile (a key, a toast, a session it started), it gives the work area back.
-   * In Monochrome a large orb shapes itself above the heading, drawn live (live-orb.js).
+   * In Monochrome a large orb shapes itself above the heading: a clip where herdr has `sprite()`, else drawn live
+   * (live-orb.js).
    */
   homeScreen(cx) {
     const t = theme();
@@ -260,7 +262,7 @@ export default class HerdrChat extends View {
       .bg(t.background).text_color(t.foreground)
       .when(backdrop, el => el.child(this.backdrop))
       .child(v_flex().size_full().items_center().justify_center().px(32).pb(32)
-        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(this.homeOrb)))
+        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(this.homeOrb ?? this.orbs.orb("shaping", 64))))
         .child(div().w_full().max_w(760).child(this.home.render())))
       .when(Boolean(this.backdrop), el => el.child(this.backdropButton(t)));
   }
