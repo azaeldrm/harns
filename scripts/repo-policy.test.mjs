@@ -68,3 +68,13 @@ test("the paths the agent instructions name exist", () => {
     assert.deepEqual(missing, [], `${doc} names files that aren't there`);
   }
 });
+
+test("the desktop's hc send passes the message after --", () => {
+  // hc parses a message that starts with "-" ("- fix lint", "--help") as its own option unless -- comes first
+  const sources = tracked.filter((f) => /^harns-layout\/src\/.*\.js$/.test(f) && !f.includes("/vendor/"));
+  const found = sources.flatMap((f) => read(f).split("\n").map((line, i) => [f, i + 1, line]))
+    .filter(([, , line]) => /["']send["']/.test(line) && /\bhc\b/.test(line) && !/["']--["']/.test(line))
+    .map(([f, n, line]) => `${f}:${n}: ${line.trim()}`);
+  assert.deepEqual(found, [], "put \"--\" between hc send's options and its terminal and message");
+  for (const f of tracked.filter((x) => /^harns-layout\/src\/.*send\.ps1$/.test(x))) assert.match(read(f), /@\('--', \$Address/, `${f}: put '--' before the address and message`);
+});
