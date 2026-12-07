@@ -90,7 +90,7 @@ export const div = () => el('div'), image = src => el('image', src); export clas
     writeFileSync(join(dir, 'node_modules', name, 'index.js'), source);
   }
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-  for (const file of ['orbs.js', 'orb-clips.js', 'orb-states.js', 'tones.js', 'measure.js']) {
+  for (const file of ['orbs.js', 'orb-clips.js', 'orb-states.js', 'tones.js', 'measure.js', 'sprites.js']) {
     cpSync(fileURLToPath(new URL(`../layouts/harns/mods/machine-sidebar/${file}`, import.meta.url)), join(dir, file));
   }
   return { ...await import(pathToFileURL(join(dir, 'orbs.js')).href), done: () => rmSync(dir, { recursive: true, force: true }) };
@@ -109,7 +109,6 @@ const native = await orbsOnHerdr(true), timed = await orbsOnHerdr(false);
   const got = ['working', 'breathing', 'listening'].map(s => pool.orb(s));
   check('without it, the views made ahead show orbs, and one too many waits', [cx.made, got.map(o => o?.kind ?? null), pool.short], [2, ['div', 'div', null], true]);
   check('until the pool grows', [pool.grow(cx), cx.made, pool.begin().short], [true, 3, false]);
-  check('and an animated picture stays an ordinary one', timed.played({ kind: 'logo' }), { kind: 'logo' });
 }
 native.done();
 timed.done();

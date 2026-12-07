@@ -153,7 +153,7 @@ def share_orbs(name, dest):
 
 def build_mod(name, dest):
     """One mod as it ships: its src/ folder, the shared code it imports, and what it takes from src/shared besides:
-    the orb clips when it shows orbs."""
+    the orb clips when it shows orbs, and the spinner and pulse when it shows work."""
     shutil.copytree(SRC / name, dest, ignore=SKIP)
     for source, inside in MOD_CORE.get(name, []):
         if (CORE / source).is_dir():
@@ -164,6 +164,8 @@ def build_mod(name, dest):
     share_icons(name, dest)
     if (dest / 'orbs.js').is_file():
         share_orbs(name, dest)
+    if (dest / 'working.js').is_file():
+        shutil.copytree(SHARED / 'working', dest / 'working')
     if name == 'machine-sidebar':
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):
