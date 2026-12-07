@@ -1,9 +1,9 @@
 import { gpuLines, gpuLoad, gpuQueries } from "@harns/core/probes/gpus.js";
 import { linuxProbe } from "@harns/core/probes/probes.js";
+import { base64ToText as decode } from "@/services/base64";
 
 export type Stats = { cpu: number | null; memory: number | null; gpus: { id: string; load: number }[]; disks: { mount: string; used: number; size: number }[]; system: string };
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
-const decode = (b64?: string) => { try { return b64 ? decodeURIComponent(escape(atob(b64))) : ""; } catch { return ""; } };
 
 /** harns's own Linux probe (CPU, memory, per-GPU load) as the machine card runs it. */
 export const PROBE_ARGV = ["python3", "-c", linuxProbe(gpuQueries("linux"))];

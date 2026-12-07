@@ -35,3 +35,9 @@ test("herdr's Buffer doesn't encode base64", async () => {
 test("a promise nobody waits for is an error in the app", async () => {
   assert.deepEqual(await rules(service, "export const go = (work: () => Promise<void>) => { work(); };\n"), ["@typescript-eslint/no-floating-promises"]);
 });
+
+test("Base64 goes through app/src/services/base64.ts", async () => {
+  for (const code of ['export const d = (b: string) => atob(b);\n', 'export const t = (s: string) => decodeURIComponent(escape(s));\n'])
+    assert.deepEqual(await rules(service, code), ["no-restricted-globals"], code);
+  assert.deepEqual(await rules("app/src/services/base64.ts", 'export const d = (b: string) => atob(b);\n'), []);
+});

@@ -6,13 +6,13 @@ import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
 import { parseSessionKey } from "./session-key";
 import type { Driver } from "@/storage/db";
+import { base64ToText as decode } from "@/services/base64";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export type PastSession = { a: string; id: string; title: string; cwd: string; start?: number; at: number; path: string };
 export type KeptEntry = { at: number; limit: number; v: number; items: PastSession[] };
 export type KeptPast = Record<string, KeptEntry>;
 
-const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 /** A session's key across machines, as the search index holds it. */
 export const sessionKey = (machineId: string, s: { a: string; id: string }) => `${machineId}|${s.a}|${s.id}`;
 

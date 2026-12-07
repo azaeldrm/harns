@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
 import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
+import { base64ToText } from "@/services/base64";
 
 /** Debug-only facts and actions the cloud flows drive and read from the screen (never in a release build). */
 export default function Diagnostics() {
@@ -32,7 +33,7 @@ export default function Diagnostics() {
     const id = `diag-${Date.now()}`;
     let out = "";
     await new Promise<void>((resolve, reject) => {
-      const d = HarnsSsh.addListener("onData", (e) => { if (e.id === id) out += atob(e.data); });
+      const d = HarnsSsh.addListener("onData", (e) => { if (e.id === id) out += base64ToText(e.data); });
       const c = HarnsSsh.addListener("onClosed", (e) => { if (e.id === id) { d.remove(); c.remove(); resolve(); } });
       HarnsSsh.openLink(id, ep.host, ep.port, user, hk.alg, hk.key, command).catch((err) => { d.remove(); c.remove(); reject(err); });
     });
