@@ -1,5 +1,5 @@
 import { TOKEN_PROBE, dailyUsage, dayKey } from "@harns/core/model/token-usage.js";
-import { current, fromProbe } from "@harns/core/model/usage.js";
+import { current, fromProbe, tellingError } from "@harns/core/model/usage.js";
 import { pythonAccountProbe } from "@harns/core/probes/probes.js";
 import type { Driver } from "@/storage/db";
 
@@ -7,7 +7,12 @@ type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<
 /** One machine's reading: `{harness: {slot (epoch s): [fresh, cached]}}`. */
 export type Slots = Record<string, Record<string, [number, number]>>;
 export type Window = { used: number; resetsAt: number | null } | null;
-export type Quota = { fiveHour?: Window; sevenDay?: Window; error?: string };
+/** A service's limits; Antigravity's also lists the model groups it counts apart (`also`: Claude and GPT models). */
+export type Quota = { fiveHour?: Window; sevenDay?: Window; error?: string; also?: { name: string; fiveHour?: Window; sevenDay?: Window }[] };
+
+/** The services whose limits the usage sheet shows. */
+export const SERVICES = ["Claude", "Codex", "Antigravity"] as const;
+export type Service = (typeof SERVICES)[number];
 
 const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
@@ -57,21 +62,24 @@ export class UsageStore {
 }
 
 /**
- * Claude Code and Codex quota (5-hour and weekly) from core's account probe, from the first machine that answers each:
- * machines are tried in order until both services have a reading.
+ * Each service's limits, from the first machine that reads them (the account is the same on every machine). Of machines
+ * that can't, core's tellingError keeps the reading that says most: one that has the service but didn't answer over one
+ * signed out, either over one that hasn't it, so "Not installed" means no machine has it.
  */
-export async function readQuota(conns: Conn[]): Promise<{ Claude: Quota; Codex: Quota }> {
-  const got: Record<string, Quota> = {};
+export async function readQuota(conns: Conn[]): Promise<Record<Service, Quota>> {
+  const got: Partial<Record<Service, Quota>> = {};
   for (const conn of conns) {
-    const want = ["Claude", "Codex"].filter((s) => !got[s] || got[s].error);
+    const want = SERVICES.filter((s) => !got[s] || got[s].error);
     if (!want.length) break;
     try {
       const r = await conn.call("machine.exec", { argv: ["python3", "-c", pythonAccountProbe(want)], timeout: 30 }, 40_000);
       const out = JSON.parse(decode(r?.stdout).trim() || "{}");
-      for (const s of want) { const q = fromProbe(out[s]); if (!got[s] || !q.error) got[s] = q; }
-    } catch { /* next machine */ }
+      for (const s of want) { const q: Quota = fromProbe(out[s]); got[s] = q.error ? tellingError(got[s], q) : q; }
+    } catch {
+      for (const s of want) got[s] = tellingError(got[s], { error: "No answer" });
+    }
   }
-  return { Claude: got.Claude ?? { error: "No machine answered" }, Codex: got.Codex ?? { error: "No machine answered" } };
+  return Object.fromEntries(SERVICES.map((s) => [s, got[s] ?? { error: "No machine answered" }])) as Record<Service, Quota>;
 }
 
 /** A window as the cards show it: the share left (0–100) after any reset that has passed. */
