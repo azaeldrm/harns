@@ -1,8 +1,10 @@
 // Runs ruff (ruff.toml) over the repo's Python, then over the session readers joined in manifest.json order: they ship
-// as one program, so a name one file defines and another uses is right, and a name two files define is not.
+// as one program, so a name one file defines and another uses is right, and a name two files define is not. Then over
+// the Python core/ keeps in JavaScript strings (scripts/embedded-python.mjs), which no .py file holds.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { EMBEDDED } from "./embedded-python.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const version = /required-version = "==(.+)"/.exec(readFileSync(`${root}ruff.toml`, "utf8"))[1];
@@ -25,4 +27,14 @@ let found;
 try { found = JSON.parse(joined.stdout); } catch { console.error(joined.stderr || joined.stdout); process.exit(1); }
 for (const f of found) console.error(`${lines[f.location.row - 1]}: ${f.code ?? "syntax"} ${f.message} (readers joined)`);
 if (!found.length) console.log(`The ${parts.length} readers joined: all checks passed!`);
-process.exit(tree.status === 0 && joined.status === 0 ? 0 : 1);
+let embeddedOk = true;
+for (const [name, program] of Object.entries(EMBEDDED)) {
+  const r = ruff(["--output-format", "json", "--stdin-filename", "embedded.py", "-"], { input: program });
+  let issues;
+  try { issues = JSON.parse(r.stdout); } catch { console.error(`${name}: ${r.stderr || r.stdout}`); embeddedOk = false; continue; }
+  const text = program.split("\n");
+  for (const f of issues) console.error(`${name}, line ${f.location.row} (${(text[f.location.row - 1] ?? "").trim().slice(0, 60)}): ${f.code ?? "syntax"} ${f.message}`);
+  if (issues.length) embeddedOk = false;
+}
+if (embeddedOk) console.log(`The ${Object.keys(EMBEDDED).length} programs in JavaScript strings: all checks passed!`);
+process.exit(tree.status === 0 && joined.status === 0 && embeddedOk ? 0 : 1);
