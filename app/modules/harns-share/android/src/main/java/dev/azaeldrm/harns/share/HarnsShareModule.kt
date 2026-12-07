@@ -1,5 +1,6 @@
 package dev.azaeldrm.harns.share
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -66,6 +67,9 @@ class HarnsShareModule : Module() {
   /** One shared file copied into cache/shared (its name kept), or why it couldn't be. */
   private fun copy(ctx: Context, uri: Uri): Map<String, Any?> {
     var name = uri.lastPathSegment?.substringAfterLast('/') ?: "shared"
+    // only what another app grants through a content provider: a file:// path would be opened as harns, so any app
+    // could share harns's own private files (its keys, its database) out to a machine
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) return mapOf("name" to name.replace(Regex("[/\\\\\u0000]"), "_"), "mime" to null, "error" to "no access")
     var size = -1L
     try {
       ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
