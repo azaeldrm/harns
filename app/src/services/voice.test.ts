@@ -97,7 +97,7 @@ describe("recording in the box", () => {
     jest.clearAllMocks();
     (HarnsVoice.modelState as jest.Mock).mockReturnValue(ready);
   });
-  afterAll(() => (HarnsVoice.modelState as jest.Mock).mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 619_628_096 }));
+  afterAll(() => (HarnsVoice.modelState as jest.Mock).mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 886_381_728 }));
   it("asks for the microphone the first time, then records", async () => {
     check.mockResolvedValueOnce(false);
     await phoneRecording(() => "").start();

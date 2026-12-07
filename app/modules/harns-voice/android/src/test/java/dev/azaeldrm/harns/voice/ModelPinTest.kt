@@ -23,6 +23,13 @@ class ModelPinTest {
     assertTrue(pin.fileName.contains(pin.sha256.take(16)))
   }
 
+  @Test fun leftoverModelFilesAreEveryOtherPinsNotTheCurrentOnesNorOtherFiles() {
+    val names = listOf(pin.fileName, pin.partName, "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf",
+      "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part", "opencl-kernels", "notes.gguf")
+    assertEquals(listOf("whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
+      ModelPin.leftovers(names, pin))
+  }
+
   @Test fun aFileMatchesOnlyWithItsSizeAndHash() {
     val data = "speech".toByteArray()
     val small = ModelPin("t", data.size.toLong(), ModelPin.hex(sha(data)).uppercase(), "https://huggingface.co/x")
