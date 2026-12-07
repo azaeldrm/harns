@@ -1,4 +1,5 @@
 import { linuxProbe, macosProbe, pythonAccountProbe, windowsProbe, windowsAccountProbe } from '../layouts/harns/mods/harns-status/probes.js';
+import { fromProbe } from '../layouts/harns/mods/harns-status/usage.js';
 import { execFileSync, spawnSync } from 'child_process';
 import { chmodSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -26,6 +27,18 @@ if (windows) writeFileSync(join(bin, 'codex.cmd'), `@"${process.execPath}" "%~dp
 else {
   writeFileSync(join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/codex.mjs" "$@"\n`);
   chmodSync(join(bin, 'codex'), 0o755);
+}
+writeFileSync(join(bin, 'agy.mjs'), `
+import { existsSync, readFileSync } from 'fs';
+const said = new URL('./agy.json', import.meta.url);
+if (process.argv.slice(2).join(' ') !== 'usage --json') process.exit(2);
+if (!existsSync(said)) { console.error('Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.'); process.exit(1); }
+console.log(readFileSync(said, 'utf8'));
+`);
+if (windows) writeFileSync(join(bin, 'agy.cmd'), `@"${process.execPath}" "%~dp0agy.mjs" %*\r\n`);
+else {
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/agy.mjs" "$@"\n`);
+  chmodSync(join(bin, 'agy'), 0o755);
 }
 const home = mkdtempSync(join(tmpdir(), 'harness-probe-'));
 
@@ -55,6 +68,24 @@ const none = run(accountProbe(['Codex']), false);
 check('no codex anywhere: not installed', JSON.stringify(none) === JSON.stringify({ Codex: { error: 'Not installed' } }), JSON.stringify(none));
 const one = run(accountProbe(['Codex']), true);
 check('only the services asked for', Object.keys(one).join() === 'Codex', JSON.stringify(one));
+
+const agy = withIt => run(accountProbe(['Antigravity']), withIt).Antigravity;
+const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+same('no agy anywhere: not installed', agy(false), { error: 'Not installed' });
+same('agy signed out: says so', agy(true), { error: 'Signed out' });
+const bucket = (id, window, left, at) => ({ id, window, ...(left == null ? {} : { remaining_fraction: left }), reset_time: at });
+const groups = [{ name: 'Claude and GPT models', buckets: [bucket('3p-weekly', 'weekly', 1, '2026-12-13T22:15:20Z'), bucket('3p-5h', '5h', 0.995, '2026-12-07T03:15:20Z')] },
+  { name: 'Gemini Models', buckets: [bucket('gemini-weekly', 'weekly', 0.91, '2026-12-13T22:15:02Z'), bucket('gemini-5h', '5h', 0.67, '2026-12-07T03:15:02Z')] }];
+const says = list => writeFileSync(join(bin, 'agy.json'), JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: list } } }));
+says(groups);
+const read = fromProbe(agy(true)), used = w => [w.used, w.resetsAt];
+same("Antigravity: its Gemini limits as used, by window, whatever their order", [used(read.fiveHour), used(read.sevenDay)], [[33, 1796613302], [9, 1797200102]]);
+same('and its limits for other models, named', read.also.map(g => [g.name, used(g.fiveHour), used(g.sevenDay)]), [['Claude and GPT models', [0.5, 1796613320], [0, 1797200120]]]);
+says([{ name: 'Gemini Models', buckets: [bucket('gemini-5h', '5h', null, '2026-12-07T03:15:02Z')] }]);
+same('a limit with nothing left to report is used up', fromProbe(agy(true)), { fiveHour: { used: 100, resetsAt: 1796613302 }, sevenDay: null });
+writeFileSync(join(bin, 'agy.json'), 'not json');
+same('an answer of another shape is no answer', agy(true), { error: 'No answer' });
+same('all three together', Object.keys(run(accountProbe(['Claude', 'Codex', 'Antigravity']), true)).sort(), ['Antigravity', 'Claude', 'Codex']);
 
 const stats = run(windows ? windowsProbe([]) : process.platform === 'darwin' ? macosProbe([]) : linuxProbe([]), false);
 check('the stats probe reads stats only', typeof stats.memory === 'number' && !('usage' in stats), JSON.stringify(stats).slice(0, 120));

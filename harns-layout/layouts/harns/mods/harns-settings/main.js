@@ -317,6 +317,7 @@ export default class HarnessSettings extends View {
         on => run(on ? "layout.show" : "layout.hide", { id: "status" })))
       .child(this.flag(t, "harness.quota.claude", "Claude Code quota", "Its 5-hour window, and 7 days while hovered."))
       .child(this.flag(t, "harness.quota.codex", "Codex quota", "Its 5-hour window, and 7 days while hovered."))
+      .child(this.flag(t, "harness.quota.antigravity", "Antigravity quota", "Its Gemini models' 5-hour window, and 7 days while hovered. Shown where a machine has agy."))
       .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end."));
   }
 

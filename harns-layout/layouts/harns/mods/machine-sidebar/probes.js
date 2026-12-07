@@ -29,6 +29,27 @@ $ErrorActionPreference = 'Stop'
 $wanted = ${psString(JSON.stringify(services))} | ConvertFrom-Json
 $out = @{}
 function Win($used, $resets) { if ($null -eq $used) { return $null }; @{ used = [double]$used; resetsAt = $resets } }
+function Epoch($s) { if ($s) { [DateTimeOffset]::Parse($s, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() } else { $null } }
+function StartInfo($cmd, $arguments) {
+  $path = $cmd.Source
+  if ($path -like '*.ps1') { $path = [IO.Path]::ChangeExtension($path, '.cmd') }
+  $info = New-Object Diagnostics.ProcessStartInfo
+  if ($path -like '*.cmd') { $info.FileName = 'cmd.exe'; $info.Arguments = '/d /c "' + $path + '" ' + $arguments } else { $info.FileName = $path; $info.Arguments = $arguments }
+  $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+  $info
+}
+$agy = $null
+if ($wanted -contains 'Antigravity') {
+  try {
+    $cmd = Get-Command agy -ErrorAction SilentlyContinue
+    if (-not $cmd) { $out.Antigravity = @{ error = 'Not installed' } }
+    else {
+      $agy = [Diagnostics.Process]::Start((StartInfo $cmd 'usage --json'))
+      $agy.StandardInput.Close()
+      $agyOut = $agy.StandardOutput.ReadToEndAsync(); $agyErr = $agy.StandardError.ReadToEndAsync()
+    }
+  } catch { $out.Antigravity = @{ error = 'No answer' } }
+}
 if ($wanted -contains 'Claude') {
   try {
     $dir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
@@ -38,8 +59,7 @@ if ($wanted -contains 'Claude') {
     if (-not $login.accessToken) { $out.Claude = @{ error = 'Signed out' } }
     else {
       $r = Invoke-RestMethod -Uri 'https://api.anthropic.com/api/oauth/usage' -TimeoutSec 10 -Headers @{ Authorization = 'Bearer ' + $login.accessToken; 'anthropic-beta' = 'oauth-2025-04-20'; Accept = 'application/json' }
-      $at = { param($s) if ($s) { [DateTimeOffset]::Parse($s).ToUnixTimeSeconds() } else { $null } }
-      $out.Claude = @{ fiveHour = (Win $r.five_hour.utilization (& $at $r.five_hour.resets_at)); sevenDay = (Win $r.seven_day.utilization (& $at $r.seven_day.resets_at)) }
+      $out.Claude = @{ fiveHour = (Win $r.five_hour.utilization (Epoch $r.five_hour.resets_at)); sevenDay = (Win $r.seven_day.utilization (Epoch $r.seven_day.resets_at)) }
     }
   } catch { $out.Claude = @{ error = $(if ($_.Exception.Response.StatusCode.value__ -eq 401) { 'Signed out' } else { 'No answer' }) } }
 }
@@ -49,12 +69,7 @@ if ($wanted -contains 'Codex') {
     $cmd = Get-Command codex -ErrorAction SilentlyContinue
     if (-not $cmd) { $out.Codex = @{ error = 'Not installed' } }
     else {
-      $path = $cmd.Source
-      if ($path -like '*.ps1') { $path = [IO.Path]::ChangeExtension($path, '.cmd') }
-      $info = New-Object Diagnostics.ProcessStartInfo
-      if ($path -like '*.cmd') { $info.FileName = 'cmd.exe'; $info.Arguments = '/d /c "' + $path + '" app-server' } else { $info.FileName = $path; $info.Arguments = 'app-server' }
-      $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
-      $proc = [Diagnostics.Process]::Start($info)
+      $proc = [Diagnostics.Process]::Start((StartInfo $cmd 'app-server'))
       function Ask($id, $method) {
         $proc.StandardInput.WriteLine((@{ id = $id; method = $method; params = @{ clientInfo = @{ name = 'harns'; version = '1' } } } | ConvertTo-Json -Compress -Depth 4))
         $proc.StandardInput.Flush()
@@ -85,6 +100,27 @@ if ($wanted -contains 'Codex') {
   } catch { $out.Codex = @{ error = 'No answer' } }
   finally { if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch {} } }
 }
+if ($agy) {
+  try {
+    if (-not $agy.WaitForExit(15000)) { $out.Antigravity = @{ error = 'No answer' } }
+    elseif ($agy.ExitCode -ne 0) { $out.Antigravity = @{ error = $(if ($agyErr.Result -match 'sign in') { 'Signed out' } else { 'No answer' }) } }
+    else {
+      $groups = @(foreach ($g in ($agyOut.Result | ConvertFrom-Json).command.data.groups) {
+        $c = @{ name = $g.name; own = [bool]($g.buckets | Where-Object { $_.id -like 'gemini*' }) }
+        foreach ($b in $g.buckets) {
+          $used = if ($null -ne $b.remaining_fraction) { [Math]::Round(100 * (1 - $b.remaining_fraction), 1) } elseif ($b.reset_time) { 100 } else { $null }
+          if ($b.window -eq '5h') { $c.fiveHour = Win $used (Epoch $b.reset_time) }
+          if ($b.window -eq 'weekly') { $c.sevenDay = Win $used (Epoch $b.reset_time) }
+        }
+        $c
+      })
+      $main = @($groups | Where-Object { $_.own }) + $groups | Select-Object -First 1
+      if (-not $main) { $out.Antigravity = @{} }
+      else { $out.Antigravity = @{ fiveHour = $main.fiveHour; sevenDay = $main.sevenDay; also = @($groups | Where-Object { $_.name -ne $main.name }) } }
+    }
+  } catch { $out.Antigravity = @{ error = 'No answer' } }
+  finally { if (-not $agy.HasExited) { try { $agy.Kill() } catch {} } }
+}
 $out | ConvertTo-Json -Compress -Depth 6
 `;
 }
@@ -112,6 +148,39 @@ def epoch(text):
         return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp()) if text else None
     except ValueError:
         return None
+def find_program(name):
+    found = shutil.which(name) or shutil.which(name, path=os.path.expanduser('~/.local/bin'))
+    if found:
+        return found
+    try:
+        shell = os.environ.get('SHELL') or '/bin/sh'
+        line = subprocess.run([shell, '-lc', 'command -v ' + name], capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
+        return line[-1] if line and os.path.isabs(line[-1]) else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+def agy_limits(groups):
+    read = []
+    for g in groups:
+        c = {'name': g.get('name'), 'own': any(str(b.get('id')).startswith('gemini') for b in g.get('buckets') or [])}
+        for b in g.get('buckets') or []:
+            left = b.get('remaining_fraction')
+            used = round(100 * (1 - left), 1) if left is not None else 100 if b.get('reset_time') else None
+            key = {'5h': 'fiveHour', 'weekly': 'sevenDay'}.get(b.get('window'))
+            if key:
+                c[key] = window(used, epoch(b.get('reset_time')))
+        read.append(c)
+    main = next((c for c in read if c['own']), read[0] if read else {})
+    return {'fiveHour': main.get('fiveHour'), 'sevenDay': main.get('sevenDay'), 'also': [c for c in read if c is not main]}
+agy = None
+if 'Antigravity' in wanted:
+    program = find_program('agy')
+    try:
+        if program:
+            agy = subprocess.Popen([program, 'usage', '--json'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        else:
+            out['Antigravity'] = {'error': 'Not installed'}
+    except OSError:
+        out['Antigravity'] = {'error': 'No answer'}
 def claude_login():
     folder = os.path.expanduser(os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude')
     try:
@@ -143,18 +212,8 @@ if 'Claude' in wanted:
             out['Claude'] = {'error': 'Signed out' if e.code == 401 else 'No answer'}
         except (OSError, ValueError):
             out['Claude'] = {'error': 'No answer'}
-def find_codex():
-    found = shutil.which('codex') or shutil.which('codex', path=os.path.expanduser('~/.local/bin'))
-    if found:
-        return found
-    try:
-        shell = os.environ.get('SHELL') or '/bin/sh'
-        line = subprocess.run([shell, '-lc', 'command -v codex'], capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
-        return line[-1] if line and os.path.isabs(line[-1]) else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
 if 'Codex' in wanted:
-    codex = find_codex()
+    codex = find_program('codex')
     if not codex:
         out['Codex'] = {'error': 'Not installed'}
     else:
@@ -203,6 +262,16 @@ if 'Codex' in wanted:
         finally:
             if proc:
                 proc.kill()
+if agy:
+    try:
+        said, problem = agy.communicate(timeout=15)
+        if agy.returncode:
+            out['Antigravity'] = {'error': 'Signed out' if 'sign in' in problem.lower() else 'No answer'}
+        else:
+            out['Antigravity'] = agy_limits(json.loads(said)['command']['data']['groups'])
+    except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        agy.kill()
+        out['Antigravity'] = {'error': 'No answer'}
 print(json.dumps(out))
 `;
 }

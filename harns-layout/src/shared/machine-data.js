@@ -2,7 +2,7 @@ import { View, div } from 'gpui-kit';
 import { machines, agents, shared, setShared } from 'herdr';
 import { PLATFORMS, platformOf, forgetPlatform, runOn, localMachineName } from './platforms.js';
 import { gpuLines } from './gpus.js';
-import { fromProbe, servicesOf } from './usage.js';
+import { fromProbe, servicesOf, tellingError } from './usage.js';
 import { look, endedApps } from './turns.js';
 
 const key = name => name ?? '@local';
@@ -10,7 +10,7 @@ const valid = n => typeof n === 'number' && Number.isFinite(n);
 const PROBE_EVERY = 1000;
 const READ_AFTER = 2000;
 const USAGE_EVERY = 15 * 60 * 1000;
-const SERVICES = ['Claude', 'Codex'];
+const SERVICES = ['Claude', 'Codex', 'Antigravity'];
 
 export default class MachineStats extends View {
   init(_props, cx) {
@@ -95,7 +95,10 @@ export default class MachineStats extends View {
     if (ready.length) this.readUsage(cx, ready);
   }
 
-  /** Reads the account's limits for `services` and publishes them. */
+  /**
+   * Reads the account's limits for `services` and publishes them: each from the machine that last answered for it, else
+   * the first that does, this computer first. One whose machine is away counts as not answering.
+   */
   readUsage(cx, services) {
     if (this.usageReading) { for (const s of services) this.usageAgain.add(s); return; }
     this.usageReading = true;
@@ -104,7 +107,8 @@ export default class MachineStats extends View {
       try {
         let left = [...services];
         const others = machines().filter(m => m.name && m.layout === 'ready').map(m => m.name);
-        const hosts = [...new Set([...left.map(s => this.usageFrom[s]).filter(h => h !== undefined), null, ...others])];
+        for (const s of left) if (this.usageFrom[s] && !others.includes(this.usageFrom[s])) results[s] = { error: 'No answer' };
+        const hosts = [...new Set([...left.map(s => this.usageFrom[s]).filter(h => h === null || others.includes(h)), null, ...others])];
         for (const host of hosts) {
           if (!left.length) break;
           let raw = {};
@@ -115,7 +119,7 @@ export default class MachineStats extends View {
           for (const service of left) {
             const reading = fromProbe(raw[service]);
             if (!reading.error) { results[service] = reading; this.usageFrom[service] = host; }
-            else if (!results[service] || results[service].error === 'No answer') results[service] = reading;
+            else results[service] = tellingError(results[service], reading);
           }
           left = left.filter(s => results[s]?.error);
         }
