@@ -28,6 +28,12 @@ describe("send", () => {
     const conn = { call: jest.fn(async () => { throw Object.assign(new Error("terminal.send timed out"), { kind: "timeout" }); }) };
     await expect(send(conn, { program: "claude-code", terminal: "t7", status: "working", text: "hi", imagePaths: [] })).rejects.toMatchObject({ code: "unconfirmed" });
   });
+  it("a Codex message the daemon doesn't answer in time is unconfirmed too, and isn't typed as well", async () => {
+    const conn = { call: jest.fn(async (..._args: unknown[]) => { throw Object.assign(new Error("terminal.run timed out"), { kind: "timeout" }); }) };
+    await expect(send(conn, { program: "codex", terminal: "t2", status: "idle", text: "fix the build", imagePaths: [], sessionPath: "/r/rollout-2026-01-01T00-00-00-0198a6c2-1111-2222-3333-444455556666.jsonl" }))
+      .rejects.toMatchObject({ code: "unconfirmed" });
+    expect(conn.call.mock.calls.map((c: unknown[]) => c[0])).not.toContain("terminal.send");
+  });
   it("Codex commands and prompt answers stay typed, never through the daemon", async () => {
     const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };
     await send(conn, { program: "codex", terminal: "t2", status: "idle", text: "/compact", imagePaths: [], sessionPath: "/r/rollout-2026-01-01T00-00-00-0198a6c2-1111-2222-3333-444455556666.jsonl" });
