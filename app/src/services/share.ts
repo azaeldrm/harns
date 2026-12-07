@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { HarnsShare, type Shared, type SharedFile } from "harns-share";
 import { agentView } from "@harns/core/model/agents.js";
 import { attachFile, prepareImage } from "@/services/attach-files";
+import { currentSessionKey } from "@/services/session-key";
 import type { TerminalsState } from "@/services/machine-service";
 import { useAttachments } from "@/stores/attachments";
 import { useShare } from "@/stores/share";
@@ -46,9 +47,11 @@ const discard = (s: Shared) => s.files.forEach((f) => { try { if (f.uri) new Fil
  */
 export async function deliverShare(s: Shared, target: { machine: string; address: string }): Promise<void> {
   const { machine, address } = target;
-  const key = `${machine}/${address}`;
-  useUi.getState().select(key);
+  useUi.getState().select(`${machine}/${address}`);
+  // this session's paste and attachments (not the next program's, should the address be reused)
   router.push({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
+  const key = currentSessionKey(machine, address);
+  if (!key) return;
   if (s.text) useAttachments.getState().setPaste(key, s.text);
   for (const f of s.files) {
     if (!f.uri || f.error) {

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useAttachments } from "@/stores/attachments";
 import { useUi } from "@/stores/ui";
+import { useTerminals } from "@/stores/terminals";
 import { deliverShare, shareSummary, shareTargets } from "./share";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
@@ -41,10 +42,11 @@ describe("sharing into harns", () => {
 
 describe("delivering a share", () => {
   it("opens the picked agent selected, with the text in its message and an unreadable file marked", async () => {
+    useTerminals.getState().set("a", { seq: 1, terminals: { "7": { address: "7", created_ms: 5 } } } as any);
     await deliverShare({ files: [{ name: "x.png", error: "no access" }], text: "look" }, { machine: "a", address: "7" });
     expect(useUi.getState().selected).toBe("a/7");
     expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "a", address: "7" } });
-    expect(useAttachments.getState().paste["a/7"]).toBe("look");
-    expect(useAttachments.getState().bySession["a/7"]).toEqual([{ name: "x.png", uploading: false, error: "no access" }]);
+    expect(useAttachments.getState().paste["a/7@5"]).toBe("look");
+    expect(useAttachments.getState().bySession["a/7@5"]).toEqual([{ name: "x.png", uploading: false, error: "no access" }]);
   });
 });

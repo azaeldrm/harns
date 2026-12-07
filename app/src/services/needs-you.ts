@@ -6,6 +6,7 @@ import { answer, previewKey, readPrompt, yesNoIndex } from "./answer";
 import { trace } from "@/dev/trace";
 import { links } from "./links";
 import { viewing } from "./viewing";
+import { sessionKey } from "./session-key";
 
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
@@ -83,11 +84,15 @@ export class Notifier {
     const settings = useSettings.getState();
     const machines = useMachines.getState().machines;
     const active = AppState.currentState === "active", on = viewing.get();
+    const listed = new Set<string>();
     for (const [mid, m] of Object.entries(byMachine)) {
       for (const t of Object.values(m?.terminals ?? {})) {
         const key = `${mid}/${t.address}`;
-        const before = this.last.get(key), after = t?.status?.state;
-        this.last.set(key, after); // first sight of an agent already waiting counts: harns hasn't told anyone yet
+        // what it was is remembered per session: a new program at a reused address starts afresh
+        const session = sessionKey(mid, t.address, t.created_ms);
+        listed.add(session);
+        const before = this.last.get(session), after = t?.status?.state;
+        this.last.set(session, after); // first sight of an agent already waiting counts: harns hasn't told anyone yet
         const change = transition(before, after);
         if (change) { if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier ${key} ${before}→${after}: ${change}; app ${AppState.currentState}, needs-you ${settings.notifyNeedsYou}`); }
         const away = !active || on !== key; // not looking at this conversation
@@ -98,6 +103,7 @@ export class Notifier {
         else if (change === "done" && away && !t?.parent && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);
       }
     }
+    for (const s of this.last.keys()) if (!listed.has(s)) this.last.delete(s);
   }
 
   /** Reads the prompt (briefly) for Yes / No, then posts; a slow read posts without the buttons (AC 20: within 3 s). */
@@ -106,7 +112,7 @@ export class Notifier {
     const program = programOf(t);
     const prompt = conn ? await Promise.race([readPrompt(conn, t.address, program).catch(() => null), new Promise((r) => setTimeout(() => r(null), 1500))]) : null;
     // the agent may have moved on while its prompt was read (answered elsewhere, or it unblocked): post nothing then
-    if (this.last.get(`${mid}/${t.address}`) !== "blocked") return;
+    if (this.last.get(sessionKey(mid, t.address, t.created_ms)) !== "blocked") return;
     if (AppState.currentState === "active" && viewing.get() === `${mid}/${t.address}`) return; // opened meanwhile: the card shows it
     const n = needsYouNotice(mid, name, t, prompt);
     if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier post ${n.id} "${n.title}" yes/no ${Boolean(n.yes)}`);

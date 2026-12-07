@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { attachFile, prepareImage } from "@/services/attach-files";
 import type { Picked } from "@/services/uploads";
+import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
 import { Icon, type IconName } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
@@ -15,7 +16,6 @@ import { useTheme } from "@/ui/theme";
 export function AttachSheet() {
   const t = useTheme();
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
-  const key = `${machine}/${address}`;
   const send = async (p: Picked) => {
     router.back();
     await attachFile(machine, address, p);
@@ -45,7 +45,8 @@ export function AttachSheet() {
       return;
     }
     const text = await Clipboard.getStringAsync();
-    if (text) useAttachments.getState().setPaste(key, text); // text goes into the message, not uploaded
+    const key = currentSessionKey(machine, address);
+    if (text && key) useAttachments.getState().setPaste(key, text); // text goes into the message, not uploaded
     router.back();
   };
   const rows: { icon: IconName; label: string; onPress: () => void; hint?: string }[] = [
