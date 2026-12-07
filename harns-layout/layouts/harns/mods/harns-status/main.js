@@ -8,6 +8,13 @@ import { current } from "./usage.js";
 import { pullRequest } from "./pull-request.js";
 import { openUrl } from "./open-url.js";
 
+const MARKS = { Claude: 'icons/claude.svg', Codex: 'brand-assets/chatgpt-knot.svg', Antigravity: 'icons/antigravity.svg' };
+
+/** Other limits of the same account in `windowName`, for a meter's tooltip (" · Claude and GPT models 12% used"). */
+function alsoUsed(reading, windowName) {
+  return (reading?.also ?? []).map(g => [g.name, current(g[windowName])]).filter(([, w]) => w).map(([name, w]) => ` \u00b7 ${name} ${Math.round(w.used)}% used`).join('');
+}
+
 export default class WorkspaceStatus extends MachineData {
   /** Redraws the bar once a second, for the shown machine, folder, branch and its open PR. */
   init(props, cx) {
@@ -39,7 +46,7 @@ export default class WorkspaceStatus extends MachineData {
         const known = Number.isFinite(limit?.used);
         const percent = known ? limit.used : 0;
         return h_flex().flex_none().gap(4).items_center()
-          .tooltip(`${name} ${label}: ${known ? `${Math.round(percent)}% used` : `unavailable${usage[name]?.error ? ` · ${usage[name].error.toLowerCase()}` : ''}`}${limit?.resetsAt ? ` · resets ${clock(limit.resetsAt)}` : ''}`)
+          .tooltip(`${name} ${label}: ${known ? `${Math.round(percent)}% used` : `unavailable${usage[name]?.error ? ` · ${usage[name].error.toLowerCase()}` : ''}`}${limit?.resetsAt ? ` · resets ${clock(limit.resetsAt)}` : ''}${alsoUsed(usage[name], windowName)}`)
           .child(div().w(14).flex_none().text_size(9).text_color(t.dim).child(label))
           .child(div().w(44).h(4).rounded(2).bg(t.border)
             .when(known, el => el.child(div().w(`${percent}%`).h(4).rounded(2).bg(rangeColor(t, percent / 100)).opacity(percent > 90 ? 1 : opacity))));
@@ -51,7 +58,7 @@ export default class WorkspaceStatus extends MachineData {
           else if (this.usageHover === name) this.usageHover = null;
           cx.notify();
         })
-        .child(svg(name === 'Claude' ? 'icons/claude.svg' : 'brand-assets/chatgpt-knot.svg').size(14).flex_none().text_color(t.muted))
+        .child(svg(MARKS[name]).size(14).flex_none().text_color(t.muted))
         .child(weekly ? bar('7d', 'sevenDay', 0.5) : bar('5h', 'fiveHour', 1));
     };
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/harns-status/icons/${icon}.svg`).size(13)).child(text);
@@ -70,7 +77,8 @@ export default class WorkspaceStatus extends MachineData {
       .child(div().flex_1())
       .child(h_flex().flex_none().gap(18).items_center()
         .when(shared("harness.quota.claude") !== false, el => el.child(usageGroup('Claude')))
-        .when(shared("harness.quota.codex") !== false, el => el.child(usageGroup('Codex'))))
+        .when(shared("harness.quota.codex") !== false, el => el.child(usageGroup('Codex')))
+        .when(shared("harness.quota.antigravity") !== false && Boolean(usage.Antigravity) && usage.Antigravity.error !== 'Not installed', el => el.child(usageGroup('Antigravity'))))
       .when(shared("harness.commands-hint") !== false, el => el.child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(`${window()?.platform === "macos" ? "⌘" : "Ctrl"} Shift P  commands`)));
   }
 }

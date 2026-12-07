@@ -5,7 +5,7 @@ connected machine (hover it for a card of all its details; the Classic style add
 and per-GPU load rings) and the agents running on it, each a two-line card with its session title, status,
 folder and branch, and context used. Agent tabs open as a
 chat (from agent-chat, [the herdr-chat layout](../herdr-chat/RECIPE.md) too) or their live terminal.
-A status bar shows where you are and how much Claude Code and Codex quota is left.
+A status bar shows where you are and how much Claude Code, Codex and Antigravity quota is left.
 
 ![harns](preview.png)
 
@@ -90,7 +90,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     harns's Settings (the logo, a 760 px dialog from `harns-settings`: General, Sidebar, Chat, Status bar, Simulator,
     which write shared `harness.colors`, `harness.local-name`, `harness.sidebar`, `harness.context-bar`, `harness.usage`,
     `herdr-chat.chat`, `herdr-chat.font`, `herdr-chat.default-view`, `herdr-chat.animation`, `herdr-chat.backdrop`,
-    `harness.status`, `harness.quota.claude`, `harness.quota.codex`, `harness.commands-hint` and
+    `harness.status`, `harness.quota.claude`, `harness.quota.codex`, `harness.quota.antigravity`, `harness.commands-hint` and
     `harness.simulator`). A choice between options (the colours, the sidebar's style, its context bars, where token usage
     shows, where a new agent session starts, the chat's background) is a row of picture cards, as Herdr's
     settings show layouts: each a small live drawing of what it gives, the chosen one outlined in the accent with a check,
@@ -107,7 +107,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   toggle). Files, Changes or Simulator open in a 368 px panel on the right.
 - **Status bar** (42 px, `surface`): the shown space's machine, the focused pane's folder and its branch, that
   branch's open pull request (a PR icon in the accent, `#number` and its title, cut short), "N needs you" when agents on
-  that machine are blocked, then Claude Code and Codex quota bars (44 × 4 px)
+  that machine are blocked, then Claude Code, Codex and (where a machine has agy) Antigravity quota bars (44 × 4 px)
   and "Ctrl Shift P commands" (each can be turned off in harns's Settings, and the bar hidden).
 
 Three themes share background `#080a0b`, canvas `#060708`, text `#dededb`, idle `#80868b` and borders `#25282b`,
@@ -234,15 +234,17 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   administrator rights, so the card leaves it out).
 - **Rings:** CPU, RAM and GPU refresh every second; hover one for its percentage. A ring
   stays empty until its first reading arrives.
-- **Usage meters:** Claude's and Codex's limits belong to the account, so the bar shows one
+- **Usage meters:** Claude's, Codex's and Antigravity's limits belong to the account, so the bar shows one
   reading per service on every machine, from the service itself: Anthropic's OAuth usage
-  endpoint with Claude Code's login, and `codex app-server`'s `account/rateLimits/read`. Each
+  endpoint with Claude Code's login, `codex app-server`'s `account/rateLimits/read`, and `agy usage --json`
+  (the limits of its Gemini models; those for the Claude and GPT models it offers are in the tooltip). Each
   reading replaces the last (kept in shared `machine.usage` across restarts), so a usage reset
   shows at once. They're read when herdr starts, 2 s after a turn ends (seen in herdr's agent
-  list: Claude Code's turn reads Claude, Codex's Codex, Pi's both) and every 15 minutes, for
+  list: Claude Code's turn reads Claude, Codex's Codex, agy's Antigravity, Pi's the first two) and every 15 minutes, for
   use outside herdr. They're asked on this computer, or on the first ready machine where the
   service is installed and signed in. A window past its reset reads 0%; a service signed out
-  everywhere says so in the tooltip.
+  everywhere says so in the tooltip. A machine that's away keeps its service's last reading;
+  Antigravity's bar isn't shown where no machine has agy.
 - **Tab bar:** click selects, double-click renames, drag reorders, right-click opens the
   tab menu, the scroll wheel moves between tabs. Files, Changes and Simulator toggle the right
   panel, remembered per space. + opens the new session dialog. Clicking a tab, or a row in the sidebar, leaves Home.
@@ -391,7 +393,7 @@ connection).
 
 - runs programs on this computer and on connected machines (`exec(…, { on })`): a PowerShell
   or Python 3 stats probe every second, `nvidia-smi`, `uname -s`, `hostname`, `hc read`, and
-  for the usage meters a short-lived `codex app-server`;
+  for the usage meters a short-lived `codex app-server` and `agy usage`;
 - with the Simulator panel open on Windows: the Android SDK's `emulator` and `adb` on this
   computer, `csc.exe` once to build `harns-dock`, and that helper while emulators are docked
   (it hooks herdr's window and mouse/keyboard release events only to place the device window
@@ -409,7 +411,7 @@ connection).
   `~/.android/avd` when more sessions need one;
 - reads Claude Code's login (`~/.claude/.credentials.json`, or the `Claude Code-credentials`
   keychain item on macOS) and sends its token only to Anthropic's usage endpoint,
-  `https://api.anthropic.com/api/oauth/usage`. That request and `codex app-server` are its only
+  `https://api.anthropic.com/api/oauth/usage`. That request, `codex app-server` and `agy usage` are its only
   network use beyond herdr's own machine connections;
 - reads the agents' own session logs, settings and model catalogs (for the chat, the context bars and the line
   under the reply box), and files and Markdown
@@ -447,7 +449,7 @@ and the other `harness-*` are `harns-*`), then removes the old copies (one anoth
   them, so a machine can't be left without. A reading is known only once a reply records its usage; keep it unknown
   rather than 0%. Claude Code's own percentage is of the window it compacts at, which can be smaller than the
   model's (an account setting it reports only to its status line); the bar is the model's window, from Claude
-  Code's model catalog, the same measure for every harness. The usage meters need only a machine where Claude Code and Codex are signed in. Claude's usage
+  Code's model catalog, the same measure for every harness. The usage meters need only a machine where Claude Code, Codex or agy is signed in. Claude's usage
   comes from Anthropic's OAuth usage endpoint with the `anthropic-beta: oauth-2025-04-20`
   header.
 - Other machines need Python 3. GPU rings read NVIDIA cards through `nvidia-smi`; other vendors
