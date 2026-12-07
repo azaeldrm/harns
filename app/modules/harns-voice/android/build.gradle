@@ -23,11 +23,9 @@ android {
     }
     externalNativeBuild {
       cmake {
-        // -PharnsVoiceArmArch=… builds ggml for other arm64 features (see src/main/cpp/CMakeLists.txt);
-        // -PharnsVoiceBench=false leaves out the voice benchmark's extra engines (src/main/cpp/bench-engines.cmake)
+        // -PharnsVoiceArmArch=… builds ggml for other arm64 features (see src/main/cpp/CMakeLists.txt)
         def arm = project.findProperty("harnsVoiceArmArch")
-        def bench = (project.findProperty("harnsVoiceBench") ?: "true").toString() != "false"
-        arguments "-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DHARNS_BENCH=${bench ? 'ON' : 'OFF'}",
+        arguments "-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
           *(arm ? ["-DHARNS_ARM_ARCH=${arm}"] : [])
       }
     }

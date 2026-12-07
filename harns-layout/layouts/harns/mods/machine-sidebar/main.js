@@ -1041,7 +1041,7 @@ export default class Agents extends View {
     if (!text) return;
     const address = props().agentMessage;
     closeOverlay(props().overlay);
-    hc(["send", address, text]).catch(() => notify({ title: "Couldn't send the message", level: "error" }));
+    hc(["send", "--", address, text]).catch(() => notify({ title: "Couldn't send the message", level: "error" }));
   }
 
   /** The message box: who it goes to, the input and a send button. Esc closes it, as any popup. */

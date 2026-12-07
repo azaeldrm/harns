@@ -53,14 +53,14 @@ export async function readPrompt(t) {
   return screen == null ? null : screen.trim().slice(-4000);
 }
 
-/** Types `text` into the agent and presses Enter, as the person. */
+/** Types `text` into the agent and presses Enter, as the person (after `--`: a message may start with "-"). */
 export function sendMessage(t, text, force) {
   const forced = force ? ["--force"] : [];
   if (t.remote) return exec("sh", ["-c", 'h=$(command -v hc || echo "$HOME/.local/bin/hc"); exec env -u HC_TERMINAL_ID -u HC_SCOPE "$h" send "$@"',
-    "hc-send", ...forced, t.address.slice(t.address.indexOf("/") + 1), text], { on: t.machine });
+    "hc-send", ...forced, "--", t.address.slice(t.address.indexOf("/") + 1), text], { on: t.machine });
   if (onWindows()) return exec("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
     `${appHome()}\\mods\\agent-chat\\send.ps1`, "-Address", t.address, "-Text64", base64Utf8(text), ...(force ? ["-Force"] : [])]);
-  return exec("env", ["-u", "HC_TERMINAL_ID", "-u", "HC_SCOPE", "hc", "send", ...forced, t.address, text]);
+  return exec("env", ["-u", "HC_TERMINAL_ID", "-u", "HC_SCOPE", "hc", "send", ...forced, "--", t.address, text]);
 }
 
 /** Presses the agent's stop key (Esc for an agent, Ctrl+C otherwise) and reports what happened. */

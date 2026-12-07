@@ -169,42 +169,11 @@ quantized files (Q8_0, Q6_K, Q5_K_M, Q4_K_M) also store them at reduced
 numeric precision. The weights were not retrained or fine-tuned.
 ```
 
-## Khronos headers (the voice benchmark's libraries only)
+## OpenCL headers (libharnsvoice_opencl.so, dictation on the GPU)
 
-Vulkan-Headers (`vulkan_core.h` and the rest: Apache-2.0; `vulkan.hpp`: Apache-2.0 OR MIT, used under Apache-2.0),
-Copyright 2015-2026 The Khronos Group Inc., and OpenCL-Headers, Copyright (c) 2008-2020 The Khronos Group Inc., are under
-the Apache License, Version 2.0, whose full text is under "LLVM libc++" below (without the LLVM Exceptions, which are
-LLVM's alone). The OpenCL ICD loader, Apache-2.0 too, is linked against at build time and not shipped.
-
-SPIRV-Headers (`spirv.hpp`):
-
-```
-Copyright (c) 2015-2024 The Khronos Group Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and/or associated documentation files (the
-"Materials"), to deal in the Materials without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Materials, and to
-permit persons to whom the Materials are furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be included
-in all copies or substantial portions of the Materials.
-
-MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS
-KHRONOS STANDARDS. THE UNMODIFIED, NORMATIVE VERSIONS OF KHRONOS
-SPECIFICATIONS AND HEADER INFORMATION ARE LOCATED AT
-   https://www.khronos.org/registry/
-
-THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
-```
+OpenCL-Headers, Copyright (c) 2008-2020 The Khronos Group Inc., are under the Apache License, Version 2.0, whose full
+text is under "LLVM libc++" below (without the LLVM Exceptions, which are LLVM's alone). The OpenCL ICD loader,
+Apache-2.0 too, is linked against at build time and not shipped.
 
 ## LLVM libc++ (Android NDK)
 

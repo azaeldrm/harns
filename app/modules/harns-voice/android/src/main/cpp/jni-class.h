@@ -1,7 +1,7 @@
 #pragma once
 
 // Each engine library (CMakeLists.txt's harns_engine) answers for its own Kotlin class: libharnsvoice.so for Whisper,
-// the benchmark's libharnsvoice_<variant>.so for Whisper<Variant> (Bench.kt), so several can be loaded at once.
+// libharnsvoice_opencl.so for WhisperOpencl (Whisper.kt), so both can be loaded at once.
 // JNI(load) names dev.azaeldrm.harns.voice.<HARNS_JNI_CLASS>.load.
 #ifndef HARNS_JNI_CLASS
 #define HARNS_JNI_CLASS Whisper

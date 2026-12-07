@@ -51,8 +51,13 @@ export function AgentScreen() {
   const settings = useSettings();
   const { term, program, key, view, readable } = useAgentSession(machine, address);
   const linkConn = useLink(machine);
-  const [mode, switchTo] = useViewMode(`${machine}/${address}`, readable, settings, views);
-  const [text, setText] = useState(() => drafts.get(`${machine}/${address}`) ?? "");
+  // where it is (what's selected, on screen and notified) vs. this session there, which its draft, view, attachments and
+  // queue belong to: hc reuses an address once its terminal ends, and none of that reaches the next program at it
+  const place = `${machine}/${address}`;
+  const [mode, switchTo] = useViewMode(key || place, readable, settings, views);
+  const [text, setText] = useState(() => (key && drafts.get(key)) || "");
+  const keepDraft = (v: string | null) => { if (key) drafts.set(key, v); };
+  useEffect(() => { if (key) setText((cur) => cur || drafts.get(key) || ""); }, [key]);
   const [error, setError] = useState<string | null>(null);
   // what the error line offers (a voice failure's fixes), while that error is the one shown
   const [fixes, setFixes] = useState<{ for: string; actions: { label: string; run: () => void }[] } | null>(null);
@@ -85,16 +90,15 @@ export function AgentScreen() {
   const rows = useMemo(() => keyRows(shown.rows.map((r: any) => ({ ...r }))), [shown.rows]);
   const data = useMemo(() => [...rows].reverse(), [rows]);
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
-  const sessionKey = `${machine}/${address}`;
   // this conversation is on screen while it's in front: its notifications go, and none are posted for it meanwhile
-  useFocusEffect(useCallback(() => { viewing.set(sessionKey); useUi.getState().select(sessionKey); return () => { if (viewing.get() === sessionKey) viewing.set(null); }; }, [sessionKey]));
-  const attachments = useAttachments((s) => s.bySession[sessionKey]) ?? NONE;
-  const pasted = useAttachments((s) => s.paste[sessionKey]);
+  useFocusEffect(useCallback(() => { viewing.set(place); useUi.getState().select(place); return () => { if (viewing.get() === place) viewing.set(null); }; }, [place]));
+  const attachments = useAttachments((s) => s.bySession[key]) ?? NONE;
+  const pasted = useAttachments((s) => s.paste[key]);
   useEffect(() => {
     if (!pasted) return;
-    setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; drafts.set(sessionKey, next); return next; });
-    useAttachments.getState().takePaste(sessionKey);
-  }, [pasted, sessionKey]);
+    setText((cur) => { const next = cur ? `${cur} ${pasted}` : pasted; if (key) drafts.set(key, next); return next; });
+    useAttachments.getState().takePaste(key);
+  }, [pasted, key]);
   // looking at a finished agent (chat or terminal, the app in front) is seeing it, as on the desktop: raise herdr.seen
   // to its turn so its check goes, here and there
   const seen = term ? seenLabels(term) : null;
@@ -140,7 +144,7 @@ export function AgentScreen() {
   const state = v.state;
   const conn = linkConn;
   const textNow = text;
-  const onText = (s: string) => { setText(s); drafts.set(`${machine}/${address}`, s || null); };
+  const onText = (s: string) => { setText(s); keepDraft(s || null); };
   const submit = async (said?: string) => {
     const text = said ?? textNow;
     if (composeAction(state, text, attachments.length) === "interrupt") { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
@@ -156,21 +160,21 @@ export function AgentScreen() {
     try {
       await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
       if (mark) update((p: any) => ({ ...p, state: "sent" }));
-      drafts.set(`${machine}/${address}`, textRef.current || null); // keep anything typed while it was sending
-      useAttachments.getState().sent(sessionKey, landed); // and anything attached meanwhile
+      keepDraft(textRef.current || null); // keep anything typed while it was sending
+      useAttachments.getState().sent(key, landed); // and anything attached meanwhile
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === "unconfirmed" && mark) {
         // most likely typed: it stays in the chat, marked, rather than back in the box to be sent twice
         update((p: any) => ({ ...p, state: "unconfirmed" }));
-        drafts.set(`${machine}/${address}`, textRef.current || null);
-        useAttachments.getState().sent(sessionKey, landed);
+        keepDraft(textRef.current || null);
+        useAttachments.getState().sent(key, landed);
         setError("No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again.");
         return;
       }
       if (mark) update(() => null);
       // never lose what was typed: what was sent comes back, ahead of anything typed since
-      setText((cur) => { const next = restoreAfterFailure(cur, sending); drafts.set(`${machine}/${address}`, next); return next; });
+      setText((cur) => { const next = restoreAfterFailure(cur, sending); keepDraft(next); return next; });
       setError(code === "blocked" ? "It's waiting on a question: answer it first."
         : code === "unconfirmed" ? "No answer yet over a slow connection: it may already have arrived. Check the chat before sending it again."
         : "Couldn't send. Your message is still here.");
@@ -182,9 +186,9 @@ export function AgentScreen() {
     const landed = attachments.filter((a) => a.path).map((a) => a.path!);
     if (!text.trim() && !landed.length) return;
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
-    queueMessage(sessionKey, { text, imagePaths: landed, program, sessionPath: view?.path });
-    setText(""); setError(null); drafts.set(sessionKey, null);
-    useAttachments.getState().clear(sessionKey);
+    queueMessage(key, { text, imagePaths: landed, program, sessionPath: view?.path });
+    setText(""); setError(null); keepDraft(null);
+    useAttachments.getState().clear(key);
   };
 
   return (
@@ -246,7 +250,7 @@ export function AgentScreen() {
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={sessionKey} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => void submit(said)} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(sessionKey, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => void submit(said)} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
         </View>
       )}
       {more && (

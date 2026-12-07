@@ -33,8 +33,6 @@ class HarnsVoiceModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   // waits for a recording to stop (Recorder.finish blocks) off the JS thread
   private val stopper = Executors.newSingleThreadExecutor { Thread(it, "harns stop") }
-  // BENCHMARK: the voice benchmark (BenchmarkFunctions.kt)
-  private val benchmark by lazy { Benchmark({ context }, ::model) { models -> main.post { sendEvent("onBenchmarkModels", mapOf("models" to models)) } } }
 
   private val context get() = appContext.reactContext ?: throw CodedException("noContext", "harns isn't running", null)
   private fun model() = store.verified(context)
@@ -42,12 +40,16 @@ class HarnsVoiceModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HarnsVoice")
 
-    Events("onLevel", "onDownload", "onBenchmarkModels")
+    Events("onLevel", "onDownload")
 
     OnCreate {
       // compiled GPU kernels survive app runs (the first load compiles them; later ones read them back)
       appContext.reactContext?.let { Engine.kernelCache = File(it.cacheDir, "opencl-kernels") }
       store.onChange = { state -> main.post { sendEvent("onDownload", describe(state)) } }
+      // model files dictation no longer reads (an earlier pin's, the voice benchmark's) go, off the JS thread
+      appContext.reactContext?.applicationContext?.noBackupFilesDir?.let { dir ->
+        stopper.execute { ModelPin.leftovers(dir.list()?.toList().orEmpty(), ModelPin.turbo).forEach { File(dir, it).delete() } }
+      }
     }
 
     OnDestroy { recorder?.cancel(); recorder = null; runCatching { Engine.cancel() } }
@@ -126,7 +128,7 @@ class HarnsVoiceModule : Module() {
     }
 
     /**
-     * A test and benchmark hook: transcribes a 16 kHz mono WAV file (16-bit PCM or 32-bit float) at [path] through
+     * A test hook: transcribes a 16 kHz mono WAV file (16-bit PCM or 32-bit float) at [path] through
      * the same engine, with the same hints. Resolves with the text and timings: ms to transcribe (after the model was
      * loaded), loadMs (the model's load, once per run of the app) and the audio's length.
      */
@@ -147,9 +149,6 @@ class HarnsVoiceModule : Module() {
         }
       }
     }
-
-    // BENCHMARK
-    benchmarkFunctions({ benchmark }, { context })
 
     Function("answerer") {
       val ctx = appContext.reactContext ?: return@Function null

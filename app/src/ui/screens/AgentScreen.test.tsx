@@ -20,7 +20,7 @@ describe("sending from the chat", () => {
   beforeEach(() => {
     useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
     useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
-    useAttachments.setState({ bySession: { "m1/t7": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
+    useAttachments.setState({ bySession: { "m1/t7@1": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
   });
 
   it("marks its conversation as on screen while open, so no notification is posted for it", async () => {
@@ -45,9 +45,9 @@ describe("sending from the chat", () => {
     await fireEvent.changeText(v.getByLabelText("Message"), "look at this");
     await fireEvent.press(v.getByLabelText("Send"));
     // attached during the slow send
-    await act(() => useAttachments.getState().add("m1/t7", { name: "b.png", path: "/up/b.png", uploading: false }));
+    await act(() => useAttachments.getState().add("m1/t7@1", { name: "b.png", path: "/up/b.png", uploading: false }));
     await act(async () => { mockFinish(); });
-    expect((useAttachments.getState().bySession["m1/t7"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
+    expect((useAttachments.getState().bySession["m1/t7@1"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
   });
 
 

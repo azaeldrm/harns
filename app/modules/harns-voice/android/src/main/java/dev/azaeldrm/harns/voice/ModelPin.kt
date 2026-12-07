@@ -5,8 +5,8 @@ import java.net.URL
 /**
  * The one speech model harns downloads, pinned by exact revision, size and SHA-256, and the checks ModelStore makes on
  * it: pure functions, so they're unit-tested without a phone (src/test). Whisper large-v3-turbo (OpenAI, MIT) as
- * transcribe.cpp's authors converted it to GGUF, Q8_0: on the S24 Ultra's CPU it transcribed the benchmark clip in
- * 15.9 s against Q5_K_M's 24.7–58.9 s (ggml's Arm fast paths serve Q8_0, not K-quants), word for word the same.
+ * transcribe.cpp's authors converted it to GGUF, Q8_0: on the S24 Ultra's CPU it transcribed an 11 s clip in 15.9 s
+ * against Q5_K_M's 24.7–58.9 s (ggml's Arm fast paths serve Q8_0, not K-quants), word for word the same.
  */
 internal class ModelPin(val name: String, val size: Long, val sha256: String, val url: String) {
   /** The installed file's name, after its SHA-256, so a new pin never reads an old file. */
@@ -27,17 +27,14 @@ internal class ModelPin(val name: String, val size: Long, val sha256: String, va
   companion object {
     val turbo get() = q8
 
-    /** BENCHMARK: the first model dictation used, kept to compare against (a phone that has it doesn't download it again). */
-    val q5 = ModelPin("whisper-large-v3-turbo-q5_k_m", 619_628_096L,
-      "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2",
-      "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q5_K_M.gguf")
-
     // Q8_0, the one ggml's Arm repack and i8mm kernels speed up on the CPU; there is no public Q4_0 of this model.
     val q8 = ModelPin("whisper-large-v3-turbo-q8_0", 886_381_728L,
       "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
       "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q8_0.gguf")
-    /** The benchmark's extra models by the id the benchmark screen uses. */
-    val bench = mapOf("q5_k_m" to q5)
+    /** Model files in the models folder that aren't [current]'s (an earlier pin's, or the voice benchmark's Q5_K_M, which
+     * took 620 MB): deleted, so nothing is kept that dictation won't read. */
+    fun leftovers(names: List<String>, current: ModelPin) =
+      names.filter { it.startsWith("whisper-") && (it.endsWith(".gguf") || it.endsWith(".part")) && it != current.fileName && it != current.partName }
 
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 

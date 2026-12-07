@@ -118,8 +118,6 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
           <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>Runs on the phone: what you say never leaves it. Downloads on Wi-Fi unless you choose mobile data.</Text>
         </View>
       ) : null}
-      {/* BENCHMARK: the voice benchmark (VoiceBenchmarkScreen, route /voice-benchmark) is kept in the code but has no way in
-          from here any more; it goes with the benchmark engines later (backlog Story 2b). */}
     </>
   );
 }
