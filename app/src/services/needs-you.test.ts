@@ -32,6 +32,12 @@ describe("needs-you notifications", () => {
     expect(n.yes).toBe("Yes");
     expect(n.body.split("\n")).toEqual(["Run this command? · hc", "Reason: `deploy.sh` changes what the staging server runs, which cannot be automatically undone.", "Requesting permission for:", "./deploy.sh staging --now"]);
   });
+  it("a command too long to read in the notification gets No and Open, not Yes", () => {
+    const long = { question: ["Requesting permission for:", `./deploy.sh ${"--flag ".repeat(40)}`, "Run this command?"], options: [{ n: 1, label: "Yes, run command" }, { n: 2, label: "No, cancel" }] };
+    const n = needsYouNotice("m1", "hc", { ...term, status: { state: "blocked", app: "antigravity" } }, long);
+    expect([n.yes, n.no]).toEqual([null, "No"]);
+    expect(n.expect).toBeTruthy();
+  });
   it("Claude Code's command is in the body too", () => {
     expect(needsYouNotice("m1", "hc", term, prompt).body.split("\n").slice(1)).toContain("touch perm-test.txt");
   });
