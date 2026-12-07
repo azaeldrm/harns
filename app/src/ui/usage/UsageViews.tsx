@@ -109,14 +109,12 @@ export function UsageSheet() {
   );
 }
 
-/** Under the tree: today's tokens, the 14 days as small columns (today in the accent), and both quotas at a glance;
- * a long press (with a haptic tick) opens the full reading as a sheet. */
+/** Under the tree: today's tokens and the 14 days as small columns (today in the accent), kept uncluttered: the limits
+ * are in the sheet, which a long press (with a haptic tick) opens. */
 export function UsageStrip() {
   const t = useTheme();
   const { days, today } = useDays();
-  const quota = useUsage((s) => s.quota);
   const top = Math.max(1, ...days.map((d: any) => d.fresh));
-  const fiveHourLeft = (x?: Quota) => (x && !x.error ? percentLeft(x.fiveHour) : null);
   return (
     <Pressable onLongPress={openUsage} delayLongPress={350} accessibilityRole="button" accessibilityLabel="Usage strip" accessibilityHint="Long press for usage details"
       style={[styles.strip, { borderTopColor: t.c.lineSoft }]}>
@@ -128,19 +126,6 @@ export function UsageStrip() {
         {days.map((d: any, i: number) => (
           <View key={d.key} style={{ flex: 1, minHeight: 2, height: `${(d.fresh / top) * 100}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: i === days.length - 1 ? t.c.accent : t.c.border }} />
         ))}
-      </View>
-      <View style={{ gap: 6 }}>
-        {(["Claude", "Codex"] as const).map((k) => {
-          const left = fiveHourLeft(quota[k]);
-          return (
-            <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLabel={`${k} ${left == null ? "quota unknown" : `${left}% left`}`}>
-              <ProgramLogo program={k === "Claude" ? "claude-code" : "codex"} size={14} />
-              <View style={{ width: 44, height: 4, borderRadius: 2, backgroundColor: t.c.tree, overflow: "hidden" }}>
-                <View style={{ width: `${left ?? 0}%`, height: "100%", backgroundColor: rangeColor(t.c, 1 - (left ?? 100) / 100) }} />
-              </View>
-            </View>
-          );
-        })}
       </View>
     </Pressable>
   );
