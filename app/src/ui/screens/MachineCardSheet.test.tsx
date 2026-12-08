@@ -3,7 +3,7 @@ import { useMachines } from "@/stores";
 import { MachineCardSheet } from "./MachineCardSheet";
 
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ machine: "m1" }), router: { replace: jest.fn() } }));
-const mockConn = { call: jest.fn(async (method: string) => (method === "terminal.run" ? { address: "t42" } : {})) };
+const mockConn = { call: jest.fn(async () => ({})) };
 jest.mock("@/services/links", () => ({ links: { service: () => ({ conn: mockConn }) } }));
 jest.mock("@/services/machine-stats", () => ({
   readStats: jest.fn(async () => ({ cpu: 1, memory: 89, gpus: [{ id: "0", load: 0 }, { id: "1", load: 3 }], disks: [{ mount: "/", used: 5e11, size: 2e12 }], system: "Pop!_OS 24.04 LTS" })),
@@ -32,10 +32,10 @@ describe("machine card", () => {
     expect(v.getAllByText("RTX 3090").length).toBe(2); // the rings are named for their GPUs
     expect(v.getAllByText("NVIDIA GeForce RTX 3090").length).toBe(2);
   });
-  it("New terminal opens a shell there and goes to it", async () => {
+  it("offers New agent here without New terminal (now in the machine + menu)", async () => {
     const v = await render(<MachineCardSheet />);
-    await act(async () => fireEvent.press(v.getByLabelText("New terminal")));
-    expect(mockConn.call).toHaveBeenCalledWith("terminal.run", expect.objectContaining({ line: expect.stringContaining("-l"), no_parent: true }));
-    expect(router.replace).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t42" } });
+    expect(v.queryByLabelText("New terminal")).toBeNull();
+    await act(async () => fireEvent.press(v.getByLabelText("New agent here")));
+    expect(router.replace).toHaveBeenCalledWith({ pathname: "/new", params: { machine: "m1" } });
   });
 });

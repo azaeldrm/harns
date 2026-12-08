@@ -3,12 +3,17 @@ import { StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { topStatus } from "@harns/core/model/agents.js";
+import { links } from "@/services/links";
 import { useUi } from "@/stores";
+import { MACHINE_PLUS_ITEMS } from "./machine-plus";
 import { MachineSection } from "./MachineTree";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Medium: "medium" } }));
 jest.mock("./context", () => ({ useContextUse: () => null }));
+const mockConn = { call: jest.fn(async () => ({ address: "t42" })) };
+jest.mock("@/services/links", () => ({ links: { service: jest.fn() } }));
+const service = links.service as jest.Mock;
 
 const machine = { id: "m1", name: "homelab-compute" } as any;
 const terminals = { seq: 1, terminals: {
@@ -59,5 +64,68 @@ describe("sub-agent lines", () => {
       while (hang && StyleSheet.flatten(hang.props.style)?.paddingLeft !== 46) hang = hang.parent;
       expect(StyleSheet.flatten(hang.props.style).paddingBottom).toBe(0);
     }
+  });
+});
+
+describe("machine + menu", () => {
+  beforeEach(() => {
+    (router.push as jest.Mock).mockClear();
+    mockConn.call.mockReset();
+    mockConn.call.mockResolvedValue({ address: "t42" });
+    service.mockReset();
+    service.mockReturnValue({ conn: mockConn });
+  });
+
+  it("tapping + opens a menu with Terminal and Chat, and tapping outside closes it", async () => {
+    const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
+    await fireEvent.press(v.getByLabelText("New on homelab-compute"));
+    expect(router.push).not.toHaveBeenCalled();
+    for (const item of MACHINE_PLUS_ITEMS) expect(v.getByLabelText(item.label)).toBeTruthy();
+    await fireEvent.press(v.getByLabelText("Close"));
+    expect(v.queryByLabelText("Start on homelab-compute")).toBeNull();
+  });
+
+  it("Chat closes the menu and opens New agent on that machine", async () => {
+    const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
+    await fireEvent.press(v.getByLabelText("New on homelab-compute"));
+    await fireEvent.press(v.getByLabelText("Chat"));
+    expect(v.queryByLabelText("Start on homelab-compute")).toBeNull();
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/new", params: { machine: "m1" } });
+  });
+
+  it("Terminal starts a shell once, shows busy while starting, then opens it", async () => {
+    let resolveRun!: (v: { address: string }) => void;
+    mockConn.call.mockImplementation(() => new Promise((r) => { resolveRun = r; }));
+    const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
+    await fireEvent.press(v.getByLabelText("New on homelab-compute"));
+    await fireEvent.press(v.getByLabelText("Terminal"));
+    expect(v.getByText("Starting…")).toBeTruthy();
+    expect(v.getByLabelText("Terminal").props.accessibilityState).toEqual({ disabled: true, busy: true });
+    // a second tap while starting does not start another terminal
+    await fireEvent.press(v.getByLabelText("Terminal"));
+    expect(mockConn.call).toHaveBeenCalledTimes(1);
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.run", expect.objectContaining({ line: expect.stringContaining("-l"), no_parent: true }));
+
+    await act(async () => { resolveRun({ address: "t42" }); });
+    expect(v.queryByLabelText("Start on homelab-compute")).toBeNull();
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t42" } });
+    expect(v.getByLabelText("New on homelab-compute").props.accessibilityState).toEqual({ expanded: false, disabled: false, busy: false });
+  });
+
+  it("clears busy if starting a terminal fails so the user can retry", async () => {
+    mockConn.call.mockRejectedValueOnce(new Error("timeout"));
+    const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={terminals as any} />);
+    await fireEvent.press(v.getByLabelText("New on homelab-compute"));
+    await act(async () => { await fireEvent.press(v.getByLabelText("Terminal")); });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(v.getByLabelText("Terminal").props.accessibilityState).toEqual({ disabled: false, busy: false });
+  });
+
+  it.each(["offline", "incompatible", "connecting"] as const)("disables + when the machine is %s", async (state) => {
+    const v = await render(<MachineSection machine={machine} state={{ state }} terminals={terminals as any} />);
+    const btn = v.getByLabelText("New on homelab-compute");
+    expect(btn.props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(btn);
+    expect(v.queryByLabelText("Start on homelab-compute")).toBeNull();
   });
 });
