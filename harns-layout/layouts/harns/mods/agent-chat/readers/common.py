@@ -278,9 +278,10 @@ def last_texts(path, text_of, count=3):
     return texts
 
 def any_shown(texts, screen):
-    """Whether one of these messages shows on the screen (words_of it): its first or last six words."""
+    """Whether one of these messages shows on the screen (words_of it): its first or last six words, hc's wrapper left
+    out (every message one terminal sends starts with the same one)."""
     for text in texts:
-        w = words_of(text).split()
+        w = words_of(split_hc(text)[1]).split()
         if len(w) < 3: continue
         for part in (w[:6], w[-6:]):
             if " ".join(part) in screen: return True
@@ -309,6 +310,17 @@ def pick_session(candidates, texts_of, confirm=False):
         return None
     screen = words_of(A.screen)
     return next((c for c in candidates if any_shown(texts_of(c), screen)), None)
+
+def follow_known(paths, texts_of):
+    """The known session (A.known, among `paths`, newest first) while it's the newest. With a newer one (often another
+    terminal's or program's), it's kept and read while the screen is asked for, then the newer one this screen shows,
+    if any: a /new, /clear or /resume in this terminal."""
+    newer = paths[:paths.index(A.known)]
+    if not newer: return A.known
+    if not A.screen:
+        state["need"] = "screen"
+        return A.known
+    return pick_session(newer, texts_of, True) or A.known
 
 def log_texts(text_of):
     """texts_of for pick_session over log files: their last messages, `text_of(line)` giving a line's text."""

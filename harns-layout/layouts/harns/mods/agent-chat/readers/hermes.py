@@ -89,13 +89,12 @@ def hermes_output(content):
 def hermes_texts(con, sid, count=3):
     """A session's last few message texts from the person or Hermes, newest first."""
     rows = con.execute("select content from messages where session_id = ? and role in ('user', 'assistant') and content != '' order by id desc limit 20", (sid,)).fetchall()
-    return [split_hc(str(c))[1] for (c,) in rows if c and str(c).strip()][:count]
+    return [str(c) for (c,) in rows if c and str(c).strip()][:count]
 
 def find_hermes():
     """This terminal's session: one written since it started (any home) from a terminal (HERMES_TERMINAL_SOURCES: CLI,
-    TUI; the gateway's, telegram and the like, are other conversations); a known one kept while newest or beside peers
-    (alone, a newer session is this Hermes's /new; with other Hermes terminals here it's likelier theirs, so the known
-    one is kept); else the one the screen shows."""
+    TUI; the gateway's, telegram and the like, are other conversations); a known one followed (follow_known); else the
+    one the screen shows."""
     since = A.created / 1000 - 10 if A.created else 0
     marks = ",".join("?" * len(HERMES_TERMINAL_SOURCES))
     found = []
@@ -111,10 +110,10 @@ def find_hermes():
         return None
     found.sort(key=lambda r: r[0], reverse=True)
     paths = [db + "#" + sid for _, db, sid, _ in found]
-    if A.known and (A.known == paths[0] or (A.peers and A.known in paths)): return A.known
     cons = {db + "#" + sid: con for _, db, sid, con in found}
-    path = pick_session(list(cons), lambda p: hermes_texts(cons[p], p.split("#", 1)[1]))
-    return path
+    texts = lambda p: hermes_texts(cons[p], p.split("#", 1)[1])
+    if A.known in paths: return follow_known(paths, texts)
+    return pick_session(list(cons), texts)
 
 def hermes_runs_with(con, sid):
     """The session's model (Hermes keeps token totals only, so no context share)."""
