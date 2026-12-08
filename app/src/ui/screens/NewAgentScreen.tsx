@@ -17,6 +17,7 @@ import { Orb } from "@/ui/motion/Orb";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
 import { base64ToText as decode } from "@/services/base64";
+import { background } from "@/services/background";
 
 
 /** New agent (desktop Home): what it should do, then where (machine, folder) and with what; it starts there. */
@@ -42,8 +43,8 @@ export function NewAgentScreen() {
   useEffect(() => {
     let live = true; // another machine may be chosen before this one answers
     setInstalled(null);
-    void probeConn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 })
-      .then((r: any) => installedPrograms(decode(r?.stdout))).catch(() => new Set<Startable>()).then((found) => { if (live) setInstalled(found); });
+    background(probeConn?.call("machine.exec", { argv: ["sh", "-c", loginShell(PROGRAMS_PROBE)], timeout: 10 })
+      .then((r: any) => installedPrograms(decode(r?.stdout))).catch(() => new Set<Startable>()).then((found) => { if (live) setInstalled(found); }));
     return () => { live = false; };
   }, [machine, probeConn]);
 
@@ -90,7 +91,7 @@ export function NewAgentScreen() {
         {asksFolder && <Chip icon="folder" label={folder ? folderName(folder) || folder : "Folder"} a11y="Choose folder" onPress={() => setPicker("folder")} shrink />}
         <Chip label={programName(program)} a11y="Choose agent" onPress={() => setPicker("agent")} />
       </View>
-      <Composer text={text} onChangeText={setText} onSend={() => void start()} ready={ready} busy={busy} sendLabel="Start" inputLabel="Task" placeholder="Describe the task…" />
+      <Composer text={text} onChangeText={setText} onSend={() => background(start())} ready={ready} busy={busy} sendLabel="Start" inputLabel="Task" placeholder="Describe the task…" />
       <Sheet open={picker === "machine"} onClose={() => setPicker(null)} label="Machines">
         <Text style={[styles.sheetH, { color: t.c.idle }]}>Start on</Text>
         {machines.map((x) => row(x.id, x.name, () => { if (x.id !== machine) setFolder(null); setMachine(x.id); setPicker(asksFolder ? "folder" : null); }, { icon: "server", disabled: states[x.id]?.state !== "connected", right: states[x.id]?.state === "connected" ? "" : "Offline", on: x.id === machine }))}

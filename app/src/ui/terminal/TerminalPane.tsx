@@ -8,6 +8,7 @@ import { useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 import { base64ToText } from "@/services/base64";
+import { background } from "@/services/background";
 
 /** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
@@ -30,16 +31,16 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   useEffect(() => {
     if (!conn) return; // attach once the link is up (and again after it comes back)
     attachedAt.current = restartsNow.current;
-    const s = new AttachSession(() => conn, address, { feed: (b64) => void view.current?.feed(b64) }, undefined, size.current);
+    const s = new AttachSession(() => conn, address, { feed: (b64) => background(view.current?.feed(b64)) }, undefined, size.current);
     session.current = s;
-    void s.open();
-    return () => { void s.close(); session.current = null; };
+    background(s.open());
+    return () => { background(s.close()); session.current = null; };
   }, [machine, address, conn]);
 
   useEffect(() => {
     if (restarts === attachedAt.current) return;
     attachedAt.current = restarts;
-    void session.current?.restarted();
+    background(session.current?.restarted());
   }, [restarts]);
 
   const release = () => setMods({ ctrl: false, alt: false });
