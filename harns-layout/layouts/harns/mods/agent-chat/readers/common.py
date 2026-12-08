@@ -1,4 +1,4 @@
-import argparse, glob, json, os, re, sqlite3, sys
+import argparse, glob, json, os, re, sqlite3, sys, zlib
 from datetime import datetime
 from urllib.parse import quote
 
@@ -134,9 +134,19 @@ def read_tail(path):
     lines = data[:end + 1].decode("utf-8", "replace").split("\n")
     return lines[1:] if state["clipped"] else lines
 
+def row_marks(rows, a, b):
+    """For read_rows: the fingerprints (count, checksum) of `rows`, (position, row) in order, up to positions a and b."""
+    n, crc, marks = 0, 0, {}
+    for at, row in rows:
+        for upto in (a, b):
+            if upto not in marks and at > upto: marks[upto] = "%d.%08x" % (n, crc)
+        n += 1
+        crc = zlib.crc32(repr(row).encode("utf-8", "replace"), crc)
+    return [marks.get(upto, "%d.%08x" % (n, crc)) for upto in (a, b)]
+
 def read_rows(path, newest, marks):
-    """read_tail for database rows (Hermes): the row id to read after (0: start over). --offset is the last row given;
-    HINT its fingerprint, so rows changed in place start over too. marks(a, b): the fingerprints up to rows a and b."""
+    """read_tail for database rows (Hermes, OpenCode): the row to read after (0: start over). --offset is the last row
+    given; HINT its fingerprint, so rows changed in place start over too. marks(a, b): the fingerprints up to rows a, b."""
     was, now = marks(A.offset, newest)
     state["fresh"] = A.offset <= 0 or A.offset > newest or path != A.known or was != A.hint
     state["next"], state["hint"] = newest, now
