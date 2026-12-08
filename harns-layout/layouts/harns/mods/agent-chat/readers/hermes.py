@@ -49,15 +49,6 @@ def hermes_in_container():
 ROOT_VARS["hermes"] = hermes_homes
 WHERE["hermes"] = lambda: ["container"] if hermes_in_container() else []
 
-def hermes_open(db):
-    """The database opened read-only, or None when it can't be."""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(db, safe="/:\\"), uri=True, timeout=2)
-        con.execute("select 1 from sessions limit 1")
-        return con
-    except sqlite3.Error:
-        return None
-
 def hermes_call(name, args):
     """A Hermes tool call as a chat step: its terminal, files, search, web, browser and helper agents."""
     a = loads(args) if isinstance(args, str) else args
@@ -100,7 +91,7 @@ def find_hermes():
     found = []
     for home in hermes_homes():
         db = os.path.join(home, "state.db")
-        con = hermes_open(db)
+        con = open_ro(db, "sessions")
         if con is None: continue
         rows = con.execute("select coalesce(last_activity_at, started_at), id from sessions where parent_session_id is null and source in (%s)"
                            " and coalesce(last_activity_at, started_at) >= ?" % marks, (*HERMES_TERMINAL_SOURCES, since)).fetchall()
@@ -138,7 +129,7 @@ def parse_hermes(path):
     """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot: a row
     Hermes adds meanwhile waits for the next read rather than being given twice."""
     db, sid = path.split("#", 1)
-    con = hermes_open(db)
+    con = open_ro(db, "sessions")
     if con is None: return
     hermes_runs_with(con, sid)
     con.execute("begin")

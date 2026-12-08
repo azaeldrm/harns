@@ -3,15 +3,6 @@ def opencode_db():
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
     return os.path.join(base, "opencode", "opencode.db")
 
-def opencode_open(db):
-    """The database opened read-only, or None when it can't be."""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(db, safe="/:\\"), uri=True, timeout=2)
-        con.execute("select 1 from session_v2 limit 1")
-        return con
-    except sqlite3.Error:
-        return None
-
 def opencode_call(name, inp):
     inp = inp if isinstance(inp, dict) else {}
     path = inp.get("path") or inp.get("filePath") or inp.get("file_path")
@@ -30,7 +21,7 @@ def find_opencode():
     a known one followed (follow_known), or kept while it's there."""
     db = opencode_db()
     if not os.path.exists(db): return None
-    con = opencode_open(db)
+    con = open_ro(db, "session_v2")
     if con is None:
         state["waiting"] = "This OpenCode keeps sessions in a format the chat doesn't read yet."
         return None
@@ -75,7 +66,7 @@ def opencode_runs_with(con, sid):
 
 def parse_opencode(path):
     db, sid = path.split("#", 1)
-    con = opencode_open(db)
+    con = open_ro(db, "session_v2")
     if con is None: return
     state["next"] = 0
     opencode_runs_with(con, sid)
