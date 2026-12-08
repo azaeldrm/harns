@@ -9,6 +9,7 @@ import { execKept } from "@/services/remote-script";
 import { HARNESSES } from "@/services/send";
 import { useMachines, useTerminals } from "@/stores";
 import type { Logged } from "@/stores/terminals";
+import { base64ToText as decode, textToBase64 as encode } from "@/services/base64";
 import { background } from "@/services/background";
 
 /**
@@ -28,8 +29,6 @@ const useContextStore = create<ContextStore>((set) => ({
 /** The reader run over a list of sessions (core's batchProgram), as a program kept on the machine. */
 const BATCH_PROGRAM = batchProgram(compressedReader(READER_ZLIB_B64));
 
-const decode = (b64: string) => { try { return decodeURIComponent(escape(atob(b64))); } catch { return ""; } };
-const encode = (text: string) => btoa(unescape(encodeURIComponent(text)));
 
 /** The longest single argument Linux takes (128 KB), less a margin. */
 const ARGUMENT_ROOM = 120_000;

@@ -40,6 +40,14 @@ export default defineConfig([
   { files: ["harns-layout/src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"], localStorage: "readonly", window: "readonly" } } },
   { files: ["app/src/**/*.{ts,tsx}", "core/**/*.js"], ignores: ["**/*.test.*"], rules: { "no-restricted-syntax": ["error", ...hcRules, ...devRules] } },
   { files: ["harns-layout/src/**/*.js"], rules: { "no-restricted-syntax": ["error", ...herdrRules] } },
+  {
+    files: ["app/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.*", "app/src/services/base64.ts"],
+    rules: {
+      "no-restricted-globals": ["error", ...["atob", "btoa"].map((name) => ({ name, message: "Use app/src/services/base64.ts: one Base64 for hc's bytes and UTF-8 text." })),
+        ...["escape", "unescape"].map((name) => ({ name, message: "Use app/src/services/base64.ts: escape/unescape throw on a character split across two chunks." }))],
+    },
+  },
   { files: ["harns-layout/demo/**/*.js"], languageOptions: { globals: globals.browser } },
 
   {

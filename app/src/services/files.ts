@@ -1,8 +1,8 @@
 /** Files and changes on an agent's machine (SPEC §5.7, §6.1): read with file.read, git through machine.exec. */
 import { fileLink } from "@harns/core/model/chat/links.js";
+import { base64ToText as decode } from "@/services/base64";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
-const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
 /**
  * A path a reply names, made absolute against the session's folder (`web/main.js` → `/srv/code/trailhead/web/main.js`),

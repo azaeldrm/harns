@@ -45,3 +45,9 @@ test("a component isn't written inside another", async () => {
   assert.deepEqual(await rules(screen, code("export function Card() {\n  return <Note />;\n  function Note() { return <Text>hi</Text>; }\n}")), ["react/no-unstable-nested-components"]);
   assert.deepEqual(await rules(screen, code("function Note() { return <Text>hi</Text>; }\nexport function Card() { return <Note />; }")), []);
 });
+
+test("Base64 goes through app/src/services/base64.ts", async () => {
+  for (const code of ['export const d = (b: string) => atob(b);\n', 'export const t = (s: string) => decodeURIComponent(escape(s));\n'])
+    assert.deepEqual(await rules(service, code), ["no-restricted-globals"], code);
+  assert.deepEqual(await rules("app/src/services/base64.ts", 'export const d = (b: string) => atob(b);\n'), []);
+});
