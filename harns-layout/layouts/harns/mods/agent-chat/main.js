@@ -32,6 +32,8 @@ import { homeStart } from "./home-plan.js";
 import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
 import { OrbPool, orbsOn, workState } from "./orbs.js";
+import { SPRITES } from "./sprites.js";
+import { pulsed } from "./working.js";
 import { LiveOrb } from "./live-orb.js";
 
 function inputHighlight(cx) {
@@ -235,7 +237,8 @@ export default class HerdrChat extends View {
     this.home.init(cx, { form: "full", icons: "mods/agent-chat/icons", onStart: () => showWork(run, layout) });
     if (props()?.backdrop) this.backdrop = cx.new(BackdropView, { dim: BACKDROP_DIM, sceneKey: BACKDROP_SCENE });
     this.homeStamp = shared(HOME_SHOWN);
-    this.homeOrb = cx.new(LiveOrb, { state: "shaping", size: 64 });
+    this.orbs = new OrbPool(cx, "agent-chat", 0);
+    this.homeOrb = SPRITES ? null : cx.new(LiveOrb, { state: "shaping", size: 64 });
     this.homeTab = shownTab();
   }
 
@@ -243,7 +246,8 @@ export default class HerdrChat extends View {
    * Home's screen: the box and its choices centred over the backdrop. Asked for again (HOME_SHOWN), it starts over where
    * it was asked to (HOME_WHERE: a machine's or an agent's menu, its folder chosen), else on the active space's
    * machine; when another tab is shown meanwhile (a key, a toast, a session it started), it gives the work area back.
-   * In Monochrome a large orb shapes itself above the heading, drawn live (live-orb.js).
+   * In Monochrome a large orb shapes itself above the heading: a clip where herdr has `sprite()`, else drawn live
+   * (live-orb.js).
    */
   homeScreen(cx) {
     const t = theme();
@@ -260,7 +264,7 @@ export default class HerdrChat extends View {
       .bg(t.background).text_color(t.foreground)
       .when(backdrop, el => el.child(this.backdrop))
       .child(v_flex().size_full().items_center().justify_center().px(32).pb(32)
-        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(this.homeOrb)))
+        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(this.homeOrb ?? this.orbs.orb("shaping", 64))))
         .child(div().w_full().max_w(760).child(this.home.render())))
       .when(Boolean(this.backdrop), el => el.child(this.backdropButton(t)));
   }
@@ -303,9 +307,9 @@ export default class HerdrChat extends View {
    * centred where the model's 12 px icon is, 10 px in, and the text 5 px after it, where the model's name starts): what
    * the agent is doing, a machine that isn't answering, or reading new messages. In Monochrome the spark is the
    * agent's orb, the one it wears in the sidebar (orbs.js), in a 20 px slot centred where the spark is, with more room
-   * before the text.
+   * before the text. The text pulses (working.js) over `background`, null when the backdrop moves behind it.
    */
-  status(t, active) {
+  status(t, active, background) {
     const card = this.card.render(t, active);
     if (card) return card;
     const cue = this.reader.readCue();
@@ -323,13 +327,12 @@ export default class HerdrChat extends View {
     if (active?.status === "working") return h_flex().w_full().max_w(COLUMN).h(24).pl(orb ? 6 : 10).gap(orb ? 9 : 5).items_center()
       .child(orb ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(orb)
         : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).frames(SPARK, 120).child(SPARK[0]))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
-        .loop("opacity", { from: 0.55, to: 1, period: 1600 })
-        .child((active.activity ? `${active.activity}…`.replace(/……$/, "…") : "Working…") + (cue === "checking" ? " · checking for new messages" : "")));
+      .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
+        .child((active.activity ? `${active.activity}…`.replace(/……$/, "…") : "Working…") + (cue === "checking" ? " · checking for new messages" : "")), background));
     if (cue === "checking") return h_flex().w_full().max_w(COLUMN).h(24).pl(10).gap(5).items_center()
       .child(div().size(6).mx(3).rounded(3).flex_none().bg(t.accent).loop("opacity", { from: 0.25, to: 1, period: 900 }))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
-        .loop("opacity", { from: 0.55, to: 1, period: 1600 }).child("Checking for new messages…"));
+      .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
+        .child("Checking for new messages…"), background));
     return null;
   }
 
@@ -644,7 +647,7 @@ export default class HerdrChat extends View {
       },
       canJump: !this.card.showing && active?.status !== "blocked",
     });
-    const status = this.status(t, active);
+    const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
     this.meta(active, cx);
     const font = chatFont(shared(CHAT_FONT_KEY));
     return v_flex().id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)

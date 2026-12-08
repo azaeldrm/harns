@@ -129,7 +129,8 @@ def share_icons(name, dest):
 
 
 def share_orbs(name, dest):
-    """Copies into the mod's orbs/ the clips of src/shared/orbs it shows, with the engine's licence: each state named in
+    """Copies into the mod's orbs/ the clips of src/shared/orbs it shows, each as the animated WebP and the row sheets it
+    has, with the engine's licence: each state named in
     quotes on a line of its own code showing an orb (`this.orbs.orb("connecting")`), and every working state
     when such a line picks one with `workState`."""
     own = [js for js in (SRC / name).rglob('*.js')] + [js for source, _ in MOD_CORE.get(name, [])
@@ -140,16 +141,19 @@ def share_orbs(name, dest):
     working = re.search(r'WORK_STATES\s*=\s*\[([^\]]*)\]', shared_file('orb-states.js').read_text(encoding='utf-8'))
     states = set(re.findall(r'"([a-z]+)"', working.group(1))) if 'workState(' in code else set()
     clips = [clip for clip in sorted((SHARED / 'orbs').iterdir())
-             if clip.is_dir() and (clip.name.rsplit('-', 1)[0] in states or f'"{clip.name.rsplit("-", 1)[0]}"' in code)]
+             if '-' in clip.name and (clip.name.rsplit('-', 1)[0] in states or f'"{clip.name.rsplit("-", 1)[0]}"' in code)]
     (dest / 'orbs').mkdir(exist_ok=True)
     for clip in clips:
-        shutil.copytree(clip, dest / 'orbs' / clip.name, dirs_exist_ok=True)
+        if clip.is_dir():
+            shutil.copytree(clip, dest / 'orbs' / clip.name, dirs_exist_ok=True)
+        else:
+            shutil.copy2(clip, dest / 'orbs' / clip.name)
     shutil.copy2(SHARED / 'orbs' / 'LICENSE', dest / 'orbs' / 'LICENSE')
 
 
 def build_mod(name, dest):
     """One mod as it ships: its src/ folder, the shared code it imports, and what it takes from src/shared besides:
-    the orb clips when it shows orbs."""
+    the orb clips when it shows orbs, and the spinner and pulse when it shows work."""
     shutil.copytree(SRC / name, dest, ignore=SKIP)
     for source, inside in MOD_CORE.get(name, []):
         if (CORE / source).is_dir():
@@ -160,6 +164,8 @@ def build_mod(name, dest):
     share_icons(name, dest)
     if (dest / 'orbs.js').is_file():
         share_orbs(name, dest)
+    if (dest / 'working.js').is_file():
+        shutil.copytree(SHARED / 'working', dest / 'working')
     if name == 'machine-sidebar':
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):

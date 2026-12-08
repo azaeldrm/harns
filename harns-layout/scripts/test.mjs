@@ -9,7 +9,7 @@ const python = [['python3'], ['python'], ['py', '-3']].find(([exe, ...args]) =>
 const node = ['usage', 'token-usage', 'turns', 'probes', 'markdown', 'simulator', 'os-icons', 'assets',
   'sweep', 'backdrop', 'diagrams', 'copy', 'caret', 'retracted', 'runs-with', 'codex-daemon', 'previews', 'skills', 'sessions',
   'read-cue', 'fold', 'measure', 'drafts', 'focus', 'prompts', 'harnesses', 'structure', 'views', 'links', 'lookups', 'queue', 'kept',
-  'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'agent-menu', 'toast-tone', 'past-sessions',
+  'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'working', 'agent-menu', 'toast-tone', 'past-sessions',
   'python-on-machines'];
 const scripts = ['steering', 'codex-logs', 'opencode', 'hermes', 'antigravity', 'session-pick', 'images', 'reader_names', 'process-tree',
   'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions', 'runs-before-start'];
