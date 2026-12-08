@@ -39,3 +39,11 @@ export function sessionTitle(pane) {
 export function nameOfSession(pane, { logged, name } = {}) {
   return sessionTitle(pane) || clean(logged) || clean(name);
 }
+
+/**
+ * What to call a sub-agent's session, on the phone and the desktop alike: what its terminal title says, else the name
+ * whoever started it gave its terminal, else the title its harness keeps with the conversation.
+ */
+export function nameOfSub(pane, { logged, name } = {}) {
+  return sessionTitle(pane) || clean(name) || clean(logged);
+}
