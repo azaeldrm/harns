@@ -111,50 +111,54 @@ export function MachineCardSheet() {
       </Pressable>
     </ScrollView>
   );
+}
 
-  function Ring({ label, value }: { label: string; value: number | null }) {
-    const r = 24, c = 2 * Math.PI * r, share = Math.max(0, Math.min(1, (value ?? 0) / 100));
-    return (
-      <View style={styles.ring} accessibilityLabel={`${label} ${value == null ? "unknown" : Math.round(value) + "%"}`}>
-        <Svg width={54} height={54} viewBox="0 0 60 60" style={{ transform: [{ rotate: "-90deg" }] }}>
-          <Circle cx={30} cy={30} r={r} stroke={t.c.border} strokeWidth={5} fill="none" />
-          <Circle cx={30} cy={30} r={r} stroke={rangeColor(t.c, share)} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={`${c}`} strokeDashoffset={c * (1 - share)} />
-        </Svg>
-        <Text style={[styles.ringValue, { color: t.c.foreground }]}>{value == null ? "–" : `${Math.round(value)}%`}</Text>
-        <Text style={{ color: t.c.idle, fontSize: 11.5 }} numberOfLines={1}>{label}</Text>
+function Ring({ label, value }: { label: string; value: number | null }) {
+  const t = useTheme();
+  const r = 24, c = 2 * Math.PI * r, share = Math.max(0, Math.min(1, (value ?? 0) / 100));
+  return (
+    <View style={styles.ring} accessibilityLabel={`${label} ${value == null ? "unknown" : Math.round(value) + "%"}`}>
+      <Svg width={54} height={54} viewBox="0 0 60 60" style={{ transform: [{ rotate: "-90deg" }] }}>
+        <Circle cx={30} cy={30} r={r} stroke={t.c.border} strokeWidth={5} fill="none" />
+        <Circle cx={30} cy={30} r={r} stroke={rangeColor(t.c, share)} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={`${c}`} strokeDashoffset={c * (1 - share)} />
+      </Svg>
+      <Text style={[styles.ringValue, { color: t.c.foreground }]}>{value == null ? "–" : `${Math.round(value)}%`}</Text>
+      <Text style={{ color: t.c.idle, fontSize: 11.5 }} numberOfLines={1}>{label}</Text>
+    </View>
+  );
+}
+
+function Section({ icon, title, a11y, children }: { icon: IconName; title: string; a11y?: string; children?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={styles.section} accessibilityLabel={a11y}>
+      <View style={styles.sectionHd}>
+        <Icon name={icon} size={13} color={t.c.idle} />
+        <Text style={{ flex: 1, color: t.c.foreground, fontSize: 13 }} numberOfLines={1}>{title}</Text>
       </View>
-    );
-  }
+      {children}
+    </View>
+  );
+}
 
-  function Section({ icon, title, a11y, children }: { icon: IconName; title: string; a11y?: string; children?: ReactNode }) {
-    return (
-      <View style={styles.section} accessibilityLabel={a11y}>
-        <View style={styles.sectionHd}>
-          <Icon name={icon} size={13} color={t.c.idle} />
-          <Text style={{ flex: 1, color: t.c.foreground, fontSize: 13 }} numberOfLines={1}>{title}</Text>
-        </View>
-        {children}
+/** Label, a bar that takes the room left, and the value at the right: never wider than the card. */
+function Bar({ label, fill, value, warn = 80, crit = 95 }: { label: string; fill: number | null; value: string; warn?: number; crit?: number }) {
+  const t = useTheme();
+  const color = !ok(fill) ? t.c.dim : fill >= crit ? t.c.blocked : fill >= warn ? t.c.working : t.c.accent;
+  return (
+    <View style={styles.bar}>
+      <Text style={[styles.barLabel, { color: t.c.dim }]}>{label}</Text>
+      <View style={[styles.track, { backgroundColor: t.c.border }]}>
+        {ok(fill) && <View style={{ width: `${Math.max(2, Math.min(100, fill))}%`, height: "100%", borderRadius: 2, backgroundColor: color }} />}
       </View>
-    );
-  }
+      <Text style={[styles.barValue, { color: color === t.c.accent ? t.c.idle : color }]} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
 
-  /** Label, a bar that takes the room left, and the value at the right: never wider than the card. */
-  function Bar({ label, fill, value, warn = 80, crit = 95 }: { label: string; fill: number | null; value: string; warn?: number; crit?: number }) {
-    const color = !ok(fill) ? t.c.dim : fill >= crit ? t.c.blocked : fill >= warn ? t.c.working : t.c.accent;
-    return (
-      <View style={styles.bar}>
-        <Text style={[styles.barLabel, { color: t.c.dim }]}>{label}</Text>
-        <View style={[styles.track, { backgroundColor: t.c.border }]}>
-          {ok(fill) && <View style={{ width: `${Math.max(2, Math.min(100, fill))}%`, height: "100%", borderRadius: 2, backgroundColor: color }} />}
-        </View>
-        <Text style={[styles.barValue, { color: color === t.c.accent ? t.c.idle : color }]} numberOfLines={1}>{value}</Text>
-      </View>
-    );
-  }
-
-  function Note({ text }: { text: string }) {
-    return text ? <Text style={[styles.note, { color: t.c.dim }]} numberOfLines={2}>{text}</Text> : null;
-  }
+function Note({ text }: { text: string }) {
+  const t = useTheme();
+  return text ? <Text style={[styles.note, { color: t.c.dim }]} numberOfLines={2}>{text}</Text> : null;
 }
 
 const styles = StyleSheet.create({
