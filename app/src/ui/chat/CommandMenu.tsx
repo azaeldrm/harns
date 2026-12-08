@@ -6,9 +6,8 @@ import { HARNESSES } from "@/services/send";
 import { GUTTER } from "@/ui/Composer";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
+import type { HcConn as Conn } from "@/services/hc";
 import { background } from "@/services/background";
-
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
 /** Rows shown before the list scrolls. */
 export const MENU_ROWS = 6;

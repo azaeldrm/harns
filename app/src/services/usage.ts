@@ -2,9 +2,9 @@ import { TOKEN_PROBE, dailyUsage, dayKey } from "@harns/core/model/token-usage.j
 import { current, fromProbe, tellingError } from "@harns/core/model/usage.js";
 import { pythonAccountProbe } from "@harns/core/probes/probes.js";
 import type { Driver } from "@/storage/db";
+import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 /** One machine's reading: `{harness: {slot (epoch s): [fresh, cached]}}`. */
 export type Slots = Record<string, Record<string, [number, number]>>;
 export type Window = { used: number; resetsAt: number | null } | null;

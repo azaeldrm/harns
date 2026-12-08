@@ -1,7 +1,6 @@
 import { keysFor, parsePrompt, previewKey } from "@harns/core/model/chat/prompts.js";
 import { HARNESSES } from "./send";
-
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
+import type { HcConn as Conn } from "@/services/hc";
 
 /** The question an agent's screen shows now, parsed the way its harness draws it (null when none). */
 export async function readPrompt(conn: Conn, terminal: string, program: string | null): Promise<any> {
