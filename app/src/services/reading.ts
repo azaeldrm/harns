@@ -5,10 +5,10 @@ import type { Driver } from "@/storage/db";
 import { loadCached, saveRead } from "./transcript-cache";
 import { sessionKey } from "./session-key";
 import { execKept } from "./remote-script";
+import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 import { background } from "@/services/background";
 
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
 
 /** Programs whose sessions harns reads (the readers in core/readers); the rest show their terminal only. */

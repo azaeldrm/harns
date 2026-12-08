@@ -2,9 +2,8 @@ import { menuArgs, menuItems, parseSkills, parseWhere } from "@harns/core/model/
 import { HARNESSES } from "./send";
 import { READER_PROGRAM } from "./reading";
 import { execKept } from "./remote-script";
+import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
-
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
 /** One thing the menu offers: a skill or a command, and the text it puts in the box (`/compact`, `$imagegen`). */
 export type MenuItem = { name: string; description: string; source: string; kind: "skill" | "command"; text: string };

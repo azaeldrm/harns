@@ -51,3 +51,12 @@ test("Base64 goes through app/src/services/base64.ts", async () => {
     assert.deepEqual(await rules(service, code), ["no-restricted-globals"], code);
   assert.deepEqual(await rules("app/src/services/base64.ts", 'export const d = (b: string) => atob(b);\n'), []);
 });
+
+test("hc's connection is typed once, from its schema", async () => {
+  assert.deepEqual(await rules(service, "type Conn = { call(method: string, params: object): Promise<any> };\nexport const go = (c: Conn) => c.call(\"server.status\", {});\n"), ["no-restricted-syntax"]);
+  assert.deepEqual(await rules(service, 'import type { HcConn } from "@/services/hc";\nexport const go = (c: HcConn) => c.call("server.status", {});\n'), []);
+});
+
+test("the app's own rules still apply where the connection rule is added", async () => {
+  assert.deepEqual(await rules(service, 'export const write = async (conn: any) => { await conn.call("doc.set", {}); };\n'), ["no-restricted-syntax"]);
+});

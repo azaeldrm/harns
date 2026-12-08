@@ -1,5 +1,7 @@
+import type { HcStreams } from "@/services/hc";
+
+type Opener = Pick<HcStreams, "open">;
 import { base64ToBytes, bytesToBase64 } from "@/services/base64";
-type Conn = { open(method: string, params: object, handlers: object, timeoutMs?: number): Promise<any> };
 export type AttachView = { feed(base64: string): void };
 
 const b64 = { encode: bytesToBase64, decode: base64ToBytes };
@@ -17,7 +19,7 @@ export class AttachSession {
   private gen = 0;
 
   /** `size`: the view's last measured size (kept by the pane across reconnects), else 80×24 until it measures. */
-  constructor(private readonly conn: () => Conn | undefined, private readonly terminal: string, private readonly view: AttachView,
+  constructor(private readonly conn: () => Opener | undefined, private readonly terminal: string, private readonly view: AttachView,
               private readonly display?: object, size?: { cols: number; rows: number } | null) {
     this.size = size ? { ...size } : { cols: 80, rows: 24 };
   }

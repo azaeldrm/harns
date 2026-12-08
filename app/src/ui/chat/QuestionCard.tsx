@@ -3,9 +3,8 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { answer, previewKey, readPrompt } from "@/services/answer";
 import { useTheme } from "../theme";
+import type { HcConn as Conn } from "@/services/hc";
 import { background } from "@/services/background";
-
-type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 
 /**
  * When the agent waits on a question (status blocked), its options read from its screen the way its harness draws them
