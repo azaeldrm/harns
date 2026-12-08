@@ -3,7 +3,8 @@ import { requireNativeModule, type EventSubscription } from "expo-modules-core";
 export type HostKey = { alg: string; key: string; sha256: string };
 export type CloseReason = "eof" | "network" | "closed" | "host_key_changed" | "auth_failed";
 /** Error codes thrown by the native side (`error.code`). */
-export type SshErrorCode = "auth_failed" | "unreachable" | "timeout" | "host_key_changed" | "bootstrap_failed" | "closed" | "hc_missing";
+export type SshErrorCode = "auth_failed" | "unreachable" | "timeout" | "network" | "host_key_changed" | "bootstrap_failed" | "closed"
+  | "no_context" | "watcher_not_allowed" | "hc_missing";
 
 type Native = {
   /** Whether Tailscale's VPN is up on this phone (an interface holds a Tailscale address). */

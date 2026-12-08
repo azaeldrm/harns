@@ -7,6 +7,7 @@ import { GUTTER } from "@/ui/Composer";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import type { HcConn as Conn } from "@/services/hc";
+import { background } from "@/services/background";
 
 /** Rows shown before the list scrolls. */
 export const MENU_ROWS = 6;
@@ -29,11 +30,11 @@ export function useMenuItems(key: string, conn: Conn | undefined, program: strin
     let live = true;
     // marked read now, so typing more doesn't ask again while this read is under way
     lists.set(key, { items: have?.items ?? builtinItems(program), at: Date.now(), path });
-    void readMenu(conn, { program, pid, cwd }, path).then((read) => {
+    background(readMenu(conn, { program, pid, cwd }, path).then((read) => {
       if (!read) return;
       lists.set(key, { items: read, at: Date.now(), path });
       if (live) setItems(read);
-    });
+    }));
     return () => { live = false; };
   }, [key, conn, program, pid, cwd, path, open]);
   return items;

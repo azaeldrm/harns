@@ -9,6 +9,7 @@ import { links } from "@/services/links";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { MONO_FONTS, useTheme } from "@/ui/theme";
+import { background } from "@/services/background";
 
 type Tab = "files" | "changes" | "pr";
 
@@ -39,7 +40,7 @@ export function FilesSheet() {
     if (!conn) return;
     try { const list = await listDir(conn, dir); setEntries((e) => ({ ...e, [dir]: list })); } catch { setEntries((e) => ({ ...e, [dir]: "error" })); }
   }, [conn]);
-  useEffect(() => { if (known && tab === "files" && !entries[cwd]) void load(cwd); }, [known, tab, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (known && tab === "files" && !entries[cwd]) background(load(cwd)); }, [known, tab, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const openFile = useCallback((p: string) => {
     if (!conn) return;
     setViewing({ path: p, text: null });
@@ -50,7 +51,7 @@ export function FilesSheet() {
   useEffect(() => { if (known && path) openFile(resolvePath(cwd, path)); }, [path, known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (dir: string) => setOpenDirs((s) => {
     const next = new Set(s);
-    if (next.has(dir)) next.delete(dir); else { next.add(dir); if (!entries[dir]) void load(dir); }
+    if (next.has(dir)) next.delete(dir); else { next.add(dir); if (!entries[dir]) background(load(dir)); }
     return next;
   });
 
@@ -75,7 +76,7 @@ export function FilesSheet() {
   }, [conn, cwd]);
   // Read once the link and the agent's terminal are known (before that the folder would fall back to ~), and again if
   // its folder changes; the Files tab reads them too, for its marks.
-  useEffect(() => { if (known && list == null) void readChanges(); }, [known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (known && list == null) background(readChanges()); }, [known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const marks = useMemo(() => new Map((list ?? []).map((c) => [`${cwd.replace(/\/+$/, "")}/${c.path}`, c.status])), [list, cwd]);
   const showDiff = (c: Change) => {
     if (!conn) return;
@@ -89,7 +90,7 @@ export function FilesSheet() {
   const pr = prs[cwd];
   useEffect(() => {
     if (!conn || !known || tab !== "pr" || pr !== undefined) return;
-    void pullRequest(conn, cwd).catch(() => null).then((found) => setPrs((p) => ({ ...p, [cwd]: found })));
+    background(pullRequest(conn, cwd).catch(() => null).then((found) => setPrs((p) => ({ ...p, [cwd]: found }))));
   }, [tab, known, conn, cwd, pr]);
 
   const md = useMemo(() => ({
@@ -158,7 +159,7 @@ export function FilesSheet() {
         ) : listError ? (
           <View style={{ gap: 10 }}>
             <Text style={{ color: t.c.blocked }}>{listError}</Text>
-            <Pressable onPress={() => void readChanges()} accessibilityRole="button" accessibilityLabel="Read changes again"><Text style={{ color: t.c.accent }}>Try again</Text></Pressable>
+            <Pressable onPress={() => background(readChanges())} accessibilityRole="button" accessibilityLabel="Read changes again"><Text style={{ color: t.c.accent }}>Try again</Text></Pressable>
           </View>
         ) : list == null ? <Text style={{ color: t.c.idle }}>Reading…</Text> : list.length === 0 ? <Text style={{ color: t.c.idle }}>No changes in {cwd}.</Text> : list.map((c) => (
           <Pressable key={c.path} onPress={() => showDiff(c)} accessibilityLabel={`change ${c.path}`} style={[styles.chg, { borderBottomColor: t.c.lineSoft }]}>

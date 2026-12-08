@@ -1,6 +1,7 @@
 import { COMMANDS, normalized } from "@harns/core/probes/details-probe.js";
 import { uptime } from "@harns/core/model/time.js";
 import type { HcConn as Conn } from "@/services/hc";
+import { base64ToText as decode } from "@/services/base64";
 
 /** A machine's details, as the desktop's machine card reads them (core/probes/details-probe.js), plus its tailnet address and hc version. */
 export type Details = {
@@ -12,7 +13,7 @@ export type Details = {
   gpus: { name: string; load: number | null; memUsed: number | null; memTotal: number | null; temp: number | null; power: number | null; powerLimit: number | null }[];
   ip: string; hc: string;
 };
-const decode = (b64?: string) => { try { return b64 ? decodeURIComponent(escape(atob(b64))) : ""; } catch { return ""; } };
+
 
 /** The desktop's Linux details probe, run with the machine's python3. */
 export const DETAILS_ARGV: string[] = (() => { const [cmd, args] = COMMANDS.linux() as [string, string[]]; return [cmd, ...args]; })();

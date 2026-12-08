@@ -4,6 +4,7 @@ import { Text } from "@/ui/Text";
 import { answer, previewKey, readPrompt } from "@/services/answer";
 import { useTheme } from "../theme";
 import type { HcConn as Conn } from "@/services/hc";
+import { background } from "@/services/background";
 
 /**
  * When the agent waits on a question (status blocked), its options read from its screen the way its harness draws them
@@ -53,7 +54,7 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
       )}
       <Text style={[styles.q, { color: t.c.blocked }]}>{lines.at(-1) || message || "Needs you"}</Text>
       {prompt.options.map((o: any, i: number) => (
-        <Pressable key={`${o.n}-${o.label}`} disabled={answered} onPress={() => void choose(i)} accessibilityRole="button" accessibilityLabel={`option ${o.n} ${o.label}`}
+        <Pressable key={`${o.n}-${o.label}`} disabled={answered} onPress={() => background(choose(i))} accessibilityRole="button" accessibilityLabel={`option ${o.n} ${o.label}`}
           style={[styles.opt, { borderColor: o.selected ? t.c.accent : t.c.border, backgroundColor: t.c.background }]}>
           <Text style={[styles.n, { color: t.c.idle, backgroundColor: t.c.hover }]}>{o.n}</Text>
           <Text style={{ color: t.c.foreground, fontSize: 14, flex: 1 }}>{o.label}</Text>

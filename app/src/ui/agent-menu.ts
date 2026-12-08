@@ -10,6 +10,7 @@ import { sessionKey } from "@/services/session-key";
 import { useTerminals } from "@/stores";
 import { views } from "@/ui/terminal/views";
 import type { IconName } from "@/ui/Icon";
+import { background } from "@/services/background";
 
 /** What the phone leaves out of the desktop's agent menu. */
 export const PHONE_WITHOUT = ["peek", "message"];
@@ -26,7 +27,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
   const v = agentView(term);
   const conn = links.service(machine)?.conn;
   const act = conn ? agentActions(conn, address) : null;
-  const run = (fn?: () => Promise<unknown>) => () => void (async () => { try { await fn?.(); } catch {} o.done(); })();
+  const run = (fn?: () => Promise<unknown>) => () => background((async () => { try { await fn?.(); } catch {} o.done(); })());
   const folder = v.cwd || null;
   const shell = !v.program; // a plain terminal: its own short menu
   const without = o.inChat ? [...PHONE_WITHOUT, "chat", "terminal"] : PHONE_WITHOUT;
@@ -48,7 +49,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
       Alert.alert(plan.confirm?.title ?? `Close ${v.title}?`, plan.confirm?.detail ?? "", [
         { text: "Cancel", style: "cancel" }, { text: "Close", style: "destructive", onPress: async () => {
           await act?.close(useTerminals.getState().byMachine[machine]?.terminals ?? {}).catch(() => {});
-          void refreshPast(machine); // it lists under Past now it isn't running
+          background(refreshPast(machine)); // it lists under Past now it isn't running
           (o.closed ?? o.done)();
         } }]);
     },

@@ -12,6 +12,7 @@ import { PictureCard, Toggle } from "@/ui/components";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { themeFor, useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
+import { background } from "@/services/background";
 
 const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "mono", label: "Monochrome" }, { key: "harns", label: "harns" }, { key: "lively", label: "Lively" }];
 export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
@@ -129,7 +130,7 @@ export function SettingsScreen() {
   // the prompts are offered only while one of them is missing; checked again whenever harns comes back to the front
   const [granted, setGranted] = useState(true);
   const recheck = useCallback(async () => setGranted(await watchPermissionsGranted()), []);
-  useEffect(() => { void recheck(); const sub = AppState.addEventListener("change", (st) => { if (st === "active") void recheck(); }); return () => sub.remove(); }, [recheck]);
+  useEffect(() => { background(recheck()); const sub = AppState.addEventListener("change", (st) => { if (st === "active") background(recheck()); }); return () => sub.remove(); }, [recheck]);
   const s = useSettings();
   const set = s.update;
   const machines = useMachines((m) => m.machines);
@@ -180,7 +181,7 @@ export function SettingsScreen() {
         <Choices label="Watch at most" items={MAX_HOURS} value={s.watchMaxHours as (typeof MAX_HOURS)[number]} onChange={(v) => set({ watchMaxHours: v })} format={(v) => `${v}h`} />
       </Row>
       {!granted && (
-        <Pressable onPress={() => void askWatchPermissions().then(() => setTimeout(() => void recheck(), 1500))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
+        <Pressable onPress={() => background(askWatchPermissions().then(() => setTimeout(() => background(recheck()), 1500)))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
           <Text style={{ color: t.c.accent, fontSize: 13.5, paddingVertical: 10 }}>Allow notifications and running in the background…</Text>
         </Pressable>
       )}

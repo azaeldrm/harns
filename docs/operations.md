@@ -15,7 +15,8 @@ What the code and the checks can't tell you about devices, builds and the deskto
 
 - `HC_TEST_HOST=<host> npm run test:integration` in `app/`: real hc.
 - `HARNS_TEST_SSHD=1 HC_TEST_HOST=<host> ./gradlew test` in `app/modules/harns-ssh/jvm`: real SSH, with `dev/test-sshd` up.
-- `./gradlew :harns-voice:testDebugUnitTest -PreactNativeArchitectures=arm64-v8a` in `app/android`, after a prebuild.
+- harns-voice's pure code (`ModelPin`, `Wav`, `Speech`, `Threads`) is tested without the Android SDK by
+  `app/modules/harns-voice/jvm`, which `npm run check` runs: keep code that needs Android out of those files.
 - `hc send` from an agent wraps its text in an `<hc>` note, so a slash command doesn't run: use `hc keys`. `/effort` and
   `/model` also change Claude Code's default for new sessions.
 

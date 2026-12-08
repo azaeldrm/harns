@@ -15,6 +15,7 @@ import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
 import { folderName } from "@harns/core/model/paths.js";
+import { background } from "@/services/background";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
 const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", agy: "antigravity" } satisfies Record<keyof typeof PAST_HARNESSES, Program>;
@@ -46,8 +47,8 @@ export function PastScreen() {
   const views = useSessions((s) => s.byKey);
 
   useFocusEffect(useCallback(() => {
-    void refreshPast();
-    const id = setInterval(() => void refreshPast(), PAST_REFRESH_MS);
+    background(refreshPast());
+    const id = setInterval(() => background(refreshPast()), PAST_REFRESH_MS);
     return () => clearInterval(id);
   }, []));
 
@@ -82,7 +83,7 @@ export function PastScreen() {
   };
 
   const session = (s: any, sub: { count?: number; key?: string; live?: any } = {}, kid = false) => (
-    <Pressable onPress={() => void reopen(s)} disabled={s.offline || busy != null} accessibilityRole="button" accessibilityLabel={`session ${s.title || folder(s.cwd)}`}
+    <Pressable onPress={() => background(reopen(s))} disabled={s.offline || busy != null} accessibilityRole="button" accessibilityLabel={`session ${s.title || folder(s.cwd)}`}
       style={({ pressed }) => [styles.ps, kid && styles.kid, { opacity: s.offline ? 0.45 : 1 }, pressed && { backgroundColor: t.c.selected }]}>
       <View style={{ marginTop: 2 }}><ProgramLogo program={LOGO[s.a] ?? "claude-code"} size={kid ? 16 : 20} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -127,7 +128,7 @@ export function PastScreen() {
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Past sessions">
       <View style={styles.bar}>
         <Text style={{ color: t.c.foreground, fontSize: 20, fontWeight: "600", flex: 1 }}>Past sessions</Text>
-        <Pressable accessibilityLabel="Refresh" onPress={() => void refreshPast()} style={styles.ib}>
+        <Pressable accessibilityLabel="Refresh" onPress={() => background(refreshPast())} style={styles.ib}>
           {anyReading ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
         </Pressable>
       </View>

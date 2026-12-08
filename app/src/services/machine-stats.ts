@@ -3,7 +3,7 @@ import { linuxProbe } from "@harns/core/probes/probes.js";
 import type { HcConn as Conn } from "@/services/hc";
 
 export type Stats = { cpu: number | null; memory: number | null; gpus: { id: string; load: number }[]; disks: { mount: string; used: number; size: number }[]; system: string };
-const decode = (b64?: string) => { try { return b64 ? decodeURIComponent(escape(atob(b64))) : ""; } catch { return ""; } };
+import { base64ToText as decode } from "@/services/base64";
 
 /** harns's own Linux probe (CPU, memory, per-GPU load) as the machine card runs it. */
 export const PROBE_ARGV = ["python3", "-c", linuxProbe(gpuQueries("linux"))];
