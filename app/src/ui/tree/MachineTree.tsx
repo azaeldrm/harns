@@ -155,8 +155,8 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
       accessibilityState={{ selected }}
       style={({ pressed }) => [styles.sub, { paddingLeft: subIconLeft(n) }, selected && { backgroundColor: t.c.selected }, pressed && { backgroundColor: t.c.hover }]}>
       <SubTreeLines marks={row.marks} />
-      {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={13} color={t.c.idle} />}
       <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} size={18} selected={selected} />
+      {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={13} color={t.c.idle} />}
       <Text numberOfLines={1} style={[styles.subName, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
       {(v.state === "blocked" || v.state === "done") && <StatusMark state={v.state} />}
     </Pressable>
