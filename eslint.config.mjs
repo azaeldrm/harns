@@ -73,6 +73,9 @@ export default defineConfig([
       "@typescript-eslint/array-type": "off",
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingAny: true, allowThrowingUnknown: true }],
+      // a promise is awaited, caught, or started with background() (app/src/services/background.ts), which reports its
+      // failure: `void` would drop it without a word in a release build
+      "@typescript-eslint/no-floating-promises": ["error", { ignoreVoid: false }],
       // hc's replies and the shared JS model are `any` on purpose: over 1,300 reports, none a bug
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",

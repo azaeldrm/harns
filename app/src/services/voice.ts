@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Linking, PermissionsAndroid } from "react-native";
 import type { ModelState, VoiceErrorCode } from "harns-voice";
+import { background } from "@/services/background";
 
 // loaded when first used, so the composer (which only needs withSaid) never fails on a build without the module
 const native = (): typeof import("harns-voice").HarnsVoice => require("harns-voice").HarnsVoice;
@@ -246,7 +247,7 @@ export function phoneRecording(hints: () => string): Recording {
 }
 
 /** Opens harns's page in Android's settings (for the microphone permission). */
-export const openSettings = () => void Linking.openSettings();
+export const openSettings = () => background(Linking.openSettings());
 
 /** Starts the model download (Wi-Fi first). */
 export function downloadModel(mobileData = false) { try { native().downloadModel(mobileData); } catch { /* no module */ } }

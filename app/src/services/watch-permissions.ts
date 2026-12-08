@@ -5,6 +5,7 @@ import { HarnsSsh } from "harns-ssh";
 import type { Backing } from "@/storage/backing";
 import { mmkvBacking } from "@/storage/mmkv";
 import { useTerminals } from "@/stores";
+import { background } from "@/services/background";
 
 const ASKED = "asked.watch-permissions";
 
@@ -21,8 +22,8 @@ export function askWatchPermissionsOnce(store: Backing = mmkvBacking()) {
     unsubscribe();
     await askWatchPermissions();
   };
-  const unsubscribe = useTerminals.subscribe(() => void check());
-  void check();
+  const unsubscribe = useTerminals.subscribe(() => background(check()));
+  background(check());
 }
 
 /** Asks for notifications, then the battery exemption (each only if not already granted). */
