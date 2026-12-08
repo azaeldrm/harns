@@ -1,3 +1,4 @@
+import { textToBase64 as toBase64 } from "@/services/base64";
 /**
  * Large Python programs (the session reader is ~24 KB) kept on the machine instead of sent with every call: on a slow
  * phone link, re-sending the reader every 1.5 s filled the upload and starved everything sharing the SSH connection
@@ -27,7 +28,6 @@ export function installArgv(file: string): string[] {
 }
 
 /** UTF-8 text as base64 (machine.exec takes its input that way). */
-const toBase64 = (text: string) => btoa(unescape(encodeURIComponent(text)));
 
 const installed = new WeakMap<Conn, Set<string>>();
 

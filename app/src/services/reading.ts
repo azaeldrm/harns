@@ -5,6 +5,7 @@ import type { Driver } from "@/storage/db";
 import { loadCached, saveRead } from "./transcript-cache";
 import { sessionKey } from "./session-key";
 import { execKept } from "./remote-script";
+import { base64ToText as decode } from "@/services/base64";
 import { background } from "@/services/background";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
@@ -19,7 +20,6 @@ export const ON_SCREEN_MS = 1500;
 export const SCREEN_EVERY_MS = 3000;
 
 export { sessionKey, parseSessionKey } from "./session-key";
-const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); };
 
 /** The `python3 -c` command that runs the bundled reader once for `t`, from where its session was last read. */
 export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
