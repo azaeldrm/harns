@@ -93,9 +93,10 @@ def hermes_texts(con, sid, count=3):
 
 def find_hermes():
     """This terminal's session: one written since it started (any home) from a terminal (HERMES_TERMINAL_SOURCES: CLI,
-    TUI; the gateway's, telegram and the like, are other conversations); a known one kept while newest or beside peers
-    (alone, a newer session is this Hermes's /new; with other Hermes terminals here it's likelier theirs, so the known
-    one is kept); else the one the screen shows."""
+    TUI; the gateway's, telegram and the like, are other conversations); a known one kept while newest. Beside other
+    Hermes terminals (A.peers) a newer session is likelier theirs, so the known one is kept and read while the screen is
+    asked for: it moves to a newer one only when this screen shows that one's messages (this Hermes's /new or /resume).
+    Else the one the screen shows."""
     since = A.created / 1000 - 10 if A.created else 0
     marks = ",".join("?" * len(HERMES_TERMINAL_SOURCES))
     found = []
@@ -111,10 +112,15 @@ def find_hermes():
         return None
     found.sort(key=lambda r: r[0], reverse=True)
     paths = [db + "#" + sid for _, db, sid, _ in found]
-    if A.known and (A.known == paths[0] or (A.peers and A.known in paths)): return A.known
     cons = {db + "#" + sid: con for _, db, sid, con in found}
-    path = pick_session(list(cons), lambda p: hermes_texts(cons[p], p.split("#", 1)[1]))
-    return path
+    texts = lambda p: hermes_texts(cons[p], p.split("#", 1)[1])
+    if A.known and A.known == paths[0]: return A.known
+    if A.known and A.peers and A.known in paths:
+        if not A.screen:
+            state["need"] = "screen"
+            return A.known
+        return pick_session(paths[:paths.index(A.known) + 1], texts) or A.known
+    return pick_session(list(cons), texts)
 
 def hermes_runs_with(con, sid):
     """The session's model (Hermes keeps token totals only, so no context share)."""
