@@ -42,6 +42,14 @@ two = pi_session("/work", "two.jsonl", "a second session written here more recen
 check("Pi: two written since, so it asks for the screen", read("pi", env, "/work", started), ("", True))
 check("Pi: the one the screen shows", read("pi", env, "/work", started, screen="> the first session in this terminal is here")[0], one)
 check("Pi: a remembered session that is still the newest is kept", read("pi", env, "/work", started, known=two)[0], two)
+check("Pi: a known session with a newer one is still read while the screen is asked for", read("pi", env, "/work", started, known=one), (one, True))
+check("Pi: the newer one on this screen (a /new here) is followed", read("pi", env, "/work", started, known=one, screen="> a second session written here more recently")[0], two)
+check("Pi: a screen showing only the known one keeps it", read("pi", env, "/work", started, known=one, screen="> the first session in this terminal is here")[0], one)
+wrapped = lambda said: '<hc from="homelab/t1q">%s</hc>' % said
+sub_a = pi_session("/subs", "a.jsonl", wrapped("survey the inference engines for the new model"), now - 30)
+sub_b = pi_session("/subs", "b.jsonl", wrapped("compare the bridges for two graphics cards"), now - 25)
+check("Pi: sub-agents sent to by the same terminal aren't told apart by hc's wrapper, but by what was said",
+      read("pi", env, "/subs", started, peers=1, screen='> <hc from="homelab/t1q">survey the inference engines for the new model</hc>')[0], sub_a)
 moved = pi_session("/elsewhere", "resumed.jsonl", "a conversation resumed from another folder", now - 10)
 check("Pi: nothing in its folder, one elsewhere: the screen must confirm", read("pi", env, "/empty", started), ("", True))
 check("Pi: resumed from another folder, shown on the screen", read("pi", env, "/empty", started, screen="a conversation resumed from another folder")[0], moved)
@@ -71,5 +79,10 @@ con.execute("insert into session_message values ('newer-0', 'newer', 'user', 0, 
 con.commit(); con.close()
 check("OpenCode: two in its folder with other OpenCode agents: the one the screen shows, not just the newest",
       read("opencode", env, "/work", started, screen="picked up again in this folder", peers=1)[0], db + "#resumed-here")
+check("OpenCode: a known session with a newer one in its folder is still read while the screen is asked for",
+      read("opencode", env, "/work", started, known=db + "#resumed-here"), (db + "#resumed-here", True))
+check("OpenCode: the newer one on this screen (a /new here) is followed",
+      read("opencode", env, "/work", started, known=db + "#resumed-here", screen="> a newer session in the same folder")[0], db + "#newer")
+check("OpenCode: a known session no longer among the recent ones is kept while it exists", read("opencode", env, "/work", started, known=db + "#idle")[0], db + "#idle")
 
 sys.exit(1 if failed else 0)

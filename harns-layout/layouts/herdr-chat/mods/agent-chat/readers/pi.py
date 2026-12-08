@@ -20,7 +20,7 @@ def find_pi():
     confirm = not files
     if confirm: files = written_since_start(glob.glob(os.path.join(sessions, "*", "*.jsonl")))
     if not files: return None
-    if A.known and files[0] == A.known: return A.known
+    if A.known in files: return follow_known(files, log_texts(pi_message))
     return pick_session(files, log_texts(pi_message), confirm)
 
 def pi_message(line):
