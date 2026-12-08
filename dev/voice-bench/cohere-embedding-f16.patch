@@ -1,0 +1,22 @@
+--- a/src/transcribe-load-common.cpp
++++ b/src/transcribe-load-common.cpp
+@@ -3,6 +3,7 @@
+ // See transcribe-load-common.h for rationale. The functions here are the
+ // common backend-init and tensor-stream logic shared by per-family load().
+ 
++#include <cstdlib>
+ #include <cstring>
+ #include "transcribe-load-common.h"
+ 
+@@ -750,7 +751,10 @@
+     // generic one. On OpenCL those few tensors are loaded as F16 instead (converted from the file's bytes).
+     if (plan.primary != nullptr && std::strstr(ggml_backend_name(plan.primary), "OpenCL") != nullptr) {
+         for (ggml_tensor * t = ggml_get_first_tensor(ctx_meta); t != nullptr; t = ggml_get_next_tensor(ctx_meta, t)) {
+-            const bool embd = std::strcmp(t->name, "dec.token_embd.weight") == 0 && ggml_is_quantized(t->type);
++            // spike: Cohere's names too, unless VOICE_BENCH_COHERE_F16=0 (to measure what it gains)
++            static const bool cohere = [] { const char * e = std::getenv("VOICE_BENCH_COHERE_F16"); return e == nullptr || std::strcmp(e, "0") != 0; }();
++            const bool embd = (std::strcmp(t->name, "dec.token_embd.weight") == 0 ||
++                               (cohere && std::strcmp(t->name, "dec.embed.token.weight") == 0)) && ggml_is_quantized(t->type);
+             const bool conv = (std::strcmp(t->name, "enc.conv.0.weight") == 0 || std::strcmp(t->name, "enc.conv.1.weight") == 0) &&
+                               t->type == GGML_TYPE_F32;
+             if (!embd && !conv) continue;
