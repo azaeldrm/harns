@@ -103,7 +103,7 @@ def agy_open():
 def find_antigravity():
     """agy's conversation log: the one its process has open; else, where that can't be seen, those of the terminal's
     folders written since it started, or (a conversation resumed from another folder) any, which the screen must confirm.
-    With other agys here, one already known stays while it's among them: a newer one is likelier theirs."""
+    A known one is followed (follow_known)."""
     held = [os.path.join(AGY, "brain", c, ".system_generated", "logs", "transcript_full.jsonl") for c in agy_open()]
     if len(held) == 1: return held[0] if os.path.exists(held[0]) else None
     logs = glob.glob(os.path.join(AGY, "brain", "*", ".system_generated", "logs", "transcript_full.jsonl"))
@@ -113,7 +113,7 @@ def find_antigravity():
     if confirm: files = written_since_start(logs)
     if not files: return None
     if held: files = [p for p in files if p in held] or files
-    if A.known and (files[0] == A.known or (A.peers and A.known in files)): return A.known
+    if A.known in files: return follow_known(files, log_texts(agy_text))
     return pick_session(files, log_texts(agy_text), confirm)
 
 def agy_said(content):
