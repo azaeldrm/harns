@@ -63,27 +63,31 @@ def codex_talked(fp):
     return False
 
 def find_codex():
+    """`codex resume <id>`'s log; else a known one followed (follow_known); else the launch log, the first of the
+    terminal's folder started since it opened (logs started together: the screen decides), or a log resumed inside."""
     root = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
     sessions = os.path.join(root, "sessions")
     resumed, uid = codex_resumed()
     if uid:
         logs = glob.glob(os.path.join(sessions, "**", "rollout-*%s*.jsonl" % uid), recursive=True)
         if logs: return max(logs, key=os.path.getmtime)
-    if A.known and os.path.isfile(A.known) and codex_own(codex_meta(A.known)) and codex_talked(A.known): return A.known
     if not os.path.isdir(sessions): return None
-    cwds = candidate_cwds()
     candidates = written_since_start(glob.glob(os.path.join(sessions, "**", "rollout-*.jsonl"), recursive=True))
-    found = later = newest = None
+    if A.known and os.path.isfile(A.known) and codex_own(codex_meta(A.known)) and codex_talked(A.known):
+        if A.known not in candidates: return A.known
+        return follow_known([fp for fp in candidates[:candidates.index(A.known)] if codex_own(codex_meta(fp)) and codex_talked(fp)] + [A.known], log_texts(codex_message))
+    cwds = candidate_cwds()
+    starts, newest = [], None
     for fp in candidates:
         p = codex_meta(fp)
         if not codex_own(p) or str(p.get("cwd", "")) not in cwds: continue
-        if not newest: newest = fp
+        newest = newest or fp
         t = iso_ms(str(p.get("timestamp", "")))
-        if t is None: continue
-        delta = (t - A.created) / 1000
-        if abs(delta) <= 8: found = fp; break
-        if delta > 0 and not later: later = fp
-    found = found or later or (newest if resumed else None)
+        if t is not None and t >= A.created - 8000: starts.append((t, fp))
+    starts.sort()
+    first = [fp for t, fp in starts if t - starts[0][0] <= 8000]
+    if len(first) > 1: return pick_session(first, log_texts(codex_message), True)
+    found = (first or [newest if resumed else None])[0]
     if found and codex_talked(found): return found
     return codex_picked(candidates, found)
 

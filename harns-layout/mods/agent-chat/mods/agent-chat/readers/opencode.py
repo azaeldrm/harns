@@ -26,15 +26,14 @@ def opencode_call(name, inp):
     return {"k": "other", "d": name}
 
 def find_opencode():
+    """The terminal's folders' sessions updated since it started, else (one resumed from elsewhere) any the screen confirms;
+    a known one followed (follow_known), or kept while it's there."""
     db = opencode_db()
     if not os.path.exists(db): return None
     con = opencode_open(db)
     if con is None:
         state["waiting"] = "This OpenCode keeps sessions in a format the chat doesn't read yet."
         return None
-    if A.known.startswith(db + "#"):
-        sid = A.known.split("#", 1)[1]
-        if con.execute("select 1 from session_v2 where id = ?", (sid,)).fetchone(): return A.known
     since = A.created - 10000 if A.created else 0
     query = "select time_updated, id from session_v2 where parent_id is null and time_updated >= ?"
     rows = []
@@ -42,9 +41,11 @@ def find_opencode():
         rows += con.execute(query + " and directory = ?", (since, cwd)).fetchall()
     confirm = not rows
     if confirm: rows = con.execute(query, (since,)).fetchall()
-    ids = [sid for _, sid in sorted(rows, reverse=True)]
-    sid = pick_session(ids, lambda s: opencode_texts(con, s), confirm)
-    return db + "#" + sid if sid else None
+    paths = [db + "#" + sid for _, sid in sorted(rows, reverse=True)]
+    texts = lambda p: opencode_texts(con, p.split("#", 1)[1])
+    if A.known in paths: return follow_known(paths, texts)
+    if A.known.startswith(db + "#") and con.execute("select 1 from session_v2 where id = ?", (A.known.split("#", 1)[1],)).fetchone(): return A.known
+    return pick_session(paths, texts, confirm)
 
 def opencode_texts(con, sid, count=3):
     """A session's last few message texts from the person or OpenCode, newest first."""

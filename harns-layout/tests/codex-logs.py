@@ -70,6 +70,23 @@ with tempfile.TemporaryDirectory() as home:
     check("resumed inside codex: a screen showing none of it keeps the launch log", path, launch)
     path, said = read(home, work, started, ["codex"], known=picked)
     check("resumed inside codex, remembered", path, picked)
+    fresh = rollout(home, "2026/11/10/rollout-new-01a1c8d4-a5dd-7ba0-9b6c-ff5b5a325116.jsonl", now - 20, work, "cli", "a fresh conversation after slash new", now - 5)
+    need = []
+    path, said = read(home, work, started, ["codex"], known=picked, need=need)
+    check("/new in codex: the known log is still read while the screen is asked for", (path, need), (picked, [True]))
+    path, said = read(home, work, started, ["codex"], known=picked, screen="> a fresh conversation after slash new")
+    check("/new in codex: the new log, once the screen shows it", path, fresh)
+
+with tempfile.TemporaryDirectory() as home:
+    work = os.path.realpath(tempfile.mkdtemp(dir=home))
+    started = now - 120
+    one = rollout(home, "2026/12/08/rollout-one-01a2542c-e6dd-7a92-a268-aa846740f8f7.jsonl", started + 24, work, "cli", "the word is jackal for this one", now - 40)
+    two = rollout(home, "2026/12/08/rollout-two-01a2542c-e722-7363-93f1-5dcfd2c75543.jsonl", started + 24.1, work, "cli", "the word is marmot for that one", now - 30)
+    need = []
+    path, said = read(home, work, started, ["codex"], need=need)
+    check("two codex started together in one folder (late, past an update prompt): the screen decides", (path, need), ("", [True]))
+    path, said = read(home, work, started, ["codex"], screen="> the word is jackal for this one")
+    check("two codex started together: the one the screen shows, though the other was written later", path, one)
 
 with tempfile.TemporaryDirectory() as home:
     work = os.path.realpath(tempfile.mkdtemp(dir=home))
