@@ -5,6 +5,7 @@ import { shrinkPlan, upload, MAX_IMAGE_BYTES, type Picked } from "@/services/upl
 import { keepSent } from "@/services/sent-images";
 import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
+import { background } from "@/services/background";
 
 /** Shrinks an image over 250 KB (JPEG), else reads it as is; returns it as Base64. Without a width, it's measured first. */
 export async function prepareImage(uri: string, name: string, size: { bytes: number; width?: number; height?: number }): Promise<Picked> {
@@ -34,7 +35,7 @@ export async function attachFile(machine: string, address: string, p: Picked): P
     if (!conn) throw new Error("not connected");
     const r = await upload(conn, address, p);
     update(key, p.name, { uploading: false, path: r.path, bytes: r.bytes });
-    if (p.isImage) void keepSent(machine, r.path, p.base64); // its message shows it without fetching it back
+    if (p.isImage) background(keepSent(machine, r.path, p.base64)); // its message shows it without fetching it back
   } catch (e) {
     update(key, p.name, { uploading: false, error: (e as Error).message });
   }

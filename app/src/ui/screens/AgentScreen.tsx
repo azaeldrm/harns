@@ -33,6 +33,7 @@ import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
 import { buildHints, canDictate, dictate, downloadModel, hexForNow, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine, withSaid } from "@/services/voice";
 import type { VoiceErrorCode } from "harns-voice";
+import { background } from "@/services/background";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 // on-phone dictation in the chat on screen; Whisper's hints are read when a dictation stops: the machines, the other
@@ -128,7 +129,7 @@ export function AgentScreen() {
     if (!said) return;
     const next = withSaid(textRef.current, said);
     onText(next);
-    if (useSettings.getState().voiceAfter === "send") void submit(next); // Settings › Voice input (Hex is in front meanwhile: nothing here changes)
+    if (useSettings.getState().voiceAfter === "send") background(submit(next)); // Settings › Voice input (Hex is in front meanwhile: nothing here changes)
   }).catch((e) => setError((e as Error).message));
   // a dictation that failed: its line, and what fixes it (the permission, the model)
   const voiceFailed = (line: string, code?: VoiceErrorCode) => {
@@ -136,7 +137,7 @@ export function AgentScreen() {
     if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
     else if (code === "noModel") setFixes({ for: line, actions: [
       { label: `Download (${sizeLabel(modelState()?.size ?? 886_381_728)})`, run: () => { downloadModel(); setError("Downloading the speech model. Settings › Voice input shows how far."); } },
-      ...(canDictate() ? [{ label: "Use Hex meanwhile", run: () => { hexForNow(); setError(null); void hexNow(); } }] : []),
+      ...(canDictate() ? [{ label: "Use Hex meanwhile", run: () => { hexForNow(); setError(null); background(hexNow()); } }] : []),
     ] });
     else setFixes(null);
   };
@@ -250,7 +251,7 @@ export function AgentScreen() {
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => void submit(said)} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine === "phone" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
         </View>
       )}
       {more && (

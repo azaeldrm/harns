@@ -4,6 +4,7 @@ import { HarnsSsh } from "harns-ssh";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { trace } from "@/dev/trace";
 import { links } from "./links";
+import { background } from "@/services/background";
 
 /** How often the policy is re-checked while watching (JS timers run then: the headless task keeps them going). */
 export const WATCH_TICK_MS = 15_000;
@@ -39,8 +40,8 @@ class Watcher {
       idleStopMs: st.watchIdleStopMin * 60_000, maxMs: st.watchMaxHours * 3_600_000, ...extra,
     });
     if (this.s.running !== was && (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1")) trace(`watcher ${this.s.running ? "start" : `stop (${this.s.reason ?? ""})`}`);
-    if (this.s.running && !was) void this.begin();
-    else if (!this.s.running && was) void this.end(this.s.reason);
+    if (this.s.running && !was) background(this.begin());
+    else if (!this.s.running && was) background(this.end(this.s.reason));
     else if (this.s.running) HarnsSsh.updateWatcher(this.machines());
   }
 

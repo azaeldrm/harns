@@ -7,6 +7,7 @@ import { trace } from "@/dev/trace";
 import { links } from "./links";
 import { viewing } from "./viewing";
 import { sessionKey } from "./session-key";
+import { background } from "@/services/background";
 
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
@@ -75,7 +76,7 @@ export class Notifier {
     if (this.started) return;
     this.started = true;
     useTerminals.subscribe((s) => this.onTerminals(s.byMachine));
-    HarnsSsh.addListener("onNotificationAction", (e) => void this.onAction(e.id, e.action));
+    HarnsSsh.addListener("onNotificationAction", (e) => background(this.onAction(e.id, e.action)));
     AppState.addEventListener("change", (s) => { if (s === "active") this.seen(viewing.get()); });
     viewing.subscribe((key) => { if (AppState.currentState === "active") this.seen(key); });
   }
@@ -97,7 +98,7 @@ export class Notifier {
         if (change) { if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`notifier ${key} ${before}→${after}: ${change}; app ${AppState.currentState}, needs-you ${settings.notifyNeedsYou}`); }
         const away = !active || on !== key; // not looking at this conversation
         const name = machines.find((x) => x.id === mid)?.name ?? mid;
-        if (change === "blocked" && away && settings.notifyNeedsYou) void this.postNeedsYou(mid, name, t);
+        if (change === "blocked" && away && settings.notifyNeedsYou) background(this.postNeedsYou(mid, name, t));
         else if (change === "unblocked") this.clear(`needs:${key}`);
         // a sub-session's finishing tells the agent that started it, not the person; its questions still need them
         else if (change === "done" && away && !t?.parent && settings.notifyDone) this.post(doneNotice(mid, name, t), mid, t);

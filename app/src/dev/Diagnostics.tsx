@@ -6,6 +6,7 @@ import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
 import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
 import { base64ToText } from "@/services/base64";
+import { background } from "@/services/background";
 
 /** Debug-only facts and actions the cloud flows drive and read from the screen (never in a release build). */
 export default function Diagnostics() {
@@ -16,7 +17,7 @@ export default function Diagnostics() {
   const [needle, setNeedle] = useState("");
   const log = (s: string) => setLines((l) => [...l, s]);
   /** Runs `fn`, retrying twice when the machine was unreachable (the cloud emulator's tunnel drops a connection now and then). */
-  const run = (label: string, fn: () => Promise<string>) => () => void (async () => {
+  const run = (label: string, fn: () => Promise<string>) => () => background((async () => {
     for (let attempt = 1; ; attempt++) {
       try { log(`${label}: ${await fn()}`); return; } catch (e) {
         const code = (e as { code?: string }).code ?? "";
@@ -24,7 +25,7 @@ export default function Diagnostics() {
         log(`${label}: error ${code} ${(e as Error).message}`); return;
       }
     }
-  })();
+  })());
 
   /** Runs `command` over a fresh link and returns what it printed. */
   const exec = async (name: string, user: string, command: string) => {

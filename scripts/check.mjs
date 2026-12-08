@@ -10,6 +10,8 @@ const modules = readdirSync(`${root}app/modules`).filter((m) => existsSync(`${ro
 const steps = [
   { name: "lint (JS, TS)", cmd: "npm", args: ["run", "lint:js"] },
   { name: "lint (Python)", cmd: "npm", args: ["run", "lint:python"] },
+  { name: "lint (comments)", cmd: "npm", args: ["run", "lint:comments"] },
+  { name: "generated icons", cmd: "node", args: ["app/scripts/gen-icons.mjs", "--check"] },
   { name: "types", cmd: "npm", args: ["run", "typecheck", "-w", "app"] },
   { name: "tests", cmd: "npm", args: ["test"] },
   { name: "release bundle", cmd: "node", args: ["scripts/release-bundle.mjs"] },

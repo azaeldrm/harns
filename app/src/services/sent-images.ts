@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useState } from "react";
 import { useLink } from "@/services/use-link";
+import { background } from "@/services/background";
 
 type Conn = { call(method: string, params: object, timeoutMs?: number): Promise<any> };
 /** Images past this aren't fetched for a preview (the message shows the name instead). */
@@ -59,7 +60,7 @@ export function useSentImage(machine: string | undefined, path: string): string 
     if (f.exists && (f.size ?? 0) > 0) { setUri(f.uri); return; }
     if (!conn) return;
     let live = true;
-    void fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); });
+    background(fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); }));
     return () => { live = false; };
   }, [machine, path, conn]);
   return uri;

@@ -58,6 +58,9 @@ export default defineConfig([
       // imports after jest.mock, and style
       "import/first": "off",
       "react/no-unescaped-entities": "off",
+      // a component written inside another is a new type on each render: React remounts it and all it holds (an Svg
+      // redrawn on every poll, a child's state lost)
+      "react/no-unstable-nested-components": ["error", { allowAsProps: true }],
       // what the React Compiler needs, which the app doesn't use: they report latest-value refs and Reanimated's
       // shared values, which are correct without it
       "react-hooks/immutability": "off",
@@ -78,6 +81,9 @@ export default defineConfig([
       "@typescript-eslint/array-type": "off",
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingAny: true, allowThrowingUnknown: true }],
+      // a promise is awaited, caught, or started with background() (app/src/services/background.ts), which reports its
+      // failure: `void` would drop it without a word in a release build
+      "@typescript-eslint/no-floating-promises": ["error", { ignoreVoid: false }],
       // hc's replies and the shared JS model are `any` on purpose: over 1,300 reports, none a bug
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",
