@@ -49,8 +49,11 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - `herdr-app shot` returns the last drawn frame, which is stale while the window is covered.
 - A dialog opens only once other overlays close; `herdr-app status` lists them.
 - Two animated elements with the same id in one view take each other's position: make ids unique to their owner.
-- An animated WebP starts over whenever its mod redraws. Use a sprite sheet stepped by the clock (`src/shared/orbs.js`),
-  one row per file; a large one shakes, so draw it live (`src/shared/live-orb.js`).
+- Play an animated WebP with `image(src).sprite()` where herdr has it: its frames redraw nothing. Without it, one starts
+  over whenever its mod redraws, so use a sprite sheet stepped by the clock, one row per file; a large one shakes, so draw
+  it live. `src/shared/orbs.js` chooses (`SPRITES` in `sprites.js`).
+- `.spin()` redraws the window 10 times a second and `.loop()` its view 30 times: for one that stays up while an agent
+  works, play a sprite instead (`src/shared/working.js`).
 - `fs.writeFile` saves binary data as an empty file: write base64 text and let the system decode it.
 - Sizes from `on_size_change` are zoomed pixels: convert them with `designPx`.
 - A reload starts views over: keep what the person made or chose in shared state (agent-chat's `Kept`).

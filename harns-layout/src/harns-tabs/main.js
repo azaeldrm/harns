@@ -4,6 +4,7 @@ import { spaces, panes, run, openOverlay, theme, window, shared, layout, setting
 import { find } from "./layout.js";
 import { namedSession } from "./named.js";
 import { brandIcons } from "./tones.js";
+import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 
 export default class Tabs extends View {
@@ -83,7 +84,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.icon.endsWith('.svg') && !brandIcons(t, program) ? svg(program.icon).size(14).text_color(on ? t.foreground : t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(c.status === "working", el => el.child(svg("mods/harns-tabs/icons/spinner.svg").size(15).flex_none().text_color(t.working).spin(900)))
+        .when(c.status === "working", el => el.child(ring("harns-tabs", t.working, 15, () => svg("mods/harns-tabs/icons/spinner.svg"))))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(on, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };

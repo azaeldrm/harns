@@ -3,6 +3,7 @@ import { theme } from "herdr";
 import { ORB_CLIPS } from "./orb-clips.js";
 import { orbsOn } from "./orb-states.js";
 import { zoomFrom } from "./measure.js";
+import { SPRITES, played } from "./sprites.js";
 
 export { orbsOn, workState, WORK_STATES } from "./orb-states.js";
 
@@ -16,7 +17,7 @@ const frameAt = clip => Math.floor((Date.now() - CLOCK) * clip.fps / 1000) % cli
 let made = 0;
 
 /**
- * One orb as its own view, showing one frame of the sheets scripts/render-orbs.py drew of it (`orbs/<state>-<size>/
+ * One orb as its own view, for a herdr without `sprite()`, showing one frame of the sheets scripts/render-orbs.py drew of it (`orbs/<state>-<size>/
  * <row>.webp`, one row of frames each, carried in the mod's own folder): the row holding the frame the shared clock is on
  * sits in a window one frame wide, slid sideways to that frame. A row is a sheet of its own because herdr draws a
  * picture slid upwards inside its window a little narrower than its size, so on a sheet of several rows an orb drifted
@@ -70,6 +71,9 @@ class Clip extends View {
 }
 
 /**
+ * The orbs a view shows. Where herdr has `sprite()`, each is an animated WebP it plays (`orbs/<state>-<size>.webp`): the
+ * pool makes no views and never runs short. The rest is for a herdr without it.
+ *
  * A set of orb views a view makes in its `init` (views can't be made while rendering) and hands out as it renders:
  * `begin()` at the top of a render, then `orb(state, size)` for each place that wants an orb, which answers one of the
  * pool's views to mount there, or null once all are handed out (or for a clip there's no sheet of), in a box held to
@@ -88,7 +92,7 @@ export class OrbPool {
     this.used = 0;
     this.asked = 0;
     this.short = false;
-    this.add(cx, count);
+    if (!SPRITES) this.add(cx, count);
   }
 
   /** Makes views until the pool holds `count`. */
@@ -116,6 +120,7 @@ export class OrbPool {
   }
 
   orb(state, size = 20) {
+    if (SPRITES) return played(image(`mods/${this.mod}/orbs/${state}-${size}.webp`)).size(size).min_w(size).flex_none();
     const clip = ORB_CLIPS[`${state}-${size}`];
     if (!clip) return null;
     this.asked++;

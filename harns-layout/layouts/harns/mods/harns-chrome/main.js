@@ -5,6 +5,7 @@ import { find, narrow } from "./layout.js";
 import { showHome } from "./open-home.js";
 import { COLORS_KEY, themeToApply } from "./harns-colors.js";
 import { OrbPool, orbsOn } from "./orbs.js";
+import { played } from "./sprites.js";
 import { usageDays, usagePlace } from "./token-usage.js";
 import { usageDetails, usageSpark } from "./usage-card.js";
 
@@ -39,7 +40,7 @@ export default class WorkspaceChrome extends View {
    */
   logo(t) {
     const orb = orbsOn(t) && this.orbs?.begin().orb("listening");
-    return orb ? h_flex().size(28).items_center().justify_center().child(orb) : image(logoSrc()).size(28).rounded(5);
+    return orb ? h_flex().size(28).items_center().justify_center().child(orb) : played(image(logoSrc())).size(28).rounded(5);
   }
 
   button(id, label, action, size = 26, tip = null) {
