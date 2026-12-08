@@ -1,4 +1,4 @@
-import { nameOfSession, sessionTitle } from '../layouts/harns/mods/harns-tabs/session-title.js';
+import { nameOfSession, nameOfSub, sessionTitle } from '../layouts/harns/mods/harns-tabs/session-title.js';
 import { folderName } from '../layouts/harns/mods/harns-tabs/paths.js';
 
 let failed = 0;
@@ -25,6 +25,9 @@ check("a silent terminal takes the title its harness keeps", nameOfSession({ pro
 check("without one, its terminal's name", nameOfSession({ program: agy, title: 'Antigravity' }, { logged: '', name: 'tbx-root' }), 'tbx-root');
 check('what the terminal title says comes first', nameOfSession({ program: claude, title: 'fix the login' }, { logged: 'x', name: 'y' }), 'fix the login');
 check('nothing said anywhere', nameOfSession({ program: agy, title: '' }), '');
+check('a sub-agent: its terminal title first', nameOfSub({ program: claude, title: 'fix the login' }, { logged: 'x', name: 'q4-build' }), 'fix the login');
+check("a silent sub-agent: the name it was started with, before the harness's title", nameOfSub({ program: agy, title: '' }, { logged: 'Plan', name: 'maya-q4' }), 'maya-q4');
+check("a silent, unnamed sub-agent: the harness's title", nameOfSub({ program: agy, title: '' }, { logged: 'Plan', name: '' }), 'Plan');
 check('no pane, no title', sessionTitle(undefined), '');
 check('a Windows folder name', folderName('C:\\Users\\Azael\\harns\\'), 'harns');
 check('a Unix folder name', folderName('/srv/code/murmur'), 'murmur');
