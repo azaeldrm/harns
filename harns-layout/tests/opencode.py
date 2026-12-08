@@ -10,22 +10,29 @@ def check(name, got, want):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else ": got %r" % (got,)))
     if not ok: failed += 1
 
-def make_db(data_home, rows):
-    """An OpenCode database with the tables the reader uses, holding `rows` (sessions and their messages)."""
+def make_db(data_home, rows, timed=True):
+    """An OpenCode database with the tables the reader uses, holding `rows` (sessions and their messages); `timed`: the
+    v2 session_message with time_created and time_updated (OpenCode 2.2), else the earlier one without."""
     os.makedirs(os.path.join(data_home, "opencode"), exist_ok=True)
     con = sqlite3.connect(os.path.join(data_home, "opencode", "opencode.db"))
     con.execute("create table session_v2 (id text primary key, directory text, parent_id text, time_created integer, time_updated integer)")
-    con.execute("create table session_message (id text primary key, session_id text, type text, seq integer, data text)")
+    con.execute("create table session_message (id text primary key, session_id text, type text, seq integer, data text"
+                + (", time_created integer, time_updated integer)" if timed else ")"))
     for sid, directory, created, updated, messages in rows:
         con.execute("insert into session_v2 values (?, ?, null, ?, ?)", (sid, directory, created, updated))
-        for seq, (kind, data) in enumerate(messages):
-            con.execute("insert into session_message values (?, ?, ?, ?, ?)", ("%s-%d" % (sid, seq), sid, kind, seq, json.dumps(data)))
+        for seq, (kind, data) in enumerate(messages, 1):
+            add_row(con, sid, seq, kind, data, created + seq, timed)
     con.commit(); con.close()
 
-def read(data_home, cwd, created, known=""):
+def add_row(con, sid, seq, kind, data, at, timed=True):
+    con.execute("insert into session_message (id, session_id, type, seq, data" + (", time_created, time_updated) values (?, ?, ?, ?, ?, ?, ?)" if timed else ") values (?, ?, ?, ?, ?)"),
+                ("%s-%d" % (sid, seq), sid, kind, seq, json.dumps(data), *((at, at) if timed else ())))
+
+def read(data_home, cwd, created, known="", offset="", hint=""):
     """The reader's tagged output for an OpenCode terminal in `cwd`, as (tag, fields) pairs."""
     args = [sys.executable, "-I", str(reader), "--app", "opencode", "--label", "OpenCode", "--created", str(created), "--cwd", cwd]
     if known: args += ["--known", known]
+    if offset: args += ["--offset", offset, "--hint", hint]
     out = subprocess.run(args, capture_output=True, text=True, env={**os.environ, "XDG_DATA_HOME": data_home}).stdout
     return [(l.split("|")[0], [urllib.parse.unquote(x) for x in l.split("|")[1:]]) for l in out.splitlines() if l]
 
@@ -47,7 +54,33 @@ check("the session started in the terminal's folder after it opened is read", [f
 check("messages, a tool call with its output, and reasoning come through in order",
       [(t, f[-1]) for t, f in out if t in ("M", "C", "O", "R")],
       [("M", "list the files"), ("C", json.dumps({"k": "shell", "d": "ls"}, separators=(",", ":"))), ("O", "a.txt"), ("R", "one file"), ("M", "There's a.txt.")])
-check("every read is whole, since replies update in place", [t for t, f in out if t == "RESET"], ["RESET"])
+check("a first read starts over (the whole session)", [t for t, f in out if t == "RESET"], ["RESET"])
+
+def field(o, tag): return next((f[0] for t, f in o if t == tag), None)
+def said(o): return [(t, f[-1]) for t, f in o if t in ("M", "C", "O", "R")]
+def again(o): return read(home, "/work", 55000, known=db + "#new", offset=field(o, "OFFSET"), hint=field(o, "HINT"))
+quiet = again(out)
+check("an idle session's next read gives nothing again and doesn't start over", (said(quiet), [t for t, f in quiet if t == "RESET"]), ([], []))
+con = sqlite3.connect(db)
+add_row(con, "new", 5, "user", {"text": "and the size?"}, 50005)
+add_row(con, "new", 6, "assistant", {"content": [{"type": "text", "text": "It's"}], "time": {"created": 50006}}, 50006)
+con.commit()
+more = again(quiet)
+check("only the rows added since come through", (said(more), [t for t, f in more if t == "RESET"]), ([("M", "and the size?"), ("M", "It's")], []))
+con.execute("update session_message set data = ?, time_updated = 50007 where id = 'new-6'", (json.dumps({"content": [{"type": "text", "text": "It's 2 KB."}]}),))
+con.commit()
+streamed = again(more)
+check("a reply OpenCode rewrites as it streams starts over, so it shows whole", ([t for t, f in streamed if t == "RESET"], said(streamed)[-1]), (["RESET"], ("M", "It's 2 KB.")))
+check("once it stops changing, reads go on from it", said(again(streamed)), [])
+con.close()
+
+old_home = tempfile.mkdtemp()
+make_db(old_home, [("s", "/work", 50000, 60000, [("user", {"text": "hello"})])], timed=False)
+old_db = os.path.join(old_home, "opencode", "opencode.db")
+first = read(old_home, "/work", 55000)
+oc = sqlite3.connect(old_db); oc.execute("update session_message set data = ? where id = 's-1'", (json.dumps({"text": "hello again"}),)); oc.commit(); oc.close()
+check("without time columns (earlier v2), a row changed in place still starts over",
+      [t for t, f in read(old_home, "/work", 55000, known=old_db + "#s", offset=field(first, "OFFSET"), hint=field(first, "HINT")) if t == "RESET"], ["RESET"])
 check("a session the chat already knows is kept", [f for t, f in read(home, "/work", 1, known=db + "#old") if t == "PATH"], [[db + "#old"]])
 check("no session yet: waiting", [f for t, f in read(home, "/nowhere", 90000) if t == "NOTE"], [["Waiting for this OpenCode conversation to start."]])
 check("none in its folder, others updated since: asks for the screen first", [t for t, f in read(home, "/nowhere", 55000) if t == "NEED"], ["NEED"])

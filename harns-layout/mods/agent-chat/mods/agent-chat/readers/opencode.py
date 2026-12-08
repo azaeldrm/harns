@@ -73,14 +73,23 @@ def opencode_runs_with(con, sid):
         return
 
 def parse_opencode(path):
+    """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot. A reply
+    OpenCode is streaming changes its row in place (time_updated), so reads start over until it's done, as the whole
+    session was read every time before; an idle session's reads give only what's new."""
     db, sid = path.split("#", 1)
     con = opencode_open(db)
     if con is None: return
-    state["next"] = 0
     opencode_runs_with(con, sid)
     cols = {r[1] for r in con.execute("pragma table_info(session_message)")}
-    times = "time_created, time_updated" if {"time_created", "time_updated"} <= cols else "null, null"
-    rows = con.execute(f"select type, data, id, {times} from session_message where session_id = ? order by seq desc limit ?", (sid, MAX_ENTRIES)).fetchall()[::-1]
+    timed = {"time_created", "time_updated"} <= cols
+    times = "time_created, time_updated" if timed else "null, null"
+    con.execute("begin")
+    newest = con.execute("select coalesce(max(seq), 0) from session_message where session_id = ?", (sid,)).fetchone()[0]
+    marks = lambda a, b: row_marks(((r[0], r) for r in con.execute("select seq, id, " + ("time_updated" if timed else "data") +
+                                   " from session_message where session_id = ? and seq <= ? order by seq", (sid, max(a, b)))), a, b)
+    after = read_rows(path, newest, marks)
+    rows = con.execute(f"select type, data, id, {times} from session_message where session_id = ? and seq > ? and seq <= ? order by seq desc limit ?",
+                       (sid, after or -1, newest, -1 if after else MAX_ENTRIES)).fetchall()[::-1]
     secs = lambda v: None if not isinstance(v, (int, float)) else v / 1000 if v > 1e11 else float(v)
     for kind, data, rid, made, changed in rows:
         d = loads(data)
