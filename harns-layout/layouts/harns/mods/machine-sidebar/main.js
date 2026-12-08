@@ -17,7 +17,7 @@ import { Home } from "./home.js";
 import { showHome, showWork, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
-import { namedSession } from "./named.js";
+import { namedSession, namedSub } from "./named.js";
 import { folderName } from "./paths.js";
 import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
 import { age, uptime } from "./time.js";
@@ -558,7 +558,7 @@ export default class Agents extends View {
         .children(kids.map(({ t: k, lines }) => {
           const st = kidStatus(k, this.listed);
           return h_flex().w_full().gap(6).items_center().pl(Math.max(0, lines.length - 1) * 12)
-            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(k.name || k.template || k.program?.name || k.address))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(namedSub(k) || k.address))
             .child(div().flex_none().text_size(11).text_color({ working: t.working, blocked: t.blocked }[st] ?? t.dim)
               .child([word[st] ?? st, k.status_ms ? duration(now - k.status_ms) : ""].filter(Boolean).join(" \u00b7 ")));
         }))));
@@ -783,7 +783,7 @@ export default class Agents extends View {
     const orb = classic() ? null : this.orbFor(t, k.address, st);
     const pic = classic() ? icon(k.program, 14, color)
       : agentPic(t, orb ? null : k.program, 14, color, ring, true, hops ? this.hopFor(k.address) : null, null, null, orb);
-    const name = k.name || k.template || k.program?.name || k.address;
+    const name = namedSub(k) || k.address;
     const box = h_flex().id(`sub-${k.address}`).relative().h(26).flex_none().items_center().rounded(8)
       .when(on, (el) => el.bg(t.raised)).hover((s) => s.bg(t.hover)).cursor_pointer()
       .on_hover((over, cx) => {
@@ -801,8 +801,8 @@ export default class Agents extends View {
         ? s.lines.flatMap((l, j) => l ? [div().absolute().left(17 + 17 * j).top(0).w(1).bg(mix(t.dim, t.surface, 0.4))
           .when(l === "└", el => el.h(13)).when(l !== "└", el => el.bottom(0))] : [])
         : s.lines.flatMap((l, j) => treeLines(t, 15 + 23 * j, 13, l === "│" || l === "├", l === "├" || l === "└")))
+      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(8).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
       .when(Boolean(pic), el => el.child(div().mr(classic() ? 8 : 10).child(pic)))
-      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(6).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
       .child(div().flex_1().truncate().text_color(st === "working" && monochrome(t) ? WHITE : on ? t.foreground : t.muted).child(name))
       .child(hops ? div().size(14).flex_none() : this.status(t, { status: st, address: k.address, orbed: Boolean(orb) }));
   }
@@ -852,7 +852,7 @@ export default class Agents extends View {
    */
   publishTitles(all, list, titleOf) {
     const titles = Object.fromEntries([
-      ...all.filter(k => k.status || k.name).map(k => [k.address, k.name || k.template || k.program?.name || ""]),
+      ...all.filter(k => k.status || k.name).map(k => [k.address, namedSub(k, all)]),
       ...list.map(a => [a.address, titleOf(a)]),
     ].filter(([address, v]) => address && v));
     for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
