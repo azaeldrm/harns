@@ -3,6 +3,7 @@ import { current, fromProbe, tellingError } from "@harns/core/model/usage.js";
 import { pythonAccountProbe } from "@harns/core/probes/probes.js";
 import type { Driver } from "@/storage/db";
 import type { HcConn as Conn } from "@/services/hc";
+import { base64ToText as decode } from "@/services/base64";
 
 /** One machine's reading: `{harness: {slot (epoch s): [fresh, cached]}}`. */
 export type Slots = Record<string, Record<string, [number, number]>>;
@@ -14,7 +15,6 @@ export type Quota = { fiveHour?: Window; sevenDay?: Window; error?: string; also
 export const SERVICES = ["Claude", "Codex", "Antigravity"] as const;
 export type Service = (typeof SERVICES)[number];
 
-const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
 /** Runs core's token-usage probe on a machine (python3, then python); throws when neither answers with its JSON. */
 export async function readUsage(conn: Conn, days = 14): Promise<Slots> {

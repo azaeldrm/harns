@@ -1,12 +1,10 @@
 import type { HcStreams } from "@/services/hc";
 
 type Opener = Pick<HcStreams, "open">;
+import { base64ToBytes, bytesToBase64 } from "@/services/base64";
 export type AttachView = { feed(base64: string): void };
 
-const b64 = {
-  encode: (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); },
-  decode: (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
-};
+const b64 = { encode: bytesToBase64, decode: base64ToBytes };
 
 /**
  * One terminal on screen (SPEC §5.5): hc's attach stream fed to the native view (CREDIT returned for each chunk), the

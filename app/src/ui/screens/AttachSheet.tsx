@@ -11,6 +11,7 @@ import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
 import { Icon, type IconName } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
+import { background } from "@/services/background";
 
 /** The composer's paperclip: photos and screenshots, the camera, any file, or the clipboard; sent beside the agent with hc put. */
 export function AttachSheet() {
@@ -50,10 +51,10 @@ export function AttachSheet() {
     router.back();
   };
   const rows: { icon: IconName; label: string; onPress: () => void; hint?: string }[] = [
-    { icon: "image", label: "Photos & screenshots", onPress: () => void photos() },
-    { icon: "camera", label: "Camera", onPress: () => void camera() },
-    { icon: "file", label: "Files", onPress: () => void files() },
-    { icon: "clipboard", label: "Paste from clipboard", hint: "image or text", onPress: () => void clipboard() },
+    { icon: "image", label: "Photos & screenshots", onPress: () => background(photos()) },
+    { icon: "camera", label: "Camera", onPress: () => background(camera()) },
+    { icon: "file", label: "Files", onPress: () => background(files()) },
+    { icon: "clipboard", label: "Paste from clipboard", hint: "image or text", onPress: () => background(clipboard()) },
   ];
   return (
     <View style={[styles.sheet, { backgroundColor: t.c.raised }]} accessibilityLabel="Attach">

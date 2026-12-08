@@ -2,6 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useState } from "react";
 import { useLink } from "@/services/use-link";
 import type { HcConn as Conn } from "@/services/hc";
+import { background } from "@/services/background";
 
 /** Images past this aren't fetched for a preview (the message shows the name instead). */
 export const MAX_PREVIEW_BYTES = 6 * 1024 * 1024;
@@ -59,7 +60,7 @@ export function useSentImage(machine: string | undefined, path: string): string 
     if (f.exists && (f.size ?? 0) > 0) { setUri(f.uri); return; }
     if (!conn) return;
     let live = true;
-    void fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); });
+    background(fetchPreview(conn, machine, path).then((u) => { if (live) setUri(u); }));
     return () => { live = false; };
   }, [machine, path, conn]);
   return uri;

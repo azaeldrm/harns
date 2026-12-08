@@ -5,6 +5,7 @@ import { useMachines } from "@/stores";
 import { useUsage } from "@/stores/usage";
 import { links } from "./links";
 import { readQuota, readUsage, UsageStore } from "./usage";
+import { background } from "@/services/background";
 
 let store: UsageStore | null = null;
 const kept = () => (store ??= new UsageStore(database()));
@@ -47,8 +48,8 @@ export function startUsage() {
     timer = null;
     if (AppState.currentState !== "active") return;
     const { at } = useUsage.getState();
-    if (!at || Date.now() - at >= USAGE_EVERY) void refreshUsage();
-    timer = setInterval(() => void refreshUsage(), USAGE_EVERY);
+    if (!at || Date.now() - at >= USAGE_EVERY) background(refreshUsage());
+    timer = setInterval(() => background(refreshUsage()), USAGE_EVERY);
   };
   AppState.addEventListener("change", foreground);
   foreground();
@@ -57,7 +58,7 @@ export function startUsage() {
     for (const [id, st] of Object.entries(s.states)) {
       if (st?.state !== "connected" || seen.has(id)) continue;
       seen.add(id);
-      if (!useUsage.getState().errors[id] && AppState.currentState === "active") void refreshUsage();
+      if (!useUsage.getState().errors[id] && AppState.currentState === "active") background(refreshUsage());
     }
   });
 }

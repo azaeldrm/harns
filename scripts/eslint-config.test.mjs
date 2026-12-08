@@ -32,8 +32,24 @@ test("herdr's Buffer doesn't encode base64", async () => {
   assert.deepEqual(await rules(mod, 'export const text = bytes => bytes.toString("base64");\n'), ["no-restricted-syntax"]);
 });
 
-test("a promise nobody waits for is an error in the app", async () => {
-  assert.deepEqual(await rules(service, "export const go = (work: () => Promise<void>) => { work(); };\n"), ["@typescript-eslint/no-floating-promises"]);
+test("a promise nobody waits for is an error in the app, void or not", async () => {
+  for (const call of ["work();", "void work();"])
+    assert.deepEqual(await rules(service, `export const go = (work: () => Promise<void>) => { ${call} };\n`), ["@typescript-eslint/no-floating-promises"], call);
+  assert.deepEqual(await rules(service, 'import { background } from "@/services/background";\nexport const go = (work: () => Promise<void>) => { background(work()); };\n'), []);
+});
+
+test("a component isn't written inside another", async () => {
+  const screen = "app/src/ui/screens/MachineCardSheet.tsx";
+  const code = (inner) => `import { Text } from "react-native";\n${inner}\n`;
+  // declared after the return, as MachineCardSheet's were: react-hooks/static-components doesn't see these
+  assert.deepEqual(await rules(screen, code("export function Card() {\n  return <Note />;\n  function Note() { return <Text>hi</Text>; }\n}")), ["react/no-unstable-nested-components"]);
+  assert.deepEqual(await rules(screen, code("function Note() { return <Text>hi</Text>; }\nexport function Card() { return <Note />; }")), []);
+});
+
+test("Base64 goes through app/src/services/base64.ts", async () => {
+  for (const code of ['export const d = (b: string) => atob(b);\n', 'export const t = (s: string) => decodeURIComponent(escape(s));\n'])
+    assert.deepEqual(await rules(service, code), ["no-restricted-globals"], code);
+  assert.deepEqual(await rules("app/src/services/base64.ts", 'export const d = (b: string) => atob(b);\n'), []);
 });
 
 test("hc's connection is typed once, from its schema", async () => {

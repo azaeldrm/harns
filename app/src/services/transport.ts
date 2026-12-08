@@ -1,3 +1,5 @@
+import { base64ToBytes, bytesToBase64 } from "@/services/base64";
+import { background } from "@/services/background";
 /** A byte pipe to one machine's `hc connect`: a harns-ssh exec link in the app, a child process in integration tests. */
 export type Transport = {
   write(bytes: Uint8Array): void;
@@ -6,10 +8,7 @@ export type Transport = {
 export type TransportEvents = { onData(bytes: Uint8Array): void; onClosed(reason: string): void };
 export type OpenTransport = (events: TransportEvents) => Promise<Transport>;
 
-const b64 = {
-  encode: (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); },
-  decode: (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
-};
+const b64 = { encode: bytesToBase64, decode: base64ToBytes };
 
 /** The app's transport: a pinned, key-authenticated SSH link running `<hcPath> connect`. */
 export function sshTransport(ssh: typeof import("harns-ssh").HarnsSsh, target: { id: string; host: string; port: number; user: string; alg: string; key: string; hcPath: string }): OpenTransport {
@@ -23,6 +22,6 @@ export function sshTransport(ssh: typeof import("harns-ssh").HarnsSsh, target: {
       data.remove(); closed.remove();
       throw e;
     }
-    return { write: (bytes) => ssh.write(id, b64.encode(bytes)), close: () => void ssh.close(id) };
+    return { write: (bytes) => ssh.write(id, b64.encode(bytes)), close: () => background(ssh.close(id)) };
   };
 }

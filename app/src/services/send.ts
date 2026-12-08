@@ -12,6 +12,7 @@ import { viaDaemon, withImages } from "@harns/core/model/harnesses/routing.js";
 import { skillToken } from "@harns/core/model/chat/skills.js";
 import { execKept } from "./remote-script";
 import type { HcConn as Conn } from "@/services/hc";
+import { base64ToText as decode } from "@/services/base64";
 
 /** How long a send may take to be confirmed before it is reported as unconfirmed. */
 export const SEND_TIMEOUT_MS = 45_000;
@@ -30,7 +31,6 @@ export function messageFor(program: string, paths: string[], text: string): stri
   return withImages(h, paths, text, imageStyleOnPhone(h));
 }
 
-const decode = (b64?: string) => { if (!b64) return ""; return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); };
 
 /** Codex with its app-server daemon: the reader sends the message as a new turn (or into the running one). */
 async function sendViaDaemon(conn: Conn, thread: string, text: string, images: string[]): Promise<boolean> {

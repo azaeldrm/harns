@@ -6,6 +6,8 @@ import { loadCached, saveRead } from "./transcript-cache";
 import { sessionKey } from "./session-key";
 import { execKept } from "./remote-script";
 import type { HcConn as Conn } from "@/services/hc";
+import { base64ToText as decode } from "@/services/base64";
+import { background } from "@/services/background";
 
 export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
 
@@ -18,7 +20,6 @@ export const ON_SCREEN_MS = 1500;
 export const SCREEN_EVERY_MS = 3000;
 
 export { sessionKey, parseSessionKey } from "./session-key";
-const decode = (b64?: string) => { if (!b64) return ""; const bin = atob(b64); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); };
 
 /** The `python3 -c` command that runs the bundled reader once for `t`, from where its session was last read. */
 export function readerArgv(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string }): string[] {
@@ -62,12 +63,12 @@ export class SessionReader {
       applyRead(this.session, { path: cached.path, hint: cached.hint, offset: cached.offset, leaf: cached.leaf, reset: true, need: false, meta: cached.meta, note: "", added: cached.entries });
       this.emit(true);
     }
-    void this.read();
-    this.timer = setInterval(() => void this.read(), ON_SCREEN_MS);
+    background(this.read());
+    this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
   }
 
   /** hc reported a change in this terminal (status, turn, title): read now. */
-  poke() { this.screenAskedAt = 0; void this.read(); }
+  poke() { this.screenAskedAt = 0; background(this.read()); }
 
   /** Stops reading; a read still on its way when the view closes saves and shows nothing. */
   close() { this.closed = true; if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -102,7 +103,7 @@ export class SessionReader {
       return false;
     } finally {
       this.inFlight = false;
-      if (this.again && !this.closed) { this.again = false; void this.read(); }
+      if (this.again && !this.closed) { this.again = false; background(this.read()); }
     }
   }
 

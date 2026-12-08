@@ -6,6 +6,7 @@ import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useTerminals } from "@/stores/terminals";
 import { parseSessionKey } from "@/services/session-key";
+import { background } from "@/services/background";
 
 /** A message held until its agent's turn ends: what was typed, the files already beside the agent, how to send it. */
 export type Queued = { text: string; imagePaths: string[]; program: string | null; sessionPath?: string };
@@ -21,7 +22,7 @@ export const queuedFor = (owner: string): Queued[] => queue.list(owner);
 export function queueMessage(owner: string, m: Queued): void {
   queue.add(owner, m);
   useQueue.getState().bump();
-  void drain();
+  background(drain());
 }
 
 export function removeQueued(owner: string, index: number): void {
@@ -69,8 +70,8 @@ export async function drain(now = Date.now()): Promise<void> {
 
 /** Sends queued messages as agents finish: on every change hc reports, and every few seconds (a turn's start window). */
 export function startQueue(): () => void {
-  const unsub = useTerminals.subscribe(() => void drain());
-  const timer = setInterval(() => void drain(), 5000);
-  void drain();
+  const unsub = useTerminals.subscribe(() => background(drain()));
+  const timer = setInterval(() => background(drain()), 5000);
+  background(drain());
   return () => { unsub(); clearInterval(timer); };
 }

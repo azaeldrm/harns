@@ -4,6 +4,7 @@ import { useMachines, useSessions, useTerminals } from "@/stores";
 import { usePast } from "@/stores/past";
 import { links } from "./links";
 import { PastStore, knownPaths, mergeMachine, readMachine, sidebarTerms, updateLinks } from "./past-sessions";
+import { background } from "@/services/background";
 
 /** How often the list refreshes while the Past tab is open, and how soon after an agent closes. */
 export const PAST_REFRESH_MS = 30_000;
@@ -30,7 +31,7 @@ export function startPast() {
       const now = new Set(Object.values(m?.terminals ?? {}).filter((t: any) => t.state !== "finished").map((t: any) => t.address));
       const had = seen.get(mid);
       seen.set(mid, now);
-      if (had && [...had].some((a) => !now.has(a))) setTimeout(() => void refreshPast(mid), AFTER_CLOSE_MS);
+      if (had && [...had].some((a) => !now.has(a))) setTimeout(() => background(refreshPast(mid)), AFTER_CLOSE_MS);
     }
   });
 }
