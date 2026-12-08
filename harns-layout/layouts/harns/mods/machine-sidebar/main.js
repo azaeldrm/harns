@@ -801,8 +801,8 @@ export default class Agents extends View {
         ? s.lines.flatMap((l, j) => l ? [div().absolute().left(17 + 17 * j).top(0).w(1).bg(mix(t.dim, t.surface, 0.4))
           .when(l === "└", el => el.h(13)).when(l !== "└", el => el.bottom(0))] : [])
         : s.lines.flatMap((l, j) => treeLines(t, 15 + 23 * j, 13, l === "│" || l === "├", l === "├" || l === "└")))
-      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(8).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
       .when(Boolean(pic), el => el.child(div().mr(classic() ? 8 : 10).child(pic)))
+      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(6).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
       .child(div().flex_1().truncate().text_color(st === "working" && monochrome(t) ? WHITE : on ? t.foreground : t.muted).child(name))
       .child(hops ? div().size(14).flex_none() : this.status(t, { status: st, address: k.address, orbed: Boolean(orb) }));
   }
