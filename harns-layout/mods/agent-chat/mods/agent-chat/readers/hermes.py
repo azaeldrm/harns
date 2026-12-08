@@ -1,4 +1,4 @@
-import subprocess, time, zlib
+import subprocess, time
 
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
 HERMES_CACHE = os.path.join(HOME, ".cache", "harns", "hermes-homes.json")
@@ -125,15 +125,10 @@ HERMES_ROWS = "session_id = ? and role in ('user', 'assistant', 'tool')"
 HERMES_COLS = "id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content"
 
 def hermes_marks(con, sid, a, b):
-    """Fingerprints (count, checksum of the shown fields and active) of the rows up to a and b, in one pass."""
+    """Fingerprints of the rows (their shown fields and active) up to a and b, in one pass."""
     active = "coalesce(active, 1)" if any(c[1] == "active" for c in con.execute("pragma table_info(messages)")) else "1"
-    n, crc, marks = 0, 0, {}
-    for row in con.execute("select " + active + ", " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id <= ? order by id", (sid, max(a, b))):
-        for upto in (a, b):
-            if upto not in marks and row[1] > upto: marks[upto] = "%d.%08x" % (n, crc)
-        n += 1
-        crc = zlib.crc32(repr(row).encode("utf-8", "replace"), crc)
-    return [marks.get(upto, "%d.%08x" % (n, crc)) for upto in (a, b)]
+    rows = con.execute("select " + active + ", " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id <= ? order by id", (sid, max(a, b)))
+    return row_marks(((row[1], row) for row in rows), a, b)
 
 def parse_hermes(path):
     """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot: a row
