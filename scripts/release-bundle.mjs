@@ -15,7 +15,7 @@ const debugScreens = ["dev/Diagnostics.tsx", "dev/Gallery.tsx"];
 const shipped = sources.filter((f) => !f.startsWith("dev/")).map(text).join("\n");
 const phrases = (s) => [...s.matchAll(/"([^"\n]{10,})"/g)].map((m) => m[1]).filter((p) => /^[\x21-\x7e]+ [\x20-\x7e]+$/.test(p) && !/[\\/{}]/.test(p));
 const debug = [
-  "10.0.2.2", "harns-test",
+  "10.0.2.2", "harns-test", "debugScanDataDir",
   ...debugScreens.flatMap((f) => phrases(text(f))).filter((p) => !shipped.includes(p)),
 ];
 const kept = "Describe the task"; // NewAgentScreen's: in every release, so finding it shows the search works

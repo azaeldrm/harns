@@ -1,10 +1,10 @@
-// Every repo shell script (dev tooling and cloud flows) at least parses.
+// Every shell script the repository holds (dev tooling, cloud flows, the desktop mods' helpers) at least parses.
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -17,12 +17,12 @@ function findBash() {
   return bash && existsSync(bash) ? bash : null;
 }
 const bash = findBash();
-const dirs = ["scripts", "app/scripts", "app/e2e", "dev/test-sshd"];
-for (const d of dirs) {
-  for (const f of readdirSync(join(root, d)).filter((n) => n.endsWith(".sh"))) {
-    test(`${d}/${f} parses`, { skip: bash ? false : "bash not found (install Git for Windows)" }, () => {
-      const r = spawnSync(bash, ["-n", join(root, d, f)]);
-      assert.equal(r.status, 0, String(r.stderr));
-    });
-  }
+// the listings' copies (harns-layout/layouts/**/mods, harns-layout/mods) are package.py's output of harns-layout/src
+const generated = /^harns-layout\/(layouts\/[^/]+\/)?mods\//;
+const scripts = execFileSync("git", ["ls-files", "-z", "*.sh"], { cwd: root, encoding: "utf8" }).split("\0").filter((f) => f && !generated.test(f));
+for (const f of scripts) {
+  test(`${f} parses`, { skip: bash ? false : "bash not found (install Git for Windows)" }, () => {
+    const r = spawnSync(bash, ["-n", join(root, f)]);
+    assert.equal(r.status, 0, String(r.stderr));
+  });
 }
