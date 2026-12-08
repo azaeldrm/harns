@@ -62,6 +62,10 @@ def codex_talked(fp):
     except OSError: pass
     return False
 
+def codex_real(fp):
+    """Whether a log is the person's and has some of the conversation in it."""
+    return codex_own(codex_meta(fp)) and codex_talked(fp)
+
 def find_codex():
     """`codex resume <id>`'s log; else a known one followed (follow_known); else the launch log, the first of the
     terminal's folder started since it opened (logs started together: the screen decides), or a log resumed inside."""
@@ -73,9 +77,8 @@ def find_codex():
         if logs: return max(logs, key=os.path.getmtime)
     if not os.path.isdir(sessions): return None
     candidates = written_since_start(glob.glob(os.path.join(sessions, "**", "rollout-*.jsonl"), recursive=True))
-    if A.known and os.path.isfile(A.known) and codex_own(codex_meta(A.known)) and codex_talked(A.known):
-        if A.known not in candidates: return A.known
-        return follow_known([fp for fp in candidates[:candidates.index(A.known)] if codex_own(codex_meta(fp)) and codex_talked(fp)] + [A.known], log_texts(codex_message))
+    if A.known and os.path.isfile(A.known) and codex_real(A.known):
+        return follow_known([fp for fp in candidates if fp == A.known or codex_real(fp)], log_texts(codex_message)) if A.known in candidates else A.known
     cwds = candidate_cwds()
     starts, newest = [], None
     for fp in candidates:
@@ -101,7 +104,7 @@ def codex_picked(candidates, launch):
     """A conversation resumed from inside Codex (its /resume picker): Codex starts an empty log at launch, then writes on in the
     picked conversation's own log, whose session_meta has that conversation's folder. So: a log of the person's written
     since the agent started, in any folder, that the screen confirms; the launch log meanwhile, or when none is shown."""
-    others = [fp for fp in candidates if fp != launch and codex_own(codex_meta(fp)) and codex_talked(fp)]
+    others = [fp for fp in candidates if fp != launch and codex_real(fp)]
     return pick_session(others, log_texts(codex_message), confirm=True) or launch
 
 def codex_runs_with(lines):
