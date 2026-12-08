@@ -14,11 +14,11 @@ def agy_folder(p):
 
 def agy_query(name, sql, args=()):
     """Rows of one of agy's databases (a path under its folder), read-only; [] when it can't be read."""
-    con = open_ro(os.path.join(AGY, name))
-    if con is None: return []
-    try: return con.execute(sql, args).fetchall()
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(AGY, name), safe="/:\\"), uri=True, timeout=2)
+        try: return con.execute(sql, args).fetchall()
+        finally: con.close()
     except sqlite3.Error: return []
-    finally: con.close()
 
 def proto_field(data, want):
     """The last value of field `want` in a protobuf message (a number, or a nested message's or string's bytes), or None."""
