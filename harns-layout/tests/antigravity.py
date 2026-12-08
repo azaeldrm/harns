@@ -105,7 +105,10 @@ with open(os.path.join(home, ".gemini", "antigravity-cli", "history.jsonl"), "a"
 check("a history line of another shape doesn't stop the search", [f for t, f in run(home, "--created", str(started), "--cwd", work) if t == "PATH"], [[path]])
 conversation(home, "c-newer", [user("another agy here"), reply("Something newer in the same folder.")], workspace=work)
 os.utime(path, (time.time() - 5, time.time() - 5))
-check("another agy in the folder: the session already known stays", [f for t, f in run(home, "--created", str(started), "--cwd", work, "--peers", "1", "--known", path) if t == "PATH"], [[path]])
+check("another agy in the folder: the known one stays, read while the screen is asked for",
+      [(t, f) for t, f in run(home, "--created", str(started), "--cwd", work, "--peers", "1", "--known", path) if t in ("PATH", "NEED")], [("NEED", ["screen"]), ("PATH", [path])])
+check("the newer one on this screen (a /new here) is followed",
+      [f[0].split(os.sep)[-4] for t, f in run(home, "--created", str(started), "--cwd", work, "--peers", "1", "--known", path, "--screen", "> Something newer in the same folder.") if t == "PATH"], ["c-newer"])
 if os.path.isdir("/proc"):
     open(os.path.join(root, "conversations", "c-unwritten.db"), "w").close()
     for cid, want in (("c-mine", [path]), ("c-unwritten", [""])):
