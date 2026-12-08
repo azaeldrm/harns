@@ -142,6 +142,14 @@ def read_rows(path, newest, marks):
     state["next"], state["hint"] = newest, now
     return 0 if state["fresh"] else A.offset
 
+def open_ro(db, table="sqlite_master"):
+    """A SQLite database opened read-only, or None when it can't be or has no `table`."""
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % quote(db, safe="/:\\"), uri=True, timeout=2)
+        con.execute("select 1 from %s limit 1" % table)
+        return con
+    except sqlite3.Error: return None
+
 def loads(line):
     try: return json.loads(line)
     except ValueError: return None
