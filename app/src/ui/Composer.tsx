@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
 import { insertSaid, type Recording } from "@/services/voice";
+import { background } from "@/services/background";
 
 export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };
 
@@ -112,7 +113,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
     unlisten.current = record.onLevel((level, ms) => {
       levels.value = [...levels.value.slice(1), level];
       setSec(Math.floor(ms / 1000));
-      if (ms >= DICTATION_CAP_MS) void finish();
+      if (ms >= DICTATION_CAP_MS) background(finish());
     });
     const started = record.start();
     starting.current = started;
@@ -143,7 +144,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
     } finally { setListening(false); }
   };
   const micButton = (instead: boolean) => (
-    <Pressable testID="composer-mic" onPress={() => void listen()} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
+    <Pressable testID="composer-mic" onPress={() => background(listen())} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
       style={[styles.slot, instead && { backgroundColor: t.c.accent }]}>
       {/* in send's slot it keeps send's look; beside it, grey like the row's other buttons */}
       <Icon name="mic" size={20} color={instead ? t.c.onAccent : t.c.idle} />
@@ -185,7 +186,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
               <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.mono, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
             </View>
             {phase === "recording" ? (
-              <Pressable testID="composer-done" onPress={() => void finish()} accessibilityRole="button" accessibilityLabel="Done dictating" accessibilityHint="Puts the words in the box"
+              <Pressable testID="composer-done" onPress={() => background(finish())} accessibilityRole="button" accessibilityLabel="Done dictating" accessibilityHint="Puts the words in the box"
                 style={[styles.slot, { backgroundColor: t.c.accent }]}>
                 <Icon name="check" size={20} color={t.c.onAccent} />
               </Pressable>

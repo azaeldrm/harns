@@ -32,8 +32,10 @@ test("herdr's Buffer doesn't encode base64", async () => {
   assert.deepEqual(await rules(mod, 'export const text = bytes => bytes.toString("base64");\n'), ["no-restricted-syntax"]);
 });
 
-test("a promise nobody waits for is an error in the app", async () => {
-  assert.deepEqual(await rules(service, "export const go = (work: () => Promise<void>) => { work(); };\n"), ["@typescript-eslint/no-floating-promises"]);
+test("a promise nobody waits for is an error in the app, void or not", async () => {
+  for (const call of ["work();", "void work();"])
+    assert.deepEqual(await rules(service, `export const go = (work: () => Promise<void>) => { ${call} };\n`), ["@typescript-eslint/no-floating-promises"], call);
+  assert.deepEqual(await rules(service, 'import { background } from "@/services/background";\nexport const go = (work: () => Promise<void>) => { background(work()); };\n'), []);
 });
 
 test("a component isn't written inside another", async () => {

@@ -11,6 +11,7 @@ import { useUsage } from "@/stores/usage";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { background } from "@/services/background";
 
 const ORDER = HARNESSES.map((h: { id: string }) => h.id);
 
@@ -68,7 +69,7 @@ export function UsageSheet() {
   const quota = useUsage((s) => s.quota);
   const at = useUsage((s) => s.at);
   const errors = useUsage((s) => s.errors);
-  useEffect(() => { if (!at || Date.now() - at > 60_000) void refreshUsage(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!at || Date.now() - at > 60_000) background(refreshUsage()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cols = bars(days, ORDER);
   const used = new Set(days.flatMap((d: any) => Object.keys(d.harnesses)));
   const failed = Object.keys(errors).length;
@@ -76,7 +77,7 @@ export function UsageSheet() {
     <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} contentContainerStyle={styles.pane} accessibilityLabel="Usage">
       <View style={styles.bar}>
         <Text style={{ color: t.c.foreground, fontSize: 18, fontWeight: "600", flex: 1 }}>Usage</Text>
-        <Pressable onPress={() => void refreshUsage()} accessibilityLabel="Refresh usage" style={styles.ib}><Icon name="restart" size={20} /></Pressable>
+        <Pressable onPress={() => background(refreshUsage())} accessibilityLabel="Refresh usage" style={styles.ib}><Icon name="restart" size={20} /></Pressable>
       </View>
       <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Today, every machine</Text>
       <Text style={[styles.big, { color: t.c.foreground }]} accessibilityLabel="Today's tokens">

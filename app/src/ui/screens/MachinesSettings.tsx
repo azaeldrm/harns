@@ -6,6 +6,7 @@ import { endpointFor } from "@/dev/endpoints";
 import { useMachines } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
+import { background } from "@/services/background";
 
 /** Settings → Machines: each machine's state, its order, Forget (here only), and Re-pin after a host key change. */
 export function MachinesSettings() {
@@ -27,7 +28,7 @@ export function MachinesSettings() {
             <Text style={{ color: t.c.idle, fontSize: 11.5 }}>{states[m.id]?.state ?? "offline"}{states[m.id]?.detail ? ` · ${states[m.id]?.detail}` : ""}</Text>
           </View>
           <Pressable accessibilityLabel={`Move ${m.name} up`} disabled={i === 0} onPress={() => move(m.id, -1)} style={styles.ib}><Icon name="chevron-down" size={16} color={i === 0 ? t.c.dim : t.c.idle} /></Pressable>
-          <Pressable accessibilityLabel={`Re-pin ${m.name}`} onPress={() => void repinNow(m.id, m.name)} style={styles.ib}><Icon name="shield" size={16} /></Pressable>
+          <Pressable accessibilityLabel={`Re-pin ${m.name}`} onPress={() => background(repinNow(m.id, m.name))} style={styles.ib}><Icon name="shield" size={16} /></Pressable>
           <Pressable accessibilityLabel={`Forget ${m.name}`} onPress={() => forget(m.id)} style={styles.ib}><Icon name="x" size={16} color={t.c.blocked} /></Pressable>
         </View>
       ))}

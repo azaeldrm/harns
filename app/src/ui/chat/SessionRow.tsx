@@ -10,6 +10,7 @@ import { Icon, type IconName } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import { MODE_ICONS, screenValue, sessionLine, type Choice, type Seen } from "./session-line";
+import { background } from "@/services/background";
 
 type Props = { machine: string; address: string; program: string | null; meta: any; onError?: (message: string) => void };
 
@@ -124,7 +125,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
       setSeen((s) => ({ ...s, effort: { logged: meta?.effort ?? null, text: c.key } }));
       say("tune", `Effort: ${c.text}`);
       typeLine(c.line);
-    } else if (eff.cycle) void reach("effort", eff.cycle, e, efforts.length, meta?.effort ?? null, eff.text);
+    } else if (eff.cycle) background(reach("effort", eff.cycle, e, efforts.length, meta?.effort ?? null, eff.text));
   };
   const modes = Object.entries(harness?.modes ?? {}).filter(([k]) => !HIDDEN_MODES.has(k)) as [string, string][];
   const pickMode = (key: string, name: string) => {
@@ -132,7 +133,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
     const m = line.mode;
     if (!m?.cycle) return;
     if (key === m.key && !busy.current) return; // during a change, a press on its way may be about to leave this mode
-    void reach("mode", m.cycle, name, modes.length + 1, m.logged, m.full);
+    background(reach("mode", m.cycle, name, modes.length + 1, m.logged, m.full));
   };
 
   const bypass = line.mode?.key === "bypassPermissions";
