@@ -48,7 +48,8 @@ export default function RootLayout() {
           <Stack.Screen name="new" />
           <Stack.Screen name="connect" />
           <Stack.Screen name="agent-actions" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
-          <Stack.Screen name="machine-card" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
+          {/* full height, not fitToContents: its details arrive after it opens, and the sheet doesn't always grow with them */}
+          <Stack.Screen name="machine-card" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true }} />
           <Stack.Screen name="usage" options={{ presentation: "formSheet" }} />
           <Stack.Screen name="attach" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
           <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
