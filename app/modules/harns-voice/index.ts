@@ -57,7 +57,7 @@ type Native = {
 };
 
 /**
- * Speech to text: on this phone (Whisper or Cohere nano through transcribe.cpp, once downloaded), or by the
+ * Speech to text: on this phone (Whisper, Whisper on the NPU or Cohere nano through transcribe.cpp, once downloaded), or by the
  * phone's speech app (Hex's voice bar when Hex answers speech requests, else Android's default).
  */
 export const HarnsVoice = requireNativeModule<Native>("HarnsVoice");
