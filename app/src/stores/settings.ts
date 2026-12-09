@@ -8,7 +8,7 @@ export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Ser
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
 
 export type VoiceEngine = ModelId | "hex";
-export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "nano", "hex"];
+export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "nano", "whisperNpu", "hex"];
 
 export type Settings = {
   colors: ColorTheme;

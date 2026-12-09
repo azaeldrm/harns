@@ -53,8 +53,18 @@ export function insertSaid(text: string, said: string, at?: { start: number; end
 // ─── Which engine ───
 
 /** The models' names in the app. */
-export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", nano: "Cohere nano" };
+export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", nano: "Cohere nano", whisperNpu: "Whisper on NPU" };
 export const MODELS = Object.keys(MODEL_NAMES) as ModelId[];
+
+/** Whether this phone has the NPU Whisper on NPU is built for; false on a build without the module. */
+export function npuSupported(): boolean {
+  try { return Boolean(native().npuSupported()); } catch { return false; }
+}
+
+/** A stored "whisperNpu" choice behaves as Whisper on phones without that NPU, without overwriting the setting. */
+export function effectiveEngine(engine: VoiceEngine, npu = npuSupported()): VoiceEngine {
+  return engine === "whisperNpu" && !npu ? "whisper" : engine;
+}
 
 /** A speech model's state, or null on a build without the module. */
 export function modelState(model: ModelId): ModelState | null {
@@ -66,13 +76,17 @@ export function modelState(model: ModelId): ModelState | null {
  * speech app, Hex's voice bar), or null (no mic). Settings' engine is a preference: Hex chosen but not answering falls
  * back to a model that's on the phone (`ready`); a model chosen but not downloaded uses Hex once the person said so ("Use
  * Hex" on the error line, `hexMeanwhile`), and until then still records, so the tap says it's missing and offers the
- * download. One model never stands in for the other: they're there to be compared.
+ * download. One model never stands in for the other: they're there to be compared. On a phone without NPU support
+ * (`npu: false`), "whisperNpu" maps to "whisper" and is never chosen.
  */
-export function chooseEngine(o: { enabled: boolean; prefer: VoiceEngine; ready: readonly ModelId[]; hex: boolean; hexMeanwhile?: boolean }): VoiceEngine | null {
+export function chooseEngine(o: { enabled: boolean; prefer: VoiceEngine; ready: readonly ModelId[]; hex: boolean; hexMeanwhile?: boolean; npu?: boolean }): VoiceEngine | null {
   if (!o.enabled) return null;
-  if (o.prefer === "hex") return o.hex ? "hex" : o.ready[0] ?? null;
-  if (o.ready.includes(o.prefer)) return o.prefer;
-  return o.hex && o.hexMeanwhile ? "hex" : o.prefer;
+  const npu = o.npu ?? true;
+  const prefer = effectiveEngine(o.prefer, npu);
+  const ready = npu ? o.ready : o.ready.filter((m) => m !== "whisperNpu");
+  if (prefer === "hex") return o.hex ? "hex" : ready[0] ?? null;
+  if (ready.includes(prefer)) return prefer;
+  return o.hex && o.hexMeanwhile ? "hex" : prefer;
 }
 
 /** "Use Hex" on the model-missing line: Hex takes dictation until the model is on the phone (this run of the app). */
@@ -88,7 +102,18 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
   });
   useEffect(() => {
     let sub: { remove(): void } | null = null;
-    try { sub = native().addListener("onDownload", (s) => setStates((was) => was && { ...was, [s.model]: s })); } catch { /* no module */ }
+    try {
+      sub = native().addListener("onDownload", (s) => setStates((was) => {
+        if (!was) return was;
+        const next = { ...was, [s.model]: s };
+        // Whisper becoming ready or being deleted changes whisperNpu's readiness and reported size
+        if (s.model === "whisper" && (s.status === "ready" || was.whisper.status === "ready") && s.status !== was.whisper.status) {
+          const npu = modelState("whisperNpu");
+          if (npu) next.whisperNpu = npu;
+        }
+        return next;
+      }));
+    } catch { /* no module */ }
     return () => sub?.remove();
   }, []);
   return states;
@@ -97,13 +122,14 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
 /** The engine for the chat's mic, following Settings, the models and "Use Hex". */
 export function useVoiceEngine(settings: { voiceInput: boolean; voiceEngine: VoiceEngine }): VoiceEngine | null {
   const models = useModelStates();
+  const npu = npuSupported();
   // a speech app answers here (Hex, or Android's own): asked once per visit to the chat
   const [hex] = useState(canDictate);
   const [, bump] = useState(0);
   useEffect(() => { const f = () => bump((n) => n + 1); meanwhileFans.add(f); return () => { meanwhileFans.delete(f); }; }, []);
   // no module at all (an older build): no mic of ours
   if (!models && !hex) return null;
-  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, ready: MODELS.filter((m) => models?.[m].status === "ready"), hex, hexMeanwhile });
+  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, ready: MODELS.filter((m) => models?.[m].status === "ready"), hex, hexMeanwhile, npu });
 }
 
 // ─── Hints: the names a dictation may hold ───
@@ -235,8 +261,8 @@ async function microphone(): Promise<boolean> {
 
 /**
  * On-phone dictation by `model()`, read when recording starts, so a change in Settings counts from the next dictation;
- * `hints()` is read when it stops (the conversation may have moved on meanwhile). Whisper gets the hints in its prompt;
- * nano takes none, so they put its spelling right afterwards.
+ * `hints()` is read when it stops (the conversation may have moved on meanwhile). Whisper (GPU or NPU) gets the hints
+ * in its prompt; nano takes none, so they put its spelling right afterwards.
  */
 export function phoneRecording(model: () => ModelId, hints: () => string): Recording {
   return {
@@ -273,11 +299,12 @@ export const openSettings = () => background(Linking.openSettings());
 export function downloadModel(model: ModelId, mobileData = false) { try { native().downloadModel(model, mobileData); } catch { /* no module */ } }
 export async function deleteModel(model: ModelId) { await native().deleteModel(model); }
 
-/** "Cohere nano: 11 s of speech in 1.0 s": the last dictation, for Settings; a wait for the model to load is said apart. */
+/** "Cohere nano: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */
 export function dictationLine(d: LastDictation): string {
   const s = (ms: number) => (ms / 1000).toFixed(1);
   const speech = d.audioMs < 9_950 ? s(d.audioMs) : Math.round(d.audioMs / 1000);
-  return `${MODEL_NAMES[d.model]}: ${speech} s of speech in ${s(d.ms)} s${d.waitMs >= 100 ? `, after ${s(d.waitMs)} s loading the model` : ""}`;
+  const who = d.fellBack ? `${MODEL_NAMES[d.model]} (fell back to GPU)` : MODEL_NAMES[d.model];
+  return `${who}: ${speech} s of speech in ${s(d.ms)} s${d.waitMs >= 100 ? `, after ${s(d.waitMs)} s loading the model` : ""}`;
 }
 
 /** "620 MB", "1.2 GB": a size for Settings. */

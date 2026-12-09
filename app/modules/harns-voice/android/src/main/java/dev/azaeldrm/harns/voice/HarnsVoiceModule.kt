@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
@@ -19,9 +20,10 @@ import java.util.concurrent.Executors
 
 /**
  * Speech to text, two ways:
- *  - On this phone: harns records (Recorder) and the chosen model, Whisper large-v3-turbo or Cohere Transcribe
- *    2.0-nano, turns it into text (Engine, transcribe.cpp), once the person has downloaded it (ModelStore). Both can be
- *    on the phone; each call names its model (ModelPin.id). Nothing leaves the phone.
+ *  - On this phone: harns records (Recorder) and the chosen model, Whisper large-v3-turbo, Whisper with its encoder on
+ *    the NPU (Snapdragon 8 Gen 3 phones only) or Cohere Transcribe 2.0-nano, turns it into text (Engine, transcribe.cpp),
+ *    once the person has downloaded it (ModelStore). All can be on the phone; each call names its model (ModelPin.id).
+ *    Nothing leaves the phone.
  *  - By the phone's speech app, with Android's standard speech request (RecognizerIntent). Hex answers it with its own
  *    voice bar over harns when its Labs › Keyboard › "Answer apps' speech requests" is on, so the request goes to Hex
  *    by name first (its release or its Preview build, a separate app); otherwise to whatever answers (usually Google's).
@@ -37,7 +39,13 @@ class HarnsVoiceModule : Module() {
   private val context get() = appContext.reactContext ?: throw CodedException("noContext", "harns isn't running", null)
   private fun pin(id: String) = ModelPin.named(id) ?: throw CodedException("noModel", "harns has no speech model called $id", null)
   private fun store(pin: ModelPin) = stores.getValue(pin)
-  private fun file(pin: ModelPin): () -> File? = { store(pin).verified(context) }
+  /** The GGUF file a model reads: Whisper's for Whisper on the NPU (its decoder), whose encoder comes as Engine.npuFiles. */
+  private fun file(pin: ModelPin): () -> File? = { store(if (pin.encoder != null) ModelPin.whisper else pin).verified(context) }
+  /** Whether Whisper on the NPU runs on this phone (ModelPin.npuSupported). */
+  private val npuSupported by lazy { ModelPin.npuSupported(Build.SUPPORTED_ABIS.toList(), Build.SOC_MODEL, Build.BOARD) }
+  /** Whether [pin] has every file it reads on the phone (not yet checked). */
+  private fun installed(ctx: Context, pin: ModelPin) = store(pin).installed(ctx) != null &&
+    (pin.encoder == null || npuSupported && store(ModelPin.whisper).installed(ctx) != null)
 
   override fun definition() = ModuleDefinition {
     Name("HarnsVoice")
@@ -46,33 +54,58 @@ class HarnsVoiceModule : Module() {
 
     OnCreate {
       // compiled GPU kernels survive app runs (the first load compiles them; later ones read them back)
-      appContext.reactContext?.let { Engine.kernelCache = File(it.cacheDir, "opencl-kernels") }
-      stores.forEach { (pin, store) -> store.onChange = { state -> main.post { sendEvent("onDownload", describe(pin, state)) } } }
-      // model files dictation can't read (an earlier pin's, the voice benchmark's) go, off the JS thread
+      appContext.reactContext?.let { ctx ->
+        Engine.kernelCache = File(ctx.cacheDir, "opencl-kernels")
+        val app = ctx.applicationContext
+        Engine.npuFiles = { store(ModelPin.whisperNpu).verified(app)?.let { NpuFiles(it.path, app.applicationInfo.nativeLibraryDir) } }
+      }
+      stores.forEach { (pin, store) ->
+        store.onChange = {
+          main.post {
+            if (pin.encoder == null) sendEvent("onDownload", describe(pin))
+            // Whisper on the NPU shows its encoder and Whisper's file as one download
+            if (pin.encoder != null || pin == ModelPin.whisper) sendEvent("onDownload", describe(ModelPin.whisperNpu))
+          }
+        }
+      }
+      // model files and encoder folders dictation can't read (an earlier pin's, the voice benchmark's) go, off the JS thread
       appContext.reactContext?.applicationContext?.noBackupFilesDir?.let { dir ->
-        stopper.execute { ModelPin.leftovers(dir.list()?.toList().orEmpty()).forEach { File(dir, it).delete() } }
+        stopper.execute { ModelPin.leftovers(dir.list()?.toList().orEmpty()).forEach { File(dir, it).deleteRecursively() } }
       }
     }
 
     OnDestroy { recorder?.cancel(); recorder = null; runCatching { Engine.cancel() } }
 
+    /** Whether this phone has the NPU Whisper on the NPU is built for. */
+    Function("npuSupported") { npuSupported }
+
     /** A model's state for Settings: status, percent, bytes on the phone and the full size. */
     Function("modelState") { model: String ->
       val pin = pin(model)
       store(pin).refresh(context)
-      describe(pin, store(pin).state)
+      if (pin.encoder != null) store(ModelPin.whisper).refresh(context)
+      describe(pin)
     }
 
-    /** Starts (or resumes) the download; with mobileData, on mobile data too. Progress comes as onDownload. */
+    /** Starts (or resumes) the download; with mobileData, on mobile data too. Progress comes as onDownload. Whisper on
+     * the NPU downloads its encoder and, when it isn't on the phone, Whisper's file, side by side. */
     Function("downloadModel") { model: String, mobileData: Boolean? ->
-      store(pin(model)).download(context, mobileData == true)
+      val pin = pin(model)
+      if (pin.encoder != null) {
+        if (!npuSupported) return@Function
+        store(ModelPin.whisper).download(context, mobileData == true)
+      }
+      store(pin).download(context, mobileData == true)
     }
 
-    /** Deletes a model's file or partial download; a dictation using the other model carries on. */
+    /** Deletes a model's file or partial download (Whisper on the NPU's: its encoder; Whisper's file stays); a
+     * dictation using another model carries on. */
     AsyncFunction("deleteModel") { model: String ->
       val pin = pin(model)
-      if (recorder?.pin == pin) { recorder?.cancel(); recorder = null; Engine.cancel() }
-      Engine.unload(pin).get()
+      // Whisper on the NPU reads Whisper's file too
+      val users = if (pin == ModelPin.whisper) listOf(pin, ModelPin.whisperNpu) else listOf(pin)
+      if (recorder?.pin in users) { recorder?.cancel(); recorder = null; Engine.cancel() }
+      Engine.unload(*users.toTypedArray()).get()
       store(pin).delete(context)
     }
 
@@ -84,7 +117,7 @@ class HarnsVoiceModule : Module() {
       if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
         throw CodedException("permission", "harns may not use the microphone", null)
       store(pin).refresh(ctx)
-      if (store(pin).installed(ctx) == null) throw CodedException("noModel", "The speech model isn't on this phone", null)
+      if (!installed(ctx, pin)) throw CodedException("noModel", "The speech model isn't on this phone", null)
       recorder?.cancel()
       val take = Recorder(pin) { level, ms ->
         // ~20 a second, as they come: the waveform wants them all
@@ -110,7 +143,7 @@ class HarnsVoiceModule : Module() {
           when (val got = take.finish()) {
             // ✕ between the recording stopping and the model starting: nothing to give back
             is Take.Speech -> promise.resolve(if (take.wasCancelled) null else Engine.transcribe(take.pin, file(take.pin), got.pcm, hints).get()?.let {
-              mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs)
+              mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
             })
             Take.Silent -> promise.reject(CodedException("silent", "Nothing heard", null))
             Take.Muted -> promise.reject(CodedException("muted", "The phone muted the microphone", null))
@@ -195,18 +228,25 @@ class HarnsVoiceModule : Module() {
     }
   }
 
-  private fun describe(pin: ModelPin, state: ModelStore.State): Map<String, Any?> {
-    val ctx = appContext.reactContext
-    val bytes = ctx?.let { store(pin).bytes(it) } ?: 0L
-    val (status, percent, problem) = when (state) {
-      ModelStore.State.Ready -> Triple("ready", 100, null)
-      is ModelStore.State.Loading -> Triple("downloading", state.percent, null)
-      ModelStore.State.WaitingForWifi -> Triple("waiting", pin.percent(bytes), null)
-      is ModelStore.State.Failed -> Triple("failed", pin.percent(bytes), state.problem.name.lowercase())
+  /** [pin]'s download for Settings; Whisper on the NPU's combines its encoder's and Whisper's (Shown.npu). */
+  private fun describe(pin: ModelPin): Map<String, Any?> {
+    val shown = if (pin.encoder != null) Shown.npu(shown(pin), shown(ModelPin.whisper), npuSupported) else shown(pin)
+    // a running download says its own percent; the rest from the bytes on the phone
+    val percent = (store(pin).state as? ModelStore.State.Loading)?.takeIf { pin.encoder == null }?.percent ?: shown.percent
+    return mapOf("model" to pin.id, "status" to shown.status, "percent" to percent, "problem" to shown.problem, "bytes" to shown.bytes, "size" to shown.size)
+  }
+
+  private fun shown(pin: ModelPin): Shown {
+    val bytes = appContext.reactContext?.let { store(pin).bytes(it) } ?: 0L
+    val status = when (val state = store(pin).state) {
+      ModelStore.State.Ready -> "ready"
+      is ModelStore.State.Loading -> "downloading"
+      ModelStore.State.WaitingForWifi -> "waiting"
+      is ModelStore.State.Failed -> return Shown("failed", state.problem.name.lowercase(), bytes, pin.size)
       // a partial file from an earlier run: Settings offers to resume it
-      ModelStore.State.Absent -> Triple(if (bytes > 0) "paused" else "absent", pin.percent(bytes), null)
+      ModelStore.State.Absent -> if (bytes > 0) "paused" else "absent"
     }
-    return mapOf("model" to pin.id, "status" to status, "percent" to percent, "problem" to problem, "bytes" to bytes, "size" to pin.size)
+    return Shown(status, null, bytes, pin.size)
   }
 
   private fun request() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

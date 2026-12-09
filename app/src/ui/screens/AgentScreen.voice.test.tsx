@@ -27,6 +27,7 @@ describe("dictating in the chat", () => {
     useAttachments.setState({ bySession: {}, paste: {} } as any);
     jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
     hexForNow(false);
+    HarnsVoice.npuSupported.mockReturnValue(false);
     HarnsVoice.modelState.mockImplementation(withReady());
   });
   // a chat with an empty box (an earlier test's draft cleared), where the mic sits in send's place
@@ -129,6 +130,34 @@ describe("dictating in the chat", () => {
     useSettings.getState().update({ voiceInput: false });
     const v = await open();
     expect(v.queryByLabelText("Dictate")).toBeNull();
+  });
+
+  it("Whisper on NPU chosen on a supported phone: offers its download when missing, and records with hints when ready", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    useSettings.getState().update({ voiceEngine: "whisperNpu" });
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(HarnsVoice.start).not.toHaveBeenCalled();
+    await tap(v, "Download (686 MB)");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper", "whisperNpu"));
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Home Lab", "whisperNpu"));
+    await tap(v, "Dictate");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisperNpu");
+    await tap(v, "Done dictating");
+    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
+    // hints go into the prompt like Whisper, not spelling-fixed like nano
+    expect(v.getByLabelText("Message").props.value).toBe("restart immich on Home Lab");
+  });
+
+  it("stored whisperNpu on an unsupported phone falls back to Whisper", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(false);
+    useSettings.getState().update({ voiceEngine: "whisperNpu" });
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper");
   });
 });
 

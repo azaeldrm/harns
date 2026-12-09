@@ -4,9 +4,14 @@ import { createDictationStore } from "./dictation";
 it("keeps the last dictation's numbers across runs, and nothing that was said", () => {
   const b = memoryBacking();
   expect(createDictationStore(b).getState().last).toBeNull();
-  createDictationStore(b).getState().heard({ text: "a secret", model: "nano", audioMs: 5_000, ms: 460, waitMs: 0 });
-  expect(createDictationStore(b).getState().last).toEqual({ model: "nano", audioMs: 5_000, ms: 460, waitMs: 0 });
+  createDictationStore(b).getState().heard({ text: "a secret", model: "nano", audioMs: 5_000, ms: 460, waitMs: 0, fellBack: false });
+  expect(createDictationStore(b).getState().last).toEqual({ model: "nano", audioMs: 5_000, ms: 460, waitMs: 0, fellBack: false });
   expect(JSON.stringify(b.dump())).not.toContain("secret");
+  createDictationStore(b).getState().heard({ text: "another secret", model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true });
+  expect(createDictationStore(b).getState().last).toEqual({ model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true });
+  // older saved entries without fellBack still load cleanly
+  b.set("lastDictation", JSON.stringify({ model: "whisper", audioMs: 4_000, ms: 1_200, waitMs: 0 }));
+  expect(createDictationStore(b).getState().last).toEqual({ model: "whisper", audioMs: 4_000, ms: 1_200, waitMs: 0 });
   b.set("lastDictation", "{");
   expect(createDictationStore(b).getState().last).toBeNull();
 });

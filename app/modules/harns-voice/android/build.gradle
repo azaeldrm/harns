@@ -36,6 +36,12 @@ android {
       version "3.22.1"
     }
   }
+  packaging {
+    jniLibs {
+      // libQnnHtpV75Skel.so is a Hexagon DSP6 ELF (not arm64), and the prebuilt ORT/QNN libraries are already stripped.
+      keepDebugSymbols += ["**/libonnxruntime.so", "**/libQnn*.so"]
+    }
+  }
 }
 
 dependencies {
