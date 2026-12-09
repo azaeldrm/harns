@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Svg, { Circle } from "react-native-svg";
 import { rangeColor } from "@harns/core/model/tones.js";
@@ -18,7 +18,8 @@ const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite
 /**
  * A machine's card, with what the desktop's machine card shows: its system, uptime, tailnet address and hc version;
  * CPU, RAM and each GPU as rings (live, every 5 s); then the CPU's model, temperature, cores and load average, memory,
- * each GPU's VRAM, temperature and power, every disk and the board. Then starting an agent there.
+ * each GPU's VRAM, temperature and power, every disk and the board. Starting
+ * something there is the machine row's + menu.
  */
 export function MachineCardSheet() {
   const t = useTheme();
@@ -90,9 +91,6 @@ export function MachineCardSheet() {
           </Section>
         ))}
       </View>
-      <Pressable accessibilityLabel="New agent here" onPress={() => router.replace({ pathname: "/new", params: { machine } })} style={styles.row}>
-        <Icon name="bot-small" size={20} /><Text style={{ color: t.c.foreground, fontSize: 15 }}>New agent here</Text>
-      </Pressable>
     </ScrollView>
   );
 }
@@ -146,7 +144,7 @@ function Note({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingTop: 16, paddingBottom: 24 },
+  sheet: { flex: 1, paddingTop: 16, paddingBottom: 24 },
   card: { margin: 16, marginTop: 0, padding: 14, borderRadius: 14, borderWidth: 1, gap: 12 },
   hd: { flexDirection: "row", alignItems: "center", gap: 12 },
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
@@ -160,5 +158,4 @@ const styles = StyleSheet.create({
   track: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
   barValue: { minWidth: 64, textAlign: "right", fontSize: 11.5 },
   note: { paddingLeft: 19, fontSize: 11.5 },
-  row: { flexDirection: "row", alignItems: "center", gap: 14, height: 50, paddingHorizontal: 20 },
 });
