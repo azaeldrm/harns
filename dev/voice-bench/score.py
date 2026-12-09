@@ -14,7 +14,7 @@ def has(term, text): return re.search(r"(?<![a-z0-9])" + re.escape(term.lower())
 print(f"{'run':48} clips   WER%  exact%  terms       fail")
 for f in sys.argv[2:]:
     e = n = exact = t = tt = bad = seen = 0
-    for r in map(json.loads, open(f)):
+    for r in map(json.loads, open(f, errors="replace")):
         if r["event"] != "run" or r["iter"] != 0: continue
         c = clips[r["id"]]; seen += 1; bad += r["status"] != "ok"
         a = min((errors(c[k], r["text"]) for k in ("said", "written")), key=lambda x: x[0] / x[1])

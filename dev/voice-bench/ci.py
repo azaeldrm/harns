@@ -8,7 +8,7 @@ def err(ref, hyp):
     r, h = norm(ref), norm(hyp); n = len(r.split())
     if not h: return n, n
     o = jiwer.process_words(r, h); return o.substitutions + o.deletions + o.insertions, n
-def load(f): return {r["id"]: min((err(clips[r["id"]][k], r["text"]) for k in ("said", "written")), key=lambda x: x[0] / x[1]) for r in map(json.loads, open(f)) if r["event"] == "run" and r["iter"] == 0}
+def load(f): return {r["id"]: min((err(clips[r["id"]][k], r["text"]) for k in ("said", "written")), key=lambda x: x[0] / x[1]) for r in map(json.loads, open(f, errors="replace")) if r["event"] == "run" and r["iter"] == 0}
 def group(d):
     g = {}
     for i, (e, n) in d.items():

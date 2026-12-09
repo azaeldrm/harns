@@ -9,7 +9,7 @@ from hint_fix import fix, key
 norm = EnglishTextNormalizer()
 clips = {r["id"]: r for r in map(json.loads, open(args[0]))}
 hints = {l.split("\t")[0]: [h for h in l.rstrip("\n").split("\t")[2].split(", ") if h] for l in open(args[1])}
-load = lambda f: {r["id"]: r for r in map(json.loads, open(f)) if r["event"] == "run" and r["iter"] == 0}
+load = lambda f: {r["id"]: r for r in map(json.loads, open(f, errors="replace")) if r["event"] == "run" and r["iter"] == 0}
 def errors(ref, hyp):
     r, h = norm(ref), norm(hyp)
     if not h: return len(r.split()), len(r.split())
