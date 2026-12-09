@@ -8,6 +8,7 @@
 
 #include "jni-class.h"
 #include "transcribe.h"
+#include "transcribe/whisper.h"
 
 // A speech model (Whisper large-v3-turbo or Cohere Transcribe 2.0-nano) through transcribe.cpp, from the file ModelStore
 // verified. Adapted from Hex's hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open, a job number per
@@ -21,8 +22,8 @@ static std::atomic<int> failure{TRANSCRIBE_OK};
 // logged, never words.
 static std::atomic<int> lastRun{TRANSCRIBE_OK};
 
-extern "C" JNIEXPORT jlong JNICALL
-JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
+static jlong open_session(JNIEnv *env, jstring file, jint threads, bool skip_encoder,
+                          transcribe_whisper_npu_encode_fn npu_fn, void *npu_user) {
     static const bool quiet = [] { transcribe_log_set([](transcribe_log_level, const char *, void *) {}, nullptr); return true; }();
     (void) quiet;
     const char *path = env->GetStringUTFChars(file, nullptr);
@@ -30,6 +31,7 @@ JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
     transcribe_model_load_params load;
     transcribe_model_load_params_init(&load);
     load.backend = TRANSCRIBE_BACKEND_CPU;
+    load.skip_encoder = skip_encoder;
 #ifdef HARNS_GPU
     // libharnsvoice_opencl.so: the model on the first GPU device (the Adreno, through ggml's OpenCL backend); with a
     // device handle, AUTO means exactly that device. No GPU device: this load fails and Engine.kt uses the CPU library.
@@ -51,19 +53,42 @@ JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
     transcribe_session_params_init(&options);
     options.n_threads = std::clamp<int>(threads, 1, 8);
     transcribe_session *session = nullptr;
-    const transcribe_status status = transcribe_open(path, &load, &options, &session);
+    transcribe_status status = transcribe_open(path, &load, &options, &session);
     env->ReleaseStringUTFChars(file, path);
+    if (status == TRANSCRIBE_OK && npu_fn != nullptr) {
+        status = transcribe_whisper_set_npu_encoder(session, npu_fn, npu_user);
+        if (status != TRANSCRIBE_OK) {
+            transcribe_close(session);
+            session = nullptr;
+        }
+    }
     failure.store(status);
     if (status != TRANSCRIBE_OK)
         __android_log_print(ANDROID_LOG_WARN, "harns-voice", "transcribe_open: %s (%d)", transcribe_status_string(status), static_cast<int>(status));
     return status == TRANSCRIBE_OK ? reinterpret_cast<jlong>(session) : 0;
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+JNI(nativeLoad)(JNIEnv *env, jobject, jstring file, jint threads) {
+    return open_session(env, file, threads, /*skip_encoder=*/false, nullptr, nullptr);
+}
+
+#ifdef HARNS_GPU
+// Whisper decoder on the GPU (encoder weights skipped) paired with an external NPU encoder callback from libharnsvoice_npu.so.
+extern "C" JNIEXPORT jlong JNICALL
+JNI(loadWithNpu)(JNIEnv *env, jobject, jstring file, jint threads, jlong encode_fn, jlong npu_handle) {
+    auto fn = reinterpret_cast<transcribe_whisper_npu_encode_fn>(static_cast<uintptr_t>(encode_fn));
+    void *user = reinterpret_cast<void *>(static_cast<uintptr_t>(npu_handle));
+    if (!fn || !user) { failure.store(TRANSCRIBE_ERR_INVALID_ARG); return 0; }
+    return open_session(env, file, threads, /*skip_encoder=*/true, fn, user);
+}
+#endif
+
 extern "C" JNIEXPORT jboolean JNICALL
-JNI(outOfMemory)(JNIEnv *, jobject) { return failure.load() == TRANSCRIBE_ERR_OOM; }
+JNI(nativeOutOfMemory)(JNIEnv *, jobject) { return failure.load() == TRANSCRIBE_ERR_OOM; }
 
 extern "C" JNIEXPORT void JNICALL
-JNI(free)(JNIEnv *, jobject, jlong handle) {
+JNI(nativeFree)(JNIEnv *, jobject, jlong handle) {
     transcribe_close(reinterpret_cast<transcribe_session *>(handle));
 }
 

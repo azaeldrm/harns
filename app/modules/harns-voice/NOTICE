@@ -1,4 +1,5 @@
-harns-voice: speech to text for harns, on the phone (Whisper or Cohere nano through transcribe.cpp) or by the phone's speech app.
+harns-voice: speech to text for harns, on the phone (Whisper, Whisper with its encoder on the NPU, or Cohere nano through
+transcribe.cpp) or by the phone's speech app.
 The full licence texts are in LICENSES.md beside this file.
 
 Built into libharnsvoice.so (fetched at build time, not stored in this repository):
@@ -7,7 +8,8 @@ Built into libharnsvoice.so (fetched at build time, not stored in this repositor
                    MIT, Copyright (c) 2026 The transcribe.cpp authors. Patched for harns:
                    src/main/cpp/transcribe-model-families.patch leaves only Whisper and Cohere Transcribe 2 in its model
                    registry; src/main/cpp/transcribe-opencl.patch makes its OpenCL backend work for Whisper;
-                   src/main/cpp/ggml-no-debugger.patch (from Hex) keeps ggml_abort's backtrace in process.
+                   src/main/cpp/ggml-no-debugger.patch (from Hex) keeps ggml_abort's backtrace in process;
+                   src/main/cpp/transcribe-whisper-npu.patch lets Whisper take its encoder's output from the NPU.
   ggml             vendored in transcribe.cpp (ggml-org/ggml 2ca32666e16586ff4e8008b8c92f2e534b8e4f51)
                    MIT, Copyright (c) 2023-2026 The ggml authors
   miniz            vendored in transcribe.cpp (richgel999/miniz 3.1.1), MIT, Copyright 2013-2014 RAD Game Tools and
@@ -24,6 +26,16 @@ pinned commit:
   OpenCL-ICD-Loader (https://github.com/KhronosGroup/OpenCL-ICD-Loader, commit ad770a1b64c6b8d5f2ed4e153f22e4f45939f27f,
   Apache License 2.0) is built only to link libharnsvoice_opencl.so against and is not shipped: the phone's own
   libOpenCL.so is used at run time.
+
+Whisper on the NPU, arm64 only (src/main/cpp/CMakeLists.txt), fetched at build time from Maven Central at pinned versions,
+checked by SHA-256; only their native libraries are taken, not the Android packages:
+
+  libharnsvoice_npu.so   harns's own (src/main/cpp/npu_encoder.cpp), adapted from the NPU spike's npu_encoder.cpp
+  ONNX Runtime     com.microsoft.onnxruntime:onnxruntime-android-qnn 1.29.0: libonnxruntime.so and its headers
+                   MIT, Copyright (c) Microsoft Corporation (its third-party notices: see LICENSES.md)
+  Qualcomm AI Runtime  com.qualcomm.qti:qnn-runtime 2.50.0: libQnnHtp.so, libQnnHtpV75Stub.so, libQnnHtpV75Skel.so,
+                   libQnnSystem.so. Proprietary, Qualcomm Technologies, Inc., AI Stack License (see LICENSES.md); shipped
+                   only inside harns, as that licence allows.
 
 Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton):
 
@@ -54,3 +66,11 @@ Downloaded by the person, at their request (Settings › Voice input), not shipp
                    527797280 bytes, SHA-256 2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89
                    Apache License 2.0, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano); converted
                    to GGUF and quantized by handy-computer.
+
+  Whisper large-v3-turbo's encoder for the NPU (Whisper on the NPU, Snapdragon 8 Gen 3 phones only)
+                   Qualcomm AI Hub release v0.68.0, whisper_large_v3_turbo_quantized-precompiled_qnn_onnx-w8a16-
+                   qualcomm_snapdragon_8gen3.zip (823721740 bytes) from qaihub-public-assets.s3.us-west-2.amazonaws.com:
+                   only encoder.onnx (SHA-256 716f95058b4ce16fdd30a0333c61d33794b420478dad696c015f00211f357b15) and
+                   encoder.bin (686112520 bytes, SHA-256 c9403eaa9c4b4313419d650e316be7cc1c9020cd8cd716ed909ddb0b61f0886a)
+                   are taken out of it. Qualcomm AI Hub Model License; made from Hugging Face Transformers (Apache
+                   License 2.0) and OpenAI's weights (MIT). See LICENSES.md.

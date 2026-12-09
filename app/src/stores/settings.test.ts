@@ -26,10 +26,10 @@ describe("settings store", () => {
     s.update({ notifyDone: false }); // turned off again afterwards: that choice stays
     expect(createSettingsStore(b).getState().notifyDone).toBe(false);
   });
-  it("the on-phone engine from before there were two models is Whisper; Hex and nano stay as chosen", () => {
+  it("the on-phone engine from before there were multiple models is Whisper; Hex, nano and whisperNpu stay as chosen", () => {
     const b = memoryBacking();
     const engine = (voiceEngine?: string) => { b.set("settings", JSON.stringify({ voiceEngine })); return createSettingsStore(b).getState().voiceEngine; };
-    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("parrot")]).toEqual(["whisper", "whisper", "hex", "nano", "whisper"]);
+    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("parrot")]).toEqual(["whisper", "whisper", "hex", "nano", "whisperNpu", "whisper"]);
   });
   it("ignores unknown keys", () => {
     const b = memoryBacking();

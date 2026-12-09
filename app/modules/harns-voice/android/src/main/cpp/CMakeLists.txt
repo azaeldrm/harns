@@ -11,6 +11,8 @@ project(harnsvoice LANGUAGES C CXX)
 #   transcribe-model-families.patch  leaves only Whisper and cohere_v2 in the model registry, so the linker drops the rest
 #   transcribe-opencl.patch      makes ggml's OpenCL backend work for Whisper on the S24 Ultra's Adreno GPU (see its
 #                                header): whole-tensor uploads, F16 embedding and conv stem, decoder attention on the GPU
+#   transcribe-whisper-npu.patch adds per-session external encoder hook and skip_encoder weight loading for Whisper on the
+#                                NPU (language detection and decoding read the NPU's cross-attention K/V)
 include(ExternalProject)
 find_program(PATCH_EXECUTABLE patch REQUIRED)
 
@@ -35,6 +37,7 @@ ExternalProject_Add(transcribe_src
     PATCH_COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/ggml-no-debugger.patch
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-model-families.patch
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-opencl.patch
+        COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-whisper-npu.patch
     CONFIGURE_COMMAND "" BUILD_COMMAND "" INSTALL_COMMAND "")
 ExternalProject_Get_Property(transcribe_src SOURCE_DIR)
 set(TRANSCRIBE_SOURCE ${SOURCE_DIR})
@@ -148,4 +151,64 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         LINK_OPTIONS -L${OPENCL_STUB_DIR} -lOpenCL)
     # harnsvoice.cpp's load() puts the model on this library's GPU device
     target_compile_definitions(harnsvoice_opencl PRIVATE HARNS_GPU=1)
+
+    # ─── Whisper encoder on the NPU (libharnsvoice_npu.so, arm64) ───
+    # Separate library so plain Whisper and Cohere nano never load ONNX Runtime. Fetches pinned Maven Central AARs and
+    # unpacks only the arm64 native libraries and ONNX Runtime headers (never a Gradle dependency: ONNX Runtime's AAR
+    # adds the INTERNET permission and a telemetry provider).
+    ExternalProject_Add(ort_qnn
+        URL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/1.29.0/onnxruntime-android-qnn-1.29.0.aar
+        URL_HASH SHA256=cc4cfd72a47703aee65d8e6ce7448fa7488e3fff6556f9d6d354ec1687347cfd
+        TLS_VERIFY ON
+        DOWNLOAD_NO_EXTRACT 1
+        CONFIGURE_COMMAND ${CMAKE_COMMAND} -E make_directory <BINARY_DIR>
+            COMMAND ${CMAKE_COMMAND} -E chdir <BINARY_DIR> ${CMAKE_COMMAND} -E tar xf <DOWNLOADED_FILE>
+                headers jni/arm64-v8a/libonnxruntime.so
+        BUILD_COMMAND ""
+        INSTALL_COMMAND ""
+        BUILD_BYPRODUCTS <BINARY_DIR>/jni/arm64-v8a/libonnxruntime.so)
+    ExternalProject_Get_Property(ort_qnn BINARY_DIR)
+    set(ORT_HEADERS ${BINARY_DIR}/headers)
+    set(ORT_LIB_DIR ${BINARY_DIR}/jni/arm64-v8a)
+    set(ORT_LIB ${ORT_LIB_DIR}/libonnxruntime.so)
+
+    set(QNN_LIBS libQnnHtp.so libQnnHtpV75Stub.so libQnnHtpV75Skel.so libQnnSystem.so)
+    set(QNN_ARCHIVE_PATHS)
+    set(QNN_BYPRODUCTS)
+    foreach(lib IN LISTS QNN_LIBS)
+        list(APPEND QNN_ARCHIVE_PATHS jni/arm64-v8a/${lib})
+        list(APPEND QNN_BYPRODUCTS <BINARY_DIR>/jni/arm64-v8a/${lib})
+    endforeach()
+    ExternalProject_Add(qnn_runtime
+        URL https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.50.0/qnn-runtime-2.50.0.aar
+        URL_HASH SHA256=b507656e4031d8aa6a7ab0fecf725b941096737ad7440ad7ea288f7c9cc9d743
+        TLS_VERIFY ON
+        DOWNLOAD_NO_EXTRACT 1
+        CONFIGURE_COMMAND ${CMAKE_COMMAND} -E make_directory <BINARY_DIR>
+            COMMAND ${CMAKE_COMMAND} -E chdir <BINARY_DIR> ${CMAKE_COMMAND} -E tar xf <DOWNLOADED_FILE>
+                ${QNN_ARCHIVE_PATHS}
+        BUILD_COMMAND ""
+        INSTALL_COMMAND ""
+        BUILD_BYPRODUCTS ${QNN_BYPRODUCTS})
+    ExternalProject_Get_Property(qnn_runtime BINARY_DIR)
+    set(QNN_LIB_DIR ${BINARY_DIR}/jni/arm64-v8a)
+
+    add_library(harnsvoice_npu SHARED npu_encoder.cpp)
+    add_dependencies(harnsvoice_npu ort_qnn qnn_runtime)
+    target_compile_features(harnsvoice_npu PRIVATE cxx_std_17)
+    target_compile_options(harnsvoice_npu PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+    target_include_directories(harnsvoice_npu PRIVATE ${ORT_HEADERS})
+    target_link_libraries(harnsvoice_npu PRIVATE log)
+    target_link_options(harnsvoice_npu PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -L${ORT_LIB_DIR} -lonnxruntime)
+    # Package libonnxruntime.so and the HTP v75 QNN runtime libraries alongside libharnsvoice_npu.so so Android
+    # extracts them into nativeLibraryDir (ADSP_LIBRARY_PATH for the DSP skeleton).
+    add_custom_command(TARGET harnsvoice_npu POST_BUILD VERBATIM
+        COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:harnsvoice_npu> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${ORT_LIB}
+            ${QNN_LIB_DIR}/libQnnHtp.so
+            ${QNN_LIB_DIR}/libQnnHtpV75Stub.so
+            ${QNN_LIB_DIR}/libQnnHtpV75Skel.so
+            ${QNN_LIB_DIR}/libQnnSystem.so
+            $<TARGET_FILE_DIR:harnsvoice_npu>)
 endif()
