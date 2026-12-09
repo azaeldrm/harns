@@ -140,6 +140,8 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     harns_engine(harnsvoice_opencl SpeechOpencl CPU ${HARNS_ARM_ARCH} BACKEND ggml-opencl
         DEPENDS opencl_headers opencl_icd_loader
         ARGS -DTRANSCRIBE_VULKAN=OFF -DGGML_OPENCL=ON -DGGML_OPENCL_EMBED_KERNELS=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON
+            # Qualcomm's prebuilt kernels are only published for Windows, and looking for them imports dlopen
+            -DGGML_OPENCL_USE_ADRENO_BIN_KERNELS=OFF
             -DOpenCL_INCLUDE_DIR=${OPENCL_HEADERS} -DOpenCL_LIBRARY=${OPENCL_STUB}
         # a linker flag, not a library: Android Gradle packages every shared library a target links by path, and a packaged
         # libOpenCL.so would stand in for the phone's own
