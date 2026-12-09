@@ -3,12 +3,12 @@ package dev.azaeldrm.harns.voice
 import java.net.URL
 
 /**
- * The one speech model harns downloads, pinned by exact revision, size and SHA-256, and the checks ModelStore makes on
- * it: pure functions, so they're unit-tested without a phone (src/test). Whisper large-v3-turbo (OpenAI, MIT) as
- * transcribe.cpp's authors converted it to GGUF, Q8_0: on the S24 Ultra's CPU it transcribed an 11 s clip in 15.9 s
- * against Q5_K_M's 24.7–58.9 s (ggml's Arm fast paths serve Q8_0, not K-quants), word for word the same.
+ * A speech model harns can download, pinned by exact revision, size and SHA-256, and the checks ModelStore makes on it:
+ * pure functions, so they're unit-tested without a phone (src/test). [id] is its name in the app (index.ts's ModelId),
+ * [gpu] whether it runs on the GPU where there is one, [prompt] whether it takes hints,
+ * [strict] whether a recording needs a stretch of speech to reach it (SpeechEdges.heard).
  */
-internal class ModelPin(val name: String, val size: Long, val sha256: String, val url: String) {
+internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, val strict: Boolean, val name: String, val size: Long, val sha256: String, val url: String) {
   /** The installed file's name, after its SHA-256, so a new pin never reads an old file. */
   val fileName get() = "$name-${sha256.take(16)}.gguf"
   val partName get() = "$name-${sha256.take(16)}.part"
@@ -25,16 +25,29 @@ internal class ModelPin(val name: String, val size: Long, val sha256: String, va
   fun resumes(contentRange: String?, from: Long) = contentRange == "bytes $from-${size - 1}/$size"
 
   companion object {
-    val turbo get() = q8
-
-    // Q8_0, the one ggml's Arm repack and i8mm kernels speed up on the CPU; there is no public Q4_0 of this model.
-    val q8 = ModelPin("whisper-large-v3-turbo-q8_0", 886_381_728L,
+    /** Whisper large-v3-turbo (OpenAI, MIT) as transcribe.cpp's authors converted it to GGUF. Q8_0: on the S24 Ultra's
+     * CPU it transcribed an 11 s clip in 15.9 s against Q5_K_M's 24.7–58.9 s (ggml's Arm fast paths serve Q8_0, not
+     * K-quants), word for word the same; there is no public Q4_0 of it. */
+    val whisper = ModelPin("whisper", gpu = true, prompt = true, strict = false, "whisper-large-v3-turbo-q8_0", 886_381_728L,
       "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
       "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q8_0.gguf")
-    /** Model files in the models folder that aren't [current]'s (an earlier pin's, or the voice benchmark's Q5_K_M, which
-     * took 620 MB): deleted, so nothing is kept that dictation won't read. */
-    fun leftovers(names: List<String>, current: ModelPin) =
-      names.filter { it.startsWith("whisper-") && (it.endsWith(".gguf") || it.endsWith(".part")) && it != current.fileName && it != current.partName }
+
+    /** Cohere Transcribe 2.0-nano (Cohere, Apache 2.0), converted by the same authors. On the S24 Ultra's CPU an 11 s clip
+     * takes about 1 s; on its GPU (OpenCL) it writes only commas, so it stays on the CPU. It has no prompt: hints fix
+     * spellings afterwards (the app's services/spelling.ts). */
+    val nano = ModelPin("nano", gpu = false, prompt = false, strict = true, "cohere-transcribe-2.0-nano-q8_0", 527_797_280L,
+      "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+      "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf")
+
+    val all = listOf(whisper, nano)
+    fun named(id: String) = all.firstOrNull { it.id == id }
+
+    /** Model files in the models folder that belong to none of [all] (an earlier pin's, or the voice benchmark's Q5_K_M,
+     * which took 620 MB): deleted, so nothing is kept that dictation can't read. A model that isn't the chosen one stays. */
+    fun leftovers(names: List<String>): List<String> {
+      val ours = all.flatMap { listOf(it.fileName, it.partName) }
+      return names.filter { n -> (n.startsWith("whisper-") || n.startsWith("cohere-")) && (n.endsWith(".gguf") || n.endsWith(".part")) && n !in ours }
+    }
 
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 

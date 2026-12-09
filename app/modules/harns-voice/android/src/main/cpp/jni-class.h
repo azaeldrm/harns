@@ -1,10 +1,10 @@
 #pragma once
 
-// Each engine library (CMakeLists.txt's harns_engine) answers for its own Kotlin class: libharnsvoice.so for Whisper,
-// libharnsvoice_opencl.so for WhisperOpencl (Whisper.kt), so both can be loaded at once.
+// Each engine library (CMakeLists.txt's harns_engine) answers for its own Kotlin class: libharnsvoice.so for SpeechCpu,
+// libharnsvoice_opencl.so for SpeechOpencl (Engine.kt), so both can be loaded at once.
 // JNI(load) names dev.azaeldrm.harns.voice.<HARNS_JNI_CLASS>.load.
 #ifndef HARNS_JNI_CLASS
-#define HARNS_JNI_CLASS Whisper
+#define HARNS_JNI_CLASS SpeechCpu
 #endif
 #define HARNS_PASTE_(a, b) a##b
 #define HARNS_PASTE(a, b) HARNS_PASTE_(a, b)
