@@ -1,10 +1,14 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
+import type { ModelId } from "harns-voice";
 import type { Backing } from "@/storage/backing";
 
 export type ColorTheme = "mono" | "harns" | "lively";
 /** The interface font: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
 export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
+
+export type VoiceEngine = ModelId | "hex";
+export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "nano", "hex"];
 
 export type Settings = {
   colors: ColorTheme;
@@ -24,8 +28,8 @@ export type Settings = {
   contextBar: "fill" | "health";
   /** The chat's mic (Settings › Voice input). */
   voiceInput: boolean;
-  /** Who turns speech into text: Whisper on this phone (once its model is downloaded) or Hex (services/voice). */
-  voiceEngine: "phone" | "hex";
+  /** Who turns speech into text: a model on this phone (once it's downloaded), or Hex (services/voice). */
+  voiceEngine: VoiceEngine;
   /** What the mic does with the words: "box" writes them into the reply box to edit; "send" sends them at once. */
   voiceAfter: "box" | "send";
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
@@ -52,7 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usagePlace: "strip",
   contextBar: "fill",
   voiceInput: true,
-  voiceEngine: "phone",
+  voiceEngine: "whisper",
   voiceAfter: "box",
   version: SETTINGS_VERSION,
 };
@@ -73,6 +77,8 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   initial.version = SETTINGS_VERSION;
   // an interface font this version doesn't offer (an old "Chat font" value) falls back to Geist
   if (!UI_FONT_CHOICES.includes(initial.font)) initial.font = DEFAULT_SETTINGS.font;
+  // "phone", from when Whisper was the only model on the phone, is Whisper; so is anything this version doesn't offer
+  if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {

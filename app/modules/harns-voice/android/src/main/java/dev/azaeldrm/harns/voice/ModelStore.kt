@@ -18,10 +18,10 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * The speech model on this phone: one pinned file ([ModelPin.turbo]) in the app's private no-backup files, downloaded
+ * One speech model on this phone: its pinned file ([pin]) in the app's private no-backup files, downloaded
  * only when the person asks (Settings › Voice input), Wi-Fi first, resumable, and checked against its SHA-256 before
  * it's used. Adapted from Hex's ModelStore (github.com/anomalyco/hex, MIT; see the module's NOTICE): the same
- * transfer, resume, Wi-Fi wait and delete-while-downloading rules, for a single model.
+ * transfer, resume, Wi-Fi wait and delete-while-downloading rules, one store per model.
  */
 internal class ModelStore(private val pin: ModelPin) {
   enum class Problem { Connection, Server, Space }
@@ -77,7 +77,7 @@ internal class ModelStore(private val pin: ModelPin) {
     waiting = false
     checked = null
     File(dir(context), pin.fileName).delete(); part(context).delete()
-    choices(context).edit().remove("mobileData").apply()
+    choices(context).edit().remove(choice).apply()
     state = State.Absent
   }
 
@@ -89,16 +89,17 @@ internal class ModelStore(private val pin: ModelPin) {
 
   /** The person's choice to download on mobile data, kept until the file is installed or deleted, so a download that
    * resumes later doesn't wait for Wi-Fi again. */
+  private val choice = if (pin == ModelPin.whisper) "mobileData" else "mobileData-${pin.id}" // Whisper's was there first
   private fun choices(context: Context) = context.applicationContext.getSharedPreferences("harns-voice", Context.MODE_PRIVATE)
 
   /** Starts (or resumes) the download; [mobileData] chooses mobile data for it, else it waits for Wi-Fi on one. */
   @Synchronized fun download(context: Context, mobileData: Boolean = false) {
     val app = context.applicationContext
-    if (mobileData) choices(app).edit().putBoolean("mobileData", true).apply()
+    if (mobileData) choices(app).edit().putBoolean(choice, true).apply()
     watchForeground(app)
     if (installed(app) != null) { state = State.Ready; return }
     if (running) return
-    if (ModelPin.waitsForWifi(choices(app).getBoolean("mobileData", false), unmetered(app))) {
+    if (ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app))) {
       waiting = true; state = State.WaitingForWifi; watchNetwork(app); return
     }
     running = true; waiting = false
@@ -121,14 +122,14 @@ internal class ModelStore(private val pin: ModelPin) {
           result == null -> state = State.Absent
           // Wi-Fi went away mid-download, or harns went to the background (Android closes its connections): it waits,
           // and carries on when harns is in front again on a network it may use.
-          result == State.Failed(Problem.Connection) && (started == 0 || ModelPin.waitsForWifi(choices(app).getBoolean("mobileData", false), unmetered(app))) -> {
+          result == State.Failed(Problem.Connection) && (started == 0 || ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app))) -> {
             waiting = true; state = if (started == 0) result else State.WaitingForWifi
             watchNetwork(app)
           }
           else -> state = result
         }
       }
-    }, "harns model download").start()
+    }, "harns ${pin.id} download").start()
   }
 
   /** Returns false, after deleting the partial file, when the finished file fails the checksum. */
@@ -169,7 +170,7 @@ internal class ModelStore(private val pin: ModelPin) {
       val file = File(dir(app), pin.fileName)
       Files.move(part.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
       checked = file
-      choices(app).edit().remove("mobileData").apply()
+      choices(app).edit().remove(choice).apply()
     }
     return true
   }

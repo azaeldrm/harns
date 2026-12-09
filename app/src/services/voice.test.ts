@@ -1,6 +1,7 @@
 import { HarnsVoice } from "harns-voice";
-import { emit } from "@/testing/harns-voice-mock";
-import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
+import { useDictation } from "@/stores";
+import { emit, heard, modelOf, withReady } from "@/testing/harns-voice-mock";
+import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, dictationLine, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
 
 describe("voice", () => {
   it("offers the mic while a speech app answers, Hex or another", () => {
@@ -31,22 +32,28 @@ describe("voice", () => {
 });
 
 describe("which engine takes the mic", () => {
-  const base = { enabled: true, prefer: "phone" as const, modelReady: false, hex: true };
-  it("Whisper on the phone once its model is there", () => {
-    expect(chooseEngine({ ...base, modelReady: true })).toBe("phone");
+  const base = { enabled: true, prefer: "whisper" as const, ready: [], hex: true };
+  it("the chosen model once it's on the phone, whatever else is", () => {
+    expect(chooseEngine({ ...base, ready: ["whisper"] })).toBe("whisper");
+    expect(chooseEngine({ ...base, ready: ["whisper", "nano"] })).toBe("whisper");
+    expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper", "nano"] })).toBe("nano");
   });
-  it("without the model, still the phone (its tap offers the download) until Use Hex says otherwise", () => {
-    expect(chooseEngine(base)).toBe("phone");
+  it("the chosen model missing: the other doesn't stand in for it", () => {
+    expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper"] })).toBe("nano");
+    expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper"], hexMeanwhile: true })).toBe("hex");
+  });
+  it("without the model, still that model (its tap offers the download) until Use Hex says otherwise", () => {
+    expect(chooseEngine(base)).toBe("whisper");
     expect(chooseEngine({ ...base, hexMeanwhile: true })).toBe("hex");
-    expect(chooseEngine({ ...base, hexMeanwhile: true, hex: false })).toBe("phone");
+    expect(chooseEngine({ ...base, hexMeanwhile: true, hex: false })).toBe("whisper");
   });
-  it("Hex chosen: Hex while it answers, else the phone's model, else no mic", () => {
+  it("Hex chosen: Hex while it answers, else a model that's on the phone, else no mic", () => {
     expect(chooseEngine({ ...base, prefer: "hex" })).toBe("hex");
-    expect(chooseEngine({ ...base, prefer: "hex", hex: false, modelReady: true })).toBe("phone");
+    expect(chooseEngine({ ...base, prefer: "hex", hex: false, ready: ["nano"] })).toBe("nano");
     expect(chooseEngine({ ...base, prefer: "hex", hex: false })).toBeNull();
   });
   it("no mic with voice input off", () => {
-    expect(chooseEngine({ ...base, enabled: false, modelReady: true })).toBeNull();
+    expect(chooseEngine({ ...base, enabled: false, ready: ["whisper"] })).toBeNull();
   });
 });
 
@@ -90,46 +97,72 @@ describe("Whisper's hints", () => {
 describe("recording in the box", () => {
   const { PermissionsAndroid } = require("react-native");
   let check: jest.SpyInstance, request: jest.SpyInstance;
-  const ready = { status: "ready", percent: 100, problem: null, bytes: 1, size: 1 };
   beforeEach(() => {
     check = jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
     request = jest.spyOn(PermissionsAndroid, "request").mockResolvedValue("granted");
     jest.clearAllMocks();
-    (HarnsVoice.modelState as jest.Mock).mockReturnValue(ready);
+    (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper"));
   });
-  afterAll(() => (HarnsVoice.modelState as jest.Mock).mockReturnValue({ status: "absent", percent: 0, problem: null, bytes: 0, size: 886_381_728 }));
+  afterAll(() => (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady()));
   it("asks for the microphone the first time, then records", async () => {
     check.mockResolvedValueOnce(false);
-    await phoneRecording(() => "").start();
+    await phoneRecording(() => "whisper", () => "").start();
     expect(request).toHaveBeenCalled();
     expect(HarnsVoice.start).toHaveBeenCalled();
   });
   it("no microphone permission: says so, without recording", async () => {
     check.mockResolvedValueOnce(false); request.mockResolvedValueOnce("never_ask_again");
-    await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "permission", message: VOICE_LINES.permission });
+    await expect(phoneRecording(() => "whisper", () => "").start()).rejects.toMatchObject({ code: "permission", message: VOICE_LINES.permission });
     expect(HarnsVoice.start).not.toHaveBeenCalled();
   });
   it("the model not downloaded: its own line, before asking for the microphone", async () => {
-    (HarnsVoice.modelState as jest.Mock).mockReturnValueOnce({ status: "downloading", percent: 5, problem: null, bytes: 1, size: 2 });
+    (HarnsVoice.modelState as jest.Mock).mockReturnValueOnce(modelOf("whisper", { status: "downloading", percent: 5, bytes: 1 }));
     check.mockResolvedValueOnce(false);
-    await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "noModel" });
+    await expect(phoneRecording(() => "whisper", () => "").start()).rejects.toMatchObject({ code: "noModel" });
     expect(request).not.toHaveBeenCalled();
     expect(HarnsVoice.start).not.toHaveBeenCalled();
     // and if it went meanwhile (deleted), the engine says so
     (HarnsVoice.start as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
-    await expect(phoneRecording(() => "").start()).rejects.toMatchObject({ code: "noModel" });
+    await expect(phoneRecording(() => "whisper", () => "").start()).rejects.toMatchObject({ code: "noModel" });
   });
   it("stop hands Whisper the hints as they are then, and gives back the words trimmed", async () => {
     let folder = "a";
-    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce("  restart immich ");
-    const rec = phoneRecording(() => folder);
+    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("  restart immich "));
+    const rec = phoneRecording(() => "whisper", () => folder);
     folder = "harns";
     expect(await rec.stop()).toBe("restart immich");
     expect(HarnsVoice.stop).toHaveBeenCalledWith("harns");
   });
+  it("a change of model counts from the next dictation, and each asks only whether its own is there", async () => {
+    let model: "whisper" | "nano" = "whisper";
+    const rec = phoneRecording(() => model, () => "");
+    await rec.start();
+    model = "nano";
+    await expect(rec.start()).rejects.toMatchObject({ code: "noModel" }); // Whisper's on the phone, nano isn't
+    (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper", "nano"));
+    await rec.start();
+    expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper"], ["nano"]]);
+  });
+  it("the hints put nano's spelling right; Whisper's words stay as they came", async () => {
+    const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, --children, homelab");
+    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab for the children.", "nano")).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab."));
+    expect(await rec.stop()).toBe("Open AgentScreen.tsx on homelab for the children.");
+    expect(await rec.stop()).toBe("Open agent screen.tsx on Home Lab.");
+  });
+  it("keeps the last dictation's model and times, never its words; one that heard nothing changes nothing", async () => {
+    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("restart immich", "nano")).mockResolvedValueOnce(heard(""));
+    const rec = phoneRecording(() => "nano", () => "");
+    await rec.stop();
+    await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
+    expect(useDictation.getState().last).toEqual({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 0 });
+  });
+  it("says how the last dictation went", () => {
+    expect(dictationLine({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 3 })).toBe("Cohere nano: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "whisper", audioMs: 2_960, ms: 3_080, waitMs: 2_240 })).toBe("Whisper: 3.0 s of speech in 3.1 s, after 2.2 s loading the model");
+  });
   it("nothing heard, or an empty transcript: Nothing heard; a failure: Transcription failed", async () => {
-    (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "silent" })).mockResolvedValueOnce(" ").mockRejectedValueOnce(new Error("boom"));
-    const rec = phoneRecording(() => "");
+    (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "silent" })).mockResolvedValueOnce(heard(" ")).mockRejectedValueOnce(new Error("boom"));
+    const rec = phoneRecording(() => "whisper", () => "");
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent", message: "Nothing heard." });
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
     await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (no code: boom). Try again." });
@@ -137,20 +170,20 @@ describe("recording in the box", () => {
   it("a failed transcription says why, from the engine's reason in brackets", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Transcription failed (out of memory)"), { code: "failed" }))
       .mockRejectedValueOnce(Object.assign(new Error("Transcription failed (UnsatisfiedLinkError: dlopen failed)"), { code: "failed" }));
-    const rec = phoneRecording(() => "");
+    const rec = phoneRecording(() => "whisper", () => "");
     await expect(rec.stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (out of memory). Try again." });
     await expect(rec.stop()).rejects.toMatchObject({ message: "Transcription failed (UnsatisfiedLinkError: dlopen failed). Try again." });
   });
   it("an unknown code says its code and message", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("Call rejected → Caused by: x"), { code: "ERR_UNEXPECTED" }));
-    await expect(phoneRecording(() => "").stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (ERR_UNEXPECTED: Call rejected → Caused by: x). Try again." });
+    await expect(phoneRecording(() => "whisper", () => "").stop()).rejects.toMatchObject({ code: "failed", message: "Transcription failed (ERR_UNEXPECTED: Call rejected → Caused by: x). Try again." });
   });
   it("cancelled meanwhile: null, no line", async () => {
-    expect(await phoneRecording(() => "").stop()).toBeNull();
+    expect(await phoneRecording(() => "whisper", () => "").stop()).toBeNull();
   });
   it("passes the recorder's level on until unsubscribed", () => {
     const fn = jest.fn();
-    const off = phoneRecording(() => "").onLevel(fn);
+    const off = phoneRecording(() => "whisper", () => "").onLevel(fn);
     emit("onLevel", { level: 0.5, ms: 1200 });
     off();
     emit("onLevel", { level: 0.7, ms: 1250 });

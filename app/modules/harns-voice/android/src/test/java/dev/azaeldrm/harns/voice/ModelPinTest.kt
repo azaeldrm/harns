@@ -10,10 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelPinTest {
-  private val pin = ModelPin.turbo
+  private val pin = ModelPin.whisper
+  private val nano = ModelPin.nano
   private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 
-  @Test fun pinsTheTurboModelByRevisionSizeAndHash() {
+  @Test fun pinsWhisperByRevisionSizeAndHash() {
     assertTrue(pin.url.startsWith("https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/"))
     assertTrue(pin.url.endsWith("/whisper-large-v3-turbo-Q8_0.gguf"))
     assertEquals(886_381_728L, pin.size)
@@ -23,16 +24,36 @@ class ModelPinTest {
     assertTrue(pin.fileName.contains(pin.sha256.take(16)))
   }
 
-  @Test fun leftoverModelFilesAreEveryOtherPinsNotTheCurrentOnesNorOtherFiles() {
-    val names = listOf(pin.fileName, pin.partName, "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf",
+  @Test fun whispersFileKeepsItsNameSoADownloadFromBeforeNanoIsStillRead() {
+    assertEquals("whisper-large-v3-turbo-q8_0-257aa7ec9121c22c.gguf", pin.fileName)
+    assertEquals("whisper-large-v3-turbo-q8_0-257aa7ec9121c22c.part", pin.partName)
+  }
+
+  @Test fun pinsNanoByRevisionSizeAndHashOnTheCpuWithoutHints() {
+    assertEquals("https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf", nano.url)
+    assertTrue(ModelPin.allowed(URL(nano.url)))
+    assertEquals(527_797_280L, nano.size)
+    assertEquals(64, nano.sha256.length)
+    assertFalse(nano.gpu)
+    assertFalse(nano.prompt)
+  }
+
+  @Test fun eachModelHasItsOwnNameAndFiles() {
+    assertEquals(listOf(pin, nano), listOf("whisper", "nano").map { ModelPin.named(it) })
+    assertEquals(null, ModelPin.named("phone"))
+    assertEquals(4, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+  }
+
+  @Test fun leftoverModelFilesBelongToNoModelWeOfferChosenOrNot() {
+    val names = listOf(pin.fileName, pin.partName, nano.fileName, nano.partName, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf",
       "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part", "opencl-kernels", "notes.gguf")
-    assertEquals(listOf("whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
-      ModelPin.leftovers(names, pin))
+    assertEquals(listOf("cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
+      ModelPin.leftovers(names))
   }
 
   @Test fun aFileMatchesOnlyWithItsSizeAndHash() {
     val data = "speech".toByteArray()
-    val small = ModelPin("t", data.size.toLong(), ModelPin.hex(sha(data)).uppercase(), "https://huggingface.co/x")
+    val small = ModelPin("t", gpu = false, prompt = false, strict = false, "t", data.size.toLong(), ModelPin.hex(sha(data)).uppercase(), "https://huggingface.co/x")
     assertTrue(small.matches(data.size.toLong(), sha(data)))
     assertFalse(small.matches(data.size.toLong() + 1, sha(data)))
     assertFalse(small.matches(data.size.toLong(), sha("speecH".toByteArray())))
@@ -103,6 +124,23 @@ class AudioTest {
     assertEquals(16_800, edges.first)
   }
 
+  @Test fun aRecordingWithNothingSaidIsSilent() {
+    val quiet = SpeechEdges()
+    for (i in 0 until 160) quiet.block(i * 800, 800, voiced = false) // 8 s of silence
+    for (strict in listOf(true, false)) assertEquals(null, quiet.heard(128_000, strict))
+    val clicks = SpeechEdges()
+    for (i in 0 until 160) clicks.block(i * 800, 800, voiced = i % 40 == 0) // a click every 2 s
+    assertEquals(null, clicks.heard(128_000, ModelPin.nano.strict))
+    assertEquals(0 until 128_000, clicks.heard(128_000, ModelPin.whisper.strict)) // as before nano
+  }
+
+  @Test fun speechReachesBothModelsAlike() {
+    val edges = SpeechEdges()
+    for (i in 0 until 100) edges.block(i * 800, 800, voiced = i in 20 until 40) // 1 s to 2 s of 5 s
+    for (pin in ModelPin.all) assertEquals(11_200 until 40_000, edges.heard(80_000, pin.strict))
+    assertEquals(null, SpeechEdges().apply { block(0, 3_200, voiced = true) }.heard(3_200, strict = false)) // under 0.25 s
+  }
+
   @Test fun levelRunsFromMinus60dBToFullScale() {
     assertEquals(0f, level(0.0))
     assertEquals(0f, level(0.0005))
@@ -110,7 +148,7 @@ class AudioTest {
     assertEquals(1f, level(1.0))
   }
 
-  @Test fun whisperGetsTheFasterCores() {
+  @Test fun aModelGetsTheFasterCores() {
     // S24 Ultra: 2 small cores, 5 middle, 1 prime
     assertEquals(6, threadsFor(listOf(2_265_600L, 2_265_600, 2_956_800, 2_956_800, 2_956_800, 3_148_800, 3_148_800, 3_398_400), 8))
     assertEquals(4, threadsFor(listOf(0L, 0, 0, 0, 0, 0, 0, 0), 8))
