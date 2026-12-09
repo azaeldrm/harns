@@ -1,7 +1,7 @@
 import { dailyUsage } from "@harns/core/model/token-usage.js";
 import { migrate } from "@/storage/db";
 import { nodeDriver } from "@/testing/node-sqlite";
-import { bars, percentLeft, readQuota, UsageStore, type Slots } from "./usage";
+import { dayBars, dayPrograms, formatDayDate, percentLeft, readQuota, UsageStore, type Slots } from "./usage";
 
 const now = new Date(2026, 10, 29, 15, 0).getTime();
 const slot = (daysAgo: number, hour: number) => String(Math.floor(new Date(2026, 10, 29 - daysAgo, hour, 15).getTime() / 1000));
@@ -31,13 +31,24 @@ describe("usage", () => {
     expect(days.at(-1)!.harnesses).toEqual({ claude: { fresh: 7, cached: 0 }, pi: { fresh: 5, cached: 0 } });
   });
 
-  it("bars are each day's share of the busiest day; today is marked", () => {
-    const cols = bars(dailyUsage({ m1: slots }, now, 14), ["claude", "codex", "opencode", "pi"]);
+  it("dayBars gives each day's share of the busiest day with short dates and today marked", () => {
+    const cols = dayBars(dailyUsage({ m1: slots }, now, 14));
+    expect(cols).toHaveLength(14);
     const today = cols.at(-1)!;
-    expect(today.today).toBe(true);
-    expect(today.parts).toEqual([{ harness: "claude", share: 1600 / 1800 }, { harness: "codex", share: 200 / 1800 }]);
-    expect(cols.at(-4)!.parts).toEqual([{ harness: "codex", share: 900 / 1800 }]);
+    expect(today).toMatchObject({ today: true, label: "Today", total: 1800, share: 1 });
+    expect(cols.at(-4)).toMatchObject({ today: false, label: "Nov 26", shortDate: "Nov 26", total: 900, share: 0.5 });
+    expect(cols[0].shortDate).toBe("Nov 16");
     expect(cols.filter((c) => c.today)).toHaveLength(1);
+    expect(formatDayDate("2026-12-06")).toBe("Dec 6");
+  });
+
+  it("dayPrograms sorts non-zero programs most first and maps claude to claude-code", () => {
+    const days = dailyUsage({ m1: slots }, now, 14);
+    expect(dayPrograms(days.at(-1))).toEqual([
+      { id: "claude", program: "claude-code", name: "Claude Code", fresh: 1600, share: 1600 / 1800 },
+      { id: "codex", program: "codex", name: "Codex", fresh: 200, share: 200 / 1800 },
+    ]);
+    expect(dayPrograms(days[0])).toEqual([]);
   });
 });
 
@@ -53,14 +64,14 @@ describe("quota", () => {
     const wanted = ((second.call.mock.calls[0] as any)[1].argv[2] as string).split("\n").find((l) => l.startsWith("wanted"));
     expect(wanted).toBe('wanted = json.loads("[\\"Codex\\",\\"Antigravity\\"]")'); // only asked for what's missing
   });
-  it("Antigravity's limits come with the model group it counts apart", async () => {
+  it("Antigravity's limits keep 5-hour and weekly windows without extra model-group lines", async () => {
     const agy = { fiveHour: { used: 43.5, resetsAt: 2_000_000_000 }, sevenDay: { used: 12, resetsAt: 2_000_100_000 },
       also: [{ name: "Claude and GPT models", fiveHour: { used: 0.3, resetsAt: 2_000_000_000 }, sevenDay: { used: 0.2, resetsAt: 2_000_100_000 } }] };
     const conn = { call: jest.fn(async () => ({ code: 0, stdout: b64(JSON.stringify({ ...probe, Codex: probe.Claude, Antigravity: agy })) })) };
     const q = await readQuota([conn]);
     expect(percentLeft(q.Antigravity.fiveHour, 1_900_000_000)).toBe(57);
-    expect(q.Antigravity.also?.[0]).toMatchObject({ name: "Claude and GPT models" });
-    expect(percentLeft(q.Antigravity.also?.[0].sevenDay, 1_900_000_000)).toBe(100);
+    expect(percentLeft(q.Antigravity.sevenDay, 1_900_000_000)).toBe(88);
+    expect("also" in q.Antigravity).toBe(false);
   });
   it("a machine with agy that doesn't answer isn't passed off as agy not installed by another machine", async () => {
     const away = { call: jest.fn(async () => { throw new Error("timed out"); }) };
