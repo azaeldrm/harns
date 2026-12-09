@@ -10,8 +10,7 @@
 #include "transcribe.h"
 
 // A speech model (Whisper large-v3-turbo or Cohere Transcribe 2.0-nano) through transcribe.cpp, from the file ModelStore
-// verified. Adapted from Hex's
-// hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open while the app runs, a job number per
+// verified. Adapted from Hex's hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open, a job number per
 // transcription so cancel() stops only the one it meant, and nothing logged (transcribe.cpp's log names words it heard).
 
 // The transcription cancel() asked to stop, by Engine.kt's job number. transcribe.cpp asks before each decode step.
@@ -75,8 +74,8 @@ static transcribe_status run(transcribe_session *session, const std::vector<floa
     transcribe_run_params params;
     transcribe_run_params_init(&params);
     params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-    // Whisper's context slot (Session passes no hints to a model without one): names and words the person is likely to say (services/voice.ts's hints). Over the
-    // budget transcribe.cpp keeps its end, so the hints put what matters most last.
+    // Whisper's context slot (Session passes no hints to a model without one): names and words the person is likely to
+    // say (services/voice.ts's hints). Over the budget transcribe.cpp keeps its end, so the hints put what matters most last.
     params.prompt = prompt && *prompt ? prompt : nullptr;
     return transcribe_run(session, pcm.data(), static_cast<int>(pcm.size()), &params);
 }

@@ -2,11 +2,11 @@ cmake_minimum_required(VERSION 3.22)
 project(harnsvoice LANGUAGES C CXX)
 
 # On-phone speech to text: transcribe.cpp (MIT, with its vendored ggml), its Whisper and Cohere Transcribe 2 families
-# only, built as static libraries into one JNI library, libharnsvoice.so. Adapted from Hex's Android build (github.com/anomalyco/hex,
-# android/app/src/main/cpp/CMakeLists.txt, MIT; see the module's NOTICE).
+# only, built as static libraries into one JNI library, libharnsvoice.so. Adapted from Hex's Android build
+# (github.com/anomalyco/hex, android/app/src/main/cpp/CMakeLists.txt, MIT; see the module's NOTICE).
 #
-# transcribe.cpp is fetched at a pinned commit (release 0.6.0), checked by SHA-256, and patched; a patch that no longer applies fails the
-# build:
+# transcribe.cpp is fetched at a pinned commit (release 0.6.0), checked by SHA-256, and patched; a patch that no longer
+# applies fails the build:
 #   ggml-no-debugger.patch       (Hex's) ggml_abort prints its backtrace in process instead of forking gdb or lldb
 #   transcribe-model-families.patch  leaves only Whisper and cohere_v2 in the model registry, so the linker drops the rest
 #   transcribe-opencl.patch      makes ggml's OpenCL backend work for Whisper on the S24 Ultra's Adreno GPU (see its

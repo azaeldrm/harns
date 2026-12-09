@@ -11,11 +11,13 @@ shot "voice-before"
 press_label "Download ${MODEL}"
 sleep 5
 snap | grep -qF "Waiting for Wi-Fi" && press_label "Use mobile data ${MODEL}"
+# the other model's row shows the same texts, so only this model's own buttons say where it is
 for ((i = 0; i < 1200; i += 20)); do
-  line="$(snap 2>/dev/null | grep -oE '(Downloading [0-9]+%|On this phone · [0-9.]+ [MG]B|Download stopped[^"]*|Waiting for Wi-Fi)' | head -1)"
-  echo "t+${i}s: ${line}"
-  case "${line}" in "On this phone · "*) break ;; "Download stopped"*) shot "voice-failed"; fail "download stopped: ${line}" ;; esac
+  now="$(snap 2>/dev/null)"
+  echo "t+${i}s: $(echo "${now}" | grep -oE '(Downloading [0-9]+%|On this phone · [0-9.]+ [MG]B|Download stopped[^"]*|Waiting for Wi-Fi)' | paste -sd' ')"
+  echo "${now}" | grep -qF "Delete ${MODEL}" && break
+  echo "${now}" | grep -qF "Try again ${MODEL}" && { shot "voice-failed"; fail "${MODEL}'s download stopped"; }
   sleep 20
 done
-echo "${line}" | grep -q "On this phone · " || fail "model not ready in time"
+echo "${now}" | grep -qF "Delete ${MODEL}" || fail "${MODEL} not ready in time"
 shot "voice-ready"
