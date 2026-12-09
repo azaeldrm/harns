@@ -3,8 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView, seenLabels } from "@harns/core/model/agents.js";
-import { keyRows } from "@harns/core/model/chat/transcript.js";
-import { startPending, withPending } from "@harns/core/model/chat/pending.js";
+import { lastUserMessage, startPending, withPending } from "@harns/core/model/chat/pending.js";
 import { useLink } from "@/services/use-link";
 import { HARNESSES, send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
@@ -16,7 +15,8 @@ import { Kept } from "@/storage/kept";
 import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
-import { ChatMachine, Row } from "@/ui/chat/rows";
+import { AWAY_PX, listRows, withoutLiveStats } from "@/ui/chat/list-rows";
+import { ChatMachine, Row, StatusLine } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
 import { menuTriggers, skillToken } from "@harns/core/model/chat/skills.js";
@@ -25,7 +25,6 @@ import { Chip, Segmented } from "@/ui/components";
 import { Composer, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
-import { Spinner } from "@/ui/motion/Spinner";
 import { useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
@@ -43,6 +42,10 @@ const recording = phoneRecording(() => chatHints());
 
 /** One agent: its chat (read from its session log) or its live terminal, one tap apart. */
 const NONE: Attachment[] = [];
+/** Holds the rows on screen in place (React Native's maintainVisibleContentPosition). */
+const HOLD = { minIndexForVisible: 0 };
+/** How long a message the log has waits for hc to say the agent is working. */
+const TAKEN_MS = 4000;
 
 export function AgentScreen() {
   const t = useTheme();
@@ -81,15 +84,41 @@ export function AgentScreen() {
   textRef.current = text;
   // the message just sent, shown at once until the log has it (core/model/chat/pending.js, as the desktop)
   const [pending, setPending] = useState<any>(null);
+  const working = term ? agentView(term).state === "working" : false;
+  // the turn being written shows no numbers yet; one sent to an idle agent is a new turn, so the last one keeps its own
+  const writing = working && !(pending && !pending.midTurn);
   const shown = useMemo(() => withPending(view?.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [view?.messages, pending]);
-  useEffect(() => { if (shown.done) setPending(null); }, [shown.done]);
+  // the log has it but hc doesn't say "working" yet (they come apart, in either order): its line stays until then, so it
+  // doesn't go and come back
+  const [taken, setTaken] = useState<any>(null);
+  useEffect(() => {
+    if (!shown.done) return;
+    setTaken(lastUserMessage(view?.messages ?? []));
+    setPending(null);
+  }, [shown.done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!taken) return;
+    if (working) { setTaken(null); return; }
+    const id = setTimeout(() => setTaken(null), TAKEN_MS);
+    return () => clearTimeout(id);
+  }, [taken, working]);
+  const waiting = pending ? pending.state : shown.rows.length > 0 && shown.rows.at(-1) === taken ? "sent" : undefined;
   useEffect(() => {
     if (!pending) return;
     const id = setTimeout(() => setPending((p: any) => (p === pending ? null : p)), PENDING_ON_PHONE_MS);
     return () => clearTimeout(id);
   }, [pending]);
-  const rows = useMemo(() => keyRows(shown.rows.map((r: any) => ({ ...r }))), [shown.rows]);
-  const data = useMemo(() => [...rows].reverse(), [rows]);
+  const data = useMemo(() => {
+    const sent = pending && !shown.done ? shown.rows.slice(-1) : [];
+    return listRows([...withoutLiveStats(view?.messages ?? [], writing), ...sent]).reverse();
+  }, [view?.messages, shown, pending, writing]);
+  // scrolled up to read: what's on screen stays where it is, whatever arrives or changes below it. At the newest message
+  // it's off, so new ones show as they come. Tapping send goes back to the newest; a dictation that sends itself
+  // (`said`) doesn't: it goes seconds after the person stopped talking, when they may be reading further up.
+  const list = useRef<FlatList>(null);
+  const [away, setAway] = useState(false);
+  const [sends, setSends] = useState(0);
+  useEffect(() => { if (sends) list.current?.scrollToOffset({ offset: 0, animated: false }); }, [sends]);
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   // this conversation is on screen while it's in front: its notifications go, and none are posted for it meanwhile
   useFocusEffect(useCallback(() => { viewing.set(place); useUi.getState().select(place); return () => { if (viewing.get() === place) viewing.set(null); }; }, [place]));
@@ -154,8 +183,9 @@ export function AgentScreen() {
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
     const sending = text;
     setText(""); setError(null);
+    if (said === undefined) { setAway(false); setSends((n) => n + 1); }
     // shown at once, as the desktop: not a slash command (it isn't a message) nor an answer to a question
-    const mark = shouldShowPending(sending, state) ? startPending(view?.messages ?? [], sending, { state: "sending", images: landed }) : null;
+    const mark = shouldShowPending(sending, state) ? startPending(view?.messages ?? [], sending, { state: "sending", images: landed, midTurn: state === "working" }) : null;
     if (mark) setPending(mark);
     const update = (next: any) => setPending((p: any) => (p && p.at === mark?.at ? next(p) : p));
     try {
@@ -216,23 +246,27 @@ export function AgentScreen() {
           <ChatMachine.Provider value={machine}>
           <View style={styles.chat}>
           <FlatList
+            ref={list}
             data={data}
             inverted
-            keyExtractor={(r: any) => r.key}
+            keyExtractor={(r: any) => r.id}
             renderItem={({ item }) => <Row row={item} onFile={onFile} />}
+            onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY_PX)}
+            scrollEventThrottle={16}
+            maintainVisibleContentPosition={away ? HOLD : undefined}
+            // off (Android's default is on): holding the position skips the first row still attached, so with clipping
+            // a reply taller than the screen would leave it nothing to hold on to
+            removeClippedSubviews={false}
             // rows are memoised by their key (which digests their content); render in small batches, keep a short window
             initialNumToRender={10}
             maxToRenderPerBatch={6}
             windowSize={9}
-            removeClippedSubviews
             contentContainerStyle={styles.list}
             accessibilityLabel="Conversation"
             ListHeaderComponent={
               <View>
-                {state === "working" && (
-                  // what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests")
-                  <View style={styles.activity} accessibilityLabel="Working"><Spinner /><Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activityLine(term)}</Text></View>
-                )}
+                {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
+                <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} />
                 {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
                 {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
                 {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}
@@ -327,5 +361,4 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12 },
-  activity: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },
 });

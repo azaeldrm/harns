@@ -1,7 +1,8 @@
 import { fireEvent, render } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
-import { Row, duration, linkedFiles } from "./rows";
+import { Row, StatusLine, duration, linkedFiles } from "./rows";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 const enc = encodeURIComponent;
@@ -62,13 +63,27 @@ describe("chat rows", () => {
       .toEqual([{ name: "elevation.md", path: "docs/elevation.md" }]);
     expect(linkedFiles("[a](/srv/a.md) [b](/srv/b.md:3-9) [c](../c.md) [d](d.md) [e](e.md)").map((f) => f.path)).toEqual(["/srv/a.md", "/srv/b.md", "../c.md", "d.md"]);
   });
-  it("a message sent from here shows at once, faded, saying where it is until the log has it", async () => {
+  it("a message sent from here shows at once, with a mark beside it and where it is on the line below the conversation", async () => {
     for (const [state, text] of [["sending", "Sending…"], ["sent", "Waiting for the agent to take it"], ["unconfirmed", "No confirmation yet: check before sending again"]]) {
-      const view = await render(<Row row={{ kind: "message", role: "user", text: "Fix the tests", pending: true, state, key: `p-${state}` }} />);
+      const view = await render(<><Row row={{ kind: "message", role: "user", text: "Fix the tests", pending: true, state, key: `p-${state}` }} /><StatusLine pending={state} /></>);
       expect(view.getByText("Fix the tests")).toBeTruthy();
       expect(view.getByText(text)).toBeTruthy();
-      expect(view.getByTestId(`pending-${state}`)).toBeTruthy();
+      // the mark takes no room, so nothing moves when the log has the message and it goes
+      expect(StyleSheet.flatten(view.getByTestId(`pending-${state}`).props.style).position).toBe("absolute");
     }
+  });
+  it("the working line, a sent message's line and a turn's numbers are one height: each takes the other's place", async () => {
+    const view = await render(<><StatusLine activity="Reading…" /><StatusLine pending="sent" /><Row row={{ kind: "stats", key: "s", secs: 8, out: 5, tps: 1 }} /></>);
+    const heights = [view.getByLabelText("Working"), view.getByTestId("status-sent"), view.getByLabelText(/^turn /)].map((n) => {
+      const { minHeight, marginTop, marginBottom, marginVertical } = StyleSheet.flatten(n.props.style);
+      return [minHeight, marginTop, marginBottom, marginVertical];
+    });
+    expect(heights).toEqual([[28, undefined, undefined, undefined], [28, undefined, undefined, undefined], [28, undefined, undefined, undefined]]);
+  });
+  it("a turn's numbers are redrawn when they change", async () => {
+    const view = await render(<Row row={{ kind: "stats", key: "s", secs: 8, out: 5, tps: 1 }} />);
+    await view.rerender(<Row row={{ kind: "stats", key: "s", secs: 9, out: 5, tps: 1 }} />);
+    expect(view.getByText("9s")).toBeTruthy();
   });
   it("the person's message from the log has no pending note", async () => {
     const view = await render(<Row row={session()[0]} />);
@@ -90,7 +105,6 @@ describe("chat rows", () => {
     expect(view.getByLabelText("message from sdk57-impl")).toBeTruthy();
     expect(view.getByText("Done: tests pass")).toBeTruthy();
     // on the left: it isn't the person's
-    const { StyleSheet } = require("react-native");
     expect(StyleSheet.flatten(view.getByLabelText("message from sdk57-impl").props.style).alignItems).toBe("flex-start");
   });
   it("hc's notice is a quiet line; a tap opens its terminal while it's still there", async () => {
@@ -99,7 +113,6 @@ describe("chat rows", () => {
     const { router } = require("expo-router");
     useTerminals.setState({ byMachine: { m1: { terminals: { t1pm: { address: "t1pm" } } } } });
     const view = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "notice", text: "t1pm exited (signal 1)", terminal: "t1pm", key: "n1" }} /></ChatMachine.Provider>);
-    const { StyleSheet } = require("react-native");
     const style = StyleSheet.flatten(view.getByLabelText("hc: t1pm exited (signal 1)").props.style);
     expect([style.alignSelf, style.borderWidth]).toEqual(["center", 1]); // centred and outlined, as another agent's message
     await fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
