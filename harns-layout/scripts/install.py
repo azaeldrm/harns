@@ -82,14 +82,15 @@ def merge_keys(ours_path, theirs_path, backup):
         section = theirs[f'layout:{LAYOUT}'] = {}
     ours = json.loads(ours_path.read_text(encoding='utf-8-sig'))
     added = [key for key in ours if key not in section]
-    renamed = [key for key, command in section.items() if isinstance(command, str) and command in RENAMED_COMMANDS]
+    named = lambda binding: binding.get('command') if isinstance(binding, dict) and not binding.get('args') else binding
+    renamed = [key for key, binding in section.items() if isinstance(named(binding), str) and named(binding) in RENAMED_COMMANDS]
     if not added and not renamed:
         return added
     shutil.copy2(theirs_path, backup)
     for key in added:
         section[key] = ours[key]
     for key in renamed:
-        section[key] = RENAMED_COMMANDS[section[key]]
+        section[key] = RENAMED_COMMANDS[named(section[key])]
     temp = theirs_path.with_suffix('.json.tmp')
     temp.write_text(json.dumps(theirs, indent=2) + '\n', encoding='utf-8')
     temp.replace(theirs_path)

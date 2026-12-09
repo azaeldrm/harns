@@ -2,8 +2,8 @@
  * Reads, on one machine, the tokens every harness spent over the last days, from the logs they keep: Claude Code's
  * projects (each reply's usage, once per message and request), Codex's sessions (the growth of each log's running
  * total), OpenCode's database, Pi's sessions, Hermes's databases (each session's per-model totals, counted when last
- * used: Hermes keeps no per-call numbers; names it sent to one server that serves a single model count as that model,
- * so an alias it once used and the real name are one) and agy's (Antigravity CLI's) conversation logs (each reply step's tokens). Prints `{harness: {slot: [fresh, cached, {model: fresh}]}}`, slots as epoch seconds
+ * used: Hermes keeps no per-call numbers; names it sent to one server that serves a single model, itself one of those
+ * names, count as that model, so an alias it once used and the real name are one) and agy's (Antigravity CLI's) conversation logs (each reply step's tokens). Prints `{harness: {slot: [fresh, cached, {model: fresh}]}}`, slots as epoch seconds
  * at the start of each quarter hour, so the app can split them into days wherever it runs, half-hour time zones too.
  * Fresh is input, output and cache writes; cached is what was read from the cache. A
  * file read once is kept in ~/.cache/harns/token-usage.json with its size and time, so a later run reads only the
@@ -140,7 +140,7 @@ def hermes_served(home):
         try:
             with urllib.request.urlopen(url.rstrip("/") + "/models", timeout=2) as r: ids = [d.get("id") for d in json.load(r).get("data", [])]
         except (OSError, ValueError, AttributeError): continue
-        if len(ids) == 1 and ids[0]:
+        if len(ids) == 1 and ids[0] in names:
             for name in names: served[name] = ids[0]
     return served
 def hermes():

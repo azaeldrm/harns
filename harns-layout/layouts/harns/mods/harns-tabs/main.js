@@ -7,9 +7,16 @@ import { brandIcons } from "./tones.js";
 import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 
+/** The views the right sidebar offers: Stats while on, Files and Changes, and the Simulator on Windows and Linux while on. */
+function enabledViews(w) {
+  return [...(shared("harness.stats") !== false ? ["stats"] : []), ...(shared("workspace.panels") ?? ["files", "changes"]),
+    ...(["windows", "linux"].includes(w?.platform) && shared("harness.simulator") !== false ? ["simulator"] : [])];
+}
+
 export default class Tabs extends View {
   /**
-   * Keeps the right sidebar's view per space, and checks each second, hidden or not, whether the bar shows (fitBar).
+   * Keeps the right sidebar's view per space, and checks each second, hidden or not, whether the bar shows (fitBar) and
+   * which view each space has (syncViews).
    * With `role: "right"` it is the right sidebar's header instead, and leaves the views to the tab bar.
    */
   init(_props, cx) {
@@ -17,7 +24,17 @@ export default class Tabs extends View {
     this.pressed = null;
     if (this.right) return;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
-    cx.timer.every(1000, () => this.fitBar());
+    cx.timer.every(1000, () => { this.fitBar(); this.syncViews(); });
+  }
+
+  /**
+   * Keeps the right sidebar's view per space (syncPanel) from what's on screen now. The tab bar runs it when it draws
+   * and from its timer, which goes on while the bar is hidden (tabs off), so a space's view is kept either way.
+   */
+  syncViews() {
+    if (this.right) return;
+    const root = layout();
+    this.syncPanel(spaces().find(p => p.active), find(root, "right"), find(root, "right-body"), enabledViews(window()));
   }
 
   /**
@@ -109,9 +126,8 @@ export default class Tabs extends View {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const right = find(root, "right"), body = find(root, "right-body");
-    const enabled = [...(shared("harness.stats") !== false ? ["stats"] : []), ...(shared("workspace.panels") ?? ["files", "changes"]),
-      ...(["windows", "linux"].includes(w?.platform) && shared("harness.simulator") !== false ? ["simulator"] : [])];
-    if (!this.right) this.syncPanel(space, right, body, enabled);
+    const enabled = enabledViews(w);
+    if (!this.right) this.syncViews();
     const bg = this.right ? t.surface : t.chrome;
     const panelButton = (id, label, icon) => {
       const on = Boolean(right) && !right.hidden && body?.active === id;

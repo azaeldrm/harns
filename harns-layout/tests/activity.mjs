@@ -1,4 +1,4 @@
-import { ACTIVITY_DAYS, MOST_WEEKS, activityWeeks, keepActivity, weeksThatFit, yearTotal } from '../layouts/harns/mods/machine-sidebar/activity.js';
+import { ACTIVITY_DAYS, MOST_WEEKS, activityWeeks, dayTotal, keepActivity, weeksThatFit, yearTotal } from '../layouts/harns/mods/machine-sidebar/activity.js';
 import { dayKey } from '../layouts/harns/mods/machine-sidebar/token-usage.js';
 
 let failed = 0;
@@ -10,19 +10,25 @@ const slot = ms => String(Math.floor(ms / 900000) * 900);
 const hours = { pc: { claude: { [slot(now)]: [100, 9], [slot(daysAgo(2))]: [40, 0] } }, server: { codex: { [slot(now)]: [50, 0], [slot(daysAgo(60))]: [7, 0] } } };
 
 const kept = keepActivity(null, hours, now);
-check('a reading keeps every machine and harness together, per day', kept[dayKey(now)] === 150 && kept[dayKey(daysAgo(2))] === 40, JSON.stringify(kept));
-check('days past two weeks are kept, as far back as the reading asks', ACTIVITY_DAYS === MOST_WEEKS * 7 && kept[dayKey(daysAgo(60))] === 7, JSON.stringify(kept));
+check('a reading keeps every machine and harness together, per day', dayTotal(kept[dayKey(now)]) === 150 && dayTotal(kept[dayKey(daysAgo(2))]) === 40, JSON.stringify(kept));
+check('days past two weeks are kept, as far back as the reading asks', ACTIVITY_DAYS === MOST_WEEKS * 7 && dayTotal(kept[dayKey(daysAgo(60))]) === 7, JSON.stringify(kept));
 check('nothing new gives the same object back', keepActivity(kept, hours, now) === kept);
 
 const deleted = { pc: { claude: { [slot(now)]: [100, 9] } } };
 const later = keepActivity(kept, deleted, now);
-check('a day whose log was deleted keeps what was read before', later === kept && later[dayKey(daysAgo(2))] === 40, JSON.stringify(later));
+check('a day whose log was deleted keeps what was read before', later === kept && dayTotal(later[dayKey(daysAgo(2))]) === 40, JSON.stringify(later));
 
 const grown = keepActivity(kept, { pc: { claude: { [slot(now)]: [400, 0] } } }, now);
-check('a day read higher than kept takes the new total', grown[dayKey(now)] === 400 && grown !== kept);
+check('a machine read higher than kept takes its new total, the others kept', dayTotal(grown[dayKey(now)]) === 450 && grown !== kept);
 
+const a100 = { a: { claude: { [slot(now)]: [100, 0] } }, b: { codex: { [slot(now)]: [100, 0] } } };
+const both = keepActivity(null, a100, now);
+const afterLoss = keepActivity(both, { b: { codex: { [slot(now)]: [150, 0] } } }, now);
+check('one machine losing its logs doesn’t hide another one growing', dayTotal(afterLoss[dayKey(now)]) === 250, JSON.stringify(afterLoss[dayKey(now)]));
+const legacy = keepActivity({ [dayKey(now)]: 300 }, { b: { codex: { [slot(now)]: [120, 0] } } }, now);
+check('a total kept before days were per machine is kept beside them, not added twice', dayTotal(legacy[dayKey(now)]) === 300 && dayTotal({ '': 300, b: 120, c: 250 }) === 370, JSON.stringify(legacy[dayKey(now)]));
 const old = keepActivity({ [dayKey(daysAgo(400))]: 5, [dayKey(daysAgo(3))]: 6 }, null, now);
-check('days older than a reading reaches are dropped', !(dayKey(daysAgo(400)) in old) && old[dayKey(daysAgo(3))] === 6, JSON.stringify(old));
+check('days older than a reading reaches are dropped', !(dayKey(daysAgo(400)) in old) && dayTotal(old[dayKey(daysAgo(3))]) === 6, JSON.stringify(old));
 
 const chart = activityWeeks({ [dayKey(now)]: 400, [dayKey(daysAgo(1))]: 300, [dayKey(daysAgo(2))]: 200, [dayKey(daysAgo(3))]: 100, [dayKey(daysAgo(200))]: 999 }, 19, now);
 const today = new Date(now).getDay();
