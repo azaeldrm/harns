@@ -1,13 +1,14 @@
-harns-voice: speech to text for harns, on the phone (Whisper through transcribe.cpp) or by the phone's speech app.
+harns-voice: speech to text for harns, on the phone (Whisper or Cohere nano through transcribe.cpp) or by the phone's speech app.
 The full licence texts are in LICENSES.md beside this file.
 
 Built into libharnsvoice.so (fetched at build time, not stored in this repository):
 
-  transcribe.cpp   https://github.com/anomalyco/transcribe.cpp, commit 60bed89dab84f7c1fddc3a17ad7fa8a27ddfba19
+  transcribe.cpp   https://github.com/handy-computer/transcribe.cpp, commit fcdf11ce393741db1bf7a84c9d3b6d74c6684866 (0.6.0)
                    MIT, Copyright (c) 2026 The transcribe.cpp authors. Patched for harns:
-                   src/main/cpp/transcribe-whisper-only.patch leaves only Whisper in its model registry;
+                   src/main/cpp/transcribe-model-families.patch leaves only Whisper and Cohere Transcribe 2 in its model
+                   registry; src/main/cpp/transcribe-opencl.patch makes its OpenCL backend work for Whisper;
                    src/main/cpp/ggml-no-debugger.patch (from Hex) keeps ggml_abort's backtrace in process.
-  ggml             vendored in transcribe.cpp (ggml-org/ggml d7cb574130e6f01ad25b3289685489200febcd74)
+  ggml             vendored in transcribe.cpp (ggml-org/ggml 2ca32666e16586ff4e8008b8c92f2e534b8e4f51)
                    MIT, Copyright (c) 2023-2026 The ggml authors
   miniz            vendored in transcribe.cpp (richgel999/miniz 3.1.1), MIT, Copyright 2013-2014 RAD Game Tools and
                    Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
@@ -34,6 +35,12 @@ Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Chri
   .../voice/ModelPin.kt               the pin and checks taken out of ModelStore.kt
   .../voice/Recorder.kt               from speech/MicCapture.kt (recording, speech edges, muted capture)
 
+Built into the app's JavaScript:
+
+  SCOWL word list  http://wordlist.aspell.net (Debian's wamerican), Copyright 2000-2011 by Kevin Atkinson, shortened by
+                   dev/ordinary-words.py into app/src/services/ordinary-words.ts: which words are ordinary English, so
+                   the spelling of names in what Cohere nano heard is corrected only where a name was said
+
 Downloaded by the person, at their request (Settings › Voice input), not shipped in the app:
 
   Whisper large-v3-turbo, Q8_0 GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
@@ -41,3 +48,9 @@ Downloaded by the person, at their request (Settings › Voice input), not shipp
                    886381728 bytes, SHA-256 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220
                    MIT, Copyright (c) 2022 OpenAI (the weights); converted to GGUF by handy-computer (see its NOTICE
                    in LICENSES.md).
+
+  Cohere Transcribe 2.0-nano, Q8_0 GGUF   https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf
+                   revision e964315c3683c5c767418452ccce0819f455ac11, cohere-transcribe-2.0-nano-Q8_0.gguf,
+                   527797280 bytes, SHA-256 2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89
+                   Apache License 2.0, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano); converted
+                   to GGUF and quantized by handy-computer.

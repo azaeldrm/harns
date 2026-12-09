@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.22)
 project(harnsvoice LANGUAGES C CXX)
 
-# On-phone speech to text: Anomaly's transcribe.cpp (MIT, with its vendored ggml), Whisper family only, built as static
-# libraries into one JNI library, libharnsvoice.so. Adapted from Hex's Android build (github.com/anomalyco/hex,
+# On-phone speech to text: transcribe.cpp (MIT, with its vendored ggml), its Whisper and Cohere Transcribe 2 families
+# only, built as static libraries into one JNI library, libharnsvoice.so. Adapted from Hex's Android build (github.com/anomalyco/hex,
 # android/app/src/main/cpp/CMakeLists.txt, MIT; see the module's NOTICE).
 #
-# transcribe.cpp is fetched at a pinned commit, checked by SHA-256, and patched; a patch that no longer applies fails the
+# transcribe.cpp is fetched at a pinned commit (release 0.6.0), checked by SHA-256, and patched; a patch that no longer applies fails the
 # build:
 #   ggml-no-debugger.patch       (Hex's) ggml_abort prints its backtrace in process instead of forking gdb or lldb
-#   transcribe-whisper-only.patch leaves only Whisper in the model registry, so the linker drops the other families
+#   transcribe-model-families.patch  leaves only Whisper and cohere_v2 in the model registry, so the linker drops the rest
 #   transcribe-opencl.patch      makes ggml's OpenCL backend work for Whisper on the S24 Ultra's Adreno GPU (see its
 #                                header): whole-tensor uploads, F16 embedding and conv stem, decoder attention on the GPU
 include(ExternalProject)
@@ -29,11 +29,11 @@ endif()
 
 # transcribe.cpp's source, fetched and patched once; every engine below builds from it.
 ExternalProject_Add(transcribe_src
-    URL https://codeload.github.com/anomalyco/transcribe.cpp/tar.gz/60bed89dab84f7c1fddc3a17ad7fa8a27ddfba19
-    URL_HASH SHA256=45dbe23f9d061ba9182ff93770c61fa608cd53c8f3b6503c4efca1c9fd1045f6
+    URL https://codeload.github.com/handy-computer/transcribe.cpp/tar.gz/fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+    URL_HASH SHA256=2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2
     TLS_VERIFY ON
     PATCH_COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/ggml-no-debugger.patch
-        COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-whisper-only.patch
+        COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-model-families.patch
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-opencl.patch
     CONFIGURE_COMMAND "" BUILD_COMMAND "" INSTALL_COMMAND "")
 ExternalProject_Get_Property(transcribe_src SOURCE_DIR)
@@ -101,12 +101,12 @@ function(harns_engine NAME CLASS)
         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:${NAME}> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
 endfunction()
 
-# What dictation uses (Whisper.kt).
-harns_engine(harnsvoice Whisper CPU ${HARNS_ARM_ARCH} ARGS -DTRANSCRIBE_VULKAN=OFF)
+# Dictation on the CPU (Engine.kt: SpeechCpu): Cohere nano always, Whisper when the GPU can't.
+harns_engine(harnsvoice SpeechCpu CPU ${HARNS_ARM_ARCH} ARGS -DTRANSCRIBE_VULKAN=OFF)
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     # ─── Dictation on the GPU: OpenCL (libharnsvoice_opencl.so, arm64) ───
-    # What dictation loads first (Whisper.kt: WhisperOpencl), the model on the Adreno GPU; libharnsvoice.so (the CPU) when
+    # What Whisper loads on first (Engine.kt: SpeechOpencl), the model on the Adreno GPU; libharnsvoice.so (the CPU) when
     # this library or the GPU isn't there. On the S24 Ultra: 11 s of speech in ~2.8 s against ~16 s on the CPU.
     # ggml's OpenCL backend (Qualcomm's Adreno kernels, embedded at build time; needs python3). transcribe.cpp has no OpenCL
     # switch of its own, but ggml's GGML_OPENCL builds it in and transcribe.cpp places a model on any registered GPU device
@@ -137,7 +137,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(OPENCL_STUB ${BINARY_DIR}/libOpenCL.so)
     set(OPENCL_STUB_DIR ${BINARY_DIR})
 
-    harns_engine(harnsvoice_opencl WhisperOpencl CPU ${HARNS_ARM_ARCH} BACKEND ggml-opencl
+    harns_engine(harnsvoice_opencl SpeechOpencl CPU ${HARNS_ARM_ARCH} BACKEND ggml-opencl
         DEPENDS opencl_headers opencl_icd_loader
         ARGS -DTRANSCRIBE_VULKAN=OFF -DGGML_OPENCL=ON -DGGML_OPENCL_EMBED_KERNELS=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON
             -DOpenCL_INCLUDE_DIR=${OPENCL_HEADERS} -DOpenCL_LIBRARY=${OPENCL_STUB}

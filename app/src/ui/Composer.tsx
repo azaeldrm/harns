@@ -20,7 +20,7 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * (design deck, Voice, 2026-12-03); what was said goes in where the cursor was. With
  * `record` the box itself listens (design deck, Voice in the box): the paperclip becomes ✕, the session's icons a
  * pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words in the box and never sends them; then a
- * spinner in ✓'s place while Whisper writes them, ✕ still cancelling.
+ * spinner in ✓'s place while the model writes them, ✕ still cancelling.
  */
 /**
  * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
@@ -79,7 +79,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
     selection.current = { start: cursor, end: cursor };
     setTimeout(() => input.current?.setSelection?.(cursor, cursor), 0);
   };
-  // on-phone dictation: recording, then Whisper writing; `round` tells a late answer from an earlier, cancelled one
+  // on-phone dictation: recording, then the model writing; `round` tells a late answer from an earlier, cancelled one
   const [phase, setPhaseState] = useState<"idle" | "recording" | "transcribing">("idle");
   const phaseRef = useRef(phase);
   const setPhase = (p: typeof phase) => { phaseRef.current = p; setPhaseState(p); };

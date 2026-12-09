@@ -1,5 +1,6 @@
 package dev.azaeldrm.harns.voice
 
+import android.os.SystemClock
 import android.system.Os
 import android.util.Log
 import java.io.File
@@ -8,8 +9,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicLong
 
-/** transcribe.cpp's Whisper, through libharnsvoice.so (src/main/cpp/harnsvoice.cpp): dictation on the CPU. */
-internal object Whisper : WhisperLib {
+/** transcribe.cpp through libharnsvoice.so (src/main/cpp/harnsvoice.cpp): dictation on the CPU. */
+internal object SpeechCpu : SpeechLib {
   init { System.loadLibrary("harnsvoice") }
   override val processor = "CPU"
   external override fun load(file: String, threads: Int): Long
@@ -22,7 +23,7 @@ internal object Whisper : WhisperLib {
 
 /** libharnsvoice_opencl.so: dictation on the GPU, ggml's OpenCL backend (Qualcomm's Adreno kernels), the CPU for what
  * it can't run. Needs the phone's libOpenCL.so (the manifest's uses-native-library). */
-internal object WhisperOpencl : WhisperLib {
+internal object SpeechOpencl : SpeechLib {
   // ggml reads these once, as the library loads
   init { openclSettings(); System.loadLibrary("harnsvoice_opencl") }
   override val processor = "GPU"
@@ -34,12 +35,16 @@ internal object WhisperOpencl : WhisperLib {
   external override fun lastStatus(): String
 }
 
+/** What a transcription gave: the text, how long it took, and how long it first waited for the model to load. */
+internal class Heard(val text: String, val ms: Long, val waitMs: Long)
+
 /**
- * The model, loaded once (the first dictation loads it while the person speaks) and kept loaded while harns runs, and
- * the transcriptions, one at a time on one thread, off the main thread. [cancel] stops the one in progress.
+ * The chosen model, loaded once (the first dictation loads it while the person speaks) and kept loaded until another is
+ * asked for or harns ends, and the transcriptions, one at a time on one thread, off the main thread. [cancel] stops the
+ * one in progress.
  */
 internal object Engine {
-  private val worker = Executors.newSingleThreadExecutor { Thread(it, "harns whisper") }
+  private val worker = Executors.newSingleThreadExecutor { Thread(it, "harns speech") }
   private val jobs = AtomicLong()
   @Volatile private var current = 0L
   /** Where the GPU library keeps compiled kernels (set by the module from the app's cache folder). */
@@ -53,23 +58,26 @@ internal object Engine {
 
   /** The GPU library, configured as it loads (openclSettings). Null when it can't load (no libOpenCL.so on this
    * phone, or an x86_64 build). */
-  private fun gpu(): WhisperLib? = runCatching { WhisperOpencl.also { it.lastStatus() } }
+  private fun gpu(): SpeechLib? = runCatching { SpeechOpencl.also { it.lastStatus() } }
     .getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
 
-  /** The model, on the GPU when it loads there (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU). */
-  private val session = Session({ listOfNotNull(gpu(), Whisper) }, { threads }) { Log.i("harns-voice", it) }
+  /** Whisper goes on the GPU when it loads there (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU). */
+  private val session = Session({ pin -> listOfNotNull(if (pin.gpu) gpu() else null, SpeechCpu) }, { threads }) { Log.i("harns-voice", it) }
 
-  /** Loads the model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
-  fun prepare(file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(file) } }
+  /** Loads [pin]'s model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
+  fun prepare(pin: ModelPin, file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(pin, file) } }
 
-  /** The text Whisper heard in [pcm] (16 kHz mono), or null when [cancel] stopped it. [file] is called on the worker,
+  /** What [pin]'s model heard in [pcm] (16 kHz mono), or null when [cancel] stopped it. [file] is called on the worker,
    * where it may hash the model the first time (ModelStore.verified). */
-  fun transcribe(file: () -> File?, pcm: FloatArray, hints: String?): Future<String?> {
+  fun transcribe(pin: ModelPin, file: () -> File?, pcm: FloatArray, hints: String?): Future<Heard?> {
     val job = jobs.incrementAndGet()
     current = job
+    val asked = SystemClock.elapsedRealtime()
     return worker.submit(Callable {
       if (current != job) return@Callable null
-      session.transcribe(file, pcm, hints, job) { current }
+      session.ensure(pin, file)
+      val started = SystemClock.elapsedRealtime()
+      session.transcribe(pin, file, pcm, hints, job) { current }?.let { Heard(it, SystemClock.elapsedRealtime() - started, started - asked) }
     })
   }
 
@@ -80,8 +88,8 @@ internal object Engine {
     session.abort(job)
   }
 
-  /** Frees the model (before it's deleted). */
-  fun unload(): Future<*> = worker.submit { session.free() }
+  /** Frees [pin]'s model if it's the one loaded (before its file is deleted). */
+  fun unload(pin: ModelPin): Future<*> = worker.submit { if (session.loaded == pin) session.free() }
 }
 
 /**
