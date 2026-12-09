@@ -1,15 +1,16 @@
-import { TOKEN_PROBE, dailyUsage, dayKey } from "@harns/core/model/token-usage.js";
+import { HARNESSES, TOKEN_PROBE, dailyUsage, dayKey } from "@harns/core/model/token-usage.js";
 import { current, fromProbe, tellingError } from "@harns/core/model/usage.js";
 import { pythonAccountProbe } from "@harns/core/probes/probes.js";
 import type { Driver } from "@/storage/db";
 import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
+import type { Program } from "@/ui/ProgramLogo";
 
 /** One machine's reading: `{harness: {slot (epoch s): [fresh, cached]}}`. */
 export type Slots = Record<string, Record<string, [number, number]>>;
 export type Window = { used: number; resetsAt: number | null } | null;
-/** A service's limits; Antigravity's also lists the model groups it counts apart (`also`: Claude and GPT models). */
-export type Quota = { fiveHour?: Window; sevenDay?: Window; error?: string; also?: { name: string; fiveHour?: Window; sevenDay?: Window }[] };
+/** A service's 5-hour and weekly limits, or the reason they couldn't be read. */
+export type Quota = { fiveHour?: Window; sevenDay?: Window; error?: string };
 
 /** The services whose limits the usage sheet shows. */
 export const SERVICES = ["Claude", "Codex", "Antigravity"] as const;
@@ -74,7 +75,11 @@ export async function readQuota(conns: Conn[]): Promise<Record<Service, Quota>> 
     try {
       const r = await conn.call("machine.exec", { argv: ["python3", "-c", pythonAccountProbe(want)], timeout: 30 }, 40_000);
       const out = JSON.parse(decode(r?.stdout).trim() || "{}");
-      for (const s of want) { const q: Quota = fromProbe(out[s]); got[s] = q.error ? tellingError(got[s], q) : q; }
+      for (const s of want) {
+        const raw = fromProbe(out[s]);
+        const q: Quota = "fiveHour" in raw ? { fiveHour: raw.fiveHour, sevenDay: raw.sevenDay } : { error: raw.error };
+        got[s] = q.error ? tellingError(got[s], q) : q;
+      }
     } catch {
       for (const s of want) got[s] = tellingError(got[s], { error: "No answer" });
     }
@@ -82,21 +87,71 @@ export async function readQuota(conns: Conn[]): Promise<Record<Service, Quota>> 
   return Object.fromEntries(SERVICES.map((s) => [s, got[s] ?? { error: "No machine answered" }])) as Record<Service, Quota>;
 }
 
-/** A window as the cards show it: the share left (0–100) after any reset that has passed. */
+/** A window as the sheet shows it: the share left (0–100) after any reset that has passed. */
 export function percentLeft(w: Window | undefined, nowS = Date.now() / 1000): number | null {
   const c = current(w ?? null, nowS);
   return c ? Math.round(100 - c.used) : null;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const HARNESS_PROGRAM: Record<string, Program> = {
+  claude: "claude-code",
+  codex: "codex",
+  opencode: "opencode",
+  pi: "pi",
+  hermes: "hermes",
+  antigravity: "antigravity",
+};
+const HARNESS_INFO = new Map(HARNESSES.map((h: { id: string; name: string }, index: number) => [h.id, { name: h.name, index }]));
+
+/** Formats a `YYYY-MM-DD` day key as a short date like "Nov 25" or "Dec 6". */
+export function formatDayDate(key: string): string {
+  const [, m, d] = key.split("-").map(Number);
+  return m >= 1 && m <= 12 && Number.isFinite(d) ? `${MONTHS[m - 1]} ${d}` : key;
+}
+
+export type DayBar = { key: string; label: string; shortDate: string; total: number; share: number; today: boolean };
+
 /**
- * The 14 bars: each day's fresh tokens by harness as a share of the busiest day (so the tallest is full height), the
- * harnesses stacked in core's order, and today marked.
+ * The 14 solid day bars: each day's fresh tokens as a share of the busiest day (0–1), with its display label ("Today"
+ * for the last day, otherwise e.g. "Dec 6").
  */
-export function bars(days: any[], order: string[]) {
+export function dayBars(days: any[]): DayBar[] {
   const top = Math.max(1, ...days.map((d) => d.fresh));
-  return days.map((d) => ({
-    key: d.key as string, today: Boolean(d.today), total: d.fresh as number,
-    parts: order.map((h) => ({ harness: h, share: (d.harnesses[h]?.fresh ?? 0) / top })).filter((p) => p.share > 0),
+  return days.map((d) => {
+    const shortDate = formatDayDate(d.key as string);
+    const today = Boolean(d.today);
+    return {
+      key: d.key as string,
+      label: today ? "Today" : shortDate,
+      shortDate,
+      total: d.fresh as number,
+      share: (d.fresh as number) / top,
+      today,
+    };
+  });
+}
+
+export type DayProgram = { id: string; program: Program; name: string; fresh: number; share: number };
+
+/**
+ * One row per program that used fresh tokens on `day`, sorted most first (ties broken by core's harness order), with
+ * each program's share of that day's fresh tokens.
+ */
+export function dayPrograms(day: any): DayProgram[] {
+  const harnesses = (day?.harnesses ?? {}) as Record<string, { fresh?: number }>;
+  const entries = Object.entries(harnesses)
+    .map(([id, v]) => ({ id, fresh: Number(v?.fresh ?? 0) }))
+    .filter((e) => e.fresh > 0 && e.id in HARNESS_PROGRAM);
+  const total = entries.reduce((sum, e) => sum + e.fresh, 0);
+  if (!total) return [];
+  entries.sort((a, b) => b.fresh - a.fresh || (HARNESS_INFO.get(a.id)?.index ?? 99) - (HARNESS_INFO.get(b.id)?.index ?? 99));
+  return entries.map(({ id, fresh }) => ({
+    id,
+    program: HARNESS_PROGRAM[id],
+    name: HARNESS_INFO.get(id)?.name ?? id,
+    fresh,
+    share: fresh / total,
   }));
 }
 
