@@ -1,7 +1,7 @@
 import { HarnsVoice } from "harns-voice";
 import { useDictation } from "@/stores";
 import { emit, heard, modelOf, withReady } from "@/testing/harns-voice-mock";
-import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, dictationLine, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
+import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, dictationLine, effectiveEngine, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
 
 describe("voice", () => {
   it("offers the mic while a speech app answers, Hex or another", () => {
@@ -37,10 +37,21 @@ describe("which engine takes the mic", () => {
     expect(chooseEngine({ ...base, ready: ["whisper"] })).toBe("whisper");
     expect(chooseEngine({ ...base, ready: ["whisper", "nano"] })).toBe("whisper");
     expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper", "nano"] })).toBe("nano");
+    expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisper", "whisperNpu"] })).toBe("whisperNpu");
   });
   it("the chosen model missing: the other doesn't stand in for it", () => {
     expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper"] })).toBe("nano");
     expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper"], hexMeanwhile: true })).toBe("hex");
+    expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisper"] })).toBe("whisperNpu");
+    expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisper"], hexMeanwhile: true })).toBe("hex");
+  });
+  it("on a phone without NPU support, whisperNpu maps to Whisper and is never chosen", () => {
+    expect(effectiveEngine("whisperNpu", false)).toBe("whisper");
+    expect(effectiveEngine("whisperNpu", true)).toBe("whisperNpu");
+    expect(effectiveEngine("nano", false)).toBe("nano");
+    expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisper"], npu: false })).toBe("whisper");
+    expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisperNpu"], npu: false })).toBe("whisper");
+    expect(chooseEngine({ ...base, prefer: "hex", hex: false, ready: ["whisperNpu"], npu: false })).toBeNull();
   });
   it("without the model, still that model (its tap offers the download) until Use Hex says otherwise", () => {
     expect(chooseEngine(base)).toBe("whisper");
@@ -134,31 +145,49 @@ describe("recording in the box", () => {
     expect(HarnsVoice.stop).toHaveBeenCalledWith("harns");
   });
   it("a change of model counts from the next dictation, and each asks only whether its own is there", async () => {
-    let model: "whisper" | "nano" = "whisper";
+    let model: "whisper" | "nano" | "whisperNpu" = "whisper";
     const rec = phoneRecording(() => model, () => "");
     await rec.start();
     model = "nano";
     await expect(rec.start()).rejects.toMatchObject({ code: "noModel" }); // Whisper's on the phone, nano isn't
-    (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper", "nano"));
+    model = "whisperNpu";
+    await expect(rec.start()).rejects.toMatchObject({ code: "noModel" }); // Whisper's on the phone, whisperNpu isn't
+    (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper", "nano", "whisperNpu"));
+    model = "nano";
     await rec.start();
-    expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper"], ["nano"]]);
+    model = "whisperNpu";
+    await rec.start();
+    expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper"], ["nano"], ["whisperNpu"]]);
   });
-  it("the hints put nano's spelling right; Whisper's words stay as they came", async () => {
+  it("the hints put nano's spelling right; Whisper and Whisper on NPU get the hints in their prompt and stay as they came", async () => {
     const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, --children, homelab");
-    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab for the children.", "nano")).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab."));
+    (HarnsVoice.stop as jest.Mock)
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab for the children.", "nano"))
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab."))
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab.", "whisperNpu"));
     expect(await rec.stop()).toBe("Open AgentScreen.tsx on homelab for the children.");
     expect(await rec.stop()).toBe("Open agent screen.tsx on Home Lab.");
+    expect(await rec.stop()).toBe("Open agent screen.tsx on Home Lab.");
+    expect((HarnsVoice.stop as jest.Mock).mock.calls[2]).toEqual(["AgentScreen.tsx, --children, homelab"]);
   });
-  it("keeps the last dictation's model and times, never its words; one that heard nothing changes nothing", async () => {
-    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("restart immich", "nano")).mockResolvedValueOnce(heard(""));
+  it("keeps the last dictation's model, times and fallback flag, never its words; one that heard nothing changes nothing", async () => {
+    (HarnsVoice.stop as jest.Mock)
+      .mockResolvedValueOnce(heard("restart immich", "nano"))
+      .mockResolvedValueOnce(heard(""))
+      .mockResolvedValueOnce(heard("restart immich", "whisperNpu", { fellBack: true }));
     const rec = phoneRecording(() => "nano", () => "");
     await rec.stop();
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
-    expect(useDictation.getState().last).toEqual({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 0 });
+    expect(useDictation.getState().last).toEqual({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false });
+    await rec.stop();
+    expect(useDictation.getState().last).toEqual({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: true });
   });
-  it("says how the last dictation went", () => {
+  it("says how the last dictation went, including a GPU fallback", () => {
     expect(dictationLine({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 3 })).toBe("Cohere nano: 11 s of speech in 1.0 s");
     expect(dictationLine({ model: "whisper", audioMs: 2_960, ms: 3_080, waitMs: 2_240 })).toBe("Whisper: 3.0 s of speech in 3.1 s, after 2.2 s loading the model");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false })).toBe("Whisper on NPU: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true })).toBe("Whisper on NPU (fell back to GPU): 11 s of speech in 3.2 s");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 2_960, ms: 3_200, waitMs: 1_500, fellBack: true })).toBe("Whisper on NPU (fell back to GPU): 3.0 s of speech in 3.2 s, after 1.5 s loading the model");
   });
   it("nothing heard, or an empty transcript: Nothing heard; a failure: Transcription failed", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "silent" })).mockResolvedValueOnce(heard(" ")).mockRejectedValueOnce(new Error("boom"));

@@ -6,7 +6,7 @@ import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
-import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, sizeLabel, useModelStates } from "@/services/voice";
+import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, npuSupported, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { UI_FONT_CHOICES, VOICE_ENGINES, type Settings } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
@@ -61,15 +61,18 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
 }
 
 /** What the model row says under its name: where the download is, or that it's on the phone and its size. */
-export function modelLine(m: ModelState): string {
-  const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}`;
+export function modelLine(m: ModelState, includesWhisper = false): string {
+  const note = includesWhisper && m.model === "whisperNpu" ? " (includes Whisper)" : "";
+  const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}${note}`;
   switch (m.status) {
     case "ready": return `On this phone · ${sizeLabel(m.bytes)}`;
     case "downloading": return `Downloading ${m.percent}% · ${of}`;
     case "waiting": return `Waiting for Wi-Fi${m.bytes ? ` · ${of}` : ""}`;
     case "paused": return `Paused at ${m.percent}% · ${of}`;
-    case "failed": return `Download stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
-    default: return `Not downloaded · ${sizeLabel(m.size)}`;
+    case "failed":
+      if (m.problem === "unavailable") return m.model === "whisperNpu" ? "Download not available: Qualcomm moved or changed the file" : `Download stopped: the file is unavailable${m.bytes ? ` · ${of}` : ""}`;
+      return `Download stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
+    default: return `Not downloaded · ${sizeLabel(m.size)}${note}`;
   }
 }
 
@@ -77,15 +80,19 @@ export function modelLine(m: ModelState): string {
 const MODEL_HINTS: Record<ModelId, string> = {
   whisper: "Slower. Listens for names from the chat, such as files and machines.",
   nano: "Faster. Can't listen for names, so it corrects the spelling of ones it recognises.",
+  whisperNpu: "Fastest. Listens for names as Whisper does, with slightly more slips.",
 };
 
 /** One speech model in Settings: what it's like, where its download is, and its download and delete. */
-function SpeechModel({ model, off }: { model: ModelState; off: boolean }) {
+function SpeechModel({ model, off, includesWhisper = false }: { model: ModelState; off: boolean; includesWhisper?: boolean }) {
   const t = useTheme();
   const name = MODEL_NAMES[model.model];
   const gone = () => background(deleteModel(model.model));
+  const deleteNote = model.model === "whisperNpu"
+    ? `Frees ${sizeLabel(model.bytes)} (Whisper stays). To use it again, download it again.`
+    : `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.`;
   const remove = () => model.status === "ready"
-    ? Alert.alert(`Delete ${name}?`, `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.`, [
+    ? Alert.alert(`Delete ${name}?`, deleteNote, [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: gone },
     ])
@@ -102,13 +109,13 @@ function SpeechModel({ model, off }: { model: ModelState; off: boolean }) {
     <View style={[styles.sw, styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: off ? 0.4 : 1 }]} accessibilityLabel={`${name} model`}>
       <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{name}</Text>
       <Text style={{ color: t.c.idle, fontSize: 12 }}>{MODEL_HINTS[model.model]}</Text>
-      <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model)}</Text>
+      <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model, includesWhisper)}</Text>
       {model.status === "downloading" || model.status === "waiting" || model.status === "paused" ? (
         <View style={[styles.track, { backgroundColor: t.c.hover }]}><View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} /></View>
       ) : null}
       <View style={styles.links}>
         {model.status === "absent" ? link("Download", () => downloadModel(model.model)) : null}
-        {model.status === "paused" || model.status === "failed" ? link(model.status === "paused" ? "Resume" : "Try again", () => downloadModel(model.model)) : null}
+        {model.status === "paused" || model.status === "failed" ? link(model.status === "paused" ? "Resume" : model.problem === "unavailable" ? "Check again" : "Try again", () => downloadModel(model.model)) : null}
         {model.status === "waiting" ? link("Use mobile data", () => downloadModel(model.model, true)) : null}
         {model.status !== "absent" ? link(model.status === "ready" ? "Delete" : "Cancel download", remove) : null}
       </View>
@@ -121,14 +128,17 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   const t = useTheme();
   const s = useSettings();
   const models = useModelStates();
+  const npu = npuSupported();
+  const engines = VOICE_ENGINES.filter((e) => npu || e !== "whisperNpu");
+  const availableModels = MODELS.filter((m) => npu || m !== "whisperNpu");
   const last = useDictation((d) => d.last);
   const off = !s.voiceInput;
   return (
     <>
       {h("Voice input")}
       <Row label="Mic in the chat" hint="Speak into the box"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
-      <Row label="Speech to text" hint="Whisper and Cohere nano run on this phone, once downloaded. Hex is its own app." dim={off} stacked>
-        <Choices label="Speech to text" items={VOICE_ENGINES} value={s.voiceEngine} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
+      <Row label="Speech to text" hint={npu ? "Whisper, Cohere nano and Whisper on NPU run on this phone, once downloaded. Hex is its own app." : "Whisper and Cohere nano run on this phone, once downloaded. Hex is its own app."} dim={off} stacked>
+        <Choices label="Speech to text" items={engines} value={effectiveEngine(s.voiceEngine, npu)} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
           format={(v) => (v === "hex" ? "Hex" : MODEL_NAMES[v])} />
         {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
       </Row>
@@ -137,8 +147,8 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
       </Row>
       {models ? (
         <>
-          {MODELS.map((m) => <SpeechModel key={m} model={models[m]} off={off} />)}
-          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>With these two, what you say never leaves the phone. They download on Wi-Fi unless you choose mobile data.</Text>
+          {availableModels.map((m) => <SpeechModel key={m} model={models[m]} off={off} includesWhisper={m === "whisperNpu" && models.whisper.status !== "ready"} />)}
+          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>{`With ${npu ? "these models" : "these two"}, what you say never leaves the phone. They download on Wi-Fi unless you choose mobile data.`}</Text>
         </>
       ) : null}
     </>

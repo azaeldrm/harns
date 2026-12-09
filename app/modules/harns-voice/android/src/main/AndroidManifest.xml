@@ -15,5 +15,8 @@
     <!-- Dictation on the GPU (libharnsvoice_opencl.so) runs on the phone's own OpenCL driver;
          Android lends it only to apps that ask. Not required: phones without one install harns all the same. -->
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
+    <!-- Whisper's NPU encoder (libQnnHtpV75Stub.so) talks to Qualcomm's Hexagon DSP through FastRPC;
+         Android lends libcdsprpc.so only to apps that declare it. Not required: non-Qualcomm phones install normally. -->
+    <uses-native-library android:name="libcdsprpc.so" android:required="false" />
   </application>
 </manifest>

@@ -1,0 +1,483 @@
+harns: external (NPU) encoder hook for Whisper sessions:
+- include/transcribe.h, src/transcribe.cpp, src/arch/whisper/weights.{h,cpp}, model.cpp:
+  skip_encoder in transcribe_model_load_params leaves Whisper's encoder, frontend tensor copies, and cross-KV
+  projection weights unloaded when an external encoder runs (~700 MB saved on large-v3-turbo).
+- include/transcribe/whisper.h, src/arch/whisper/{whisper.h,public.cpp,model.cpp}:
+  per-session transcribe_whisper_set_npu_encoder() replaces Whisper's own encoder and cross-KV graph with a
+  callback that returns F16 cross-attention K/V for each 30 s mel window. Populates the cross KV cache before
+  language detection so language detection runs through the KV decoder graph (1-token SOT step) against the
+  NPU's K/V with no forced language. Any callback failure returns TRANSCRIBE_ERR_BACKEND (never falls back to
+  the built-in encoder); multi-chunk (>30 s) decoding keeps its existing seek loop.
+
+--- a/include/transcribe.h	2026-12-07 08:56:22.000000000 -0500
++++ b/include/transcribe.h	2026-12-09 02:35:44.421743470 -0500
+@@ -1126,6 +1126,8 @@
+     transcribe_device_t        device;
+     bool                       no_mmap;
+     bool                       metadata_only;
++    /* Whisper-only (harns): leave encoder and cross-KV projection weights unloaded when an external encoder runs. */
++    bool                       skip_encoder;
+ };
+ 
+ TRANSCRIBE_API void transcribe_model_load_params_init(struct transcribe_model_load_params * params);
+--- a/include/transcribe/whisper.h	2026-12-07 08:56:22.000000000 -0500
++++ b/include/transcribe/whisper.h	2026-12-09 02:35:44.451743496 -0500
+@@ -210,6 +210,27 @@
+                                                                     int                                     i,
+                                                                     struct transcribe_whisper_chunk_trace * out_trace);
+ 
++/*
++ * External encoder hook for a Whisper session (harns: Qualcomm NPU encoder).
++ * When installed, whisper_run skips its own encoder and cross-KV projection,
++ * asks `fn` for each 30 s mel window's per-layer F16 cross-attention K and V
++ * ([d_model, 1500] per layer, contiguous by layer), and runs both language
++ * detection and decoding from that cross cache. A false return fails the run
++ * with TRANSCRIBE_ERR_BACKEND instead of falling back to the built-in encoder.
++ */
++typedef bool (*transcribe_whisper_npu_encode_fn)(void *        user,
++                                                 const float * mel,
++                                                 int           n_mels,
++                                                 int           n_frames,
++                                                 int           d_model,
++                                                 int           n_layer,
++                                                 uint16_t *    k,
++                                                 uint16_t *    v);
++
++TRANSCRIBE_API transcribe_status transcribe_whisper_set_npu_encoder(struct transcribe_session *      session,
++                                                                    transcribe_whisper_npu_encode_fn fn,
++                                                                    void *                           user);
++
+ #ifdef __cplusplus
+ } /* extern "C" */
+ #endif
+--- a/src/transcribe.cpp	2026-12-07 08:56:22.000000000 -0500
++++ b/src/transcribe.cpp	2026-12-09 02:35:44.434743482 -0500
+@@ -1082,7 +1082,7 @@
+     transcribe_model_load_params_init(&params_view);
+     std::memcpy(&params_view, params,
+                 static_cast<size_t>(std::min<uint64_t>(params->struct_size, sizeof(params_view))));
+-    for (bool * flag : { &params_view.no_mmap, &params_view.metadata_only }) {
++    for (bool * flag : { &params_view.no_mmap, &params_view.metadata_only, &params_view.skip_encoder }) {
+         unsigned char raw = 0;
+         std::memcpy(&raw, flag, sizeof(raw));
+         *flag = raw != 0;
+--- a/src/arch/whisper/whisper.h	2026-12-07 08:56:22.000000000 -0500
++++ b/src/arch/whisper/whisper.h	2026-12-09 02:35:44.463743506 -0500
+@@ -333,6 +333,11 @@
+     // first use to avoid a per-call double[vocab] allocation in the hot path.
+     std::vector<double> sample_scratch;
+ 
++    // External encoder hook (transcribe_whisper_set_npu_encoder). When set,
++    // whisper_run skips its own encoder and cross-KV projection.
++    transcribe_whisper_npu_encode_fn npu_encode      = nullptr;
++    void *                           npu_encode_user = nullptr;
++
+     WhisperSession() = default;
+     ~WhisperSession() override;
+     void on_scratch_released() noexcept override;
+--- a/src/arch/whisper/weights.h	2026-12-07 08:56:22.000000000 -0500
++++ b/src/arch/whisper/weights.h	2026-12-09 02:35:44.493743532 -0500
+@@ -183,7 +183,10 @@
+     std::vector<WhisperDecBlock> dec_blocks;
+ };
+ 
+-transcribe_status build_whisper_weights(ggml_context * ctx_meta, const WhisperHParams & hp, WhisperWeights & weights);
++transcribe_status build_whisper_weights(ggml_context *         ctx_meta,
++                                        const WhisperHParams & hp,
++                                        WhisperWeights &       weights,
++                                        bool                   skip_encoder = false);
+ 
+ // The frontend + encoder half of build_whisper_weights (frontend.*, enc.*).
+ // Shared with families that reuse Whisper's encoder (smart_turn).
+--- a/src/arch/whisper/weights.cpp	2026-12-07 08:56:22.000000000 -0500
++++ b/src/arch/whisper/weights.cpp	2026-12-09 02:35:44.507743544 -0500
+@@ -571,9 +571,17 @@
+     return TRANSCRIBE_OK;
+ }
+ 
+-transcribe_status build_whisper_weights(ggml_context * ctx_meta, const WhisperHParams & hp, WhisperWeights & weights) {
+-    if (auto st = build_whisper_encoder_weights(ctx_meta, hp, weights); st != TRANSCRIBE_OK) {
+-        return st;
++transcribe_status build_whisper_weights(ggml_context *         ctx_meta,
++                                        const WhisperHParams & hp,
++                                        WhisperWeights &       weights,
++                                        bool                   skip_encoder) {
++    if (ctx_meta == nullptr) {
++        return TRANSCRIBE_ERR_INVALID_ARG;
++    }
++    if (!skip_encoder) {
++        if (auto st = build_whisper_encoder_weights(ctx_meta, hp, weights); st != TRANSCRIBE_OK) {
++            return st;
++        }
+     }
+ 
+     const int64_t dec_h      = hp.dec_d_model;
+@@ -611,9 +619,11 @@
+         GET_F32(b.norm_cross_b, lname("dec.blocks.%d.norm_cross.bias", i), dec_h);
+         GET_LIN(b.cross_q_w, lname("dec.blocks.%d.cross_attn.q.weight", i), dec_h, dec_h);
+         GET_F32(b.cross_q_b, lname("dec.blocks.%d.cross_attn.q.bias", i), dec_h);
+-        GET_LIN(b.cross_k_w, lname("dec.blocks.%d.cross_attn.k.weight", i), dec_h, dec_h);  // no bias
+-        GET_LIN(b.cross_v_w, lname("dec.blocks.%d.cross_attn.v.weight", i), dec_h, dec_h);
+-        GET_F32(b.cross_v_b, lname("dec.blocks.%d.cross_attn.v.bias", i), dec_h);
++        if (!skip_encoder) {
++            GET_LIN(b.cross_k_w, lname("dec.blocks.%d.cross_attn.k.weight", i), dec_h, dec_h);  // no bias
++            GET_LIN(b.cross_v_w, lname("dec.blocks.%d.cross_attn.v.weight", i), dec_h, dec_h);
++            GET_F32(b.cross_v_b, lname("dec.blocks.%d.cross_attn.v.bias", i), dec_h);
++        }
+         GET_LIN(b.cross_out_w, lname("dec.blocks.%d.cross_attn.out.weight", i), dec_h, dec_h);
+         GET_F32(b.cross_out_b, lname("dec.blocks.%d.cross_attn.out.bias", i), dec_h);
+ 
+--- a/src/arch/whisper/public.cpp	2026-12-07 08:56:22.000000000 -0500
++++ b/src/arch/whisper/public.cpp	2026-12-09 02:35:44.477743518 -0500
+@@ -109,3 +109,15 @@
+     copy_out_prefix(out_trace, &staged, caller_size, sizeof(staged));
+     return TRANSCRIBE_OK;
+ }
++
++extern "C" transcribe_status transcribe_whisper_set_npu_encoder(struct transcribe_session *      session,
++                                                                transcribe_whisper_npu_encode_fn fn,
++                                                                void *                           user) {
++    auto * wc = const_cast<transcribe::whisper::WhisperSession *>(maybe_whisper_context(session));
++    if (wc == nullptr) {
++        return TRANSCRIBE_ERR_INVALID_ARG;
++    }
++    wc->npu_encode      = fn;
++    wc->npu_encode_user = user;
++    return TRANSCRIBE_OK;
++}
+--- a/src/arch/whisper/model.cpp	2026-12-07 08:56:22.000000000 -0500
++++ b/src/arch/whisper/model.cpp	2026-12-09 02:35:44.524743558 -0500
+@@ -509,17 +509,64 @@
+         }
+     }
+ 
+-    // Reopen with no_alloc to build the tensor catalog.
++    // Reopen with no_alloc to build the tensor catalog. When skip_encoder is set (NPU session),
++    // leave Whisper's encoder and cross-KV projection weights out of ctx_meta so load_weights
++    // neither allocates nor uploads them (~700 MB saved on large-v3-turbo).
++    const bool       skip_encoder = (params != nullptr && params->skip_encoder);
+     gguf_init_params init_params{};
+     init_params.no_alloc = true;
+-    init_params.ctx      = &m->ctx_meta;
++    init_params.ctx      = skip_encoder ? nullptr : &m->ctx_meta;
+ 
+     gguf_context * gguf_data = gguf_init_from_file(loader.path().c_str(), init_params);
+     if (gguf_data == nullptr) {
+         return TRANSCRIBE_ERR_GGUF;
+     }
+ 
+-    if (const transcribe_status st = build_whisper_weights(m->ctx_meta, m->hparams, m->weights); st != TRANSCRIBE_OK) {
++    if (skip_encoder) {
++        auto keep_tensor = [](const char * name) -> bool {
++            if (std::strncmp(name, "enc.", 4) == 0 || std::strncmp(name, "frontend.", 9) == 0) {
++                return false;
++            }
++            if (std::strstr(name, ".cross_attn.k.weight") != nullptr ||
++                std::strstr(name, ".cross_attn.v.weight") != nullptr ||
++                std::strstr(name, ".cross_attn.v.bias") != nullptr) {
++                return false;
++            }
++            return true;
++        };
++        const int64_t n_all  = gguf_get_n_tensors(gguf_data);
++        size_t        n_kept = 0;
++        for (int64_t i = 0; i < n_all; ++i) {
++            if (keep_tensor(gguf_get_tensor_name(gguf_data, i))) {
++                ++n_kept;
++            }
++        }
++        ggml_init_params pdata{};
++        pdata.mem_size   = (n_kept + 1) * ggml_tensor_overhead();
++        pdata.mem_buffer = nullptr;
++        pdata.no_alloc   = true;
++        m->ctx_meta      = ggml_init(pdata);
++        if (m->ctx_meta == nullptr) {
++            gguf_free(gguf_data);
++            return TRANSCRIBE_ERR_OOM;
++        }
++        for (int64_t i = 0; i < n_all; ++i) {
++            const char * name = gguf_get_tensor_name(gguf_data, i);
++            if (!keep_tensor(name)) {
++                continue;
++            }
++            ggml_tensor * cur = ggml_new_tensor(m->ctx_meta, gguf_get_tensor_type(gguf_data, i), GGML_MAX_DIMS,
++                                                gguf_get_tensor_ne(gguf_data, i));
++            if (cur == nullptr) {
++                gguf_free(gguf_data);
++                return TRANSCRIBE_ERR_OOM;
++            }
++            ggml_set_name(cur, name);
++        }
++    }
++
++    if (const transcribe_status st = build_whisper_weights(m->ctx_meta, m->hparams, m->weights, skip_encoder);
++        st != TRANSCRIBE_OK) {
+         gguf_free(gguf_data);
+         return st;
+     }
+@@ -1321,6 +1368,12 @@
+     //      - Long-form (> fe_n_samples): compute mel on raw audio (HF does the
+     //        same — only short-form pads to 30s). The seek loop slices
+     //        3000-frame windows and zero-pads the trailing short window.
++    // A model loaded with skip_encoder has no encoder weights and can only run with an external encoder hook.
++    if (cc->npu_encode == nullptr && cm->weights.enc_blocks.empty()) {
++        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: decoder-only model requires an external encoder");
++        return TRANSCRIBE_ERR_INVALID_ARG;
++    }
++
+     const int  n_mels                 = cm->hparams.enc_num_mel_bins;
+     const int  n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
+     const int  n_samples_per_chunk    = cm->hparams.fe_n_samples > 0 ? cm->hparams.fe_n_samples : 480000;
+@@ -1731,6 +1784,35 @@
+     // temperature was hot (>= 0.5). Init to the user knob; flipped at chunk end.
+     bool do_condition_on_prev_tokens = wp->condition_on_prev_tokens;
+ 
++    auto ensure_kv_cache = [&](int T_enc_cur, bool force_f16) -> transcribe_status {
++        const int  n_layers_kv = cm->hparams.dec_n_layers;
++        const bool need_init   = cc->kv_cache.ctx == nullptr || cc->kv_cache.n_batch != 1 ||
++                                 cc->kv_cache.n_ctx != n_ctx_decoder || cc->kv_cache.T_enc != T_enc_cur;
++        if (!need_init) {
++            return TRANSCRIBE_OK;
++        }
++        cc->kv_cache.free();
++        // AUTO: match cache dtype to the weight dtype (F32 GGUF -> F32
++        // zero-loss cache; F16 and quants -> F16). Explicit --kv-type wins;
++        // the external NPU encoder always delivers F16 cross K/V.
++        ggml_type kv_type_g;
++        if (cc->kv_type == TRANSCRIBE_KV_TYPE_F32) {
++            kv_type_g = GGML_TYPE_F32;
++        } else if (cc->kv_type == TRANSCRIBE_KV_TYPE_F16 || force_f16) {
++            kv_type_g = GGML_TYPE_F16;
++        } else {
++            const ggml_tensor * probe =
++                !cm->weights.dec_blocks.empty() ? cm->weights.dec_blocks[0].self_q_w : nullptr;
++            kv_type_g = (probe != nullptr && probe->type == GGML_TYPE_F32) ? GGML_TYPE_F32 : GGML_TYPE_F16;
++        }
++        if (!kv_cache_init(cc->kv_cache, cm->plan.primary, static_cast<int>(n_ctx_decoder), T_enc_cur,
++                           cm->hparams.dec_d_model, n_layers_kv, kv_type_g)) {
++            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: KV cache init failed");
++            return TRANSCRIBE_ERR_OOM;
++        }
++        return TRANSCRIBE_OK;
++    };
++
+     int seek = 0;
+     while (seek < total_mel_frames) {
+         if (cc->poll_abort()) {
+@@ -1754,10 +1836,48 @@
+         // Encoder (per chunk). enc_host is rewritten per call.
+         int           T_enc_local = 0;
+         const int64_t t_enc_start = ggml_time_us();
+-        if (const transcribe_status st =
+-                run_whisper_encoder_on_window(cc, cm, chunk_mel.data(), n_mels, n_mel_frames_per_chunk,
+-                                              /*allow_dumps=*/is_first_chunk, T_enc_local);
+-            st != TRANSCRIBE_OK) {
++        const bool    use_npu     = (cc->npu_encode != nullptr);
++        if (use_npu) {
++            if (n_mel_frames_per_chunk != 3000) {
++                log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper npu: needs the 30 s window (got %d frames)",
++                        n_mel_frames_per_chunk);
++                return TRANSCRIBE_ERR_INVALID_ARG;
++            }
++            T_enc_local          = 1500;
++            cc->enc_T            = T_enc_local;
++            const int    n_l     = cm->hparams.dec_n_layers;
++            const size_t layer   = static_cast<size_t>(cm->hparams.dec_d_model) * T_enc_local;
++            std::vector<uint16_t> npu_k(static_cast<size_t>(n_l) * layer);
++            std::vector<uint16_t> npu_v(static_cast<size_t>(n_l) * layer);
++            if (!cc->npu_encode(cc->npu_encode_user, chunk_mel.data(), n_mels, n_mel_frames_per_chunk,
++                                cm->hparams.dec_d_model, n_l, npu_k.data(), npu_v.data())) {
++                return TRANSCRIBE_ERR_BACKEND;  // never fall back to our own encoder: caller handles fallback
++            }
++            if (cc->sched == nullptr) {
++                cc->sched = ggml_backend_sched_new(cm->plan.scheduler_list.data(), nullptr,
++                                                   static_cast<int>(cm->plan.scheduler_list.size()), 16384, false, true);
++                if (cc->sched == nullptr) {
++                    return TRANSCRIBE_ERR_BACKEND;
++                }
++                transcribe::configure_sched_n_threads(cc->sched, cc->n_threads);
++            }
++            // Populate the cross KV cache before language detection so both LID and decoding read the NPU's K/V.
++            if (const transcribe_status st = ensure_kv_cache(T_enc_local, /*force_f16=*/true); st != TRANSCRIBE_OK) {
++                return st;
++            }
++            if (cc->kv_cache.cross_k->type != GGML_TYPE_F16 || cc->kv_cache.cross_v->type != GGML_TYPE_F16) {
++                return TRANSCRIBE_ERR_BACKEND;
++            }
++            const size_t slot = static_cast<size_t>(cm->hparams.dec_d_model) * cc->kv_cache.T_enc_pad;
++            for (int il = 0; il < n_l; ++il) {
++                ggml_backend_tensor_set(cc->kv_cache.cross_k, npu_k.data() + il * layer, il * slot * 2, layer * 2);
++                ggml_backend_tensor_set(cc->kv_cache.cross_v, npu_v.data() + il * layer, il * slot * 2, layer * 2);
++            }
++            cc->kv_cache.cross_populated = true;
++        } else if (const transcribe_status st =
++                       run_whisper_encoder_on_window(cc, cm, chunk_mel.data(), n_mels, n_mel_frames_per_chunk,
++                                                     /*allow_dumps=*/is_first_chunk, T_enc_local);
++                   st != TRANSCRIBE_OK) {
+             return st;
+         }
+         if (is_first_chunk) {
+@@ -1769,38 +1889,81 @@
+         // Language detection: once, first chunk, only if no hint and the model
+         // has language tokens (.en has none, so it's skipped automatically).
+         if (is_first_chunk && is_multilingual && lang_token < 0 && !cm->lang_token_ids.empty()) {
+-            // Lazily materialize encoder output to host for the prefill
+-            // graph's encoder_out_in input (one-shot per run; the hot path
+-            // reads cc->enc_out.tensor directly).
+-            const int d_enc_lang = cc->enc_out.d_model;
+-            const int T_enc_lang = cc->enc_out.T_enc;
+-            cc->enc_host.resize(static_cast<size_t>(d_enc_lang) * static_cast<size_t>(T_enc_lang));
+-            ggml_backend_tensor_get(cc->enc_out.tensor, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
++            const size_t row_bytes = static_cast<size_t>(vocab_size) * sizeof(float);
++            if (use_npu) {
++                // NPU path: run a 1-token SOT step through the KV decoder graph against the pre-populated cross cache.
++                // Self-cache slot 0 is overwritten at the start of the tier loop below (n_past = 0).
++                if (!new_compute_ctx(16 * 1024 * 1024)) {
++                    return TRANSCRIBE_ERR_OOM;
++                }
++                const int    kv_pad = kv_pad_self_attn(cm->plan.primary_kind, cc->decoder_use_flash);
++                DecoderBuild det_db = build_decoder_graph_kv(cc->compute_ctx, cm->weights, cm->hparams, cc->kv_cache,
++                                                             /*n_tokens=*/1, /*n_past=*/0, T_enc_local,
++                                                             /*kv_pad=*/kv_pad, /*skip_log_softmax=*/true,
++                                                             cc->decoder_use_flash);
++                if (det_db.out == nullptr || det_db.graph == nullptr) {
++                    return TRANSCRIBE_ERR_GGUF;
++                }
++                ggml_backend_sched_reset(cc->sched);
++                if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, det_db.graph, "whisper")) {
++                    return TRANSCRIBE_ERR_OOM;
++                }
++                const int32_t sot = cm->hparams.decoder_start_token_id;
++                ggml_backend_tensor_set(det_db.token_ids_in, &sot, 0, sizeof(int32_t));
++                const int32_t pos0   = 0;
++                ggml_tensor * pos_in = ggml_graph_get_tensor(det_db.graph, "dec.pos_ids");
++                ggml_backend_tensor_set(pos_in, &pos0, 0, sizeof(int32_t));
++                if (det_db.causal_mask_in != nullptr) {
++                    const int          n_kv_mask = static_cast<int>(det_db.causal_mask_in->ne[0]);
++                    std::vector<float> mask(static_cast<size_t>(n_kv_mask), -1e9f);
++                    mask[0] = 0.0f;
++                    ggml_backend_tensor_set(det_db.causal_mask_in, mask.data(), 0, mask.size() * sizeof(float));
++                }
++                if (det_db.cross_mask_in != nullptr) {
++                    const int          n_kv_cross = static_cast<int>(det_db.cross_mask_in->ne[0]);
++                    std::vector<float> mask(static_cast<size_t>(n_kv_cross));
++                    for (int k = 0; k < n_kv_cross; ++k) {
++                        mask[static_cast<size_t>(k)] = (k < T_enc_local) ? 0.0f : -1e9f;
++                    }
++                    ggml_backend_tensor_set(det_db.cross_mask_in, mask.data(), 0, mask.size() * sizeof(float));
++                }
++                if (ggml_backend_sched_graph_compute(cc->sched, det_db.graph) != GGML_STATUS_SUCCESS) {
++                    return TRANSCRIBE_ERR_BACKEND;
++                }
++                ggml_backend_tensor_get(det_db.dumps.logits_raw, last_logits.data(), 0, row_bytes);
++            } else {
++                // Lazily materialize encoder output to host for the prefill
++                // graph's encoder_out_in input (one-shot per run; the hot path
++                // reads cc->enc_out.tensor directly).
++                const int d_enc_lang = cc->enc_out.d_model;
++                const int T_enc_lang = cc->enc_out.T_enc;
++                cc->enc_host.resize(static_cast<size_t>(d_enc_lang) * static_cast<size_t>(T_enc_lang));
++                ggml_backend_tensor_get(cc->enc_out.tensor, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
+ 
+-            if (!new_compute_ctx(16 * 1024 * 1024)) {
+-                return TRANSCRIBE_ERR_OOM;
+-            }
+-            DecoderBuild det_db = build_decoder_prefill_graph(cc->compute_ctx, cm->weights, cm->hparams,
+-                                                              /*seq_len=*/1, T_enc_local, cc->decoder_use_flash);
+-            if (det_db.out == nullptr || det_db.graph == nullptr) {
+-                return TRANSCRIBE_ERR_GGUF;
+-            }
+-            ggml_backend_sched_reset(cc->sched);
+-            if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, det_db.graph, "whisper")) {
+-                return TRANSCRIBE_ERR_OOM;
+-            }
+-            const int32_t sot = cm->hparams.decoder_start_token_id;
+-            ggml_backend_tensor_set(det_db.token_ids_in, &sot, 0, sizeof(int32_t));
+-            ggml_backend_tensor_set(det_db.encoder_out_in, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
+-            if (det_db.causal_mask_in != nullptr) {
+-                const float zero = 0.0f;
+-                ggml_backend_tensor_set(det_db.causal_mask_in, &zero, 0, sizeof(float));
+-            }
+-            if (ggml_backend_sched_graph_compute(cc->sched, det_db.graph) != GGML_STATUS_SUCCESS) {
+-                return TRANSCRIBE_ERR_BACKEND;
++                if (!new_compute_ctx(16 * 1024 * 1024)) {
++                    return TRANSCRIBE_ERR_OOM;
++                }
++                DecoderBuild det_db = build_decoder_prefill_graph(cc->compute_ctx, cm->weights, cm->hparams,
++                                                                  /*seq_len=*/1, T_enc_local, cc->decoder_use_flash);
++                if (det_db.out == nullptr || det_db.graph == nullptr) {
++                    return TRANSCRIBE_ERR_GGUF;
++                }
++                ggml_backend_sched_reset(cc->sched);
++                if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, det_db.graph, "whisper")) {
++                    return TRANSCRIBE_ERR_OOM;
++                }
++                const int32_t sot = cm->hparams.decoder_start_token_id;
++                ggml_backend_tensor_set(det_db.token_ids_in, &sot, 0, sizeof(int32_t));
++                ggml_backend_tensor_set(det_db.encoder_out_in, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
++                if (det_db.causal_mask_in != nullptr) {
++                    const float zero = 0.0f;
++                    ggml_backend_tensor_set(det_db.causal_mask_in, &zero, 0, sizeof(float));
++                }
++                if (ggml_backend_sched_graph_compute(cc->sched, det_db.graph) != GGML_STATUS_SUCCESS) {
++                    return TRANSCRIBE_ERR_BACKEND;
++                }
++                ggml_backend_tensor_get(det_db.dumps.logits_raw, last_logits.data(), 0, row_bytes);
+             }
+-            const size_t row_bytes = static_cast<size_t>(vocab_size) * sizeof(float);
+-            ggml_backend_tensor_get(det_db.dumps.logits_raw, last_logits.data(), 0, row_bytes);
+ 
+             float best       = -INFINITY;
+             int   best_index = -1;
+@@ -1982,38 +2145,12 @@
+         // the loop hit k_max_new_tokens first.
+         bool tier_hit_eos = false;
+ 
+-        // KV cache allocation is tier-independent — done once per chunk
+-        // out here, then self-attention state (n, head) is reset per
+-        // tier below.
+-        const int  n_layers  = cm->hparams.dec_n_layers;
+-        const bool need_init = cc->kv_cache.ctx == nullptr || cc->kv_cache.n_batch != 1 ||
+-                               cc->kv_cache.n_ctx != n_ctx_decoder || cc->kv_cache.T_enc != T_enc_local;
+-        if (need_init) {
+-            cc->kv_cache.free();
+-            // AUTO: match cache dtype to the weight dtype (F32 GGUF -> F32
+-            // zero-loss cache; F16 and quants -> F16). Explicit --kv-type wins.
+-            ggml_type kv_type_g;
+-            if (cc->kv_type == TRANSCRIBE_KV_TYPE_F32) {
+-                kv_type_g = GGML_TYPE_F32;
+-            } else if (cc->kv_type == TRANSCRIBE_KV_TYPE_F16) {
+-                kv_type_g = GGML_TYPE_F16;
+-            } else {
+-                const ggml_tensor * probe =
+-                    !cm->weights.dec_blocks.empty() ? cm->weights.dec_blocks[0].self_q_w : nullptr;
+-                kv_type_g = (probe != nullptr && probe->type == GGML_TYPE_F32) ? GGML_TYPE_F32 : GGML_TYPE_F16;
+-            }
+-            if (!kv_cache_init(cc->kv_cache, cm->plan.primary, static_cast<int>(n_ctx_decoder), T_enc_local,
+-                               cm->hparams.dec_d_model, n_layers, kv_type_g)) {
+-                log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: KV cache init failed");
+-                return TRANSCRIBE_ERR_OOM;
++        // KV cache allocation and cross-KV precompute (chunk-scoped).
++        // The NPU path already initialized the cache and uploaded cross K/V above.
++        if (!use_npu) {
++            if (const transcribe_status st = ensure_kv_cache(T_enc_local, /*force_f16=*/false); st != TRANSCRIBE_OK) {
++                return st;
+             }
+-        }
+-
+-        // ---- Cross-attention K/V precompute (chunk-scoped) ----
+-        // Cross-K/V depends only on the encoder output and cross-attn weights
+-        // (both tier-invariant), so compute once per chunk and reuse across
+-        // fallback tiers.
+-        {
+             const int64_t t_cross_build_start = ggml_time_us();
+             if (!new_compute_ctx(8 * 1024 * 1024)) {
+                 log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: ggml_init for cross_kv failed");
+@@ -2667,6 +2804,7 @@
+     const transcribe_timestamp_kind req_ts = params != nullptr ? params->timestamps : TRANSCRIBE_TIMESTAMPS_NONE;
+     const bool want_ts = req_ts == TRANSCRIBE_TIMESTAMPS_AUTO || req_ts == TRANSCRIBE_TIMESTAMPS_SEGMENT;
+     if (n == 1 || !cc->decoder_use_flash || !primary_is_gpu || transcribe::debug::enabled() ||
++        cc->npu_encode != nullptr || cm->weights.enc_blocks.empty() ||
+         req_ts == TRANSCRIBE_TIMESTAMPS_WORD ||
+         (wp->prompt_condition == TRANSCRIBE_WHISPER_PROMPT_ALL_SEGMENTS && !wp->condition_on_prev_tokens)) {
+         return whisper_run_batch_serial(cc, pcm, n_samples, n, params);

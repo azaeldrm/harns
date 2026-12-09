@@ -5,24 +5,29 @@
 type Listener = (e: any) => void;
 const listeners: Record<string, Set<Listener>> = {};
 
-type Model = "whisper" | "nano";
-const SIZES = { whisper: 886_381_728, nano: 527_797_280 }; // ModelPin's
+type Model = "whisper" | "nano" | "whisperNpu";
+const SIZES = { whisper: 886_381_728, nano: 527_797_280, whisperNpu: 686_117_164 }; // ModelPin's (encoder.bin + encoder.onnx)
 /** A model's state as the native module says it: not downloaded, unless `o` says otherwise. */
 export const modelOf = (model: Model, o: object = {}) => ({ model, status: "absent", percent: 0, problem: null, bytes: 0, size: SIZES[model], ...o });
 /** The same, on the phone. */
 export const readyModel = (model: Model) => modelOf(model, { status: "ready", percent: 100, bytes: SIZES[model] });
-/** modelState with these models on the phone and no other. */
-export const withReady = (...on: Model[]) => (model: Model) => (on.includes(model) ? readyModel(model) : modelOf(model));
+/** modelState with these models on the phone and no other (whisperNpu's absent size includes Whisper when that isn't ready). */
+export const withReady = (...on: Model[]) => (model: Model) => (
+  on.includes(model) ? readyModel(model)
+    : model === "whisperNpu" && !on.includes("whisper") ? modelOf("whisperNpu", { size: SIZES.whisper + SIZES.whisperNpu })
+      : modelOf(model)
+);
 /** What stop() resolves with for `text`. */
-export const heard = (text: string, model: Model = "whisper") => ({ text, model, audioMs: 11_000, ms: 1_020, waitMs: 0 });
+export const heard = (text: string, model: Model = "whisper", o: { fellBack?: boolean } = {}) => ({ text, model, audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, ...o });
 
 export const HarnsVoice = {
   answerer: jest.fn(() => "hex"),
   listen: jest.fn(async () => null),
+  npuSupported: jest.fn(() => false),
   start: jest.fn(async (_model: Model) => {}),
   stop: jest.fn(async (_hints: string | null): Promise<ReturnType<typeof heard> | null> => null),
   cancel: jest.fn(),
-  modelState: jest.fn((model: Model) => modelOf(model)),
+  modelState: jest.fn(withReady()),
   downloadModel: jest.fn(),
   deleteModel: jest.fn(async () => {}),
   transcribeFile: jest.fn(async () => ({ text: null, ms: 0, loadMs: 0, audioMs: 0 })),
@@ -32,4 +37,5 @@ export const HarnsVoice = {
   }),
 };
 
+export { SIZES };
 export const emit = (event: string, e: unknown) => listeners[event]?.forEach((fn) => fn(e));

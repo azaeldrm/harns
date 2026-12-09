@@ -1,7 +1,7 @@
 import { requireNativeModule, type EventSubscription } from "expo-modules-core";
 
-/** The speech models harns offers: Whisper large-v3-turbo and Cohere Transcribe 2.0-nano (ModelPin.kt). */
-export type ModelId = "whisper" | "nano";
+/** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU) and Cohere Transcribe 2.0-nano (ModelPin.kt). */
+export type ModelId = "whisper" | "nano" | "whisperNpu";
 
 /** A speech model on this phone (Settings › Voice input). */
 export type ModelState = {
@@ -9,16 +9,16 @@ export type ModelState = {
   /** absent: not downloaded; paused: part of it, from an earlier run; waiting: for Wi-Fi; failed: see `problem`. */
   status: "absent" | "paused" | "waiting" | "downloading" | "ready" | "failed";
   percent: number;
-  problem: "connection" | "server" | "space" | null;
+  problem: "connection" | "server" | "space" | "unavailable" | null;
   /** Bytes on the phone: the model, or what's downloaded of it. */
   bytes: number;
-  /** The whole file's size. */
+  /** The whole download's size (for whisperNpu, includes Whisper's file when that isn't installed). */
   size: number;
 };
 
-/** What a dictation gave: the text, its model, how long the speech lasts, and the time the model took (`waitMs`: what it
- * first waited for the model to load). */
-export type Heard = { text: string; model: ModelId; audioMs: number; ms: number; waitMs: number };
+/** What a dictation gave: the text, its model, how long the speech lasts, the time the model took (`waitMs`: what it
+ * first waited for the model to load), and `fellBack` (true when a whisperNpu dictation ran on the GPU instead). */
+export type Heard = { text: string; model: ModelId; audioMs: number; ms: number; waitMs: number; fellBack: boolean };
 
 /** Error codes the on-phone engine rejects with (`error.code`). */
 export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file" | "noContext";
@@ -32,6 +32,9 @@ type Native = {
   /** Asks for speech and resolves with what was said, or null when it was cancelled or nothing was heard. */
   listen(): Promise<string | null>;
 
+  /** Whether this phone has the NPU Whisper on NPU is built for (Snapdragon 8 Gen 3 / SM8650, arm64). */
+  npuSupported(): boolean;
+
   /** On this phone: opens the microphone and records for `model` (onLevel ~20 times a second) until stop or cancel; 1 minute at most. */
   start(model: ModelId): Promise<void>;
   /** Stops recording and resolves with what the model heard, `hints` in Whisper's prompt; null when cancelled meanwhile. */
@@ -41,6 +44,7 @@ type Native = {
   modelState(model: ModelId): ModelState;
   /** Starts or resumes a model's download (Wi-Fi first; `mobileData` to use mobile data too); progress as onDownload. */
   downloadModel(model: ModelId, mobileData?: boolean): void;
+  /** Deletes a model's files or partial download (for whisperNpu, only the NPU encoder files: Whisper's file stays). */
   deleteModel(model: ModelId): Promise<void>;
   /**
    * Test hook: transcribes a 16 kHz mono WAV (16-bit PCM or 32-bit float) at `path` through `model` in
@@ -53,7 +57,7 @@ type Native = {
 };
 
 /**
- * Speech to text: on this phone (Whisper or Cohere nano through transcribe.cpp, once downloaded), or by the
+ * Speech to text: on this phone (Whisper, Whisper on the NPU or Cohere nano through transcribe.cpp, once downloaded), or by the
  * phone's speech app (Hex's voice bar when Hex answers speech requests, else Android's default).
  */
 export const HarnsVoice = requireNativeModule<Native>("HarnsVoice");
