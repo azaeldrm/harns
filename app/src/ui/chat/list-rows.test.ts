@@ -1,0 +1,31 @@
+import { listRows, withoutLiveStats } from "./list-rows";
+
+const user = (text: string) => ({ kind: "message", role: "user", text });
+const call = (d: string, o?: string) => ({ k: "shell", t: "Bash", d, o });
+const ids = (rows: any[]) => listRows(rows).map((r) => r.id);
+
+describe("the conversation's rows in the list", () => {
+  it("a run of steps keeps its id as steps and their output arrive, while its key says it changed", () => {
+    const before = [user("go"), { kind: "tools", calls: [call("ls")] }];
+    const after = [user("go"), { kind: "tools", calls: [call("ls", "a\nb"), call("npm test")] }];
+    expect(ids(after)).toEqual(ids(before));
+    expect(listRows(after)[1].key).not.toBe(listRows(before)[1].key);
+  });
+  it("a message keeps its id when the log has it, and every row's id when one is added", () => {
+    const old = [user("go"), { kind: "message", role: "assistant", text: "Done" }, { kind: "stats", text: "", secs: 3, out: 9, tps: 2 }];
+    const sent = ids([...old, { ...user("go"), pending: true, state: "sending" }]);
+    expect(ids([...old, user("go")])).toEqual(sent);
+    expect(sent.slice(0, 3)).toEqual(ids(old));
+  });
+  it("ids are unique: the same message, command or turn twice", () => {
+    const turn = () => [user("go"), { kind: "tools", calls: [call("ls")] }, { kind: "stats", text: "", secs: 1, out: 1, tps: 1 }];
+    const all = ids([...turn(), ...turn()]);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("only the turn being written goes without its numbers", () => {
+    const rows = [user("go"), { kind: "stats", text: "" }];
+    expect(withoutLiveStats(rows, true)).toEqual([user("go")]);
+    expect(withoutLiveStats(rows, false)).toBe(rows);
+    expect(withoutLiveStats([...rows, user("more")], true)).toHaveLength(3);
+  });
+});
