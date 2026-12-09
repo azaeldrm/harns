@@ -1,6 +1,7 @@
 // Runs speech models over a list of clips as harns does (app/modules/harns-voice/android/src/main/cpp/harnsvoice.cpp):
 // one model load, timestamps off, greedy, the app's hints in the prompt slot. One JSON line per run.
-//   voice-bench --model M --list clips.tsv [--gpu] [--threads N] [--iters N] [--warmup N] [--lang en] [--hints] [--style clean]
+//   voice-bench --model M --list clips.tsv [--gpu] [--threads N] [--iters N] [--warmup N] [--lang en] [--hints] [--vocab] [--style clean]
+//   --hints: the hints as the prompt; --vocab: as separate vocabulary terms (phrase boost, where the engine has it)
 // clips.tsv: id <tab> wav path <tab> hints (may be empty)
 #include <algorithm>
 #include <chrono>
@@ -39,14 +40,14 @@ static std::string esc(const char *s) {
 int main(int argc, char **argv) {
     std::string model, list, lang, style;
     int threads = 6, iters = 1, warmup = 0;
-    bool gpu = false, hints = false, verbose = false;
+    bool gpu = false, hints = false, vocab = false, verbose = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&] { if (i + 1 >= argc) { std::fprintf(stderr, "%s needs a value\n", a.c_str()); std::exit(2); } return std::string(argv[++i]); };
         if (a == "--model") model = val(); else if (a == "--list") list = val(); else if (a == "--lang") lang = val();
         else if (a == "--style") style = val(); else if (a == "--threads") threads = std::stoi(val());
         else if (a == "--iters") iters = std::stoi(val()); else if (a == "--warmup") warmup = std::stoi(val());
-        else if (a == "--gpu") gpu = true; else if (a == "--hints") hints = true; else if (a == "--verbose") verbose = true;
+        else if (a == "--gpu") gpu = true; else if (a == "--hints") hints = true; else if (a == "--vocab") vocab = true; else if (a == "--verbose") verbose = true;
         else { std::fprintf(stderr, "unknown argument %s\n", a.c_str()); return 2; }
     }
     if (!verbose) transcribe_log_set([](transcribe_log_level, const char *, void *) {}, nullptr);
@@ -93,12 +94,20 @@ int main(int argc, char **argv) {
         std::vector<float> pcm;
         std::string err;
         if (!transcribe_cli::load_wav_mono_16k(path, pcm, err)) { std::fprintf(stderr, "%s: %s\n", path.c_str(), err.c_str()); ++bad; continue; }
+        std::vector<std::string> terms;
+        for (size_t at = 0; vocab && at < hint.size();) {
+            size_t end = hint.find(", ", at); if (end == std::string::npos) end = hint.size();
+            terms.push_back(hint.substr(at, end - at)); at = end + 2;
+        }
+        std::vector<const char *> term_ptrs;
+        for (const std::string &t : terms) term_ptrs.push_back(t.c_str());
         for (int k = -warmup; k < iters; ++k) {
             transcribe_run_params p;
             transcribe_run_params_init(&p);
             p.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
             if (!lang.empty()) p.language = lang.c_str();
             if (hints && !hint.empty()) p.prompt = hint.c_str();
+            if (!term_ptrs.empty()) { p.vocabulary = term_ptrs.data(); p.n_vocabulary = static_cast<int32_t>(term_ptrs.size()); }
 #if TRANSCRIBE_VERSION_MINOR >= 6
             if (style == "clean") p.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN;
 #endif
