@@ -92,7 +92,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     each theme colours it. A square's tooltip names its day and tokens ("Mon 8 Dec: 666K tokens"); under the squares,
     "N tokens in W weeks" in `dim` 10 px. Usage readings ask each machine for 371 days (53 weeks), and `machine-sidebar`
     keeps every day's total that long in its own storage, each the highest read, so the chart outlasts the logs the
-    harnesses delete. The folded footer is one gear (with the update dot)
+    harnesses delete; kept per machine, so one machine's deleted logs don't hide another's growth. The folded footer is one gear (with the update dot)
     opening a 210 px menu beside the rail, level with it: Settings, Add machine and harns settings; a pick, a press
     outside or Escape closes it (`Popover`). `machine-sidebar` reads every connected machine every 5 minutes, and at
     once when one connects unread, into shared `usage.tokens` (`token-usage.js`); a machine that fails or goes away
@@ -140,7 +140,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   keeps whether or not it shows its own; its note is the token icon and the year's total since 1 January, "764M this year"); **Models** (in its heading a button stepping through 14 days, 30 days and This year, shared
   `harness.stats.models-span`; the probe splits each slot by the model each reply names, `[fresh, cached,
   {model: fresh}]`, Codex's from its turn, Hermes's from its per-model rows (names Hermes sent to one server that, asked
-  `/models`, serves a single model count as that model, so an alias it once used joins the real name), "?" where a log names none; models add up
+  `/models`, serves a single model that is one of those names count as that model, so an alias it once used joins the real name), "?" where a log names none; models add up
   across harnesses and machines, under the names their harnesses logged, `claude-`, dates, providers, effort levels,
   quantizations and builds (`:q8_0`,
   `-unsloth-ud-iq4_xs`) and context lengths left out of the name, "Opus 5.5", "Gemini 4
