@@ -1,0 +1,223 @@
+diff -ruN tc-0.6.0/src/arch/cohere/capabilities.cpp tc-boost/src/arch/cohere/capabilities.cpp
+--- tc-0.6.0/src/arch/cohere/capabilities.cpp	2026-12-08 18:27:25.961633888 -0500
++++ tc-boost/src/arch/cohere/capabilities.cpp	2026-12-08 19:41:26.827915687 -0500
+@@ -15,6 +15,7 @@
+     caps.max_timestamp_kind = TRANSCRIBE_TIMESTAMPS_NONE;
+ 
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CANCELLATION, true);
++    transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CONTEXT_PROMPT, true);  // harns spike
+ }
+ 
+ }  // namespace transcribe::cohere
+diff -ruN tc-0.6.0/src/arch/cohere/model.cpp tc-boost/src/arch/cohere/model.cpp
+--- tc-0.6.0/src/arch/cohere/model.cpp	2026-12-08 18:27:25.963020734 -0500
++++ tc-boost/src/arch/cohere/model.cpp	2026-12-08 19:41:26.827770976 -0500
+@@ -883,6 +883,14 @@
+             return TRANSCRIBE_ERR_INVALID_ARG;
+         }
+         prompt_ids.push_back(id);
++        if (piece == "<|startofcontext|>" && params != nullptr && params->prompt != nullptr && params->prompt[0] != '\0') {
++            std::vector<int32_t> ids;  // harns spike: context text, where the reference leaves nothing
++            if (const auto st = cm->tok.encode_sentencepiece_bpe(params->prompt, ids, 0, -1, true); st != TRANSCRIBE_OK) {
++                log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "cohere run: cannot encode the context");
++                return st;
++            }
++            prompt_ids.insert(prompt_ids.end(), ids.begin(), ids.end());
++        }
+     }
+     const int prompt_len = static_cast<int>(prompt_ids.size());
+ 
+diff -ruN tc-0.6.0/src/arch/cohere_v2/capabilities.cpp tc-boost/src/arch/cohere_v2/capabilities.cpp
+--- tc-0.6.0/src/arch/cohere_v2/capabilities.cpp	2026-12-08 18:27:25.964381269 -0500
++++ tc-boost/src/arch/cohere_v2/capabilities.cpp	2026-12-08 19:41:26.826475842 -0500
+@@ -21,6 +21,8 @@
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CANCELLATION, true);
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_LONG_FORM, true);
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE, true);
++    transcribe::set_feature(&model, TRANSCRIBE_FEATURE_VOCABULARY, true);      // harns spike: phrase boost
++    transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CONTEXT_PROMPT, true);  // harns spike: text after <|startofcontext|>
+ }
+ 
+ }  // namespace transcribe::cohere_v2
+diff -ruN tc-0.6.0/src/arch/cohere_v2/model.cpp tc-boost/src/arch/cohere_v2/model.cpp
+--- tc-0.6.0/src/arch/cohere_v2/model.cpp	2026-12-08 18:27:25.964381269 -0500
++++ tc-boost/src/arch/cohere_v2/model.cpp	2026-12-08 19:41:51.535913193 -0500
+@@ -6,6 +6,10 @@
+ // processing, cohere_asr feature extraction). See cohere_v2.h for the
+ // precision regime and docs/porting/families/cohere_v2.md for the family.
+ 
++#include "transcribe-phrase-boost.h"
++#include "transcribe-prompting.h"
++#include <cstdlib>
++#include <cctype>
+ #include "align.h"
+ #include "cohere_v2.h"
+ #include "decoder.h"
+@@ -487,6 +491,7 @@
+ 
+ struct RunConfig {
+     std::vector<int32_t>      prompt;
++    std::vector<std::string>  terms;  // harns spike: the vocabulary, for phrase boost
+     std::string               language;  // a code, or "auto"
+     transcribe_timestamp_kind ts_kind = TRANSCRIBE_TIMESTAMPS_WORD;
+     DumpLevel                 dump    = DumpLevel::None;
+@@ -524,6 +529,17 @@
+ 
+     // Prompt: prefix + style + language (P apply_transcription_request).
+     rc.prompt = hp.prompt_prefix_ids;
++    rc.terms  = transcribe::prompting::terms(params);
++    // harns spike: context text after <|startofcontext|>, where the reference leaves nothing
++    if (params != nullptr && transcribe::prompting::has_text(params->prompt)) {
++        for (size_t i = 0; i < rc.prompt.size(); ++i) {
++            if (m->text.token(rc.prompt[i]) == "<|startofcontext|>") {
++                const std::vector<int32_t> ids = m->text.encode(params->prompt);
++                rc.prompt.insert(rc.prompt.begin() + i + 1, ids.begin(), ids.end());
++                break;
++            }
++        }
++    }
+     std::string style;
+     switch (params != nullptr ? params->transcript_style : TRANSCRIBE_TRANSCRIPT_STYLE_DEFAULT) {
+         case TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM:
+@@ -814,6 +830,46 @@
+ // Decoder: greedy generation over one or more streams
+ // ---------------------------------------------------------------------------
+ 
++// ---- harns spike: vocabulary as phrase boost on the greedy decoder ----
++float env_float(const char * name, float fallback) {
++    const char * e = std::getenv(name);
++    return e != nullptr && *e != '\0' ? std::strtof(e, nullptr) : fallback;
++}
++
++// The run's terms as token sequences, each also with its first letter's case flipped (as Parakeet's).
++void build_boost(const CohereV2Model * m, const std::vector<std::string> & terms, transcribe::PhraseBoost & boost) {
++    std::vector<std::vector<int32_t>> phrases;
++    for (std::string term : terms) {
++        for (int k = 0; k < 2; ++k) {
++            std::vector<int32_t> ids = m->text.encode(term);
++            if (std::find(ids.begin(), ids.end(), m->hparams.unk_id) == ids.end()) {
++                phrases.push_back(std::move(ids));
++            }
++            if (term.empty() || !std::isalpha(static_cast<unsigned char>(term[0]))) {
++                break;
++            }
++            term[0] ^= 0x20;
++        }
++    }
++    boost.build(phrases, env_float("VOICE_BENCH_BOOST", 3.0f), env_float("VOICE_BENCH_BOOST_FIRST", 0.0f));
++}
++
++// The next token with the terms' bonuses. Where the model itself ends the text, it ends: boosting changes which word is
++// written, never whether one is.
++int32_t boosted_token(const transcribe::PhraseBoost & boost, int & state, ggml_tensor * logits, size_t row, int n_vocab,
++                      int32_t plain, int32_t eos, std::vector<float> & scratch) {
++    if (plain == eos) {
++        return eos;
++    }
++    scratch.resize(static_cast<size_t>(n_vocab));
++    ggml_backend_tensor_get(logits, scratch.data(), row * n_vocab * sizeof(float), n_vocab * sizeof(float));
++    boost.apply(state, scratch.data(), n_vocab, eos);
++    scratch[static_cast<size_t>(eos)] = -INFINITY;
++    const int32_t best = static_cast<int32_t>(std::max_element(scratch.begin(), scratch.end()) - scratch.begin());
++    state              = boost.next(state, best);
++    return best;
++}
++
+ struct StreamOut {
+     std::vector<int32_t> generated;  // without eos
+     bool                 eos       = false;
+@@ -826,6 +882,7 @@
+     ggml_type                    kv_type   = GGML_TYPE_F32;
+     DumpLevel                    dump      = DumpLevel::None;  // single stream only
+     bool                         long_form = false;
++    const transcribe::PhraseBoost * boost  = nullptr;  // single stream only
+ };
+ 
+ KvCache * ensure_cache(CohereV2Session * s, CohereV2Model * m, size_t idx, int n_ctx, int T, ggml_type type) {
+@@ -864,6 +921,9 @@
+     const int                    eos    = hp.eos_id;
+     const bool                   single = (B == 1);
+     outs.assign(B, StreamOut{});
++    int                boost_state = transcribe::PhraseBoost::root;
++    std::vector<float> boost_row;
++    int64_t            boost_us = 0, boost_n = 0;
+ 
+     if (const auto st = ensure_sched(s, m); st != TRANSCRIBE_OK) {
+         return st;
+@@ -932,6 +992,9 @@
+         ggml_backend_tensor_get(dg.argmax, am.data(), 0, am.size() * sizeof(int32_t));
+         for (int b = 0; b < B; ++b) {
+             next[b]           = am[static_cast<size_t>(b) * P + (P - 1)];
++            if (single && req.boost != nullptr) {
++                next[b] = boosted_token(*req.boost, boost_state, dg.logits, P - 1, hp.vocab_size, next[b], eos, boost_row);
++            }
+             streams[b].n_past = P;
+         }
+     }
+@@ -1048,6 +1111,12 @@
+         }
+         std::vector<int32_t> am(static_cast<size_t>(nb));
+         ggml_backend_tensor_get(dg.argmax, am.data(), 0, am.size() * sizeof(int32_t));
++        if (single && req.boost != nullptr) {
++            const int64_t t0 = ggml_time_us();
++            am[0] = boosted_token(*req.boost, boost_state, dg.logits, 0, hp.vocab_size, am[0], eos, boost_row);
++            boost_us += ggml_time_us() - t0;
++            ++boost_n;
++        }
+         std::vector<int> still;
+         for (int i = 0; i < nb; ++i) {
+             const int b = active[i];
+@@ -1066,6 +1135,9 @@
+         }
+         active.swap(still);
+     }
++    if (boost_n > 0 && std::getenv("VOICE_BENCH_BOOST_TIME") != nullptr) {
++        std::fprintf(stderr, "boost: %lld steps, %.1f us a step\n", static_cast<long long>(boost_n), double(boost_us) / boost_n);
++    }
+ 
+     // ---- teacher-forced logits (debug, full level, single stream) ----
+     if (single && !req.long_form && req.dump >= DumpLevel::Full) {
+@@ -1298,6 +1370,9 @@
+         dr.cap       = rc.cap;
+         dr.kv_type   = rc.kv_type;
+         dr.dump      = dump;
++        transcribe::PhraseBoost boost;
++        build_boost(m, rc.terms, boost);
++        dr.boost = boost.empty() ? nullptr : &boost;
+         dr.long_form = long_form;
+         st           = decode_streams(s, m, { &enc }, dr, outs);
+         if (!outs.empty()) {
+diff -ruN tc-0.6.0/src/transcribe-phrase-boost.cpp tc-boost/src/transcribe-phrase-boost.cpp
+--- tc-0.6.0/src/transcribe-phrase-boost.cpp	2026-12-08 18:27:25.988613187 -0500
++++ tc-boost/src/transcribe-phrase-boost.cpp	2026-12-08 19:41:26.826389121 -0500
+@@ -22,7 +22,7 @@
+     return (it != c.end() && it->first == token) ? it->second : -1;
+ }
+ 
+-void PhraseBoost::build(const std::vector<std::vector<int32_t>> & phrases, float score) {
++void PhraseBoost::build(const std::vector<std::vector<int32_t>> & phrases, float score, float first) {
+     nodes_.assign(1, Node{});
+     edges_.clear();
+     score_ = score;
+@@ -39,7 +39,7 @@
+             if (next < 0) {
+                 next = static_cast<int>(nodes_.size());
+                 Node node;
+-                node.earned = nodes_[static_cast<size_t>(state)].earned + (state == root ? 0.0f : score);
++                node.earned = nodes_[static_cast<size_t>(state)].earned + (state == root ? first : score);
+                 nodes_.push_back(node);
+                 end.push_back(false);
+                 auto & c = nodes_[static_cast<size_t>(state)].children;
+diff -ruN tc-0.6.0/src/transcribe-phrase-boost.h tc-boost/src/transcribe-phrase-boost.h
+--- tc-0.6.0/src/transcribe-phrase-boost.h	2026-12-08 18:27:25.989613191 -0500
++++ tc-boost/src/transcribe-phrase-boost.h	2026-12-08 19:41:26.826261031 -0500
+@@ -33,7 +33,8 @@
+     // a term's first one: the first piece is often a short, common word start,
+     // and a bonus there rewrites ordinary words. A term is completed once the
+     // model has begun it, and nothing is started for it.
+-    void build(const std::vector<std::vector<int32_t>> & phrases, float score);
++    // `first`: bonus for a term's first token (harns spike; upstream has none).
++    void build(const std::vector<std::vector<int32_t>> & phrases, float score, float first = 0.0f);
+ 
+     bool empty() const { return nodes_.size() <= 1; }
+ 

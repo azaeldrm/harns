@@ -1,0 +1,23 @@
+--- a/src/arch/whisper/model.cpp
++++ b/src/arch/whisper/model.cpp
+@@ -1322,8 +1322,18 @@
+     //        same — only short-form pads to 30s). The seek loop slices
+     //        3000-frame windows and zero-pads the trailing short window.
+     const int  n_mels                 = cm->hparams.enc_num_mel_bins;
+-    const int  n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
+-    const int  n_samples_per_chunk    = cm->hparams.fe_n_samples > 0 ? cm->hparams.fe_n_samples : 480000;
++    int        n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
++    int        n_samples_per_chunk    = cm->hparams.fe_n_samples > 0 ? cm->hparams.fe_n_samples : 480000;
++    // Spike: a window of the clip plus a margin, at least MIN, in whole seconds, instead of 30 s.
++    if (const char * margin = std::getenv("VOICE_BENCH_WINDOW_MARGIN_MS")) {
++        const char *  least = std::getenv("VOICE_BENCH_WINDOW_MIN_MS");
++        const int64_t ms    = std::max<int64_t>(static_cast<int64_t>(n_samples) / 16 + std::atoi(margin), least ? std::atoi(least) : 1000);
++        const int64_t secs  = (ms + 999) / 1000;
++        if (secs * 16000 < n_samples_per_chunk) {
++            n_samples_per_chunk    = static_cast<int>(secs * 16000);
++            n_mel_frames_per_chunk = static_cast<int>(secs * 100);
++        }
++    }
+     // Short-form = fits a single 30s window. Controls PCM padding only (HF's
+     // processor pads short-form PCM to 30s before the mel, long-form does
+     // not); the seek loop below is unified across both forms, matching HF's

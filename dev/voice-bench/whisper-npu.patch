@@ -1,0 +1,73 @@
+--- a/src/arch/whisper/model.cpp
++++ b/src/arch/whisper/model.cpp
+@@ -570,6 +570,12 @@
+ 
+ // run
+ 
++// Spike: when set, another runtime encodes the window and gives each decoder layer's cross-attention K and V as F16,
++// [d_model, 1500] per layer, one layer after the other. Our encoder and the cross-KV graph are then skipped.
++extern "C" {
++bool (*voice_bench_npu_encode)(const float * mel, int n_mels, int n_frames, int d_model, int n_layer, uint16_t * k, uint16_t * v) = nullptr;
++}
++
+ namespace {
+ 
+ // Run the encoder on one mel window, leaving the output in the backend-resident
+@@ -1764,10 +1770,33 @@
+         // Encoder (per chunk). enc_host is rewritten per call.
+         int           T_enc_local = 0;
+         const int64_t t_enc_start = ggml_time_us();
+-        if (const transcribe_status st =
+-                run_whisper_encoder_on_window(cc, cm, chunk_mel.data(), n_mels, n_mel_frames_per_chunk,
+-                                              /*allow_dumps=*/is_first_chunk, T_enc_local);
+-            st != TRANSCRIBE_OK) {
++        std::vector<uint16_t> npu_k, npu_v;
++        if (voice_bench_npu_encode != nullptr) {
++            if (lang_token < 0 || n_mel_frames_per_chunk != 3000) {
++                log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper npu: needs a language and the 30 s window");
++                return TRANSCRIBE_ERR_INVALID_ARG;
++            }
++            T_enc_local        = 1500;
++            cc->enc_T          = T_enc_local;
++            const size_t total = static_cast<size_t>(cm->hparams.dec_n_layers) * cm->hparams.dec_d_model * T_enc_local;
++            npu_k.resize(total);
++            npu_v.resize(total);
++            if (!voice_bench_npu_encode(chunk_mel.data(), n_mels, n_mel_frames_per_chunk, cm->hparams.dec_d_model,
++                                        cm->hparams.dec_n_layers, npu_k.data(), npu_v.data())) {
++                return TRANSCRIBE_ERR_BACKEND;  // never our own encoder instead: a fallback would hide itself
++            }
++            if (cc->sched == nullptr) {
++                cc->sched = ggml_backend_sched_new(cm->plan.scheduler_list.data(), nullptr,
++                                                   static_cast<int>(cm->plan.scheduler_list.size()), 16384, false, true);
++                if (cc->sched == nullptr) {
++                    return TRANSCRIBE_ERR_BACKEND;
++                }
++                transcribe::configure_sched_n_threads(cc->sched, cc->n_threads);
++            }
++        } else if (const transcribe_status st =
++                       run_whisper_encoder_on_window(cc, cm, chunk_mel.data(), n_mels, n_mel_frames_per_chunk,
++                                                     /*allow_dumps=*/is_first_chunk, T_enc_local);
++                   st != TRANSCRIBE_OK) {
+             return st;
+         }
+         if (is_first_chunk) {
+@@ -2023,7 +2052,18 @@
+         // Cross-K/V depends only on the encoder output and cross-attn weights
+         // (both tier-invariant), so compute once per chunk and reuse across
+         // fallback tiers.
+-        {
++        if (!npu_k.empty()) {
++            if (cc->kv_cache.cross_k->type != GGML_TYPE_F16) {
++                return TRANSCRIBE_ERR_BACKEND;
++            }
++            const size_t layer = static_cast<size_t>(cm->hparams.dec_d_model) * T_enc_local;
++            const size_t slot  = static_cast<size_t>(cm->hparams.dec_d_model) * cc->kv_cache.T_enc_pad;
++            for (int il = 0; il < n_layers; ++il) {
++                ggml_backend_tensor_set(cc->kv_cache.cross_k, npu_k.data() + il * layer, il * slot * 2, layer * 2);
++                ggml_backend_tensor_set(cc->kv_cache.cross_v, npu_v.data() + il * layer, il * slot * 2, layer * 2);
++            }
++            cc->kv_cache.cross_populated = true;
++        } else {
+             const int64_t t_cross_build_start = ggml_time_us();
+             if (!new_compute_ctx(8 * 1024 * 1024)) {
+                 log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: ggml_init for cross_kv failed");
