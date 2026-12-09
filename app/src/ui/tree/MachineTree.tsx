@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { createContext, memo, useContext, useMemo } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { Text } from "@/ui/Text";
 import { machineRows, topStatus } from "@harns/core/model/agents.js";
 import { tree } from "@harns/core/model/terminals.js";
@@ -14,7 +14,10 @@ import { MACHINE_LINE, SubTreeLines, TreeLine, markLine, subIconLeft } from "../
 import { AgentIcon, StatusMark } from "./marks";
 import { useSettings, useUi } from "@/stores";
 import { rangeColor } from "@harns/core/model/tones.js";
+import { background } from "@/services/background";
+import { useTopInset } from "@/ui/insets";
 import { useContextUse } from "./context";
+import { MACHINE_MENU_SIZE, MACHINE_PLUS_ITEMS, anchorFromPress, canStartOnMachine, launchMachineTerminal, menuPosition, type AnchorRect } from "./machine-plus";
 
 type Row = ReturnType<typeof machineRows>[number];
 
@@ -53,9 +56,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
           {top && <StatusMark state={top} />}
           {s === "connecting" && <ActivityIndicator size="small" color={t.c.idle} />}
         </Pressable>
-        <Pressable accessibilityLabel={`New agent on ${machine.name}`} onPress={() => router.push({ pathname: "/new", params: { machine: machine.id } })} style={styles.ib}>
-          <Icon name="plus" size={20} />
-        </Pressable>
+        <MachinePlusButton machine={machine} state={s} terminals={terminals} />
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
       {!folded && rows.map((r: Row) => (
@@ -68,6 +69,117 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
     </View>
   );
 });
+
+/**
+ * A machine row's + button and its anchored popover (Terminal / Chat). Disabled when the machine has no connection,
+ * and shows a busy indicator while a terminal is starting so it can't be started twice.
+ */
+function MachinePlusButton({ machine, state, terminals }: { machine: Machine; state: MachineState; terminals?: TerminalsState }) {
+  const t = useTheme();
+  const open = useOpen();
+  const topInset = useTopInset();
+  const viewport = useWindowDimensions();
+  const connected = canStartOnMachine(state);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null);
+  const [menuSize, setMenuSize] = useState(MACHINE_MENU_SIZE);
+  const [busy, setBusy] = useState(false);
+  const starting = useRef(false);
+  const alive = useRef(true);
+  const btnRef = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  const openMenu = (e: GestureResponderEvent) => {
+    if (!connected || starting.current) return;
+    const approx = anchorFromPress(e);
+    if (approx) setAnchor(approx);
+    setMenuOpen(true);
+    btnRef.current?.measureInWindow?.((x, y, width, height) => {
+      if (alive.current && (width > 0 || height > 0)) setAnchor({ x, y, width, height });
+    });
+  };
+
+  const startNewTerminal = async () => {
+    if (starting.current || !connected) return;
+    starting.current = true;
+    setBusy(true);
+    try {
+      const address = await launchMachineTerminal(machine.id, state, terminals?.terminals);
+      if (!alive.current) return;
+      if (address) {
+        setMenuOpen(false);
+        open(machine, address);
+      }
+    } catch {
+      // let the user retry if starting the shell fails
+    } finally {
+      starting.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  const startNewChat = () => {
+    if (starting.current) return;
+    setMenuOpen(false);
+    router.push({ pathname: "/new", params: { machine: machine.id } });
+  };
+
+  const pos = menuPosition(anchor, viewport, menuSize, topInset + 56);
+  const buttonDisabled = !connected || busy;
+
+  return (
+    <>
+      <View ref={btnRef} collapsable={false}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`New on ${machine.name}`}
+          accessibilityHint="Start a terminal or chat"
+          accessibilityState={{ expanded: menuOpen, disabled: buttonDisabled, busy }}
+          disabled={buttonDisabled}
+          onPress={openMenu}
+          style={styles.ib}
+        >
+          {busy ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="plus" size={20} color={connected ? undefined : t.c.dim} />}
+        </Pressable>
+      </View>
+      {menuOpen && (
+        <Modal transparent animationType="fade" onRequestClose={() => setMenuOpen(false)} statusBarTranslucent>
+          <Pressable style={styles.scrim} onPress={() => setMenuOpen(false)} accessibilityLabel="Close" />
+          <View
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              if (width > 0 && height > 0) setMenuSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+            }}
+            style={[styles.menu, { top: pos.top, left: pos.left, backgroundColor: t.c.raised, borderColor: t.c.border }]}
+            accessibilityLabel={`Start on ${machine.name}`}
+          >
+            {MACHINE_PLUS_ITEMS.map((item) => {
+              const isTerm = item.id === "terminal";
+              const itemBusy = isTerm && busy;
+              const itemDisabled = busy || (isTerm && !connected);
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ disabled: itemDisabled, busy: itemBusy }}
+                  disabled={itemDisabled}
+                  onPress={isTerm ? () => background(startNewTerminal()) : startNewChat}
+                  style={({ pressed }) => [styles.menuItem, itemDisabled && { opacity: 0.5 }, pressed && !itemDisabled && { backgroundColor: t.c.selected }]}
+                >
+                  <View style={styles.menuIcon}>
+                    {itemBusy ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name={item.icon} size={18} color={itemDisabled ? t.c.dim : t.c.foreground} />}
+                  </View>
+                  <Text style={{ color: itemDisabled ? t.c.dim : t.c.foreground, fontSize: 15 }}>{itemBusy ? "Starting…" : item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Modal>
+      )}
+    </>
+  );
+}
 
 /**
  * A row hung from the machine's line (its `trunk` mark from core says how). Sub-agent rows sit back to back (`tight`),
@@ -185,6 +297,10 @@ const styles = StyleSheet.create({
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   name: { fontSize: 14 },
   ib: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  scrim: { flex: 1 },
+  menu: { position: "absolute", minWidth: MACHINE_MENU_SIZE.width, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, paddingHorizontal: 16, paddingVertical: 8 },
+  menuIcon: { width: 20, alignItems: "center", justifyContent: "center" },
   note: { paddingLeft: 60, paddingBottom: 6, fontSize: 12.5 },
   hang: { paddingLeft: 46, paddingRight: 10, paddingBottom: 2 },
   card: { paddingVertical: 8, paddingLeft: 8, paddingRight: 10, borderRadius: 8, borderLeftWidth: 2, borderLeftColor: "transparent" },

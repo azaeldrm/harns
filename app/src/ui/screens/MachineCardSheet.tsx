@@ -7,8 +7,7 @@ import { rangeColor } from "@harns/core/model/tones.js";
 import { links } from "@/services/links";
 import { readStats, type Stats } from "@/services/machine-stats";
 import { gpuShort, readDetails, upFor, type Details } from "@/services/machine-details";
-import { spaceFor, startTerminal } from "@/services/new-agent";
-import { useMachines, useTerminals } from "@/stores";
+import { useMachines } from "@/stores";
 import { Icon, type IconName } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
 
@@ -19,16 +18,14 @@ const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite
 /**
  * A machine's card, with what the desktop's machine card shows: its system, uptime, tailnet address and hc version;
  * CPU, RAM and each GPU as rings (live, every 5 s); then the CPU's model, temperature, cores and load average, memory,
- * each GPU's VRAM, temperature and power, every disk and the board. Then starting an agent or a terminal there.
+ * each GPU's VRAM, temperature and power, every disk and the board. Then starting an agent there.
  */
 export function MachineCardSheet() {
   const t = useTheme();
   const { machine } = useLocalSearchParams<{ machine: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
-  const terminals = useTerminals((s) => s.byMachine[machine]?.terminals);
   const [stats, setStats] = useState<Stats | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     const conn = () => links.service(machine)?.conn;
@@ -45,16 +42,6 @@ export function MachineCardSheet() {
   const memUsed = d?.memory.total && d.memory.available != null ? d.memory.total - d.memory.available : null;
   const line1 = [d?.os || stats?.system, upFor(d?.uptime ?? null)].filter(Boolean).join(" · ");
   const line2 = [d?.ip, d?.hc && `hc ${d.hc}`].filter(Boolean).join(" · ");
-
-  const newTerminal = async () => {
-    const conn = links.service(machine)?.conn;
-    if (!conn || busy) return;
-    setBusy(true);
-    try {
-      const address = await startTerminal(conn, spaceFor(Object.values(terminals ?? {})));
-      router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
-    } catch { setBusy(false); }
-  };
 
   return (
     <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} contentContainerStyle={{ paddingBottom: 24 }} accessibilityLabel="Machine card">
@@ -105,9 +92,6 @@ export function MachineCardSheet() {
       </View>
       <Pressable accessibilityLabel="New agent here" onPress={() => router.replace({ pathname: "/new", params: { machine } })} style={styles.row}>
         <Icon name="bot-small" size={20} /><Text style={{ color: t.c.foreground, fontSize: 15 }}>New agent here</Text>
-      </Pressable>
-      <Pressable accessibilityLabel="New terminal" onPress={newTerminal} style={[styles.row, busy && { opacity: 0.5 }]}>
-        <Icon name="terminal" size={20} /><Text style={{ color: t.c.foreground, fontSize: 15 }}>New terminal</Text>
       </Pressable>
     </ScrollView>
   );
