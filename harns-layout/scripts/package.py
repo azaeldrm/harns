@@ -31,7 +31,7 @@ MOD_CORE = {
 
 LISTINGS = {
     'layouts/harns': ['harns-chrome', 'harns-tabs', 'harns-settings', 'markdown-files', 'emulator',
-                      'machine-sidebar', 'harns-status', 'harns-toast', 'agent-chat'],
+                      'machine-sidebar', 'harns-status', 'harns-stats', 'harns-toast', 'agent-chat'],
     'layouts/herdr-chat': ['agent-chat'],
     'mods/agent-chat': ['agent-chat'],
     'mods/markdown-files': ['markdown-files'],

@@ -18,7 +18,7 @@ export const readTextFile = async p => globalThis.files[p] ?? null;
 export const exec = (...a) => globalThis.execStub(...a);
 export const hc = async () => ({ stdout: "{}" });
 export const layout = () => null, settings = () => ({}), window = () => ({ platform: "windows" }), theme = () => ({});
-export const spaces = () => [], machines = () => [], panes = () => [], terminals = () => [], focused = () => null;`);
+export const spaces = () => [], machines = () => [], panes = () => [], terminals = () => [], focused = () => null, props = () => ({});`);
 mkdirSync(join(work, "mod"), { recursive: true });
 cpSync(modDir, join(work, "mod"), { recursive: true });
 writeFileSync(join(work, "package.json"), JSON.stringify({ type: "module" }));

@@ -5,6 +5,7 @@ import { find } from "./layout.js";
 import { SCENE_NAMES } from "./backdrop-scenes.js";
 import { SCENE_PREVIEWS } from "./scene-previews.js";
 import { usagePlace } from "./token-usage.js";
+import { quotaShown } from "./quota-bars.js";
 import { COLORS_KEY, COLOR_THEMES, colorChoice } from "./harns-colors.js";
 import { rangeColor, rangeCalm } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont, chatFonts } from "./chat-font.js";
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: "sidebar", title: "Sidebar", icon: "mods/harns-settings/icons/sidebar.svg" },
   { id: "chat", title: "Chat", icon: "mods/harns-settings/icons/message.svg" },
   { id: "status", title: "Status bar", icon: "mods/harns-settings/icons/panel-bottom.svg" },
+  { id: "stats", title: "Stats panel", icon: "mods/harns-settings/icons/gauge.svg" },
   { id: "simulator", title: "Simulator", icon: "mods/harns-settings/icons/smartphone.svg" },
 ];
 
@@ -43,6 +45,11 @@ const CONTEXT_BARS = [
   { id: "health", name: "Health bar", about: "Drains as a session uses its context window, its colour moving along the theme's range as it empties. The chat's context meter drains with it and says how much is left." },
 ];
 
+const MODEL_STYLES = [
+  { id: "column", name: "Column", about: "One tall column split by model, and beside it each model's share and tokens." },
+  { id: "bars", name: "Ranked bars", about: "A line per model: its name, a bar against the busiest, and its share." },
+];
+const modelStyle = value => (value === "bars" ? "bars" : "column");
 const USAGE = [
   { id: "strip", name: "Strip", about: "Under the agents: today's tokens over two weeks of columns. Rest on it for each day by harness." },
   { id: "footer", name: "Footer", about: "Beside the settings icons: a week of small columns and today's tokens. Rest on it for each day by harness." },
@@ -96,13 +103,16 @@ export default class HarnessSettings extends View {
       .child(div().w(16).h(16).rounded(8).bg(on ? t.accent_foreground ?? t.background : t.muted));
   }
 
-  /** A row switching a shared value that's on unless set to false. */
-  flag(t, key, title, about, onChange) {
-    const on = shared(key) !== false;
+  /** A row switching a shared value that's on unless set to false, or with `optIn` off unless set to true. */
+  flag(t, key, title, about, onChange, optIn = false) {
+    const on = optIn ? shared(key) === true : shared(key) !== false;
     return this.row(t, title, about, this.toggle(t, `flag-${key}`, on, () => { setShared(key, !on); onChange?.(!on); }));
   }
 
-  /** General: the colours harns wears (a theme each), then this computer's name in the sidebar and the status bar. */
+  /**
+   * General: the colours harns wears (a theme each), whether the tab bar shows the tabs, then this computer's name in
+   * the sidebar and the status bar.
+   */
   general(t) {
     return v_flex().w_full()
       .child(this.heading(t, "Colours"))
@@ -110,6 +120,9 @@ export default class HarnessSettings extends View {
         setShared(COLORS_KEY, id);
         run("app.theme", { name: COLOR_THEMES[id] });
       }))
+      .child(div().h(18))
+      .child(this.heading(t, "Tab bar"))
+      .child(this.flag(t, "harness.tabs", "Show tabs", "The open sessions as tabs above the work area. Off: the bar goes; the sidebar switches sessions, and the right sidebar's header holds the buttons."))
       .child(div().h(18))
       .child(this.heading(t, "This computer"))
       .child(this.row(t, "Name", "How this computer is called in the sidebar and the status bar. Empty: its hostname.",
@@ -135,13 +148,16 @@ export default class HarnessSettings extends View {
         .when(chosen, el => el.child(svg("mods/harns-settings/icons/check.svg").size(13).text_color(t.accent))));
   }
 
-  /** A choice between options, drawn as cards, and what the chosen one does under them; `disabled` greys them. */
+  /**
+   * A choice between options, drawn as cards, and what the chosen one does under them; `disabled` greys both, keeping
+   * them in place so nothing moves.
+   */
   cards(t, options, chosen, preview, choose, bleed = false, disabled = false) {
     const now = options.find(o => o.id === chosen);
     return v_flex().w_full().gap(10).pb(18).border_b(1).border_color(t.border)
       .child(h_flex().gap(10).flex_wrap()
         .children(options.map(o => this.card(t, `card-${o.id}`, o.name, o.id === chosen, preview(o.id), () => choose(o.id), bleed, disabled))))
-      .when(Boolean(now?.about) && !disabled, el => el.child(div().px(2).text_size(12.5).line_height("18px").text_color(t.dim).child(now.about)));
+      .when(Boolean(now?.about), el => el.child(div().px(2).text_size(12.5).line_height("18px").text_color(t.dim).when(disabled, el => el.opacity(0.5)).child(now.about)));
   }
 
   /**
@@ -190,6 +206,17 @@ export default class HarnessSettings extends View {
   }
 
   /** The bottom of the sidebar drawn small, with usage where an option puts it: a strip of columns, or in the footer. */
+  /** The Models part drawn small in a style: a split column beside its legend, or ranked bars. */
+  modelPreview(t, id) {
+    const parts = [[0.5, t.accent], [0.25, t.muted], [0.15, t.dim], [0.1, t.border]];
+    const line = w => div().h(3).w(w).flex_none().rounded_full().bg(t.dim);
+    if (id === "bars") return v_flex().w_full().gap(6).children(parts.map(([share, color], i) => h_flex().gap(6).items_center()
+      .child(line(30 - i * 3)).child(div().h(5).w(Math.round(90 * share / 0.5)).rounded(2).bg(color))));
+    return h_flex().w_full().gap(10).items_start()
+      .child(v_flex().w(7).h(46).flex_none().gap(1).children(parts.map(([share, color]) => div().w_full().rounded(1).bg(color).h(`${share * 100}%`))))
+      .child(v_flex().gap(6).children(parts.map(([, color], i) => h_flex().gap(5).items_center().child(div().size(5).rounded(1).bg(color)).child(line(46 - i * 6)))));
+  }
+
   usagePreview(t, id) {
     const heights = [3, 5, 2, 8, 6, 2, 10, 7, 3, 12, 9, 4, 11, 6];
     const cols = (list, w) => h_flex().gap(2).items_end().h(14)
@@ -246,7 +273,8 @@ export default class HarnessSettings extends View {
 
   /**
    * The sidebar's look (one of the styles), how its agents' context bars read, and where it shows token usage, each a
-   * row of picture cards.
+   * row of picture cards (token usage after its own switch, its cards greyed while it's off); then whether it shows the
+   * activity chart.
    */
   sidebar(t) {
     const style = ["classic", "contained"].includes(shared("harness.sidebar")) ? "classic" : "tree";
@@ -259,7 +287,9 @@ export default class HarnessSettings extends View {
       .child(this.cards(t, CONTEXT_BARS, bar, id => this.barPreview(t, id), id => setShared("harness.context-bar", id)))
       .child(div().h(18))
       .child(this.heading(t, "Token usage"))
-      .child(this.cards(t, USAGE, usagePlace(shared("harness.usage")), id => this.usagePreview(t, id), id => setShared("harness.usage", id)));
+      .child(this.flag(t, "harness.token-usage", "Show token usage", "Every harness's tokens by day, where the cards below put it, and on the folded sidebar."))
+      .child(this.cards(t, USAGE, usagePlace(shared("harness.usage")), id => this.usagePreview(t, id), id => setShared("harness.usage", id), false, shared("harness.token-usage") === false))
+      .child(this.flag(t, "harness.activity", "Activity chart", "Tokens per day, as many weeks as the sidebar fits, above the usage and the footer. Rest on a square for its day."));
   }
 
   /**
@@ -315,10 +345,28 @@ export default class HarnessSettings extends View {
       .child(this.heading(t, "Status bar"))
       .child(this.flag(t, "harness.status", "Show the status bar", "The bar under the work area.",
         on => run(on ? "layout.show" : "layout.hide", { id: "status" })))
-      .child(this.flag(t, "harness.quota.claude", "Claude Code quota", "Its 5-hour window, and 7 days while hovered."))
-      .child(this.flag(t, "harness.quota.codex", "Codex quota", "Its 5-hour window, and 7 days while hovered."))
-      .child(this.flag(t, "harness.quota.antigravity", "Antigravity quota", "Its Gemini models' 5-hour window, and 7 days while hovered. Shown where a machine has agy."))
+      .child(this.row(t, "Quota bars", "Claude Code's, Codex's and (where a machine has agy) Antigravity's 5-hour windows, and 7 days while hovered.",
+        this.toggle(t, "flag-harness.quota", quotaShown(shared), () => setShared("harness.quota", !quotaShown(shared)))))
       .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end."));
+  }
+
+  /** The stats panel at the right: whether it shows, and which of its parts; the week by harness only when chosen. */
+  stats(t) {
+    return v_flex().w_full()
+      .child(this.heading(t, "Stats panel"))
+      .child(this.flag(t, "harness.stats", "Show the stats panel", "What the right sidebar shows unless Files, Changes or the Simulator is open there. Off: the sidebar opens only for those.",
+        on => { if (on) run("layout.select", { stack: "right-body", child: "stats" }); run(on ? "layout.show" : "layout.hide", { id: "right" }); }))
+      .child(div().h(18))
+      .child(this.heading(t, "Parts"))
+      .child(this.flag(t, "harness.stats.today", "Today", "Tokens so far, how many agents work and need you, and the last 14 days as columns with their average."))
+      .child(this.flag(t, "harness.stats.limits", "Limits", "Each service's 5-hour and 7-day use; when it resets is in the tooltip."))
+      .child(this.flag(t, "harness.stats.activity", "Activity", "Tokens per day as squares over the weeks that fit, with the year's total."))
+      .child(this.flag(t, "harness.stats.models", "Models", "Which models the last 14 days' tokens went to, local ones included, every harness and machine together."))
+      .child(this.cards(t, MODEL_STYLES, modelStyle(shared("harness.stats.models-style")), id => this.modelPreview(t, id),
+        id => setShared("harness.stats.models-style", id), false, shared("harness.stats.models") === false))
+      .child(this.flag(t, "harness.stats.machines", "Machines", "Each machine's agents, and its CPU, memory and GPU while it's connected."))
+      .child(this.flag(t, "harness.stats.containers", "Containers", "Each machine's running Docker containers, read every 30 s while this is on.", undefined, true))
+      .child(this.flag(t, "harness.stats.week", "This week by harness", "Each harness's tokens over the last seven days.", undefined, true));
   }
 
   /** Whether the tab bar offers the Simulator panel. */
@@ -343,7 +391,7 @@ export default class HarnessSettings extends View {
           .child(svg(s.icon).size(15).text_color(on ? t.accent : t.dim))
           .child(div().flex_1().text_size(13.5).text_color(on ? t.foreground : t.muted).child(s.title));
       }));
-    const page = { general: () => this.general(t), sidebar: () => this.sidebar(t), chat: () => this.chat(t), status: () => this.status(t), simulator: () => this.simulator(t) }[this.section];
+    const page = { general: () => this.general(t), sidebar: () => this.sidebar(t), chat: () => this.chat(t), status: () => this.status(t), stats: () => this.stats(t), simulator: () => this.simulator(t) }[this.section];
     return h_flex().id("harns-settings").track_focus(this.handle).w_full().h(480).items_start()
       .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); closeOverlay(props()?.overlay); } })
       .child(nav)

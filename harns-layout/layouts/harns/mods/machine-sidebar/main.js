@@ -23,7 +23,9 @@ import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tone
 import { age, uptime } from "./time.js";
 import { OrbPool, orbsOn, workState } from "./orbs.js";
 import { ring } from "./working.js";
-import { collectUsage, readMachineUsage, usageDays, usageDue, usagePlace } from "./token-usage.js";
+import { collectUsage, dayKey, readMachineUsage, usageDays, usageDue, usagePlace } from "./token-usage.js";
+import { ACTIVITY_DAYS, activityWeeks, keepActivity, weeksThatFit } from "./activity.js";
+import { GAP, SQUARE, activityChart } from "./activity-chart.js";
 import { usageDetails, usageRailMark, usageStrip } from "./usage-card.js";
 import { contextText, healthBars, healthFill } from "./context-bar.js";
 
@@ -183,6 +185,7 @@ export default class Agents extends View {
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     this.order = JSON.parse(localStorage.getItem("order") ?? "[]");
+    try { this.activity = JSON.parse(localStorage.getItem("activity") ?? "null"); } catch { this.activity = null; }
     this.drag = null; this.drop = null;
     this.machineOrder = JSON.parse(localStorage.getItem("machines.order") ?? "[]");
     this.mdrag = null; this.mdrop = null;
@@ -228,7 +231,7 @@ export default class Agents extends View {
     if (!usageDue(state, list)) return;
     this.usageBusy = true;
     cx.spawn(async cx => {
-      try { setShared("usage.tokens", await collectUsage(list, host => readMachineUsage(exec, host), state)); }
+      try { setShared("usage.tokens", await collectUsage(list, host => readMachineUsage(exec, host, ACTIVITY_DAYS), state)); }
       finally { this.usageBusy = false; cx.notify(); }
     });
   }
@@ -248,6 +251,36 @@ export default class Agents extends View {
       .on_hover((on, cx) => { if (on) this.detailsEnter(key, cx); else { if (this.muted === key) this.muted = null; this.detailsLeave(key, cx); } })
       .child((collapsed ? usageRailMark : usageStrip)(t, days, { icon: "mods/machine-sidebar/icons/coins.svg" }))
       .child(this.hang(key, () => usageDetails(t, days, { icon: "mods/machine-sidebar/icons/coins.svg", errors: state?.errors }), 0));
+  }
+
+  /**
+   * Keeps every machine's tokens per day with keepActivity in this mod's storage when a usage reading lands, so the days
+   * outlast the logs they were read from, and shares them as `usage.activity` for the stats panel; whether or not the
+   * sidebar shows its chart.
+   */
+  keepActivityDays() {
+    const state = shared("usage.tokens");
+    if (state?.at === this.activityAt) return;
+    this.activityAt = state?.at;
+    const kept = keepActivity(this.activity, state?.hours);
+    if (kept !== this.activity) { this.activity = kept; localStorage.setItem("activity", JSON.stringify(kept)); }
+    if (kept && JSON.stringify(shared("usage.activity")) !== JSON.stringify(kept)) setShared("usage.activity", kept);
+    this.activityShown = null;
+  }
+
+  /**
+   * The activity chart (activityChart) under the list, from the days keepActivityDays keeps: as many weeks as fit the
+   * sidebar's width inside its 16 px sides. Worked out again only when a reading lands, the day turns or the sidebar's
+   * width changes.
+   */
+  activityRow(t) {
+    const today = dayKey(Date.now());
+    const width = (find(layout(), "sidebar")?.size?.px ?? 268) - 32;
+    const count = weeksThatFit(width, SQUARE, GAP);
+    if (this.activityShown?.today !== today || this.activityShown.count !== count) {
+      this.activityShown = { today, count, ...activityWeeks(this.activity, count) };
+    }
+    return div().w_full().flex_none().px(16).pt(8).pb(2).child(activityChart(t, this.activityShown));
   }
 
   /**
@@ -1400,6 +1433,7 @@ export default class Agents extends View {
       ]));
     if (!collapsed) rows.push(...this.pastRows(t));
 
+    this.keepActivityDays();
     return v_flex()
       .size_full()
       .min_h(0)
@@ -1410,7 +1444,8 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .child(this.scrollArea(t, collapsed, rows))
-      .when(collapsed || usagePlace(shared("harness.usage")) === "strip", el => el.child(this.usageRow(t, collapsed)));
+      .when(!collapsed && shared("harness.activity") !== false, el => el.child(this.activityRow(t)))
+      .when(shared("harness.token-usage") !== false && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed)));
   }
 
   /**

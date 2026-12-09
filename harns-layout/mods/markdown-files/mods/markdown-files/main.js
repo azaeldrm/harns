@@ -249,13 +249,15 @@ export default class Files extends View {
 
   render(cx) {
     if (this.whereKey() !== this.context?.key) this.refresh(cx);
-    const t = theme();
-    return v_flex().id("files").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    const t = theme(), bare = props()?.bare === true;
+    return v_flex().id("files").relative().size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(div().id("files-zoom-probe").absolute().top(0).left(-30000).w(PROBE).h(PROBE).flex_none()
         .on_size_change((size, cx) => { const z = size.width > 0 ? size.width / PROBE : 1; if (Math.abs(z - this.zoom) > 0.001) { this.zoom = z; if (this.px) this.width = this.px / z; cx.notify(); } }))
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+        .when(bare, el => el.text_size(12.5)).when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file) && !this.fixed, el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
-        .child(div().font_semibold().child(this.window ? (this.file ?? "") : this.fixed ? "Preview" : "Files"))
+        .child((bare ? div().font_medium() : div().font_semibold()).child(this.window ? (this.file ?? "") : this.fixed ? "Preview" : "Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.window ? (this.root?.split(/[\\/]/).pop() ?? "") : this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
         .when(Boolean(this.file) && readable(this.file ?? ""), el => el.child(this.viewToggle(t)))
         .when(this.window, el => el.child(div().id("files-close").size(22).flex_none().flex().items_center().justify_center().rounded(5)
