@@ -1,10 +1,12 @@
 // Runs speech models over a list of clips as harns does (app/modules/harns-voice/android/src/main/cpp/harnsvoice.cpp):
 // one model load, timestamps off, greedy, the app's hints in the prompt slot. One JSON line per run.
-//   voice-bench --model M --list clips.tsv [--gpu] [--threads N] [--iters N] [--warmup N] [--lang en] [--hints] [--vocab] [--style clean]
+//   voice-bench --model M --list clips.tsv [--gpu] [--enc SPEC] [--dec SPEC] [--list-devices] [--threads N] [--iters N] [--warmup N] [--lang en] [--hints] [--vocab] [--style clean]
+//   --enc/--dec SPEC: cpu | gpu | opencl | <device name/substring> (--dec sets TRANSCRIBE_DECODER_DEVICE, needs decoder-device.patch)
 //   --hints: the hints as the prompt; --vocab: as separate vocabulary terms (phrase boost, where the engine has it)
 //   --npu DIR --npu-lib libQnnHtp.so [--npu-profile PREFIX]: Whisper turbo's encoder on the NPU (android-npu build), needs --lang
 // clips.tsv: id <tab> wav path <tab> hints (may be empty)
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -41,10 +43,67 @@ static std::string esc(const char *s) {
     return o;
 }
 
+static std::string lower_ascii(const char *s) {
+    std::string o;
+    for (; s && *s; ++s) o += static_cast<char>(std::tolower(static_cast<unsigned char>(*s)));
+    return o;
+}
+
+static bool find_device(const std::string &spec, transcribe_device_t &out_dev, std::string &out_desc, bool &out_is_cpu) {
+    const std::string want = lower_ascii(spec.c_str());
+    const int n = transcribe_device_count();
+    auto pick = [&](int i) {
+        transcribe_device_t d = transcribe_device_get(i);
+        transcribe_device_info info;
+        transcribe_device_info_init(&info);
+        if (!d || transcribe_device_get_info(d, &info) != TRANSCRIBE_OK) return false;
+        out_dev = d;
+        out_is_cpu = (info.device_type == TRANSCRIBE_DEVICE_TYPE_CPU);
+        const std::string nm = info.name ? info.name : "";
+        const std::string ds = info.description ? info.description : nm;
+        out_desc = (!nm.empty() && ds != nm) ? (ds + " (" + nm + ")") : ds;
+        return true;
+    };
+    if (want == "cpu") {
+        for (int i = 0; i < n; ++i) {
+            transcribe_device_t d = transcribe_device_get(i);
+            transcribe_device_info info; transcribe_device_info_init(&info);
+            if (d && transcribe_device_get_info(d, &info) == TRANSCRIBE_OK && info.device_type == TRANSCRIBE_DEVICE_TYPE_CPU)
+                return pick(i);
+        }
+        return false;
+    }
+    if (want == "gpu" || want == "opencl") {
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int i = 0; i < n; ++i) {
+                transcribe_device_t d = transcribe_device_get(i);
+                transcribe_device_info info; transcribe_device_info_init(&info);
+                if (!d || transcribe_device_get_info(d, &info) != TRANSCRIBE_OK) continue;
+                if (info.device_type != TRANSCRIBE_DEVICE_TYPE_GPU && info.device_type != TRANSCRIBE_DEVICE_TYPE_IGPU) continue;
+                const std::string nm = lower_ascii(info.name);
+                if (pass == 0 && nm.find("opencl") != std::string::npos) return pick(i);
+                if (pass == 1) return pick(i);
+            }
+        }
+        return false;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < n; ++i) {
+            transcribe_device_t d = transcribe_device_get(i);
+            transcribe_device_info info; transcribe_device_info_init(&info);
+            if (!d || transcribe_device_get_info(d, &info) != TRANSCRIBE_OK) continue;
+            const std::string nm = lower_ascii(info.name), ds = lower_ascii(info.description);
+            if ((pass == 0 && nm == want) || (pass == 1 && (nm.find(want) != std::string::npos || ds.find(want) != std::string::npos)))
+                return pick(i);
+        }
+    }
+    return false;
+}
+
 int main(int argc, char **argv) {
-    std::string model, list, lang, style, npu, npu_lib = "libQnnHtp.so", npu_profile;
+    std::string model, list, lang, style, npu, npu_lib = "libQnnHtp.so", npu_profile, enc_dev, dec_dev;
     int threads = 6, iters = 1, warmup = 0;
-    bool gpu = false, hints = false, vocab = false, verbose = false;
+    bool gpu = false, hints = false, vocab = false, verbose = false, list_devices = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto val = [&] { if (i + 1 >= argc) { std::fprintf(stderr, "%s needs a value\n", a.c_str()); std::exit(2); } return std::string(argv[++i]); };
@@ -52,28 +111,45 @@ int main(int argc, char **argv) {
         else if (a == "--style") style = val(); else if (a == "--threads") threads = std::stoi(val());
         else if (a == "--iters") iters = std::stoi(val()); else if (a == "--warmup") warmup = std::stoi(val());
         else if (a == "--npu") npu = val(); else if (a == "--npu-lib") npu_lib = val(); else if (a == "--npu-profile") npu_profile = val();
+        else if (a == "--enc") enc_dev = val(); else if (a == "--dec") dec_dev = val();
+        else if (a == "--list-devices") list_devices = true;
         else if (a == "--gpu") gpu = true; else if (a == "--hints") hints = true; else if (a == "--vocab") vocab = true; else if (a == "--verbose") verbose = true;
         else { std::fprintf(stderr, "unknown argument %s\n", a.c_str()); return 2; }
     }
     if (!verbose) transcribe_log_set([](transcribe_log_level, const char *, void *) {}, nullptr);
 
+    if (list_devices) {
+        const int n = transcribe_device_count();
+        for (int i = 0; i < n; ++i) {
+            transcribe_device_t d = transcribe_device_get(i);
+            transcribe_device_info info; transcribe_device_info_init(&info);
+            if (!d || transcribe_device_get_info(d, &info) != TRANSCRIBE_OK) continue;
+            std::printf("%d\ttype=%d\tname=%s\tdesc=%s\n", i, static_cast<int>(info.device_type),
+                        info.name ? info.name : "", info.description ? info.description : "");
+        }
+        return 0;
+    }
+
     transcribe_model_load_params load;
     transcribe_model_load_params_init(&load);
     load.backend = TRANSCRIBE_BACKEND_CPU;
     std::string device = "CPU";
-    if (gpu) {
-        load.device = nullptr;
-        for (int i = 0; i < transcribe_device_count() && !load.device; ++i) {
-            transcribe_device_t d = transcribe_device_get(i);
-            transcribe_device_info info;
-            transcribe_device_info_init(&info);
-            if (!d || transcribe_device_get_info(d, &info) != TRANSCRIBE_OK) continue;
-            if (info.device_type == TRANSCRIBE_DEVICE_TYPE_GPU || info.device_type == TRANSCRIBE_DEVICE_TYPE_IGPU) {
-                load.backend = TRANSCRIBE_BACKEND_AUTO; load.device = d;
-                device = info.description ? info.description : info.name;
-            }
+    if (!enc_dev.empty() || gpu) {
+        const std::string spec = !enc_dev.empty() ? enc_dev : "gpu";
+        bool is_cpu = false;
+        if (!find_device(spec, load.device, device, is_cpu)) {
+            std::fprintf(stderr, "no device matching '%s'\n", spec.c_str()); return 3;
         }
-        if (!load.device) { std::fprintf(stderr, "no GPU device\n"); return 3; }
+        load.backend = is_cpu ? TRANSCRIBE_BACKEND_CPU : TRANSCRIBE_BACKEND_AUTO;
+    }
+    if (!dec_dev.empty()) {
+        setenv("TRANSCRIBE_DECODER_DEVICE", dec_dev.c_str(), 1);
+    }
+    const char *dec_env = std::getenv("TRANSCRIBE_DECODER_DEVICE");
+    if (dec_env && dec_env[0]) {
+        transcribe_device_t dd = nullptr; std::string ddesc; bool dcpu = false;
+        if (find_device(dec_env, dd, ddesc, dcpu)) device = device + " enc, " + ddesc + " dec";
+        else device = device + " enc, " + std::string(dec_env) + " dec";
     }
     transcribe_session_params options;
     transcribe_session_params_init(&options);
