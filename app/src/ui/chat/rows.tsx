@@ -56,7 +56,8 @@ export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path
   if (row.kind === "tools") return <Steps calls={row.calls} />;
   if (row.kind === "stats") return <Stats row={row} />;
   return null;
-}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
+}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile // a row's key digests its content,
+  && a.row.secs === b.row.secs && a.row.out === b.row.out && a.row.tps === b.row.tps); // but not a turn's numbers
 
 /**
  * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, in an
@@ -112,7 +113,7 @@ function Notice({ text, terminal }: { text: string; terminal: string | null }) {
   );
 }
 
-/** What a message just sent from the phone says under it until the session's log has it (core/model/chat/pending.js). */
+/** Where a message just sent from the phone is, until the session's log has it (core/model/chat/pending.js). */
 export const PENDING_TEXT: Record<string, string> = {
   sending: "Sending…",
   sent: "Waiting for the agent to take it",
@@ -121,30 +122,42 @@ export const PENDING_TEXT: Record<string, string> = {
 
 /**
  * The person's message: its images above it (as the desktop), then the bubble. One sent from here that the log doesn't
- * have yet (`pending`) shows at once, faded, with where it is under it.
+ * have yet (`pending`) shows at once, faded, with a mark beside it. It's as tall as it will be once the log has it, so
+ * the conversation doesn't move then; StatusLine says where it is in words.
  */
 function UserMessage({ text, images, pending }: { text: string; images?: string[]; pending?: string }) {
-  const body = !images?.length ? <UserBubble text={text} /> : (
-    <View style={styles.sent}>
-      <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
-      {text ? <UserBubble text={text} /> : null}
-    </View>
-  );
-  if (!pending) return body;
   return (
-    <View accessibilityLabel={`not yet received: ${PENDING_TEXT[pending] ?? pending}`}>
-      <View style={{ opacity: 0.6 }}>{body}</View>
-      <PendingNote state={pending} />
+    <View style={pending ? styles.faded : undefined} accessibilityLabel={pending ? `not yet received: ${PENDING_TEXT[pending] ?? pending}` : undefined}>
+      {images?.length ? (
+        <View style={styles.sent}>
+          <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
+          {text ? <UserBubble text={text} pending={pending} /> : null}
+        </View>
+      ) : <UserBubble text={text} pending={pending} />}
     </View>
   );
 }
 
-function PendingNote({ state }: { state: string }) {
+function PendingIcon({ state, size }: { state: string; size: number }) {
   const t = useTheme();
+  if (state === "sending") return <Spinner size={size} color={t.c.dim} />;
+  return <Icon name={state === "unconfirmed" ? "question" : "clock"} size={size} color={state === "unconfirmed" ? t.c.working : t.c.dim} />;
+}
+
+/**
+ * The line under the conversation: what the agent is doing now, else where the message just sent is. One line of one
+ * height for both, and the turn's numbers (Stats) take the same, so going from one to the next moves nothing.
+ */
+export function StatusLine({ activity, pending }: { activity?: string; pending?: string }) {
+  const t = useTheme();
+  if (activity) return (
+    <View style={styles.status} accessibilityLabel="Working"><Spinner /><Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activity}</Text></View>
+  );
+  if (!pending) return null;
   return (
-    <View style={styles.pending} testID={`pending-${state}`}>
-      {state === "sending" ? <Spinner size={12} color={t.c.dim} /> : <Icon name={state === "unconfirmed" ? "question" : "clock"} size={12} color={state === "unconfirmed" ? t.c.working : t.c.dim} />}
-      <Text style={{ color: state === "unconfirmed" ? t.c.working : t.c.dim, fontSize: 11.5 }}>{PENDING_TEXT[state] ?? state}</Text>
+    <View style={styles.status} testID={`status-${pending}`}>
+      <PendingIcon state={pending} size={15} />
+      <Text numberOfLines={1} style={{ flex: 1, color: pending === "unconfirmed" ? t.c.working : t.c.idle, fontSize: 13.5 }}>{PENDING_TEXT[pending] ?? pending}</Text>
     </View>
   );
 }
@@ -178,10 +191,11 @@ function SentImage({ path }: { path: string }) {
   );
 }
 
-function UserBubble({ text }: { text: string }) {
+function UserBubble({ text, pending }: { text: string; pending?: string }) {
   const t = useTheme();
   return (
     <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
+      {pending ? <View style={styles.mark} testID={`pending-${pending}`}><PendingIcon state={pending} size={12} /></View> : null}
       <Text style={[styles.body, { color: t.c.foreground, fontFamily: t.font.ui }]} selectable>
         {splitUrls(text).map((p, i) => (p.url
           ? <Text key={i} style={{ color: t.c.accent, textDecorationLine: "underline" }} onPress={() => openLink(p.url!)} accessibilityRole="link">{p.text}</Text>
@@ -284,6 +298,9 @@ function Stats({ row }: { row: { secs: number | null; out: number; tps: number |
   );
 }
 
+/** The working line's height, and a turn's numbers', which take its place when the turn ends. */
+const STATUS_HEIGHT = 28;
+
 const styles = StyleSheet.create({
   sent: { alignItems: "flex-end", gap: 8, marginVertical: 6 },
   thumbs: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, maxWidth: "86%" },
@@ -303,8 +320,11 @@ const styles = StyleSheet.create({
   fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
   // outlined as another agent's message is (it isn't the person's either), but centred: it's hc's, about a terminal
   notice: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "86%", paddingVertical: 6, paddingHorizontal: 12, marginVertical: 6, borderWidth: 1, borderRadius: 14 },
-  pending: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: -2, marginBottom: 6 },
-  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 2, marginBottom: 6 },
+  faded: { opacity: 0.6 },
+  // beside the bubble, at its left: it takes no room of its own
+  mark: { position: "absolute", right: "100%", bottom: 12, marginRight: 8 },
+  status: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: STATUS_HEIGHT },
+  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, minHeight: STATUS_HEIGHT },
   stat: { flexDirection: "row", alignItems: "center", gap: 5 },
   statText: { fontSize: 11.5 },
 });

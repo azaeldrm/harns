@@ -50,5 +50,21 @@ describe("sending from the chat", () => {
     expect((useAttachments.getState().bySession["m1/t7@1"] ?? []).map((a) => a.name)).toEqual(["b.png"]);
   });
 
-
+  it("scrolled up, the conversation holds its place; at the newest message, and on sending, it doesn't", async () => {
+    const v = await render(<AgentScreen />);
+    const scroll = (y: number) => fireEvent.scroll(v.getByLabelText("Conversation"), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 700 } } });
+    const holds = () => Boolean(v.getByLabelText("Conversation").props.maintainVisibleContentPosition);
+    expect(holds()).toBe(false);
+    await scroll(600);
+    expect(holds()).toBe(true);
+    await scroll(0);
+    expect(holds()).toBe(false);
+    await scroll(600);
+    await fireEvent.changeText(v.getByLabelText("Message"), "next");
+    await fireEvent.press(v.getByLabelText("Send"));
+    expect(holds()).toBe(false);
+    expect(v.getByText("Sending…")).toBeTruthy();
+    await act(async () => { mockFinish(); });
+    expect(v.getByText("Waiting for the agent to take it")).toBeTruthy();
+  });
 });

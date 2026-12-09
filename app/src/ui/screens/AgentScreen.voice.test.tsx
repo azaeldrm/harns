@@ -93,6 +93,16 @@ describe("dictating in the chat", () => {
     expect(v.getByLabelText("Message").props.value).toBe("");
   });
 
+  it("sent by itself while scrolled up: the conversation stays where it is", async () => {
+    useSettings.getState().update({ voiceEngine: "hex", voiceAfter: "send" });
+    HarnsVoice.listen.mockResolvedValueOnce("restart immich");
+    const v = await open();
+    await fireEvent.scroll(v.getByLabelText("Conversation"), { nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 700 } } });
+    await tap(v, "Dictate");
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.send", expect.anything(), expect.anything());
+    expect(v.getByLabelText("Conversation").props.maintainVisibleContentPosition).toBeTruthy();
+  });
+
   it("send as soon as it's written also covers 'Use Hex meanwhile' (the model not downloaded)", async () => {
     useSettings.getState().update({ voiceAfter: "send" });
     HarnsVoice.listen.mockResolvedValueOnce("restart immich");
