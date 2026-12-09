@@ -15,6 +15,8 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
 import javax.net.ssl.HttpsURLConnection
 
 /**
@@ -22,9 +24,14 @@ import javax.net.ssl.HttpsURLConnection
  * only when the person asks (Settings › Voice input), Wi-Fi first, resumable, and checked against its SHA-256 before
  * it's used. Adapted from Hex's ModelStore (github.com/anomalyco/hex, MIT; see the module's NOTICE): the same
  * transfer, resume, Wi-Fi wait and delete-while-downloading rules, one store per model.
+ *
+ * Whisper on the NPU's store keeps its encoder instead ([ModelPin.encoder]): a folder of the files taken out of
+ * Qualcomm's zip by HTTP Range requests ([transferZip]), each checked against its SHA-256. Its decoder is Whisper's file,
+ * in Whisper's own store.
  */
 internal class ModelStore(private val pin: ModelPin) {
-  enum class Problem { Connection, Server, Space }
+  /** [Unavailable]: what's published no longer matches the pin (Qualcomm moved or changed its zip). */
+  enum class Problem { Connection, Server, Space, Unavailable }
   sealed interface State {
     data object Absent : State
     data object Ready : State
@@ -34,6 +41,7 @@ internal class ModelStore(private val pin: ModelPin) {
     data class Failed(val problem: Problem) : State
   }
   private class Failure(val problem: Problem) : Exception()
+  private val encoder = pin.encoder
   private class Deleted : Exception()
 
   @Volatile var state: State = State.Absent
@@ -54,20 +62,37 @@ internal class ModelStore(private val pin: ModelPin) {
 
   private fun dir(context: Context) = context.applicationContext.noBackupFilesDir
   private fun part(context: Context) = File(dir(context), pin.partName)
-  fun installed(context: Context) = File(dir(context), pin.fileName).takeIf { it.isFile && it.length() == pin.size }
-  /** Bytes on the phone: the model, or what's downloaded of it so far. */
-  fun bytes(context: Context) = installed(context)?.length() ?: part(context).takeIf { it.isFile }?.length() ?: 0L
+  private fun target(context: Context) = File(dir(context), pin.fileName)
+  /** The model's file, or the encoder's folder with every file at its exact size. */
+  fun installed(context: Context) = target(context).takeIf { f ->
+    if (encoder == null) f.isFile && f.length() == pin.size
+    else f.isDirectory && encoder.files.all { File(f, it.file).let { e -> e.isFile && e.length() == it.size } }
+  }
+  /** Bytes on the phone: the model, or what's downloaded of it so far (for the encoder, its compressed bytes counted
+   * as their share of the unpacked size, so the progress and the size agree). */
+  fun bytes(context: Context): Long {
+    if (installed(context) != null) return pin.size
+    val part = part(context)
+    if (encoder == null) return part.takeIf { it.isFile }?.length() ?: 0L
+    return encoder.files.sumOf { f -> File(part, f.file).takeIf { it.isFile && it.length() == f.size }?.length() ?: (File(part, f.file + ".z").length() * f.size / f.compressedSize) }
+  }
 
   /** [installed], once its contents match the pinned SHA-256 (hashed the first time in each process, on the caller's
    * thread). A file that doesn't is deleted, so Settings offers the download again. */
   fun verified(context: Context): File? {
     val file = installed(context) ?: return null
     if (checked == file) return file
-    val digest = MessageDigest.getInstance("SHA-256")
-    val read = runCatching { file.inputStream().use { input -> pump(input) { buffer, count -> digest.update(buffer, 0, count) } } }.isSuccess
-    if (read && pin.matches(file.length(), digest.digest())) { checked = file; return file }
-    synchronized(this) { file.delete(); if (!running) state = State.Absent }
+    val good = if (encoder == null) sha256(file)?.let { pin.matches(file.length(), it) } == true
+      else encoder.files.all { f -> File(file, f.file).let { e -> sha256(e)?.let { f.matches(e.length(), it) } == true } }
+    if (good) { checked = file; return file }
+    synchronized(this) { file.deleteRecursively(); if (!running) state = State.Absent }
     return null
+  }
+
+  private fun sha256(file: File): ByteArray? {
+    val digest = MessageDigest.getInstance("SHA-256")
+    return runCatching { file.inputStream().use { input -> pump(input) { buffer, count -> digest.update(buffer, 0, count) } } }
+      .map { digest.digest() }.getOrNull()
   }
 
   /** Removes the file and any partial download, stopping a transfer in progress. */
@@ -76,7 +101,7 @@ internal class ModelStore(private val pin: ModelPin) {
     running = false
     waiting = false
     checked = null
-    File(dir(context), pin.fileName).delete(); part(context).delete()
+    target(context).deleteRecursively(); part(context).deleteRecursively()
     choices(context).edit().remove(choice).apply()
     state = State.Absent
   }
@@ -105,12 +130,17 @@ internal class ModelStore(private val pin: ModelPin) {
     running = true; waiting = false
     val mine = generation
     val part = part(app)
-    state = State.Loading(pin.percent(part.length()))
+    state = State.Loading(pin.percent(bytes(app)))
     Thread({
       val result = try {
-        val resumed = part.length() > 0
-        // A resumed file that fails the checksum is discarded and fetched once more from the start.
-        if (transfer(app, part, mine) || resumed && transfer(app, part, mine)) State.Ready else State.Failed(Problem.Server)
+        if (encoder != null) {
+          // A file that fails its checksum is fetched once more from the start; twice means it isn't what was pinned.
+          if (transferZip(app, part, mine) || transferZip(app, part, mine)) State.Ready else State.Failed(Problem.Unavailable)
+        } else {
+          val resumed = part.length() > 0
+          // A resumed file that fails the checksum is discarded and fetched once more from the start.
+          if (transfer(app, part, mine) || resumed && transfer(app, part, mine)) State.Ready else State.Failed(Problem.Server)
+        }
       } catch (_: Deleted) { null }
       catch (e: Failure) { State.Failed(e.problem) }
       catch (_: IOException) { State.Failed(if (dir(app).usableSpace < 8_000_000) Problem.Space else Problem.Connection) }
@@ -120,6 +150,8 @@ internal class ModelStore(private val pin: ModelPin) {
         running = false
         when {
           result == null -> state = State.Absent
+          // what's published isn't what was pinned: nothing of it is kept
+          result == State.Failed(Problem.Unavailable) -> { part.deleteRecursively(); state = result }
           // Wi-Fi went away mid-download, or harns went to the background (Android closes its connections): it waits,
           // and carries on when harns is in front again on a network it may use.
           result == State.Failed(Problem.Connection) && (started == 0 || ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app))) -> {
@@ -173,6 +205,118 @@ internal class ModelStore(private val pin: ModelPin) {
       choices(app).edit().remove(choice).apply()
     }
     return true
+  }
+
+  /**
+   * The encoder's files out of Qualcomm's zip: its directory from the archive's end, then for each pinned file only its
+   * compressed bytes, kept in `<file>.z` in the part folder so a stopped download carries on with a Range request,
+   * then unpacked and checked against its SHA-256. Every reply must be the exact range asked of an archive of the pinned
+   * size; anything else that the server says about the file (gone, moved, changed) makes it [Problem.Unavailable].
+   * Returns false, after deleting that file's bytes, when an unpacked file fails its checksum.
+   */
+  private fun transferZip(app: Context, part: File, mine: Int): Boolean {
+    val pin = encoder!!
+    owned(mine) { if (part.isFile) part.delete(); part.mkdirs() }
+    val tailFrom = maxOf(0L, pin.zipSize - Zip.TAIL)
+    val directory = Zip.directory(range(tailFrom, pin.zipSize - 1), pin.zipSize) ?: throw Failure(Problem.Unavailable)
+    val entries = Zip.entries(range(directory.offset, directory.offset + directory.size - 1), directory.count)
+    val located = entries?.let(pin::locate) ?: throw Failure(Problem.Unavailable)
+    val left = located.filter { (f, _) -> File(part, f.file).length() != f.size }
+    val need = left.sumOf { (f, _) -> f.compressedSize - File(part, f.file + ".z").length().coerceAtMost(f.compressedSize) + f.size }
+    if (dir(app).usableSpace <= need + 8_000_000) throw Failure(Problem.Space)
+    var fetched = located.sumOf { (f, _) -> if (File(part, f.file).length() == f.size) f.compressedSize else File(part, f.file + ".z").length().coerceAtMost(f.compressedSize) }
+    for ((f, e) in left) {
+      val start = Zip.dataStart(range(e.headerOffset, minOf(pin.zipSize - 1, e.headerOffset + Zip.headerLength(e) - 1)), e)
+        ?: throw Failure(Problem.Unavailable)
+      val packed = File(part, f.file + ".z")
+      owned(mine) { if (packed.length() > f.compressedSize) packed.delete() }
+      if (packed.length() < f.compressedSize) {
+        val from = start + packed.length()
+        val http = open(from, start + f.compressedSize - 1)
+        try {
+          var shown = -1
+          http.inputStream.use { input ->
+            owned(mine) { FileOutputStream(packed, true) }.use { output ->
+              pump(input) { buffer, count ->
+                if (packed.length() + count > f.compressedSize) throw Failure(Problem.Unavailable)
+                owned(mine) {
+                  output.write(buffer, 0, count)
+                  fetched += count
+                  val percent = pin.percent(fetched)
+                  if (percent != shown) { shown = percent; state = State.Loading(percent) }
+                }
+              }
+              output.fd.sync()
+            }
+          }
+        } finally { http.disconnect() }
+        if (packed.length() < f.compressedSize) throw IOException("Encoder download ended early")
+      }
+      // unpack: raw deflate, as the zip stores it
+      val unpacked = File(part, f.file + ".tmp")
+      val digest = MessageDigest.getInstance("SHA-256")
+      var length = 0L
+      owned(mine) { unpacked.delete() }
+      InflaterInputStream(packed.inputStream().buffered(), Inflater(true), 128 * 1024).use { input ->
+        owned(mine) { FileOutputStream(unpacked) }.use { output ->
+          pump(input) { buffer, count ->
+            length += count
+            if (length > f.size) throw Failure(Problem.Unavailable)
+            digest.update(buffer, 0, count)
+            owned(mine) { output.write(buffer, 0, count) }
+          }
+          output.fd.sync()
+        }
+      }
+      if (!f.matches(length, digest.digest())) { owned(mine) { packed.delete(); unpacked.delete() }; return false }
+      owned(mine) {
+        Files.move(unpacked.toPath(), File(part, f.file).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        packed.delete()
+      }
+    }
+    synchronized(this) {
+      if (generation != mine) throw Deleted()
+      val folder = target(app)
+      folder.deleteRecursively()
+      Files.move(part.toPath(), folder.toPath(), StandardCopyOption.ATOMIC_MOVE)
+      checked = folder
+      choices(app).edit().remove(choice).apply()
+    }
+    return true
+  }
+
+  /** Bytes [from]..[to] of the encoder's zip, read whole (its directory and headers: small). */
+  private fun range(from: Long, to: Long): ByteArray {
+    val http = open(from, to)
+    try { return http.inputStream.use { it.readBytes() }.also { if (it.size.toLong() != to - from + 1) throw IOException("Short range") } }
+    finally { http.disconnect() }
+  }
+
+  /** Opens bytes [from]..[to] of the encoder's zip: a 206 for exactly that range of an archive of the pinned size, or
+   * [Problem.Unavailable] when the server says the file is gone, moved elsewhere, or a different size. */
+  private fun open(from: Long, to: Long): HttpsURLConnection {
+    val pin = encoder!!
+    var target = URL(pin.url)
+    repeat(6) {
+      if (!pin.allowed(target)) throw Failure(Problem.Unavailable)
+      val http = target.openConnection() as HttpsURLConnection
+      try {
+        http.instanceFollowRedirects = false
+        http.connectTimeout = 15_000; http.readTimeout = 45_000
+        http.setRequestProperty("User-Agent", "harns-model-download/1")
+        http.setRequestProperty("Accept-Encoding", "identity")
+        http.setRequestProperty("Range", "bytes=$from-$to")
+        when (http.responseCode) {
+          206 -> if (Zip.ranged(http.getHeaderField("Content-Range"), from, to, pin.zipSize)) return http else throw Failure(Problem.Unavailable)
+          301, 302, 303, 307, 308 -> target = URL(target, http.getHeaderField("Location") ?: throw Failure(Problem.Unavailable))
+          // gone, private, or no longer that size
+          403, 404, 410, 416 -> throw Failure(Problem.Unavailable)
+          else -> throw Failure(Problem.Server)
+        }
+      } catch (e: Exception) { http.disconnect(); throw e }
+      http.disconnect()
+    }
+    throw Failure(Problem.Server)
   }
 
   /** Runs [action] on the part file only while [mine] is still the current download, under the same lock as

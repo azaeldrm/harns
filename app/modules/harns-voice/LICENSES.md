@@ -744,3 +744,54 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+
+## ONNX Runtime (libonnxruntime.so, Whisper on the NPU)
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The notices of the open-source code built into it are ONNX Runtime's ThirdPartyNotices.txt at the same release:
+https://raw.githubusercontent.com/microsoft/onnxruntime/v1.29.0/ThirdPartyNotices.txt (SHA-256
+53d3fa5821ac016ac24dd35775c996efec86e2ae0841e9a3a5e146c0ae916845).
+
+## Qualcomm AI Runtime (QNN) libraries (libQnn*.so, Whisper on the NPU)
+
+Proprietary, from Qualcomm Technologies, Inc., under the **AI Stack License** (the LICENSE.pdf inside
+`com.qualcomm.qti:qnn-runtime:2.50.0` on Maven Central, SHA-256 ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b;
+its Maven listing also names the Qualcomm AI Hub Model License below). In short: a revocable licence to use the libraries to
+develop an application and to distribute them in object code only as part of it, never on their own; no reverse
+engineering; a list of uses Qualcomm forbids or advises against. The notices for the open-source code in these libraries are
+the NOTICE.txt inside the same package (SHA-256 0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924).
+
+## Whisper large-v3-turbo, quantized for the Snapdragon 8 Gen 3's NPU (Qualcomm's encoder)
+
+Qualcomm's compiled model (https://huggingface.co/qualcomm/Whisper-Large-V3-Turbo-Quantized, AI Hub release v0.68.0) is under
+the **Qualcomm AI Hub Model License** ("AI Model Hub License", Qualcomm Innovation Center, Inc.:
+https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf). In short: use, benchmarking
+and distribution in object code as part of an application are allowed; Qualcomm may end the licence at any time without
+cause; the licensee indemnifies Qualcomm; a list of uses it forbids. Downloading the model accepts it.
+
+Its model card names the Apache License, Version 2.0 (full text under "LLVM libc++" above, without the LLVM Exceptions) for
+the original implementation it was made from, Hugging Face Transformers v4.42.3
+(https://github.com/huggingface/transformers/blob/v4.42.3/LICENSE); the weights are OpenAI's, MIT, above.

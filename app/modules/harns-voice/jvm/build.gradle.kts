@@ -6,8 +6,8 @@ repositories { mavenCentral() }
 
 kotlin { jvmToolchain(17) }
 
-// The files with no Android in them: the model pin, WAV reading, speech edges and levels, the thread count, the model session.
-val pure = listOf("ModelPin.kt", "Wav.kt", "Speech.kt", "Threads.kt", "Session.kt")
+// The files with no Android in them: the model pins, the zip reader, what Settings shows, WAV reading, speech edges and levels, the thread count, the model session.
+val pure = listOf("ModelPin.kt", "EncoderPin.kt", "Zip.kt", "Shown.kt", "Wav.kt", "Speech.kt", "Threads.kt", "Session.kt")
 
 sourceSets {
   main { kotlin { srcDir("../android/src/main/java/dev/azaeldrm/harns/voice"); include(pure) } }

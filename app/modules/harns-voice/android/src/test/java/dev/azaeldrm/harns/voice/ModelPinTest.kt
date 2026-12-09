@@ -41,7 +41,9 @@ class ModelPinTest {
   @Test fun eachModelHasItsOwnNameAndFiles() {
     assertEquals(listOf(pin, nano), listOf("whisper", "nano").map { ModelPin.named(it) })
     assertEquals(null, ModelPin.named("phone"))
-    assertEquals(4, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+    assertEquals(ModelPin.whisperNpu, ModelPin.named("whisperNpu"))
+    assertEquals(6, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+    assertEquals(listOf("whisper-npu-encoder-716f9505c9403eaa", "whisper-npu-encoder-716f9505c9403eaa.part"), ModelPin.whisperNpu.let { listOf(it.fileName, it.partName) })
   }
 
   @Test fun leftoverModelFilesBelongToNoModelWeOfferChosenOrNot() {
