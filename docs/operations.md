@@ -15,7 +15,7 @@ What the code and the checks can't tell you about devices, builds and the deskto
 
 - `HC_TEST_HOST=<host> npm run test:integration` in `app/`: real hc.
 - `HARNS_TEST_SSHD=1 HC_TEST_HOST=<host> ./gradlew test` in `app/modules/harns-ssh/jvm`: real SSH, with `dev/test-sshd` up.
-- harns-voice's pure code (`ModelPin`, `Wav`, `Speech`, `Threads`) is tested without the Android SDK by
+- harns-voice's pure code (`ModelPin`, `Session`, `Wav`, `Speech`, `Threads`) is tested without the Android SDK by
   `app/modules/harns-voice/jvm`, which `npm run check` runs: keep code that needs Android out of those files.
 - `hc send` from an agent wraps its text in an `<hc>` note, so a slash command doesn't run: use `hc keys`. `/effort` and
   `/model` also change Claude Code's default for new sessions.
@@ -25,8 +25,9 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Needs `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`; the first build downloads transcribe.cpp.
 - After changing a `.patch` or the patch list, delete the module's `android/.cxx` and `android/build`, or the build
   reports "Reversed patch".
+- Cohere nano runs on the CPU only: on the S24 Ultra's GPU it writes nothing but commas.
 - Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
-  operations. `HarnsVoice.transcribeFile(path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
+  operations. `HarnsVoice.transcribeFile(model, path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
 
 ## Cloud emulator
 

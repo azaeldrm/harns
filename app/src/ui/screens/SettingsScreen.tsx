@@ -5,9 +5,10 @@ import { Alert, AppState, Pressable, ScrollView, StyleSheet, View } from "react-
 import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
-import { deleteModel, downloadModel, sizeLabel, useModelState } from "@/services/voice";
-import { useMachines, useSettings } from "@/stores";
-import { UI_FONT_CHOICES, type Settings } from "@/stores/settings";
+import type { ModelId, ModelState } from "harns-voice";
+import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, sizeLabel, useModelStates } from "@/services/voice";
+import { useDictation, useMachines, useSettings } from "@/stores";
+import { UI_FONT_CHOICES, VOICE_ENGINES, type Settings } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { themeFor, useTheme } from "@/ui/theme";
@@ -60,7 +61,7 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
 }
 
 /** What the model row says under its name: where the download is, or that it's on the phone and its size. */
-export function modelLine(m: NonNullable<ReturnType<typeof useModelState>>): string {
+export function modelLine(m: ModelState): string {
   const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}`;
   switch (m.status) {
     case "ready": return `On this phone · ${sizeLabel(m.bytes)}`;
@@ -72,52 +73,73 @@ export function modelLine(m: NonNullable<ReturnType<typeof useModelState>>): str
   }
 }
 
-/** Settings › Voice input: the chat's mic, who writes the words, and the on-phone model (download, storage, delete). */
-function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
+/** What sets each model apart, in a few words (measured on an S24 Ultra). */
+const MODEL_HINTS: Record<ModelId, string> = {
+  whisper: "Slower. Listens for names from the chat, such as files and machines.",
+  nano: "Faster. Can't listen for names, so it corrects the spelling of ones it recognises.",
+};
+
+/** One speech model in Settings: what it's like, where its download is, and its download and delete. */
+function SpeechModel({ model, off }: { model: ModelState; off: boolean }) {
   const t = useTheme();
-  const s = useSettings();
-  const model = useModelState();
-  const off = !s.voiceInput;
-  const remove = () => model?.status === "ready"
-    ? Alert.alert("Delete the speech model?", `Frees ${sizeLabel(model.bytes)}. The mic uses Hex until it's downloaded again.`, [
+  const name = MODEL_NAMES[model.model];
+  const gone = () => background(deleteModel(model.model));
+  const remove = () => model.status === "ready"
+    ? Alert.alert(`Delete ${name}?`, `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
+      { text: "Delete", style: "destructive", onPress: gone },
     ])
-    : Alert.alert("Stop the download?", `What's downloaded (${sizeLabel(model?.bytes ?? 0)}) is deleted.`, [
+    : Alert.alert(`Stop downloading ${name}?`, `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`, [
       { text: "Keep downloading", style: "cancel" },
-      { text: "Stop", style: "destructive", onPress: () => void deleteModel().catch(() => {}) },
+      { text: "Stop", style: "destructive", onPress: gone },
     ]);
   const link = (label: string, onPress: () => void) => (
-    <Pressable key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} disabled={off}>
+    <Pressable key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label} ${name}`} hitSlop={8} disabled={off}>
       <Text style={{ color: t.c.accent, fontSize: 13.5 }}>{label}</Text>
     </Pressable>
   );
   return (
+    <View style={[styles.sw, styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: off ? 0.4 : 1 }]} accessibilityLabel={`${name} model`}>
+      <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{name}</Text>
+      <Text style={{ color: t.c.idle, fontSize: 12 }}>{MODEL_HINTS[model.model]}</Text>
+      <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model)}</Text>
+      {model.status === "downloading" || model.status === "waiting" || model.status === "paused" ? (
+        <View style={[styles.track, { backgroundColor: t.c.hover }]}><View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} /></View>
+      ) : null}
+      <View style={styles.links}>
+        {model.status === "absent" ? link("Download", () => downloadModel(model.model)) : null}
+        {model.status === "paused" || model.status === "failed" ? link(model.status === "paused" ? "Resume" : "Try again", () => downloadModel(model.model)) : null}
+        {model.status === "waiting" ? link("Use mobile data", () => downloadModel(model.model, true)) : null}
+        {model.status !== "absent" ? link(model.status === "ready" ? "Delete" : "Cancel download", remove) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Settings › Voice input: the chat's mic, who writes the words, how the last dictation went, and the on-phone models. */
+function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
+  const t = useTheme();
+  const s = useSettings();
+  const models = useModelStates();
+  const last = useDictation((d) => d.last);
+  const off = !s.voiceInput;
+  return (
     <>
       {h("Voice input")}
       <Row label="Mic in the chat" hint="Speak into the box"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
-      <Row label="Speech to text" hint="Hex is used while the model isn't downloaded" dim={off} stacked>
-        <Choices label="Speech to text" items={["phone", "hex"] as const} value={s.voiceEngine} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
-          format={(v) => (v === "phone" ? "On this phone (Whisper turbo)" : "Hex")} />
+      <Row label="Speech to text" hint="Whisper and Cohere nano run on this phone, once downloaded. Hex is its own app." dim={off} stacked>
+        <Choices label="Speech to text" items={VOICE_ENGINES} value={s.voiceEngine} onChange={(v) => s.update({ voiceEngine: v })} disabled={off}
+          format={(v) => (v === "hex" ? "Hex" : MODEL_NAMES[v])} />
+        {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
       </Row>
       <Row label="Send as soon as it's written" hint={s.voiceAfter === "send" ? "What you said is sent once it's written" : "What you said goes in the box to edit and send"} dim={off}>
         <Toggle label="Send as soon as it's written" value={s.voiceAfter === "send"} onChange={(v) => s.update({ voiceAfter: v ? "send" : "box" })} />
       </Row>
-      {model ? (
-        <View style={[styles.sw, styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: off ? 0.4 : 1 }]} accessibilityLabel="Speech model">
-          <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>Whisper large-v3-turbo</Text>
-          <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel="Speech model state">{modelLine(model)}</Text>
-          {model.status === "downloading" || model.status === "waiting" || model.status === "paused" ? (
-            <View style={[styles.track, { backgroundColor: t.c.hover }]}><View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} /></View>
-          ) : null}
-          <View style={styles.links}>
-            {model.status === "absent" ? link("Download", () => downloadModel()) : null}
-            {model.status === "paused" || model.status === "failed" ? link(model.status === "paused" ? "Resume" : "Try again", () => downloadModel()) : null}
-            {model.status === "waiting" ? link("Use mobile data", () => downloadModel(true)) : null}
-            {model.status !== "absent" ? link(model.status === "ready" ? "Delete" : "Cancel download", remove) : null}
-          </View>
-          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>Runs on the phone: what you say never leaves it. Downloads on Wi-Fi unless you choose mobile data.</Text>
-        </View>
+      {models ? (
+        <>
+          {MODELS.map((m) => <SpeechModel key={m} model={models[m]} off={off} />)}
+          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>With these two, what you say never leaves the phone. They download on Wi-Fi unless you choose mobile data.</Text>
+        </>
       ) : null}
     </>
   );

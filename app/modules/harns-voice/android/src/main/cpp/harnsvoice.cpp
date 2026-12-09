@@ -9,11 +9,12 @@
 #include "jni-class.h"
 #include "transcribe.h"
 
-// Whisper large-v3-turbo through transcribe.cpp, on the CPU, from the file ModelStore verified. Adapted from Hex's
+// A speech model (Whisper large-v3-turbo or Cohere Transcribe 2.0-nano) through transcribe.cpp, from the file ModelStore
+// verified. Adapted from Hex's
 // hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open while the app runs, a job number per
 // transcription so cancel() stops only the one it meant, and nothing logged (transcribe.cpp's log names words it heard).
 
-// The transcription cancel() asked to stop, by Whisper.kt's job number. transcribe.cpp asks before each decode step.
+// The transcription cancel() asked to stop, by Engine.kt's job number. transcribe.cpp asks before each decode step.
 static std::atomic<jlong> abandoned{0};
 // Why the last load failed (transcribe_status), so the app can tell running out of memory from an unusable file.
 static std::atomic<int> failure{TRANSCRIBE_OK};
@@ -32,7 +33,7 @@ JNI(load)(JNIEnv *env, jobject, jstring file, jint threads) {
     load.backend = TRANSCRIBE_BACKEND_CPU;
 #ifdef HARNS_GPU
     // libharnsvoice_opencl.so: the model on the first GPU device (the Adreno, through ggml's OpenCL backend); with a
-    // device handle, AUTO means exactly that device. No GPU device: this load fails and Whisper.kt uses the CPU library.
+    // device handle, AUTO means exactly that device. No GPU device: this load fails and Engine.kt uses the CPU library.
     load.device = nullptr;
     for (int i = 0; i < transcribe_device_count(); ++i) {
         transcribe_device_t device = transcribe_device_get(i);
@@ -74,7 +75,7 @@ static transcribe_status run(transcribe_session *session, const std::vector<floa
     transcribe_run_params params;
     transcribe_run_params_init(&params);
     params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-    // Whisper's context slot: names and words the person is likely to say (services/voice.ts's hints). Over the
+    // Whisper's context slot (Session passes no hints to a model without one): names and words the person is likely to say (services/voice.ts's hints). Over the
     // budget transcribe.cpp keeps its end, so the hints put what matters most last.
     params.prompt = prompt && *prompt ? prompt : nullptr;
     return transcribe_run(session, pcm.data(), static_cast<int>(pcm.size()), &params);
