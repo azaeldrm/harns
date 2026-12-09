@@ -13,6 +13,7 @@ extern "C" JNIEXPORT jint JNICALL Java_dev_harns_npubench_Main_run(JNIEnv *env, 
     for (const char *k : {"GGML_OPENCL_XMEM_SDPA", "GGML_OPENCL_A7X_FA_MIXED"}) setenv(k, "1", 1);  // as harns sets them
     setenv("GGML_OPENCL_PRIORITY", "low", 1);
     const std::string o = str(out);
+    setenv("GGML_OPENCL_KERNEL_CACHE_DIR", o.substr(0, o.find_last_of('/')).c_str(), 1);
     if (!std::freopen((o + ".jsonl").c_str(), "w", stdout) || !std::freopen((o + ".err").c_str(), "w", stderr)) return 90;
     std::vector<std::string> own = {"voice-bench"};
     for (jsize i = 0; i < env->GetArrayLength(args); ++i) own.push_back(str(static_cast<jstring>(env->GetObjectArrayElement(args, i))));
