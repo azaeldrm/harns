@@ -1,8 +1,8 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, render } from "@testing-library/react-native";
 import { useMachines } from "@/stores";
 import { MachineCardSheet } from "./MachineCardSheet";
 
-jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ machine: "m1" }), router: { replace: jest.fn() } }));
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ machine: "m1" }) }));
 const mockConn = { call: jest.fn(async () => ({})) };
 jest.mock("@/services/links", () => ({ links: { service: () => ({ conn: mockConn }) } }));
 jest.mock("@/services/machine-stats", () => ({
@@ -17,7 +17,6 @@ jest.mock("@/services/machine-details", () => ({
     gpus: [0, 1].map(() => ({ name: "NVIDIA GeForce RTX 3090", load: 0, memUsed: 4 * 1024 ** 3, memTotal: 24 * 1024 ** 3, temp: 48, power: 17, powerLimit: 350 })),
   })),
 }));
-const router = jest.requireMock("expo-router").router;
 
 beforeEach(() => useMachines.setState({ machines: [{ id: "m1", name: "homelab-compute" } as any] }));
 
@@ -32,10 +31,10 @@ describe("machine card", () => {
     expect(v.getAllByText("RTX 3090").length).toBe(2); // the rings are named for their GPUs
     expect(v.getAllByText("NVIDIA GeForce RTX 3090").length).toBe(2);
   });
-  it("offers New agent here without New terminal (now in the machine + menu)", async () => {
+  it("only shows the machine: starting an agent or a terminal is the + menu's", async () => {
     const v = await render(<MachineCardSheet />);
+    expect(v.queryByLabelText("New agent here")).toBeNull();
     expect(v.queryByLabelText("New terminal")).toBeNull();
-    await act(async () => fireEvent.press(v.getByLabelText("New agent here")));
-    expect(router.replace).toHaveBeenCalledWith({ pathname: "/new", params: { machine: "m1" } });
+    expect(v.queryAllByRole("button")).toHaveLength(0);
   });
 });
