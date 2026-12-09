@@ -16,6 +16,8 @@ layout's Files block at it, keeping the block's id `files` so herdr's clicks on 
 ```
 
 It also opens on one file anywhere herdr opens a mod: `pane.split { mod: "markdown-files", props: { file } }`.
+With `props: { bare: true }` it draws no card of its own (no rounded border or background, a 32 px header without a
+rule), for a place that frames it, as herdr's `changes` does.
 
 ## What you see
 

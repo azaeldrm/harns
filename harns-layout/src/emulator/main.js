@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, hc, appHome, readTextFile, layout, settings, window, theme, spaces, machines, panes, terminals, focused } from "herdr";
+import { exec, hc, appHome, readTextFile, layout, settings, window, theme, spaces, machines, panes, terminals, focused, props } from "herdr";
 import * as fs from "fs/promises";
 import { windowsHost } from "./windows.js";
 import { linuxHost } from "./linux.js";
@@ -388,8 +388,8 @@ export default class Simulator extends View {
   }
 
   shown() {
-    const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-    return Boolean(panel && !panel.hidden && body?.active === BLOCK);
+    const root = layout(), right = find(root, "right"), body = find(root, "right-body");
+    return Boolean(right && !right.hidden && body?.active === BLOCK);
   }
 
   /** The focused session's emulator, when it's running or starting. */
@@ -521,8 +521,10 @@ export default class Simulator extends View {
       .when(Boolean(opts.disabled), el => el.opacity(0.5))
       .child(svg(`mods/emulator/icons/${icon}.svg`).size(13)).when(Boolean(label), el => el.child(label));
 
-    const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(div().id("sim-title").font_semibold().child("Simulator").when(Boolean(avd), el => el.tooltip(`This session's: ${this.label(avd)}${this.specText(avd) ? ` (${this.specText(avd)})` : ""}`)))
+    const bare = props()?.bare === true;
+    const header = h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+      .when(bare, el => el.text_size(12.5)).when(!bare, el => el.border_b(1).border_color(t.border))
+      .child(div().id("sim-title").when(bare, el => el.font_medium()).when(!bare, el => el.font_semibold()).child("Simulator").when(Boolean(avd), el => el.tooltip(`This session's: ${this.label(avd)}${this.specText(avd) ? ` (${this.specText(avd)})` : ""}`)))
       .child(div().flex_1())
       .when(Boolean(share && (!share.pending || share.error)), el => el.child(h_flex().id("sim-share").h(22).px(6).gap(4).flex_none().items_center().rounded(5)
         .border_1().border_color(t.border).text_size(11).text_color(share.error ? t.blocked : t.muted)
@@ -561,8 +563,8 @@ export default class Simulator extends View {
         .children(kinds.map(k => button(`sim-start-${k}`, "play", `Start ${k}`, cx => this.start(k, cx), { primary: true }))));
     }
 
-    return v_flex().id("root").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background)
-      .border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    return v_flex().id("root").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(header)
       .child(div().flex_1().min_h(0).p(PAD).child(body));
   }

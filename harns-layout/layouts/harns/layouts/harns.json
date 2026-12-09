@@ -138,46 +138,6 @@
                                                                                             }
                                                                                         ],
                                                                            "active":  "chat-panel"
-                                                                       },
-                                                                       {
-                                                                           "id":  "panel",
-                                                                           "type":  "column",
-                                                                           "children":  [
-                                                                                            {
-                                                                                                "id":  "panel-body",
-                                                                                                "type":  "stack",
-                                                                                                "children":  [
-                                                                                                                 {
-                                                                                                                     "id":  "files",
-                                                                                                                     "type":  "block",
-                                                                                                                     "content":  {
-                                                                                                                                     "mod":  "markdown-files"
-                                                                                                                                 }
-                                                                                                                 },
-                                                                                                                 {
-                                                                                                                     "id":  "changes",
-                                                                                                                     "type":  "block",
-                                                                                                                     "content":  {
-                                                                                                                                     "mod":  "changes"
-                                                                                                                                 }
-                                                                                                                 },
-                                                                                                                 {
-                                                                                                                     "id":  "simulator",
-                                                                                                                     "type":  "block",
-                                                                                                                     "content":  {
-                                                                                                                                     "mod":  "emulator"
-                                                                                                                                 }
-                                                                                                                 }
-                                                                                                             ],
-                                                                                                "active":  "files"
-                                                                                            }
-                                                                                        ],
-                                                                           "size":  {
-                                                                                        "px":  368
-                                                                                    },
-                                                                           "min":  280,
-                                                                           "max":  900,
-                                                                           "hidden":  true
                                                                        }
                                                                    ],
                                                       "padding":  12,
@@ -209,6 +169,67 @@
                                           }
                                       ],
                          "resizable":  false
+                     },
+                     {
+                         "id": "right",
+                         "type": "column",
+                         "children": [
+                             {
+                                 "id": "right-header",
+                                 "type": "block",
+                                 "content": {
+                                     "mod": "harns-tabs",
+                                     "props": {
+                                         "role": "right"
+                                     }
+                                 },
+                                 "size": {
+                                     "px": 42
+                                 },
+                                 "window_drag": true
+                             },
+                             {
+                                 "id": "right-body",
+                                 "type": "stack",
+                                 "active": "stats",
+                                 "children": [
+                                     {
+                                         "id": "stats",
+                                         "type": "block",
+                                         "content": {
+                                             "mod": "harns-stats"
+                                         }
+                                     },
+                                     {
+                                         "id": "files",
+                                         "type": "block",
+                                         "content": {
+                                             "mod": "markdown-files", "props": { "bare": true }
+                                         }
+                                     },
+                                     {
+                                         "id": "changes",
+                                         "type": "block",
+                                         "content": {
+                                             "mod": "changes", "props": { "bare": true }
+                                         }
+                                     },
+                                     {
+                                         "id": "simulator",
+                                         "type": "block",
+                                         "content": {
+                                             "mod": "emulator", "props": { "bare": true }
+                                         }
+                                     }
+                                 ]
+                             }
+                         ],
+                         "size": {
+                             "px": 340
+                         },
+                         "min": 280,
+                         "max": 900,
+                         "background": "surface"
                      }
                  ],
     "background":  "canvas",

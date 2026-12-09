@@ -15,7 +15,7 @@ const lines = rows => rows.map(r => JSON.stringify(r)).join('\n') + '\n';
 
 const claudeDir = join(home, '.claude', 'projects', '-work');
 mkdirSync(join(claudeDir, 'sess', 'subagents'), { recursive: true });
-const reply = (id, ms, u) => ({ type: 'assistant', requestId: `req-${id}`, timestamp: iso(ms), message: { id, role: 'assistant', usage: u } });
+const reply = (id, ms, u) => ({ type: 'assistant', requestId: `req-${id}`, timestamp: iso(ms), message: { id, role: 'assistant', model: 'claude-opus-5-5', usage: u } });
 const u1 = { input_tokens: 10, output_tokens: 100, cache_creation_input_tokens: 1000, cache_read_input_tokens: 50000 };
 writeFileSync(join(claudeDir, 'sess.jsonl'), lines([reply('m1', now, u1), reply('m1', now, u1), reply('m2', now, { input_tokens: 5, output_tokens: 5 })]));
 writeFileSync(join(claudeDir, 'resumed.jsonl'), lines([reply('m1', now, u1)]));
@@ -26,7 +26,7 @@ const day = new Date(now);
 const codexDir = join(home, '.codex', 'sessions', String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'));
 mkdirSync(codexDir, { recursive: true });
 const count = (ms, input, cached, output) => ({ timestamp: iso(ms), type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } } } });
-writeFileSync(join(codexDir, 'rollout-1.jsonl'), lines([count(now, 1000, 800, 50), count(now, 1000, 800, 50), count(now, 3000, 2500, 120)]));
+writeFileSync(join(codexDir, 'rollout-1.jsonl'), lines([{ timestamp: iso(now), type: 'turn_context', payload: { model: 'gpt-6.1-sol' } }, count(now, 1000, 800, 50), count(now, 1000, 800, 50), count(now, 3000, 2500, 120)]));
 
 const piDir = join(home, '.pi', 'agent', 'sessions', '--work--');
 mkdirSync(piDir, { recursive: true });
@@ -37,10 +37,13 @@ const exec = (cmd, args) => new Promise(resolve => execFile(cmd, args, { env: { 
 
 const read = await readMachineUsage(exec, null);
 const h = hourOf(now);
-check('Claude Code counts each reply once, across files and subagents', JSON.stringify(read.claude[h]) === JSON.stringify([1110 + 10 + 3, 50000]), JSON.stringify(read.claude));
+check('Claude Code counts each reply once, across files and subagents', JSON.stringify(read.claude[h].slice(0, 2)) === JSON.stringify([1110 + 10 + 3, 50000]), JSON.stringify(read.claude));
+check('Claude Code splits each slot by the model each reply names', JSON.stringify(read.claude[h][2]) === JSON.stringify({ 'claude-opus-5-5': read.claude[h][0] }), JSON.stringify(read.claude[h]));
+check('Codex splits by the model its turn names', JSON.stringify(read.codex[h][2]) === JSON.stringify({ 'gpt-6.1-sol': read.codex[h][0] }), JSON.stringify(read.codex[h]));
+check('a harness whose log names no model counts it as unknown', JSON.stringify(Object.keys(read.pi[h][2])) === '["?"]', JSON.stringify(read.pi[h]));
 check('Claude Code leaves out logs older than the window', Object.keys(read.claude).length === 1, JSON.stringify(read.claude));
-check('Codex counts the growth of the running total, once per change', JSON.stringify(read.codex[h]) === JSON.stringify([500 + 120, 2500]), JSON.stringify(read.codex));
-check('Pi counts input, output and cache writes as fresh', JSON.stringify(read.pi[h]) === JSON.stringify([30, 900]), JSON.stringify(read.pi));
+check('Codex counts the growth of the running total, once per change', JSON.stringify(read.codex[h].slice(0, 2)) === JSON.stringify([500 + 120, 2500]), JSON.stringify(read.codex));
+check('Pi counts input, output and cache writes as fresh', JSON.stringify(read.pi[h].slice(0, 2)) === JSON.stringify([30, 900]), JSON.stringify(read.pi));
 check('OpenCode without a database reads as nothing', JSON.stringify(read.opencode) === '{}', JSON.stringify(read.opencode));
 const cacheFile = join(home, '.cache', 'harns', 'token-usage.json');
 check('the probe keeps what it read in its cache', existsSync(cacheFile) && Object.keys(JSON.parse(readFileSync(cacheFile, 'utf8')).files).length === 6);

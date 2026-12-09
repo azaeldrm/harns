@@ -72,7 +72,9 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     the rest come back as their path and time, and keep what was read of them before. Search looks through all of
     them, not just the ones shown. A machine that can't be reached keeps its last list, dimmed, its chip saying
     `offline`; clicking one says so. Nothing on the rail.
-  - **Token usage** (shared `harness.usage`, Settings → Sidebar → Token usage): every harness's tokens on every machine,
+  - **Token usage** (shared `harness.usage`, Settings → Sidebar → Token usage, after Show token usage, shared
+    `harness.token-usage`, on by default; off hides the strip, the footer's columns and the rail's, and greys the cards,
+    while the readings go on for the stats sidebar): every harness's tokens on every machine,
     by day, in the time zone the app runs in. Fresh tokens (input, output, cache writes) make the numbers and columns;
     tokens read from the cache are in the card only. `strip` (the default): a row under the list, "Usage" with the token
     icon (coins) and today's tokens in gray over 14 columns, today's in the accent at the right. `footer`: no row; seven
@@ -81,16 +83,26 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     Codex `#8b9cf7`, OpenCode `#6cc4a1`, Pi `#d4b85c`) with its fresh and cached tokens, then the totals, the daily
     average, and any machine that couldn't be read. On the rail, with either setting, the bottom of the list shows the
     token icon and today's tokens in gray on top, as the Strip's, over five columns as tall as the Strip's (24 px)
-    across the rail, centred on the icon axis, with the same card. The folded footer is one gear (with the update dot)
+    across the rail, centred on the icon axis, with the same card.
+  - **Activity chart** (shared `harness.activity`, Settings → Sidebar, on by default; not on the rail): under the list,
+    above the usage, fresh tokens per day as GitHub draws contributions, an 8 px square per day (radius 2), a column
+    per week from Sunday (top) to Saturday, this week's the last: as many weeks as fit 3 px apart inside the sidebar's
+    16 px sides (21 at 268 px, at most 53), spread to both sides; empty days `raised`, the rest in four
+    steps from `surface` to the accent (25, 50, 75 and 100% over it) by the quartiles of the shown days that had use, so
+    each theme colours it. A square's tooltip names its day and tokens ("Mon 8 Dec: 666K tokens"); under the squares,
+    "N tokens in W weeks" in `dim` 10 px. Usage readings ask each machine for 371 days (53 weeks), and `machine-sidebar`
+    keeps every day's total that long in its own storage, each the highest read, so the chart outlasts the logs the
+    harnesses delete. The folded footer is one gear (with the update dot)
     opening a 210 px menu beside the rail, level with it: Settings, Add machine and harns settings; a pick, a press
     outside or Escape closes it (`Popover`). `machine-sidebar` reads every connected machine every 5 minutes, and at
     once when one connects unread, into shared `usage.tokens` (`token-usage.js`); a machine that fails or goes away
     keeps its last reading. The footer draws from the same reading.
   - **Footer** (44 px): Settings (a gear, with an accent dot when an update is ready), Add machine (a server), and
-    harns's Settings (the logo, a 760 px dialog from `harns-settings`: General, Sidebar, Chat, Status bar, Simulator,
-    which write shared `harness.colors`, `harness.local-name`, `harness.sidebar`, `harness.context-bar`, `harness.usage`,
+    harns's Settings (the logo, a 760 px dialog from `harns-settings`: General, Sidebar, Chat, Status bar, Stats panel, Simulator,
+    which write shared `harness.colors`, `harness.stats` (and `harness.stats.today`, `.limits`, `.activity`, `.models`, `.models-style`, `.models-span`, `.machines`, `.containers`, `.week`), `harness.tabs`, `harness.local-name`, `harness.sidebar`, `harness.context-bar`, `harness.token-usage`, `harness.usage`,
     `herdr-chat.chat`, `herdr-chat.font`, `herdr-chat.default-view`, `herdr-chat.animation`, `herdr-chat.backdrop`,
-    `harness.status`, `harness.quota.claude`, `harness.quota.codex`, `harness.quota.antigravity`, `harness.commands-hint` and
+    `harness.activity`, `harness.status`, `harness.quota` (all three bars, or none; unset, it follows the earlier `harness.quota.claude`, `.codex`
+    and `.antigravity`), `harness.commands-hint` and
     `harness.simulator`). A choice between options (the colours, the sidebar's style, its context bars, where token usage
     shows, where a new agent session starts, the chat's background) is a row of picture cards, as Herdr's
     settings show layouts: each a small live drawing of what it gives, the chosen one outlined in the accent with a check,
@@ -101,14 +113,61 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     `src/shared/backdrop-scenes.js`, which agent-chat plays from too. Picking a scene turns the background on.
 - **Tab bar** (42 px, `chrome` `#0b0d0e`, drags the window): the space's tabs as labels (the name given to the tab,
   else the conversation title its agent sets or keeps in its own files (agy's), else its terminal's name, else the program's) with the program icon, the active one underlined in the accent (2 px) with a close button;
-  then +, Files, Changes, Simulator (Windows and Linux), and the window buttons on Windows and Linux.
+  then +, Stats (while on), Files, Changes, Simulator (Windows and Linux), and the window buttons on Windows and Linux. While
+  the right sidebar shows, its header takes +, the view buttons and the window buttons, and the tab bar ends at it. With
+  Show tabs off (harns's Settings → General, shared `harness.tabs`) the bar hides altogether (checked each second): the
+  sidebar switches sessions, the right sidebar's header holds the buttons while it shows, and without it the window
+  is minimised, maximised and closed by the system's own keys (Win+Down, Win+Up, Alt+F4) and dragged by the brand bar.
 - **Work area** (12 px padding): the shown tab, as a chat (where a new agent session starts unless its default
   view is Terminal) or as terminal cards (10 px radius, 1 px `border`, a 42 px header with the Chat / Terminal
-  toggle). Files, Changes or Simulator open in a 368 px panel on the right.
+  toggle). Stats, Files, Changes and Simulator show in the right sidebar.
+- **Right sidebar** (`right`, a column at the window's right, top to bottom like the sidebar, 340 px, 280 to 900,
+  `surface` with no rules or borders): a 42 px header (`right-header`, a second `harns-tabs` with `role: "right"`,
+  drags the window) with +, Stats (a gauge), Files, Changes and Simulator as 14 px icons named in their tooltips, the
+  one shown filled, at the left and the window buttons at the right; under it (`right-body`) the view chosen there
+  (Files, Changes and the Simulator with `bare: true`, flat on the sidebar as Stats is: no card, a 32 px header without
+  a rule),
+  Stats when nothing else is (harns's Settings → Stats panel → Show the stats panel, shared `harness.stats`, on by
+  default; off, the sidebar opens only for the other views). **Stats** (`stats`): its parts, each with its own switch
+  there (all on but Containers and the week by harness), share the height equally, never less than each needs, scrolling past that;
+  each is a small-capital title in `dim` with a note at its right, its content just under it and the spare room below:
+  **Today** (four 20 px figures: the fresh tokens so far ("so far"), the average of the 14 days the columns show (today's included) in `muted`, agents and sub-agents working, in the working
+  colour, and needing you, in `blocked` when any; under them the last 14 days' totals as 80 px columns, today's in the theme's
+  brightest, the rest `muted`, each day's total in its tooltip, captioned with the first day and "today"); **Limits** (two lines per service a machine has, from the status bar's reading: its mark and name, 11.5 px,
+  then its 5-hour and 7-day windows side by side across the panel, each a small `dim` 5h or 7d and a 5 px bar in the range colours and the
+  share used, the reset ("in 4h 48m", "in 3d 11h") in its tooltip); **Activity** (the sidebar's chart drawn with 12 px
+  squares 3 px apart, as many weeks as fit, from shared `usage.activity`, which `machine-sidebar`
+  keeps whether or not it shows its own; its note is the token icon and the year's total since 1 January, "764M this year"); **Models** (in its heading a button stepping through 14 days, 30 days and This year, shared
+  `harness.stats.models-span`; the probe splits each slot by the model each reply names, `[fresh, cached,
+  {model: fresh}]`, Codex's from its turn, Hermes's from its per-model rows (names Hermes sent to one server that, asked
+  `/models`, serves a single model count as that model, so an alias it once used joins the real name), "?" where a log names none; models add up
+  across harnesses and machines, under the names their harnesses logged, `claude-`, dates, providers, effort levels,
+  quantizations and builds (`:q8_0`,
+  `-unsloth-ud-iq4_xs`) and context lengths left out of the name, "Opus 5.5", "Gemini 4
+  Neon": a line per model, past six or as many as its share of the height holds, the rest folded into "Other" in `dim`, the part keeping
+  the same height whichever span shows, in the style Settings → Stats panel picks as cards
+  (`harness.stats.models-style`): Column, the default, a 12 px column split by model 2 px apart, as tall as the legend beside
+  it, each line its colour, name, and its share and tokens right-aligned; or Ranked bars, each name (116 px), a 6 px bar against the busiest and the share; each model coloured by its maker, the harness series colour that goes with it
+  (Anthropic Claude Code's, OpenAI Codex's, Google Antigravity's, DeepSeek OpenCode's, the rest Pi's), a maker's later
+  models lighter steps of it); **Machines** (note "N of M online"; two lines per machine, each agent and
+  sub-agent counted on the machine its address names: its icon (monitor for this computer, hard drive for the rest) and
+  name, a 6 px dot in the accent while connected, and "N agents · N working · N need you" at the right, in `blocked` when
+  any waits, or "offline"; then, while connected, cpu, mem and (where it has one, its column kept empty otherwise) its busiest gpu as Limits' bars, from
+  shared `machine.stats`, unknown past 15 s; compact, one line each: icon and name (no dot), then at the right gpu (an empty slot without
+  one), cpu and mem as fixed-width two-digit shares, "07%", its agents in the tooltip). Each part has a regular and a
+  compact form and takes the regular one where its equal share of the measured height holds it (`partForms`): compact,
+  Today's columns are 32 px instead of 80, Limits takes one line per service (mark and name in 96 px, then both bars),
+  Activity's squares are 8 px 2 px apart; **Containers** (off unless chosen; every 30 s while on, `docker ps` on each connected machine, read
+  only: under each machine with Docker its line, "N running · N unhealthy" or "can't read Docker" with Docker's words in
+  the tooltip, then a line per container, a 6 px dot in the accent, `blocked` while unhealthy or the working colour
+  while its check starts, its name and "Up 3 hours", its image in the tooltip; compact, only the machines' lines);
+  and **This week by harness** (off unless chosen: a bar per harness against the busiest, its tokens at the right). With
+  no part on it says where to choose them. It redraws every 5 s.
 - **Status bar** (42 px, `surface`): the shown space's machine, the focused pane's folder and its branch, that
-  branch's open pull request (a PR icon in the accent, `#number` and its title, cut short), "N needs you" when agents on
+  branch's open pull request (a PR icon in the accent, `#number` and its title, cut short; as `location.js` draws them), "N needs you" when agents on
   that machine are blocked, then Claude Code, Codex and (where a machine has agy) Antigravity quota bars (44 × 4 px)
-  and "Ctrl Shift P commands" (each can be turned off in harns's Settings, and the bar hidden).
+  and "Ctrl Shift P commands" (the bars together and the hint can each be turned off in harns's Settings, and the bar
+  hidden).
 
 Three themes share background `#080a0b`, canvas `#060708`, text `#dededb`, idle `#80868b` and borders `#25282b`,
 and harns's Settings → General → Colours picks one (shared `harness.colors`, applied with `app.theme`):
@@ -206,7 +265,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
   the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
-  (`harns-tabs.toggle-files`) closes the right panel when it's open and otherwise opens it on Files. These keys are
+  (`layout.toggle` on `right`, herdr's own) closes the right sidebar, its header and window buttons with it (the tab
+  bar shows them while its tabs are on), and opens it again on the view it had, as Ctrl+Shift+B folds the sidebar. The
+  installer moves a Ctrl+Alt+B still bound to the earlier `harns-tabs.toggle-files` to it. These keys are
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.
@@ -253,8 +314,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   everywhere says so in the tooltip. A machine that's away keeps its service's last reading;
   Antigravity's bar isn't shown where no machine has agy.
 - **Tab bar:** click selects, double-click renames, drag reorders, right-click opens the
-  tab menu, the scroll wheel moves between tabs. Files, Changes and Simulator toggle the right
-  panel, remembered per space. + opens the new session dialog. Clicking a tab, or a row in the sidebar, leaves Home.
+  tab menu, the scroll wheel moves between tabs. Stats, Files, Changes and Simulator pick what the right sidebar shows
+  (clicking the one shown goes back to Stats, or closes it from Stats), remembered per space. + opens the new session dialog. Clicking a tab, or a row in the sidebar, leaves Home.
 - **Home** (the work area's `home` screen, from the brand bar's home button, and shown by itself while no space is
   open): the chat's backdrop scene with its scene button, and centred over it "What should we work on?" (34 px),
   then a 680 px card (radius 10, 1 px `border`, `surface` at 95%): the box (13 px, "Describe a task or ask a
@@ -278,7 +339,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   On Windows and on Linux under Hyprland, the panel shows the focused session's emulator's own window over its screen
   area; on other Linux desktops each emulator has its own window, with the panel's controls the same. Docked, it's at the
   device's aspect ratio, so it draws and takes input natively; the other sessions' keep
-  running, hidden. It hides with the panel, while one of herdr's popups is open, and when
+  running, hidden. It hides with its view of the right sidebar, while one of herdr's popups is open, and when
   herdr minimizes; it follows the window as it moves or resizes. A session without one gets
   Start (a free virtual device, or a copy of one); the header pops the emulators out into
   their own windows and back, restarts this session's (a shutdown, then a cold boot with
@@ -305,10 +366,10 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 
 - **Layout** `layouts/harns.json`, cloned from `main`: root `row` (`titlebar:
   none`, theme `harness`, `terminal_padding [14, 12]`) → `sidebar` column [`brand`
-  block, `sidebar-lists` column with the `agents` block, `sidebar-footer` block] and `work` column [`tabs` block,
-  `main-stack` stack of the `work-body` row [`chat-view` stack of `chat-panel` and `terminal-panel`, hidden
-  `panel` column with a `panel-body` stack of `files`, `changes` and `simulator`] and the `home` block (agent-chat
-  with props `{ role: "home", backdrop: true }`), `status` block].
+  block, `sidebar-lists` column with the `agents` block, `sidebar-footer` block], `work` column [`tabs` block,
+  `main-stack` stack of the `work-body` row [`chat-view` stack of `chat-panel` and `terminal-panel`] and the `home`
+  block (agent-chat with props `{ role: "home", backdrop: true }`), `status` block] and `right` column [`right-header`
+  block (harns-tabs with props `{ role: "right" }`), `right-body` stack of `stats`, `files`, `changes` and `simulator`].
 - **Mods:**
   - `harns-chrome`: the brand bar, or the footer with props `{footer: true}`. Folds
     the sidebar with `layout.resize`, shows Home (`open-home.js`) and opens the shipped `machine-add`.
@@ -319,7 +380,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     checks in the shell agents start in, so tools on an interactive-only `PATH` count; and with `{ loginBar }` the
     bar for logging in to a machine. Its ring
     row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared` and `core/`.
-  - `harns-tabs`: the tab bar; opens the new session dialog and uses the shipped `menu`.
+  - `harns-tabs`: the tab bar, and with `role: "right"` the stats sidebar's header; opens the new session dialog and
+    uses the shipped `menu`.
+  - `harns-stats`: the stats sidebar's parts (`stats.js` works out their numbers).
   - `emulator`: the Simulator panel. herdr draws with DirectComposition, which covers
     child windows, so `harns-dock` (built once from `dock.cs` with Windows' own `csc.exe` into
     `cache/emulator/`) makes each emulator's window a borderless popup owned by
