@@ -31,7 +31,9 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Whisper on the NPU (Snapdragon 8 Gen 3 only): Qualcomm's compiled encoder through ONNX Runtime's QNN provider
   (`libharnsvoice_npu.so`, loaded only when it's chosen), our decoder on the GPU. ONNX Runtime 1.29.0 was built against QNN
   2.42 and the encoder needs QNN 2.50, so its version check is off: when a newer ONNX Runtime is on Maven, move both pins
-  together and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
+  together (including the notice pins in `app/modules/harns-voice/android/build.gradle` and `app/scripts/release-check.sh`,
+  which ship `assets/notices/qnn-runtime-2.50.0-NOTICE.txt` and `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt` in
+  the APK) and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
   keeps `useLegacyPackaging` (libraries unpacked on install). Its log says `whisperNpu on the NPU` or that it fell back.
 - The encoder is downloaded out of Qualcomm's zip by HTTP Range requests (`EncoderPin.kt`, `Zip.kt`). If Qualcomm moves or
   changes it, the download says "not available": take the new release from `release_assets.json` in
