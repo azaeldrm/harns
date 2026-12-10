@@ -1,8 +1,8 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { useDictation, useSettings } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
-import { SIZES, emit, heard, modelOf, readyModel, withReady } from "@/testing/harns-voice-mock";
-import { SettingsScreen, modelLine } from "./SettingsScreen";
+import { emit, heard, modelOf, needsModel, readyModel, withReady } from "@/testing/harns-voice-mock";
+import { SettingsScreen, modelLine, npuPartLine, selectedEngineWarning } from "./SettingsScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), router: { push: jest.fn() } }));
 jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn(async () => {}), watchPermissionsGranted: jest.fn(async () => true) }));
@@ -10,17 +10,20 @@ jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn(
 beforeEach(() => useSettings.getState().update({ ...DEFAULT_SETTINGS }));
 const press = async (v: any, label: string) => act(async () => fireEvent.press(v.getByLabelText(label)));
 
-describe("Settings › Voice input", () => {
+describe("Settings › Voice input & Speech to text", () => {
   const { HarnsVoice } = require("harns-voice");
   const { Alert } = require("react-native");
   const model = (o: object) => modelOf("whisper", o);
   const whisperIs = (o: object) => HarnsVoice.modelState.mockImplementation((m: "whisper" | "nano" | "whisperNpu") => modelOf(m, m === "whisper" ? o : {}));
   beforeEach(() => {
     jest.clearAllMocks();
+    HarnsVoice.answerer.mockReturnValue("hex");
     HarnsVoice.npuSupported.mockReturnValue(false);
+    HarnsVoice.modelState.mockImplementation(withReady());
     useDictation.setState({ last: null });
   });
   afterEach(() => {
+    HarnsVoice.answerer.mockReturnValue("hex");
     HarnsVoice.npuSupported.mockReturnValue(false);
     HarnsVoice.modelState.mockImplementation(withReady());
   });
@@ -32,16 +35,29 @@ describe("Settings › Voice input", () => {
     expect(useSettings.getState().voiceAfter).toBe("send");
   });
 
-  it("says where the model is", () => {
+  it("formats every model state and NPU part state into one clear line", () => {
     expect(modelLine(model({}) as any)).toBe("Not downloaded · 886 MB");
+    expect(modelLine(needsModel("whisperNpu", "whisper") as any)).toBe("Not downloaded · 886 MB");
     expect(modelLine(model({ status: "downloading", percent: 42, bytes: 260_000_000 }) as any)).toBe("Downloading 42% · 260 MB of 886 MB");
     expect(modelLine(model({ status: "waiting" }) as any)).toBe("Waiting for Wi-Fi");
     expect(modelLine(model({ status: "paused", percent: 10, bytes: 62_000_000 }) as any)).toBe("Paused at 10% · 62 MB of 886 MB");
     expect(modelLine(model({ status: "failed", problem: "space" }) as any)).toBe("Download stopped: not enough space");
-    expect(modelLine(readyModel("whisper") as any)).toBe("On this phone · 886 MB");
+    expect(modelLine(model({ status: "failed", problem: "connection" }) as any)).toBe("Download stopped: no connection");
+    expect(modelLine(model({ status: "failed", problem: "server" }) as any)).toBe("Download stopped: the server failed");
+    expect(modelLine(model({ status: "failed", problem: "unavailable" }) as any)).toBe("Unavailable");
+    expect(modelLine(readyModel("whisper") as any)).toBe("Ready · 886 MB");
+    // NPU part states when Whisper's file is already on disk
+    expect(npuPartLine(modelOf("whisperNpu") as any)).toBeNull();
+    expect(npuPartLine(readyModel("whisperNpu") as any)).toBeNull();
+    expect(npuPartLine(modelOf("whisperNpu", { status: "downloading", percent: 42, bytes: 288_000_000 }) as any)).toBe("NPU part downloading 42% · 288 MB of 686 MB");
+    expect(npuPartLine(modelOf("whisperNpu", { status: "waiting" }) as any)).toBe("NPU part waiting for Wi-Fi");
+    expect(npuPartLine(modelOf("whisperNpu", { status: "paused", percent: 40, bytes: 274_000_000 }) as any)).toBe("NPU part paused at 40% · 274 MB of 686 MB");
+    expect(npuPartLine(modelOf("whisperNpu", { status: "failed", problem: "connection" }) as any)).toBe("NPU part stopped: no connection");
+    expect(npuPartLine(modelOf("whisperNpu", { status: "failed", problem: "unavailable" }) as any)).toBe("NPU part unavailable: Qualcomm moved or changed the file");
   });
 
   it("downloads on a tap, and follows the download's progress", async () => {
+    useSettings.getState().update({ voiceEngine: "hex" });
     const v = await render(<SettingsScreen />);
     await press(v, "Download Whisper");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisper", false);
@@ -51,23 +67,27 @@ describe("Settings › Voice input", () => {
   });
 
   it("waiting for Wi-Fi offers mobile data", async () => {
+    useSettings.getState().update({ voiceEngine: "hex" });
     whisperIs({ status: "waiting" });
     const v = await render(<SettingsScreen />);
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Waiting for Wi-Fi");
     await press(v, "Use mobile data Whisper");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisper", true);
   });
 
-  it("a downloaded model shows its size and deletes after asking", async () => {
-    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+  it("a downloaded model shows Ready · size and deletes after asking, switching away if it was selected", async () => {
+    HarnsVoice.modelState.mockImplementation(withReady("whisper", "nano"));
     const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());
     const v = await render(<SettingsScreen />);
-    expect(v.getByLabelText("Whisper state").props.children).toBe("On this phone · 886 MB");
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
     await press(v, "Delete Whisper");
     expect(ask).toHaveBeenCalled();
     expect(HarnsVoice.deleteModel).toHaveBeenCalledWith("whisper");
+    expect(useSettings.getState().voiceEngine).toBe("nano");
   });
 
   it("a download under way can be stopped, after asking", async () => {
+    useSettings.getState().update({ voiceEngine: "hex" });
     whisperIs({ status: "downloading", percent: 30, bytes: 186_000_000 });
     const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Stop").onPress());
     const v = await render(<SettingsScreen />);
@@ -76,25 +96,29 @@ describe("Settings › Voice input", () => {
     expect(HarnsVoice.deleteModel).toHaveBeenCalledWith("whisper");
   });
 
-  it("Whisper, Cohere nano or Hex: a tap chooses, and downloads nothing", async () => {
+  it("tapping a ready row or Hex selects it; tapping an unready row never selects it", async () => {
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     const v = await render(<SettingsScreen />);
     expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    expect(v.getByLabelText("Speech to text Cohere nano").props.accessibilityState.disabled).toBe(true);
     await press(v, "Speech to text Cohere nano");
-    expect(useSettings.getState().voiceEngine).toBe("nano");
+    expect(useSettings.getState().voiceEngine).toBe("whisper");
     await press(v, "Speech to text Hex");
     expect(useSettings.getState().voiceEngine).toBe("hex");
     expect(HarnsVoice.downloadModel).not.toHaveBeenCalled();
+    await act(async () => emit("onDownload", readyModel("nano")));
+    await press(v, "Speech to text Cohere nano");
+    expect(useSettings.getState().voiceEngine).toBe("nano");
   });
 
   it("each model has its own download, progress and delete", async () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     const v = await render(<SettingsScreen />);
-    expect(v.getByLabelText("Cohere nano state").props.children).toBe("Not downloaded · 528 MB");
     await press(v, "Download Cohere nano");
     expect(HarnsVoice.downloadModel.mock.calls).toEqual([["nano", false]]);
     await act(async () => emit("onDownload", modelOf("nano", { status: "downloading", percent: 50, bytes: 264_000_000 })));
     expect(v.getByLabelText("Cohere nano state").props.children).toBe("Downloading 50% · 264 MB of 528 MB");
-    expect(v.getByLabelText("Whisper state").props.children).toBe("On this phone · 886 MB");
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
     expect(v.getByLabelText("Delete Whisper")).toBeTruthy();
     jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Stop").onPress());
     await press(v, "Cancel download Cohere nano");
@@ -114,68 +138,132 @@ describe("Settings › Voice input", () => {
     expect(ready.queryByLabelText("Voice benchmark")).toBeNull();
   });
 
-  it("with voice input off, the engine can't change", async () => {
+  it("with voice input off, the engine can't change and no warning banner shows", async () => {
     useSettings.getState().update({ voiceInput: false });
     const v = await render(<SettingsScreen />);
+    expect(v.queryByLabelText("Speech to text warning")).toBeNull();
     await press(v, "Speech to text Hex");
     expect(useSettings.getState().voiceEngine).toBe("whisper");
   });
 
-  it("hides Whisper on NPU on unsupported phones, and maps a stored whisperNpu choice to Whisper without losing it", async () => {
+  it("hides the GPU/NPU toggle on unsupported phones, and maps a stored whisperNpu choice to Whisper without losing it", async () => {
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     useSettings.getState().update({ voiceEngine: "whisperNpu" });
     const v = await render(<SettingsScreen />);
-    expect(v.queryByLabelText("Speech to text Whisper on NPU")).toBeNull();
+    expect(v.queryByLabelText("Whisper run mode")).toBeNull();
+    expect(v.queryByLabelText("Whisper on NPU")).toBeNull();
+    expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    expect(useSettings.getState().voiceEngine).toBe("whisperNpu");
+  });
+
+  it("merges Whisper GPU and NPU into one row on supported phones: saved whisperNpu selects NPU, toggling GPU/NPU works, and deleting Whisper removes both in one confirm", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper", "whisperNpu"));
+    useSettings.getState().update({ voiceEngine: "whisperNpu" });
+    const v = await render(<SettingsScreen />);
     expect(v.queryByLabelText("Whisper on NPU model")).toBeNull();
     expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    expect(v.getByLabelText("Whisper on NPU").props.accessibilityState.selected).toBe(true);
+    expect(v.getByLabelText("Whisper on GPU").props.accessibilityState.selected).toBe(false);
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 1.6 GB");
+    // Switch to GPU
+    await press(v, "Whisper on GPU");
+    expect(useSettings.getState().voiceEngine).toBe("whisper");
+    expect(v.getByLabelText("Whisper on GPU").props.accessibilityState.selected).toBe(true);
+    // Switch back to NPU
+    await press(v, "Whisper on NPU");
     expect(useSettings.getState().voiceEngine).toBe("whisperNpu");
+    // Single Delete confirm removes both Whisper and its NPU encoder, switching to Hex
+    const ask = jest.spyOn(Alert, "alert").mockImplementationOnce((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());
+    await press(v, "Delete Whisper");
+    expect(ask.mock.calls.at(-1)?.[0]).toBe("Delete Whisper?");
+    expect(ask.mock.calls.at(-1)?.[1]).toContain("Whisper and its NPU encoder");
+    expect(HarnsVoice.deleteModel.mock.calls).toEqual([["whisperNpu"], ["whisper"]]);
+    expect(useSettings.getState().voiceEngine).toBe("hex");
   });
 
-  it("shows Whisper on NPU on supported phones, chooses it without downloading, and shows all download states and delete", async () => {
+  it("choosing NPU on top of installed Whisper downloads the 686 MB encoder while keeping GPU usable, and switches to NPU when ready", async () => {
     HarnsVoice.npuSupported.mockReturnValue(true);
-    const total = SIZES.whisper + SIZES.whisperNpu;
-    // absent, with Whisper not on the phone: size includes Whisper
-    const v = await render(<SettingsScreen />);
-    expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
-    await press(v, "Speech to text Whisper on NPU");
-    expect(useSettings.getState().voiceEngine).toBe("whisperNpu");
-    expect(HarnsVoice.downloadModel).not.toHaveBeenCalled();
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("Not downloaded · 1.6 GB (includes Whisper)");
-    // downloading on a tap, following progress
-    await press(v, "Download Whisper on NPU");
-    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
-    await act(async () => emit("onDownload", modelOf("whisperNpu", { status: "downloading", percent: 42, bytes: 660_000_000, size: total })));
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("Downloading 42% · 660 MB of 1.6 GB (includes Whisper)");
-    expect(v.getByLabelText("Cancel download Whisper on NPU")).toBeTruthy();
-    // paused (partly downloaded)
-    await act(async () => emit("onDownload", modelOf("whisperNpu", { status: "paused", percent: 10, bytes: 157_000_000, size: total })));
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("Paused at 10% · 157 MB of 1.6 GB (includes Whisper)");
-    expect(v.getByLabelText("Resume Whisper on NPU")).toBeTruthy();
-    // Whisper finishes: whisperNpu's absent size drops to the encoder alone
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
-    await act(async () => emit("onDownload", readyModel("whisper")));
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("Not downloaded · 686 MB");
-    // ready, then deleted after asking
+    useSettings.getState().update({ voiceEngine: "whisper" });
+    const v = await render(<SettingsScreen />);
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
+    expect(v.getByLabelText("Whisper on GPU").props.accessibilityState.selected).toBe(true);
+    // Tap NPU (faster) -> downloads NPU encoder on top of Whisper; GPU stays active meanwhile
+    await press(v, "Whisper on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
+    expect(useSettings.getState().voiceEngine).toBe("whisper");
+    await act(async () => emit("onDownload", modelOf("whisperNpu", { status: "downloading", percent: 42, bytes: 288_000_000 })));
+    expect(v.getByLabelText("Whisper NPU state").props.children).toBe("NPU part downloading 42% · 288 MB of 686 MB");
+    expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    // Once NPU finishes, automatically activates whisperNpu
     await act(async () => emit("onDownload", readyModel("whisperNpu")));
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("On this phone · 686 MB");
-    const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());
-    await press(v, "Delete Whisper on NPU");
-    expect(ask.mock.calls.at(-1)?.[0]).toBe("Delete Whisper on NPU?");
-    expect(ask.mock.calls.at(-1)?.[1]).toContain("Whisper stays");
-    expect(HarnsVoice.deleteModel).toHaveBeenCalledWith("whisperNpu");
+    expect(useSettings.getState().voiceEngine).toBe("whisperNpu");
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 1.6 GB");
   });
 
-  it("says plainly when Whisper on NPU's download is unavailable, without promising a retry will work", async () => {
+  it("shows honest paused/failed/unavailable NPU part states while Whisper GPU stays usable", async () => {
     HarnsVoice.npuSupported.mockReturnValue(true);
+    useSettings.getState().update({ voiceEngine: "whisperNpu" });
+    HarnsVoice.modelState.mockImplementation((m: "whisper" | "nano" | "whisperNpu") =>
+      m === "whisper" ? readyModel("whisper")
+        : m === "whisperNpu" ? modelOf("whisperNpu", { status: "paused", percent: 40, bytes: 274_000_000 })
+          : modelOf(m));
     const v = await render(<SettingsScreen />);
+    expect(v.getByLabelText("Speech to text warning").props.children).toContain("NPU part is paused");
+    expect(v.getByLabelText("Whisper NPU state").props.children).toBe("NPU part paused at 40% · 274 MB of 686 MB");
+    await press(v, "Resume Whisper on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
+    // Stopping NPU download keeps Whisper on GPU
+    const ask = jest.spyOn(Alert, "alert").mockImplementationOnce((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Stop").onPress());
+    await press(v, "Cancel download Whisper on NPU");
+    expect(ask.mock.calls.at(-1)?.[1]).toContain("Whisper on GPU stays");
+    expect(HarnsVoice.deleteModel).toHaveBeenCalledWith("whisperNpu");
+    // Switching to GPU immediately makes Whisper runnable and clears the warning
+    await press(v, "Whisper on GPU");
+    expect(useSettings.getState().voiceEngine).toBe("whisper");
+    expect(v.queryByLabelText("Speech to text warning")).toBeNull();
+    // Unavailable NPU part shows plain message and Check again
     await act(async () => emit("onDownload", modelOf("whisperNpu", { status: "failed", problem: "unavailable" })));
-    expect(v.getByLabelText("Whisper on NPU state").props.children).toBe("Download not available: Qualcomm moved or changed the file");
-    expect(v.queryByLabelText("Try again Whisper on NPU")).toBeNull();
+    expect(v.getByLabelText("Whisper NPU state").props.children).toBe("NPU part unavailable: Qualcomm moved or changed the file");
     await press(v, "Check again Whisper on NPU");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
-    // other models keep their usual failed line and Try again button
-    await act(async () => emit("onDownload", modelOf("whisper", { status: "failed", problem: "server" })));
-    expect(v.getByLabelText("Whisper state").props.children).toBe("Download stopped: the server failed");
-    expect(v.getByLabelText("Try again Whisper")).toBeTruthy();
+  });
+
+  it("handles an upgraded phone where Whisper was deleted while the NPU encoder stayed on disk without fake paused %", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    useSettings.getState().update({ voiceEngine: "whisperNpu" });
+    HarnsVoice.modelState.mockImplementation((m: "whisper" | "nano" | "whisperNpu") =>
+      m === "whisperNpu" ? needsModel("whisperNpu", "whisper") : modelOf(m));
+    const v = await render(<SettingsScreen />);
+    expect(v.getByLabelText("Speech to text warning").props.children).toContain("Whisper isn't downloaded yet");
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Can't run until downloaded");
+    expect(v.getByLabelText("Whisper on NPU").props.accessibilityState.selected).toBe(true);
+    expect(v.queryByText(/Needs Whisper's files/)).toBeNull();
+    await press(v, "Download Whisper");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
+  });
+
+  it("warns when Hex is selected but not answering speech requests, and covers every warning message", async () => {
+    HarnsVoice.answerer.mockReturnValue(null);
+    useSettings.getState().update({ voiceEngine: "hex" });
+    const v = await render(<SettingsScreen />);
+    expect(v.getByLabelText("Speech to text warning").props.children).toContain("Hex isn't answering");
+    expect(v.getByLabelText("Hex state").props.children).toBe("Hex app · not answering speech requests");
+    expect(v.getByLabelText("Speech to text Hex").props.accessibilityState.disabled).toBe(true);
+    const states = {
+      whisper: modelOf("whisper", { status: "downloading", percent: 20, bytes: 100 }),
+      nano: modelOf("nano", { status: "waiting" }),
+      whisperNpu: modelOf("whisperNpu", { status: "failed", problem: "space" }),
+    } as any;
+    expect(selectedEngineWarning("whisper", states, true, true)).toContain("downloading");
+    expect(selectedEngineWarning("nano", states, true, true)).toContain("waiting for Wi-Fi");
+    expect(selectedEngineWarning("whisperNpu", states, true, true)).toContain("can't run");
+    expect(selectedEngineWarning("whisper", { ...states, whisper: modelOf("whisper", { status: "paused", percent: 50, bytes: 100 }) }, true, true)).toContain("paused");
+    const gpuReady = { ...states, whisper: readyModel("whisper") };
+    expect(selectedEngineWarning("whisperNpu", { ...gpuReady, whisperNpu: modelOf("whisperNpu", { status: "downloading", percent: 40, bytes: 100 }) }, true, true)).toContain("NPU part is downloading");
+    expect(selectedEngineWarning("whisperNpu", { ...gpuReady, whisperNpu: modelOf("whisperNpu", { status: "waiting" }) }, true, true)).toContain("NPU part is waiting");
+    expect(selectedEngineWarning("whisperNpu", { ...gpuReady, whisperNpu: modelOf("whisperNpu", { status: "failed", problem: "connection" }) }, true, true)).toContain("NPU part couldn't download");
   });
 
   it("shows when a Whisper on NPU dictation fell back to GPU", async () => {
@@ -183,5 +271,23 @@ describe("Settings › Voice input", () => {
     await act(async () => useDictation.getState().heard({ text: "restart immich", model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true }));
     expect(v.getByLabelText("Last dictation").props.children).toBe("Last dictation: Whisper on NPU (fell back to GPU): 11 s of speech in 3.2 s");
   });
-});
 
+  it("groups Voice input toggles ahead of Speech to text unified list, Hex last, Last dictation and privacy footnote", async () => {
+    await act(async () => useDictation.getState().heard(heard("restart immich", "nano")));
+    const v = await render(<SettingsScreen />);
+    const json = JSON.stringify(v.toJSON());
+    const marks = [
+      '"Voice input"',
+      '"Mic in the chat"',
+      `"Send as soon as it's written"`,
+      '"Speech to text"',
+      '"Whisper model"',
+      '"Cohere nano model"',
+      '"Hex model"',
+      '"Last dictation"',
+      "keep what you say on this phone",
+    ].map((s) => json.indexOf(s));
+    expect(marks.every((i) => i >= 0)).toBe(true);
+    for (let i = 1; i < marks.length; i++) expect(marks[i]).toBeGreaterThan(marks[i - 1]);
+  });
+});
