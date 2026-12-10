@@ -126,7 +126,7 @@ class DownloadPinsTest {
   // ─── Whisper on the NPU as one download in Settings ───
   private val w = ModelPin.whisper.size
   private val e = enc.size
-  private fun s(status: String, bytes: Long, size: Long, problem: String? = null) = Shown(status, problem, bytes, size)
+  private fun s(status: String, bytes: Long, size: Long, problem: String? = null, needs: String? = null) = Shown(status, problem, bytes, size, needs)
 
   @Test fun withWhisperMissingItsFileIsPartOfTheDownload() {
     val shown = Shown.npu(s("absent", 0, e), s("absent", 0, w), true)
@@ -139,6 +139,13 @@ class DownloadPinsTest {
     assertEquals(100, Shown.npu(s("ready", e, e), s("ready", w, w), true).percent)
   }
 
+  @Test fun independentWhisperTransferDoesNotMarkUnstartedNpuAsStarted() {
+    assertEquals(s("absent", 0, e + w), Shown.npu(s("absent", 0, e), s("downloading", w / 2, w), true))
+    assertEquals(s("absent", 0, e + w), Shown.npu(s("absent", 0, e), s("paused", w / 2, w), true))
+    assertEquals(s("absent", 0, e + w), Shown.npu(s("absent", 0, e), s("waiting", 0, w), true))
+    assertEquals(s("absent", 0, e + w), Shown.npu(s("absent", 0, e), s("failed", 0, w, "connection"), true))
+  }
+
   @Test fun halfDownloadedIsPausedAndARunningOneIsDownloading() {
     assertEquals("paused", Shown.npu(s("paused", e / 2, e), s("ready", w, w), true).status)
     assertEquals(49, Shown.npu(s("paused", e / 2 - 1000, e), s("ready", w, w), true).percent)
@@ -147,10 +154,20 @@ class DownloadPinsTest {
     assertEquals(110L, Shown.npu(s("waiting", 10, e), s("paused", 100, w), true).bytes)
   }
 
-  @Test fun theEncoderReadyButWhisperDeletedIsNotReady() {
+  @Test fun theEncoderReadyButWhisperDeletedReportsNeedsDependencyInsteadOfPaused() {
     val shown = Shown.npu(s("ready", e, e), s("absent", 0, w), true)
-    assertEquals("paused", shown.status)
-    assertEquals(e + w, shown.size)
+    assertEquals(s("needs", e, w, needs = "whisper"), shown)
+    assertEquals(0, shown.percent)
+    // Partial Whisper download still reports needs with remaining bytes needed
+    val withPartial = Shown.npu(s("ready", e, e), s("paused", 200_000_000L, w), true)
+    assertEquals(s("needs", e, w - 200_000_000L, needs = "whisper"), withPartial)
+    assertEquals(0, withPartial.percent)
+    // Downloading, waiting, or failed Whisper while encoder is ready reflects Whisper's transfer
+    val dl = Shown.npu(s("ready", e, e), s("downloading", w / 2, w), true)
+    assertEquals(s("downloading", w / 2, w, needs = "whisper"), dl)
+    assertEquals(50, dl.percent)
+    assertEquals(s("waiting", 0, w, needs = "whisper"), Shown.npu(s("ready", e, e), s("waiting", 0, w), true))
+    assertEquals(s("failed", 0, w, "connection", needs = "whisper"), Shown.npu(s("ready", e, e), s("failed", 0, w, "connection"), true))
   }
 
   @Test fun aFailureShowsTheEncodersReasonFirst() {
