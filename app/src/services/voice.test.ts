@@ -1,7 +1,7 @@
 import { HarnsVoice } from "harns-voice";
 import { useDictation } from "@/stores";
-import { emit, heard, modelOf, withReady } from "@/testing/harns-voice-mock";
-import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dictate, dictationLine, effectiveEngine, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
+import { emit, heard, modelOf, needsModel, readyModel, withReady } from "@/testing/harns-voice-mock";
+import { HINT_BUDGET, VOICE_LINES, buildHints, canDictate, chooseEngine, dependentsUsing, dictate, dictationLine, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, withSaid, insertSaid } from "./voice";
 
 describe("voice", () => {
   it("offers the mic while a speech app answers, Hex or another", () => {
@@ -65,6 +65,22 @@ describe("which engine takes the mic", () => {
   });
   it("no mic with voice input off", () => {
     expect(chooseEngine({ ...base, enabled: false, ready: ["whisper"] })).toBeNull();
+  });
+  it("reports installed dependents of a shared model and whether an engine can run", () => {
+    const bothReady = { whisper: readyModel("whisper"), nano: modelOf("nano"), whisperNpu: readyModel("whisperNpu") } as any;
+    expect(dependentsUsing("whisper", bothReady)).toEqual(["whisperNpu"]);
+    expect(dependentsUsing("whisper", bothReady, ["whisper", "nano"])).toEqual([]);
+    expect(dependentsUsing("nano", bothReady)).toEqual([]);
+    expect(engineCanRun("whisperNpu", bothReady, true, true)).toBe(true);
+    expect(engineCanRun("whisperNpu", bothReady, true, false)).toBe(true); // maps to ready whisper
+    const broken = { whisper: modelOf("whisper"), nano: modelOf("nano"), whisperNpu: needsModel("whisperNpu", "whisper") } as any;
+    expect(dependentsUsing("whisper", broken)).toEqual(["whisperNpu"]);
+    expect(engineCanRun("whisperNpu", broken, true, true)).toBe(false);
+    expect(engineCanRun("hex", broken, true, true)).toBe(true);
+    expect(engineCanRun("hex", broken, false, true)).toBe(false);
+    expect(fallbackEngineAfterDelete(["whisper", "whisperNpu"], { ...bothReady, nano: readyModel("nano") }, ["whisper", "nano", "whisperNpu"], true)).toBe("nano");
+    expect(fallbackEngineAfterDelete(["whisper", "whisperNpu"], bothReady, ["whisper", "nano", "whisperNpu"], true)).toBe("hex");
+    expect(fallbackEngineAfterDelete(["whisper", "whisperNpu"], bothReady, ["whisper", "nano", "whisperNpu"], false)).toBeNull();
   });
 });
 

@@ -230,10 +230,10 @@ class HarnsVoiceModule : Module() {
 
   /** [pin]'s download for Settings; Whisper on the NPU's combines its encoder's and Whisper's (Shown.npu). */
   private fun describe(pin: ModelPin): Map<String, Any?> {
-    val shown = if (pin.encoder != null) Shown.npu(shown(pin), shown(ModelPin.whisper), npuSupported) else shown(pin)
+    val shown = if (pin.encoder != null) Shown.npu(shown(pin), shown(ModelPin.whisper), npuSupported, decoderId = ModelPin.whisper.id) else shown(pin)
     // a running download says its own percent; the rest from the bytes on the phone
     val percent = (store(pin).state as? ModelStore.State.Loading)?.takeIf { pin.encoder == null }?.percent ?: shown.percent
-    return mapOf("model" to pin.id, "status" to shown.status, "percent" to percent, "problem" to shown.problem, "bytes" to shown.bytes, "size" to shown.size)
+    return mapOf("model" to pin.id, "status" to shown.status, "percent" to percent, "problem" to shown.problem, "needs" to shown.needs, "bytes" to shown.bytes, "size" to shown.size)
   }
 
   private fun shown(pin: ModelPin): Shown {

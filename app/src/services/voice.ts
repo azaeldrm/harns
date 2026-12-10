@@ -56,6 +56,36 @@ export function insertSaid(text: string, said: string, at?: { start: number; end
 export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", nano: "Cohere nano", whisperNpu: "Whisper on NPU" };
 export const MODELS = Object.keys(MODEL_NAMES) as ModelId[];
 
+/** Shared-file dependencies between user-visible models (e.g. Whisper on NPU reads Whisper's decoder file). */
+export const MODEL_DEPENDENCIES: Partial<Record<ModelId, ModelId>> = { whisperNpu: "whisper" };
+
+/** Models that depend on `model`'s shared files. */
+export function dependentsOf(model: ModelId): ModelId[] {
+  return MODELS.filter((m) => MODEL_DEPENDENCIES[m] === model);
+}
+
+/** Models in `available` that currently hold files on the phone and depend on `model`. */
+export function dependentsUsing(model: ModelId, states: Record<ModelId, ModelState>, available: readonly ModelId[] = MODELS): ModelId[] {
+  return available.filter((m) => {
+    if (MODEL_DEPENDENCIES[m] !== model) return false;
+    const st = states[m];
+    return st.status === "ready" || st.status === "needs" || st.bytes > 0;
+  });
+}
+
+/** Whether `engine` can run right now with the installed models and speech app availability. */
+export function engineCanRun(engine: VoiceEngine, states: Record<ModelId, ModelState> | null, hex: boolean, npu = npuSupported()): boolean {
+  const eff = effectiveEngine(engine, npu);
+  if (eff === "hex") return hex;
+  return states?.[eff]?.status === "ready";
+}
+
+/** Next runnable engine when the selected engine is deleted: another ready model first, then Hex if answering, else null. */
+export function fallbackEngineAfterDelete(deleted: readonly ModelId[], states: Record<ModelId, ModelState>, available: readonly ModelId[], hex: boolean): VoiceEngine | null {
+  const next = available.find((m) => !deleted.includes(m) && states[m].status === "ready");
+  return next ?? (hex ? "hex" : null);
+}
+
 /** Whether this phone has the NPU Whisper on NPU is built for; false on a build without the module. */
 export function npuSupported(): boolean {
   try { return Boolean(native().npuSupported()); } catch { return false; }
@@ -106,10 +136,12 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
       sub = native().addListener("onDownload", (s) => setStates((was) => {
         if (!was) return was;
         const next = { ...was, [s.model]: s };
-        // Whisper becoming ready or being deleted changes whisperNpu's readiness and reported size
-        if (s.model === "whisper" && (s.status === "ready" || was.whisper.status === "ready") && s.status !== was.whisper.status) {
-          const npu = modelState("whisperNpu");
-          if (npu) next.whisperNpu = npu;
+        // Changes to a shared dependency (e.g. Whisper) affect every model that depends on its files (Whisper on NPU)
+        for (const dep of dependentsOf(s.model)) {
+          if (s.status !== was[s.model].status || was[dep].needs === s.model) {
+            const refreshed = modelState(dep);
+            if (refreshed) next[dep] = refreshed;
+          }
         }
         return next;
       }));
