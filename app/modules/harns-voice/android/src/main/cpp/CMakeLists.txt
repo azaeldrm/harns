@@ -155,7 +155,8 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     # ─── Whisper encoder on the NPU (libharnsvoice_npu.so, arm64) ───
     # Separate library so plain Whisper and Cohere nano never load ONNX Runtime. Fetches pinned Maven Central AARs and
     # unpacks only the arm64 native libraries and ONNX Runtime headers (never a Gradle dependency: ONNX Runtime's AAR
-    # adds the INTERNET permission and a telemetry provider).
+    # adds the INTERNET permission and a telemetry provider). When moving these pins, also update the notice pins in
+    # android/build.gradle, LICENSES.md, NOTICE and app/scripts/release-check.sh.
     ExternalProject_Add(ort_qnn
         URL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/1.29.0/onnxruntime-android-qnn-1.29.0.aar
         URL_HASH SHA256=cc4cfd72a47703aee65d8e6ce7448fa7488e3fff6556f9d6d354ec1687347cfd

@@ -1,3 +1,14 @@
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.Locale
+import java.util.zip.ZipFile
+
 plugins {
   id 'com.android.library'
   id 'expo-module-gradle-plugin'
@@ -5,6 +16,135 @@ plugins {
 
 group = 'dev.azaeldrm.harns'
 version = '0.1.0'
+
+// Third-party notices required alongside the NPU native libraries (QNN AI Stack License §2.b/§10.h, ONNX Runtime).
+// Keep versions and the QNN AAR SHA-256 in step with src/main/cpp/CMakeLists.txt, ../LICENSES.md, ../NOTICE and
+// app/scripts/release-check.sh.
+abstract class FetchVoiceNoticesTask extends DefaultTask {
+  @Input abstract Property<String> getQnnAarUrl()
+  @Input abstract Property<String> getQnnAarSha256()
+  @Input abstract Property<String> getQnnNoticeSha256()
+  @Input abstract Property<String> getQnnNoticeAssetPath()
+  @Input abstract Property<String> getOrtNoticeUrl()
+  @Input abstract Property<String> getOrtNoticeSha256()
+  @Input abstract Property<String> getOrtNoticeAssetPath()
+  @Internal abstract DirectoryProperty getCacheDir()
+  @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+  static String sha256(File file) {
+    def md = MessageDigest.getInstance("SHA-256")
+    file.withInputStream { input ->
+      byte[] buf = new byte[65536]
+      int n
+      while ((n = input.read(buf)) > 0) {
+        md.update(buf, 0, n)
+      }
+    }
+    md.digest().collect { String.format("%02x", it) }.join()
+  }
+
+  static String sha256Bytes(byte[] bytes) {
+    MessageDigest.getInstance("SHA-256").digest(bytes).collect { String.format("%02x", it) }.join()
+  }
+
+  static File downloadVerified(HttpClient client, String url, String expectedSha256, File tempDir, String label) {
+    def tmp = Files.createTempFile(tempDir.toPath(), "notice-", ".tmp").toFile()
+    try {
+      def req = HttpRequest.newBuilder(URI.create(url))
+        .timeout(Duration.ofMinutes(5))
+        .GET()
+        .build()
+      def resp = client.send(req, HttpResponse.BodyHandlers.ofFile(tmp.toPath()))
+      if (resp.statusCode() != 200) {
+        throw new GradleException("harns-voice: failed to download ${label} from ${url} (HTTP ${resp.statusCode()})")
+      }
+      def actual = sha256(tmp)
+      if (actual != expectedSha256) {
+        throw new GradleException("harns-voice: SHA-256 mismatch for ${label} from ${url}: got ${actual}, expected ${expectedSha256}")
+      }
+      return tmp
+    } catch (Throwable t) {
+      tmp.delete()
+      throw t
+    }
+  }
+
+  static void moveAtomic(File src, File dst) {
+    try {
+      Files.move(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } catch (Exception ignored) {
+      Files.move(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+  }
+
+  @TaskAction
+  void fetch() {
+    def cache = cacheDir.get().asFile
+    cache.mkdirs()
+
+    def client = HttpClient.newBuilder()
+      .followRedirects(HttpClient.Redirect.NORMAL)
+      .connectTimeout(Duration.ofSeconds(30))
+      .build()
+
+    // Qualcomm's NOTICE.txt, extracted unaltered from the pinned Maven Central AAR (never committed to git).
+    def qnnCacheFile = new File(cache, "qnn-notice-${qnnAarSha256.get().take(12)}-${qnnNoticeSha256.get().take(12)}.txt")
+    if (!qnnCacheFile.isFile() || sha256(qnnCacheFile) != qnnNoticeSha256.get()) {
+      def aarFile = downloadVerified(client, qnnAarUrl.get(), qnnAarSha256.get(), cache, "qnn-runtime AAR")
+      try {
+        new ZipFile(aarFile).withCloseable { zip ->
+          def entry = zip.getEntry("NOTICE.txt")
+          if (entry == null) {
+            throw new GradleException("harns-voice: NOTICE.txt not found inside ${qnnAarUrl.get()}")
+          }
+          byte[] bytes = zip.getInputStream(entry).readAllBytes()
+          def actual = sha256Bytes(bytes)
+          if (actual != qnnNoticeSha256.get()) {
+            throw new GradleException("harns-voice: SHA-256 mismatch for QNN NOTICE.txt: got ${actual}, expected ${qnnNoticeSha256.get()}")
+          }
+          def tmpNotice = Files.createTempFile(cache.toPath(), "qnn-notice-", ".tmp").toFile()
+          try {
+            tmpNotice.bytes = bytes
+            moveAtomic(tmpNotice, qnnCacheFile)
+          } catch (Throwable t) {
+            tmpNotice.delete()
+            throw t
+          }
+        }
+      } finally {
+        aarFile.delete()
+      }
+    }
+
+    // ONNX Runtime's ThirdPartyNotices.txt, fetched unaltered from the pinned release tag.
+    def ortCacheFile = new File(cache, "ort-notice-${ortNoticeSha256.get().take(12)}.txt")
+    if (!ortCacheFile.isFile() || sha256(ortCacheFile) != ortNoticeSha256.get()) {
+      def tmpOrt = downloadVerified(client, ortNoticeUrl.get(), ortNoticeSha256.get(), cache, "ONNX Runtime ThirdPartyNotices.txt")
+      try {
+        moveAtomic(tmpOrt, ortCacheFile)
+      } catch (Throwable t) {
+        tmpOrt.delete()
+        throw t
+      }
+    }
+
+    def outRoot = outputDir.get().asFile
+    if (outRoot.exists()) {
+      outRoot.deleteDir()
+    }
+    def stage = { File src, String relPath, String expectedSha256 ->
+      def actual = sha256(src)
+      if (actual != expectedSha256) {
+        throw new GradleException("harns-voice: SHA-256 mismatch for ${relPath}: got ${actual}, expected ${expectedSha256}")
+      }
+      def dst = new File(outRoot, relPath)
+      dst.parentFile.mkdirs()
+      Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+    stage(qnnCacheFile, qnnNoticeAssetPath.get(), qnnNoticeSha256.get())
+    stage(ortCacheFile, ortNoticeAssetPath.get(), ortNoticeSha256.get())
+  }
+}
 
 android {
   namespace "dev.azaeldrm.harns.voice"
@@ -41,6 +181,23 @@ android {
       // libQnnHtpV75Skel.so is a Hexagon DSP6 ELF (not arm64), and the prebuilt ORT/QNN libraries are already stripped.
       keepDebugSymbols += ["**/libonnxruntime.so", "**/libQnn*.so"]
     }
+  }
+}
+
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    def suffix = variant.name.substring(0, 1).toUpperCase(Locale.ROOT) + variant.name.substring(1)
+    def taskProvider = tasks.register("fetchVoiceNotices${suffix}", FetchVoiceNoticesTask) { task ->
+      task.qnnAarUrl.set("https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.50.0/qnn-runtime-2.50.0.aar")
+      task.qnnAarSha256.set("b507656e4031d8aa6a7ab0fecf725b941096737ad7440ad7ea288f7c9cc9d743")
+      task.qnnNoticeSha256.set("0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924")
+      task.qnnNoticeAssetPath.set("notices/qnn-runtime-2.50.0-NOTICE.txt")
+      task.ortNoticeUrl.set("https://raw.githubusercontent.com/microsoft/onnxruntime/v1.29.0/ThirdPartyNotices.txt")
+      task.ortNoticeSha256.set("53d3fa5821ac016ac24dd35775c996efec86e2ae0841e9a3a5e146c0ae916845")
+      task.ortNoticeAssetPath.set("notices/onnxruntime-1.29.0-ThirdPartyNotices.txt")
+      task.cacheDir.set(layout.buildDirectory.dir("voice-notices-cache"))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(taskProvider) { it.outputDir }
   }
 }
 
