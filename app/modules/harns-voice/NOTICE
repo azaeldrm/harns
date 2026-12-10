@@ -28,14 +28,17 @@ pinned commit:
   libOpenCL.so is used at run time.
 
 Whisper on the NPU, arm64 only (src/main/cpp/CMakeLists.txt), fetched at build time from Maven Central at pinned versions,
-checked by SHA-256; only their native libraries are taken, not the Android packages:
+checked by SHA-256; only their native libraries (and QNN's NOTICE.txt, via android/build.gradle) are taken, not the Android
+packages:
 
   libharnsvoice_npu.so   harns's own (src/main/cpp/npu_encoder.cpp), adapted from the NPU spike's npu_encoder.cpp
   ONNX Runtime     com.microsoft.onnxruntime:onnxruntime-android-qnn 1.29.0: libonnxruntime.so and its headers
-                   MIT, Copyright (c) Microsoft Corporation (its third-party notices: see LICENSES.md)
+                   MIT, Copyright (c) Microsoft Corporation; its ThirdPartyNotices.txt is shipped unaltered in the APK at
+                   assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt (see LICENSES.md).
   Qualcomm AI Runtime  com.qualcomm.qti:qnn-runtime 2.50.0: libQnnHtp.so, libQnnHtpV75Stub.so, libQnnHtpV75Skel.so,
                    libQnnSystem.so. Proprietary, Qualcomm Technologies, Inc., AI Stack License (see LICENSES.md); shipped
-                   only inside harns, as that licence allows.
+                   only inside harns, as that licence allows, with its NOTICE.txt unaltered in the APK at
+                   assets/notices/qnn-runtime-2.50.0-NOTICE.txt.
 
 Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton):
 
