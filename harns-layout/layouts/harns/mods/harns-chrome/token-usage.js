@@ -2,14 +2,15 @@
  * Reads, on one machine, the tokens every harness spent over the last days, from the logs they keep: Claude Code's
  * projects (each reply's usage, once per message and request), Codex's sessions (the growth of each log's running
  * total), OpenCode's database, Pi's sessions, Hermes's databases (each session's per-model totals, counted when last
- * used: Hermes keeps no per-call numbers) and agy's (Antigravity CLI's) conversation logs (each reply step's tokens). Prints `{harness: {slot: [fresh, cached]}}`, slots as epoch seconds
+ * used: Hermes keeps no per-call numbers; names it sent to one server that serves a single model, itself one of those
+ * names, count as that model, so an alias it once used and the real name are one) and agy's (Antigravity CLI's) conversation logs (each reply step's tokens). Prints `{harness: {slot: [fresh, cached, {model: fresh}]}}`, slots as epoch seconds
  * at the start of each quarter hour, so the app can split them into days wherever it runs, half-hour time zones too.
  * Fresh is input, output and cache writes; cached is what was read from the cache. A
  * file read once is kept in ~/.cache/harns/token-usage.json with its size and time, so a later run reads only the
  * logs that changed.
  */
 export const TOKEN_PROBE = String.raw`
-import glob, json, os, sqlite3, subprocess, sys, time
+import glob, json, os, re, sqlite3, subprocess, sys, time, urllib.request
 from urllib.parse import quote
 from datetime import datetime
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 14
@@ -39,11 +40,15 @@ def claude(path):
         h = hour(e.get("timestamp")) if isinstance(u, dict) else None
         if h is None: continue
         key = "%s|%s" % (m.get("id"), e.get("requestId"))
-        out[key] = [h, num(u.get("input_tokens")) + num(u.get("output_tokens")) + num(u.get("cache_creation_input_tokens")), num(u.get("cache_read_input_tokens"))]
+        out[key] = [h, num(u.get("input_tokens")) + num(u.get("output_tokens")) + num(u.get("cache_creation_input_tokens")), num(u.get("cache_read_input_tokens")), m.get("model")]
     return out
 def codex(path):
-    out, last = {}, None
+    out, last, model = {}, None, None
     for line in lines(path):
+        if '"turn_context"' in line:
+            try: model = ((json.loads(line).get("payload") or {}).get("model")) or model
+            except (ValueError, AttributeError): pass
+            continue
         if '"token_count"' not in line: continue
         try: e = json.loads(line)
         except ValueError: continue
@@ -53,7 +58,8 @@ def codex(path):
         now = (num(t.get("input_tokens")) - num(t.get("cached_input_tokens")) + num(t.get("output_tokens")), num(t.get("cached_input_tokens")))
         was = last or (0, 0)
         if now[0] >= was[0] and now[1] >= was[1] and now != was:
-            slot = out.setdefault(str(h), [0, 0]); slot[0] += now[0] - was[0]; slot[1] += now[1] - was[1]
+            slot = out.setdefault(str(h), [0, 0, {}]); slot[0] += now[0] - was[0]; slot[1] += now[1] - was[1]
+            slot[2][model or "?"] = slot[2].get(model or "?", 0) + now[0] - was[0]
         last = now
     return out
 def pi(path):
@@ -67,7 +73,7 @@ def pi(path):
         h = hour(e.get("timestamp") or m.get("timestamp")) if isinstance(u, dict) else None
         if h is None: continue
         key = str(e.get("id") or m.get("responseId") or h)
-        out[key] = [h, num(u.get("input")) + num(u.get("output")) + num(u.get("cacheWrite")), num(u.get("cacheRead"))]
+        out[key] = [h, num(u.get("input")) + num(u.get("output")) + num(u.get("cacheWrite")), num(u.get("cacheRead")), m.get("model")]
     return out
 def agy(path):
     out = {}
@@ -77,7 +83,7 @@ def agy(path):
         except ValueError: continue
         h = hour(e.get("created_at")) if isinstance(e, dict) else None
         if h is None: continue
-        out[str(e.get("step_index"))] = [h, num(e.get("input_tokens")) + num(e.get("output_tokens")), num(e.get("cache_read_tokens"))]
+        out[str(e.get("step_index"))] = [h, num(e.get("input_tokens")) + num(e.get("output_tokens")), num(e.get("cache_read_tokens")), e.get("model") or e.get("model_name")]
     return out
 def opencode():
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
@@ -95,9 +101,12 @@ def opencode():
         tok = d.get("tokens") or {}; cache = tok.get("cache") or {}
         h = hour(created)
         if h is None: continue
-        slot = out.setdefault(str(h), [0, 0])
-        slot[0] += num(tok.get("input")) + num(tok.get("output")) + num(tok.get("reasoning")) + num(cache.get("write"))
+        slot = out.setdefault(str(h), [0, 0, {}])
+        fresh = num(tok.get("input")) + num(tok.get("output")) + num(tok.get("reasoning")) + num(cache.get("write"))
+        slot[0] += fresh
         slot[1] += num(cache.get("read"))
+        model = d.get("modelID") or "?"
+        slot[2][model] = slot[2].get(model, 0) + fresh
     return out
 def hermes_homes():
     found = [os.environ.get("HERMES_HOME"), os.path.join(HOME, ".hermes")]
@@ -118,24 +127,46 @@ def hermes_homes():
                         break
         except (OSError, subprocess.SubprocessError, ValueError): pass
     return [p for p in dict.fromkeys(found) if p and os.path.exists(os.path.join(p, "state.db"))]
+def hermes_served(home):
+    by_url = {}
+    try:
+        for line in open(os.path.join(home, "context_length_cache.yaml"), encoding="utf-8"):
+            m = re.match(r"\s*(.+?)@(https?://[^:\s]+(?::\d+)?[^\s:]*):\s*\d+\s*$", line)
+            if m: by_url.setdefault(m.group(2), set()).add(m.group(1))
+    except OSError: return {}
+    served = {}
+    for url, names in by_url.items():
+        if len(names) < 2: continue
+        try:
+            with urllib.request.urlopen(url.rstrip("/") + "/models", timeout=2) as r: ids = [d.get("id") for d in json.load(r).get("data", [])]
+        except (OSError, ValueError, AttributeError): continue
+        if len(ids) == 1 and ids[0] in names:
+            for name in names: served[name] = ids[0]
+    return served
 def hermes():
     out = {}
     for home in hermes_homes():
+        served = hermes_served(home)
         try:
             con = sqlite3.connect("file:" + quote(os.path.join(home, "state.db").replace("\\", "/"), safe="/:") + "?mode=ro", uri=True, timeout=2)
-            rows = con.execute("select last_seen, input_tokens, output_tokens, reasoning_tokens, cache_write_tokens, cache_read_tokens from session_model_usage where last_seen >= ?", (SINCE,)).fetchall()
+            cols = "last_seen, input_tokens, output_tokens, reasoning_tokens, cache_write_tokens, cache_read_tokens"
+            try: rows = con.execute("select " + cols + ", model from session_model_usage where last_seen >= ?", (SINCE,)).fetchall()
+            except sqlite3.Error: rows = [r + (None,) for r in con.execute("select " + cols + " from session_model_usage where last_seen >= ?", (SINCE,)).fetchall()]
         except sqlite3.Error: continue
-        for seen, inp, outp, reasoning, write, read in rows:
+        for seen, inp, outp, reasoning, write, read, model in rows:
+            model = served.get(model, model)
             h = hour(seen)
             if h is None: continue
-            slot = out.setdefault(str(h), [0, 0])
-            slot[0] += num(inp) + num(outp) + num(reasoning) + num(write)
+            slot = out.setdefault(str(h), [0, 0, {}])
+            fresh = num(inp) + num(outp) + num(reasoning) + num(write)
+            slot[0] += fresh
             slot[1] += num(read)
+            slot[2][model or "?"] = slot[2].get(model or "?", 0) + fresh
     return out
 try:
     with open(CACHE, encoding="utf-8") as f: cache = json.load(f)
-    if cache.get("v") != 2: raise ValueError
-except (OSError, ValueError): cache = {"v": 2, "files": {}}
+    if cache.get("v") != 3: raise ValueError
+except (OSError, ValueError): cache = {"v": 3, "files": {}}
 files, kept = cache["files"], {}
 def read(path, parse):
     try: st = os.stat(path)
@@ -150,25 +181,27 @@ def read(path, parse):
 claude_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 codex_dir = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
 result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes(), "antigravity": {}}
-def add(name, h, fresh, cached):
-    slot = result[name].setdefault(str(h), [0, 0]); slot[0] += fresh; slot[1] += cached
+def add(name, h, fresh, cached, models):
+    slot = result[name].setdefault(str(h), [0, 0, {}]); slot[0] += fresh; slot[1] += cached
+    if len(slot) < 3: slot.append({})
+    for model, n in models.items(): slot[2][model] = slot[2].get(model, 0) + n
 replies = {}
 for path in glob.glob(os.path.join(claude_dir, "projects", "**", "*.jsonl"), recursive=True):
     replies.update(read(path, claude) or {})
-for h, fresh, cached in replies.values(): add("claude", h, fresh, cached)
+for h, fresh, cached, model in replies.values(): add("claude", h, fresh, cached, {model or "?": fresh})
 for path in glob.glob(os.path.join(codex_dir, "sessions", "*", "*", "*", "*.jsonl")):
-    for h, (fresh, cached) in (read(path, codex) or {}).items(): add("codex", h, fresh, cached)
+    for h, (fresh, cached, models) in (read(path, codex) or {}).items(): add("codex", h, fresh, cached, models)
 steps = {}
 for path in glob.glob(os.path.join(HOME, ".pi", "agent", "sessions", "*", "*.jsonl")):
     steps.update(read(path, pi) or {})
-for h, fresh, cached in steps.values(): add("pi", h, fresh, cached)
+for h, fresh, cached, model in steps.values(): add("pi", h, fresh, cached, {model or "?": fresh})
 for path in glob.glob(os.path.join(HOME, ".gemini", "antigravity-cli", "brain", "*", ".system_generated", "logs", "transcript_full.jsonl")):
-    for h, fresh, cached in (read(path, agy) or {}).values(): add("antigravity", h, fresh, cached)
+    for h, fresh, cached, model in (read(path, agy) or {}).values(): add("antigravity", h, fresh, cached, {model or "?": fresh})
 low = int(SINCE // 900 * 900)
 for name in result: result[name] = {h: v for h, v in result[name].items() if int(h) >= low}
 try:
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    with open(CACHE + ".tmp", "w", encoding="utf-8") as f: json.dump({"v": 2, "files": kept}, f)
+    with open(CACHE + ".tmp", "w", encoding="utf-8") as f: json.dump({"v": 3, "files": kept}, f)
     os.replace(CACHE + ".tmp", CACHE)
 except OSError: pass
 print(json.dumps(result))
@@ -242,7 +275,8 @@ export function dayKey(ms) {
 /**
  * The last `count` days up to the one holding `now`, in the time zone the app runs in, oldest first, from every
  * machine's quarter hours added together (`{machine: {harness: {slot: [fresh, cached]}}}`): each day its key, its
- * start, each harness's fresh and cached tokens, and the day's fresh and cached totals.
+ * start, each harness's fresh and cached tokens, and the day's fresh and cached totals. Quarter hours before the first
+ * day are passed over before any date is worked out, so a short span over a long reading stays quick.
  */
 export function dailyUsage(byMachine, now = Date.now(), count = 14) {
   const start = new Date(now);
@@ -254,9 +288,11 @@ export function dailyUsage(byMachine, now = Date.now(), count = 14) {
     days.push({ key: dayKey(d.getTime()), start: d.getTime(), harnesses: {}, fresh: 0, cached: 0, today: i === 0 });
   }
   const index = new Map(days.map((d, i) => [d.key, i]));
+  const from = days[0].start / 1000;
   for (const machine of Object.values(byMachine ?? {})) {
     for (const [harness, hours] of Object.entries(machine ?? {})) {
       for (const [hour, value] of Object.entries(hours ?? {})) {
+        if (Number(hour) < from) continue;
         const i = index.get(dayKey(Number(hour) * 1000));
         if (i === undefined || !Array.isArray(value)) continue;
         const [fresh = 0, cached = 0] = value.map(Number);

@@ -1,0 +1,68 @@
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { rangeColor } from "./tones.js";
+import { current } from "./usage.js";
+
+const MARKS = { Claude: "icons/claude.svg", Codex: "brand-assets/chatgpt-knot.svg", Antigravity: "icons/antigravity.svg" };
+
+/** Other limits of the same account in `windowName`, for a meter's tooltip (" · Claude and GPT models 12% used"). */
+function alsoUsed(reading, windowName) {
+  return (reading?.also ?? []).map(g => [g.name, current(g[windowName])]).filter(([, w]) => w).map(([name, w]) => ` · ${name} ${Math.round(w.used)}% used`).join('');
+}
+
+/**
+ * Whether the quota bars show, all together (shared `harness.quota`); until it's set, as the per-service switches it
+ * replaced left them: hidden only when all three were off.
+ */
+export function quotaShown(shared) {
+  const all = shared("harness.quota");
+  if (all !== undefined && all !== null) return all !== false;
+  return !["claude", "codex", "antigravity"].every(id => shared(`harness.quota.${id}`) === false);
+}
+
+/**
+ * The services whose bars show, from shared `machine.usage` (`usage`), when the bars show at all (quotaShown): Claude
+ * and Codex, and Antigravity where a machine has agy.
+ */
+function shownServices(usage, shared) {
+  if (!quotaShown(shared)) return [];
+  return ["Claude", "Codex", Boolean(usage.Antigravity) && usage.Antigravity.error !== "Not installed" && "Antigravity"].filter(Boolean);
+}
+
+/** One service's limit in `windowName`, and what its tooltip says: how much is used, or why it's unknown, and the reset. */
+function meter(usage, name, label, windowName) {
+  const limit = current(usage[name]?.[windowName]);
+  const known = Number.isFinite(limit?.used);
+  const clock = epoch => new Date(epoch * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const tip = `${name} ${label}: ${known ? `${Math.round(limit.used)}% used` : `unavailable${usage[name]?.error ? ` · ${usage[name].error.toLowerCase()}` : ""}`}${limit?.resetsAt ? ` · resets ${clock(limit.resetsAt)}` : ""}${alsoUsed(usage[name], windowName)}`;
+  return { known, percent: known ? limit.used : 0, tip };
+}
+
+/** A bar `width` px wide, filled to `percent` in the theme's range colour, and solid past 90%. */
+function bar(t, { known, percent }, width, opacity) {
+  return div().w(width).h(4).rounded(2).bg(t.border)
+    .when(known, el => el.child(div().w(`${percent}%`).h(4).rounded(2).bg(rangeColor(t, percent / 100)).opacity(percent > 90 ? 1 : opacity)));
+}
+
+/**
+ * The quota bars in a row, as the status bar shows them: each service's mark and its 5-hour bar (44 ×
+ * 4 px), its 7-day one while hovered (`view.usageHover`, redrawn on the change), with a tooltip. `prefix` keeps the
+ * elements' ids apart.
+ */
+export function quotaBars(t, view, { shared, prefix }) {
+  const usage = shared("machine.usage") ?? {};
+  return h_flex().flex_none().gap(18).items_center().children(shownServices(usage, shared).map(name => {
+    const weekly = view.usageHover === name;
+    const m = meter(usage, name, weekly ? "7d" : "5h", weekly ? "sevenDay" : "fiveHour");
+    return h_flex().id(`${prefix}-usage-${name.toLowerCase()}`).flex_none().gap(8).items_center()
+      .on_hover((on, cx) => {
+        if (on) view.usageHover = name;
+        else if (view.usageHover === name) view.usageHover = null;
+        cx.notify();
+      })
+      .child(svg(MARKS[name]).size(14).flex_none().text_color(t.muted))
+      .child(h_flex().flex_none().gap(4).items_center().tooltip(m.tip)
+        .child(div().w(14).flex_none().text_size(9).text_color(t.dim).child(weekly ? "7d" : "5h"))
+        .child(bar(t, m, 44, weekly ? 0.5 : 1)));
+  }));
+}
