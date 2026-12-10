@@ -46,6 +46,8 @@ type Native = {
   modelState(model: ModelId): ModelState;
   /** Starts or resumes a model's download (Wi-Fi first; `mobileData` to use mobile data too); progress as onDownload. */
   downloadModel(model: ModelId, mobileData?: boolean): void;
+  /** Whether model downloads may use mobile data without asking; turning it on resumes downloads waiting for Wi-Fi. */
+  setMobileDataDownloads(allow: boolean): void;
   /** Deletes a model's files or partial download (for whisperNpu, only the NPU encoder files: Whisper's file stays). */
   deleteModel(model: ModelId): Promise<void>;
   /**

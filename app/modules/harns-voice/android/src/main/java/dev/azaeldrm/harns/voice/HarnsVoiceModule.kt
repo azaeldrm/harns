@@ -98,6 +98,14 @@ class HarnsVoiceModule : Module() {
       store(pin).download(context, mobileData == true)
     }
 
+    /** Whether model downloads may use mobile data without asking (Settings › Speech to text). Turning it on resumes
+     * any downloads already waiting for Wi-Fi. */
+    Function("setMobileDataDownloads") { allow: Boolean ->
+      val app = context.applicationContext
+      ModelStore.setAllowMobileData(app, allow)
+      if (allow) stores.values.forEach { it.resumeIfWaiting(app) }
+    }
+
     /** Deletes a model's file or partial download (Whisper on the NPU's: its encoder; Whisper's file stays); a
      * dictation using another model carries on. */
     AsyncFunction("deleteModel") { model: String ->

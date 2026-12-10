@@ -87,6 +87,7 @@ class ModelPinTest {
   @Test fun waitsForWifiOnlyOnAMeteredNetworkUnlessMobileDataWasChosen() {
     assertTrue(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = false))
     assertFalse(ModelPin.waitsForWifi(mobileDataChosen = true, unmetered = false))
+    assertFalse(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = false, allowMobileData = true))
     assertFalse(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = true))
     assertFalse(ModelPin.waitsForWifi(mobileDataChosen = false, unmetered = null))
   }

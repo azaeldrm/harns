@@ -32,6 +32,7 @@ export const HarnsVoice = {
   cancel: jest.fn(),
   modelState: jest.fn(withReady()),
   downloadModel: jest.fn(),
+  setMobileDataDownloads: jest.fn(),
   deleteModel: jest.fn(async () => {}),
   transcribeFile: jest.fn(async () => ({ text: null, ms: 0, loadMs: 0, audioMs: 0 })),
   addListener: jest.fn((event: string, fn: Listener) => {

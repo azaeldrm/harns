@@ -8,6 +8,17 @@ describe("settings store", () => {
     expect(s.watchIdleStopMin).toBe(5);
     expect(s.watchMaxHours).toBe(4);
     expect(s.notifyDone).toBe(true);
+    expect(s.voiceMobileData).toBe(false);
+  });
+  it("defaults missing voiceMobileData to false without bumping settings version and persists changes", () => {
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ colors: "harns", notifyDone: false, version: 2 }));
+    const s = createSettingsStore(b).getState();
+    expect(s.voiceMobileData).toBe(false);
+    expect(s.notifyDone).toBe(false);
+    expect(s.version).toBe(2);
+    s.update({ voiceMobileData: true });
+    expect(createSettingsStore(b).getState().voiceMobileData).toBe(true);
   });
   it("persists changes across a new store on the same backing", () => {
     const b = memoryBacking();
