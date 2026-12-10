@@ -66,9 +66,14 @@ def merge_programs(ours_path, theirs_path):
     temp.replace(theirs_path)
 
 
+TOGGLE_RIGHT = {'command': 'layout.toggle', 'args': {'id': 'right'}}
+RENAMED_COMMANDS = {'harns-tabs.toggle-files': TOGGLE_RIGHT, 'harns-tabs.toggle-right': TOGGLE_RIGHT}
+
+
 def merge_keys(ours_path, theirs_path, backup):
-    """Adds the layout's keys to keys.json's layout section, each only where that keystroke isn't bound there yet. Returns
-    the keystrokes added, or None when keys.json doesn't exist (Herdr writes it on its first start)."""
+    """Adds the layout's keys to keys.json's layout section, each only where that keystroke isn't bound there yet, and
+    moves a keystroke still bound to a command since replaced (RENAMED_COMMANDS) to what replaced it. Returns the keystrokes
+    added or moved, or None when keys.json doesn't exist (Herdr writes it on its first start)."""
     if not theirs_path.exists():
         return None
     theirs = json.loads(theirs_path.read_text(encoding='utf-8-sig'))
@@ -77,15 +82,19 @@ def merge_keys(ours_path, theirs_path, backup):
         section = theirs[f'layout:{LAYOUT}'] = {}
     ours = json.loads(ours_path.read_text(encoding='utf-8-sig'))
     added = [key for key in ours if key not in section]
-    if not added:
+    named = lambda binding: binding.get('command') if isinstance(binding, dict) and not binding.get('args') else binding
+    renamed = [key for key, binding in section.items() if isinstance(named(binding), str) and named(binding) in RENAMED_COMMANDS]
+    if not added and not renamed:
         return added
     shutil.copy2(theirs_path, backup)
     for key in added:
         section[key] = ours[key]
+    for key in renamed:
+        section[key] = RENAMED_COMMANDS[named(section[key])]
     temp = theirs_path.with_suffix('.json.tmp')
     temp.write_text(json.dumps(theirs, indent=2) + '\n', encoding='utf-8')
     temp.replace(theirs_path)
-    return added
+    return added + renamed
 
 
 def back_up_if_changed(target, new, backup):

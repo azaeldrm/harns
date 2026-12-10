@@ -1,51 +1,84 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
 import { find } from "./layout.js";
 import { namedSession } from "./named.js";
 import { brandIcons } from "./tones.js";
 import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 
+/** The views the right sidebar offers: Stats while on, Files and Changes, and the Simulator on Windows and Linux while on. */
+function enabledViews(w) {
+  return [...(shared("harness.stats") !== false ? ["stats"] : []), ...(shared("workspace.panels") ?? ["files", "changes"]),
+    ...(["windows", "linux"].includes(w?.platform) && shared("harness.simulator") !== false ? ["simulator"] : [])];
+}
+
 export default class Tabs extends View {
+  /**
+   * Keeps the right sidebar's view per space, and checks each second, hidden or not, whether the bar shows (fitBar) and
+   * which view each space has (syncViews).
+   * With `role: "right"` it is the right sidebar's header instead, and leaves the views to the tab bar.
+   */
   init(_props, cx) {
+    this.right = props()?.role === "right";
     this.pressed = null;
+    if (this.right) return;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
-    cx.spawn(async () => {
-      for (;;) {
-        const c = await nextCommand();
-        if (c === "toggle-files") this.toggleFiles();
-      }
-    });
+    cx.timer.every(1000, () => { this.fitBar(); this.syncViews(); });
   }
 
   /**
-   * Closes the right panel when it's open, whichever it shows, and otherwise opens it on Files (the `harns-tabs:toggle-files` key command).
+   * Keeps the right sidebar's view per space (syncPanel) from what's on screen now. The tab bar runs it when it draws
+   * and from its timer, which goes on while the bar is hidden (tabs off), so a space's view is kept either way.
    */
-  toggleFiles() {
-    const panel = find(layout(), "panel");
-    if (!panel) return;
-    if (!panel.hidden) { run("layout.hide", { id: "panel" }); return; }
-    if (!(shared("workspace.panels") ?? ["files", "changes"]).includes("files")) return;
-    run("layout.select", { stack: "panel-body", child: "files" });
-    run("layout.show", { id: "panel" });
+  syncViews() {
+    if (this.right) return;
+    const root = layout();
+    this.syncPanel(spaces().find(p => p.active), find(root, "right"), find(root, "right-body"), enabledViews(window()));
   }
 
   /**
-   * Keeps the side panel per space: switching spaces brings back the one that space had, and a change is kept for it.
+   * Shows the tab bar only with its tabs on (`harness.tabs`): off, the bar goes, its buttons living in the right
+   * sidebar's header while that shows (Ctrl+Alt+B brings it back). Run each second, since a hidden bar doesn't draw.
    */
-  syncPanel(space, panel, body, enabled) {
-    if (!space || !panel) return;
-    const now = panel.hidden ? null : body?.active ?? null;
+  fitBar() {
+    const bar = find(layout(), "tabs");
+    if (!bar) return;
+    const empty = shared("harness.tabs") === false;
+    if (empty && !bar.hidden) run("layout.hide", { id: "tabs" });
+    else if (!empty && bar.hidden) run("layout.show", { id: "tabs" });
+  }
+
+  /**
+   * Shows `view` (stats, files, changes or simulator) in the right sidebar, opening it; null closes the sidebar.
+   */
+  showView(view) {
+    if (!view) { run("layout.hide", { id: "right" }); return; }
+    run("layout.select", { stack: "right-body", child: view });
+    run("layout.show", { id: "right" });
+  }
+
+  /** What the right sidebar shows when nothing else is chosen: Stats, unless harns's Settings turn it off (then closed). */
+  restingView() {
+    return shared("harness.stats") === false ? null : "stats";
+  }
+
+  /**
+   * Keeps the right sidebar's view per space (null when closed): switching spaces brings back the one that space had, its
+   * resting view for a space that has none, and a change is kept for it.
+   */
+  syncPanel(space, right, body, enabled) {
+    if (!space || !right) return;
+    const now = right.hidden ? null : body?.active ?? null;
     if (space.id !== this.space) {
       const first = this.space === undefined;
       this.space = space.id; this.pending = null;
       if (!(first && !(space.id in this.panels))) {
-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
+        const stored = space.id in this.panels ? this.panels[space.id] : this.restingView();
+        const want = enabled.includes(stored) ? stored : null;
         if (want !== now) {
           this.pending = { want, until: Date.now() + 1000 };
-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
-          else run("layout.hide", { id: "panel" });
+          this.showView(want);
           return;
         }
       }
@@ -92,29 +125,35 @@ export default class Tabs extends View {
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    const panel = find(root, "panel"), body = find(root, "panel-body");
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), ...(["windows", "linux"].includes(w?.platform) && shared("harness.simulator") !== false ? ["simulator"] : [])];
-    this.syncPanel(space, panel, body, enabled);
+    const right = find(root, "right"), body = find(root, "right-body");
+    const enabled = enabledViews(w);
+    if (!this.right) this.syncViews();
+    const bg = this.right ? t.surface : t.chrome;
     const panelButton = (id, label, icon) => {
-      const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+      const on = Boolean(right) && !right.hidden && body?.active === id;
+      return h_flex().id(`panel-${id}`).h(26).px(this.right ? 6 : 8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(on ? t.selected : bg).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
+        .when(this.right, el => el.tooltip(label))
+        .on_click(() => this.showView(on ? (id === "stats" ? null : this.restingView()) : id)).child(svg(icon).size(14)).when(!this.right, el => el.child(label));
     };
+    const panels = el => el.child(button("tab-new", "+", () => openNew(openOverlay)))
+      .when(enabled.includes("stats"), el => el.child(panelButton("stats", "Stats", "mods/harns-tabs/icons/gauge.svg")))
+      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(enabled.includes("simulator"), el => el.child(panelButton("simulator", "Simulator", "mods/harns-tabs/icons/smartphone.svg")));
+    const windowButtons = el => el.when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/harns-tabs/icons/win-min.svg").size(16) : "−", () => run("window.minimize")))
+      .child(button("maximize", w.platform === "windows" ? svg(`mods/harns-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+      .child(button("close-window", w.platform === "windows" ? svg("mods/harns-tabs/icons/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+    if (this.right) {
+      return h_flex().size_full().min_w(0).px(10).gap(3).items_center().bg(bg)
+        .when(true, panels).child(div().flex_1()).when(true, windowButtons);
+    }
+    const handedOver = Boolean(right) && !right.hidden;
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(shown.map(item)))
-      .child(button("tab-new", "+", () => openNew(openOverlay)))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .when(enabled.includes("simulator"), el => el.child(panelButton("simulator", "Simulator", "mods/harns-tabs/icons/smartphone.svg")))
-      .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/harns-tabs/icons/win-min.svg").size(16) : "−", () => run("window.minimize")))
-        .child(button("maximize", w.platform === "windows" ? svg(`mods/harns-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-        .child(button("close-window", w.platform === "windows" ? svg("mods/harns-tabs/icons/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+      .when(!handedOver, el => windowButtons(panels(el)));
   }
 }

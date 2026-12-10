@@ -117,7 +117,7 @@ export default class WorkspaceChrome extends View {
       const machine = icon("machine", "server", "Add machine", actions.machine);
       const harns = icon("harns-settings", "harness-logo-mono", "harns settings", actions.harns);
       return h_flex().size_full().bg(t.surface).items_center().gap(2).px(12).child(gear).child(machine).child(harns)
-        .when(usagePlace(shared("harness.usage")) === "footer", el => el.child(div().flex_1()).child(this.usage(t, 12)));
+        .when(shared("harness.token-usage") !== false && usagePlace(shared("harness.usage")) === "footer", el => el.child(div().flex_1()).child(this.usage(t, 12)));
     }
     return h_flex().size_full().bg(t.surface).pl(collapsed ? 6 : 12).pr(10).gap(4).items_center().text_size(13.5)
       .when(collapsed, el => el.pl(0).pr(0).justify_center().child(this.button("sidebar-expand", this.logo(t), toggleSidebar, 28, "Expand sidebar").cursor_pointer()))
