@@ -272,7 +272,7 @@ describe("Settings › Voice input & Speech to text", () => {
     expect(v.getByLabelText("Last dictation").props.children).toBe("Last dictation: Whisper on NPU (fell back to GPU): 11 s of speech in 3.2 s");
   });
 
-  it("groups Voice input toggles ahead of Speech to text unified list, Hex last, Last dictation and privacy footnote", async () => {
+  it("groups Voice input toggles ahead of Speech to text unified list, Hex last, mobile data toggle, Last dictation and privacy footnote", async () => {
     await act(async () => useDictation.getState().heard(heard("restart immich", "nano")));
     const v = await render(<SettingsScreen />);
     const json = JSON.stringify(v.toJSON());
@@ -284,10 +284,37 @@ describe("Settings › Voice input & Speech to text", () => {
       '"Whisper model"',
       '"Cohere nano model"',
       '"Hex model"',
+      '"Download on mobile data"',
       '"Last dictation"',
-      "keep what you say on this phone",
+      "They download on Wi-Fi unless mobile data is on.",
     ].map((s) => json.indexOf(s));
     expect(marks.every((i) => i >= 0)).toBe(true);
     for (let i = 1; i < marks.length; i++) expect(marks[i]).toBeGreaterThan(marks[i - 1]);
+  });
+
+  it("defaults Download on mobile data to off (with per-download action on waiting rows) and resumes waiting downloads when toggled on", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation((m: "whisper" | "nano" | "whisperNpu") => (
+      m === "whisper" ? readyModel("whisper")
+        : m === "whisperNpu" ? modelOf("whisperNpu", { status: "waiting" })
+          : modelOf("nano", { status: "waiting" })
+    ));
+    const v = await render(<SettingsScreen />);
+    const toggle = v.getByLabelText("Download on mobile data");
+    expect(toggle.props.accessibilityState?.checked ?? toggle.props.value).toBe(false);
+    expect(HarnsVoice.setMobileDataDownloads).toHaveBeenCalledWith(false);
+    // While off, waiting rows still offer the per-download Mobile data action
+    await press(v, "Use mobile data Whisper on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("whisperNpu", true);
+    await press(v, "Use mobile data Cohere nano");
+    expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("nano", true);
+    // Toggling Download on mobile data on persists and asks native to allow mobile data & resume waiting downloads
+    await press(v, "Download on mobile data");
+    expect(useSettings.getState().voiceMobileData).toBe(true);
+    expect(HarnsVoice.setMobileDataDownloads).toHaveBeenLastCalledWith(true);
+    // Downloads started while the toggle is on pass mobileData = true without asking
+    await act(async () => emit("onDownload", modelOf("nano", { status: "absent" })));
+    await press(v, "Download Cohere nano");
+    expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("nano", true);
   });
 });

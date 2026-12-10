@@ -6,7 +6,7 @@ import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
-import { MODELS, MODEL_NAMES, canDictate, deleteModel, dependentsUsing, dictationLine, downloadModel, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, npuSupported, sizeLabel, useModelStates } from "@/services/voice";
+import { MODELS, MODEL_NAMES, canDictate, deleteModel, dependentsUsing, dictationLine, downloadModel, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
@@ -597,10 +597,22 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
             </Pressable>
           </View>
         </View>
+        {models ? (
+          <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
+            <Toggle
+              label="Download on mobile data"
+              value={s.voiceMobileData}
+              onChange={(v) => {
+                s.update({ voiceMobileData: v });
+                setMobileDataDownloads(v);
+              }}
+            />
+          </Row>
+        ) : null}
         {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
         {models ? (
           <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
-            On-phone models keep what you say on this phone and download on Wi-Fi first.
+            On-phone models keep what you say on this phone. They download on Wi-Fi unless mobile data is on.
           </Text>
         ) : null}
       </View>

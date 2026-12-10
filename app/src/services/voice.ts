@@ -3,7 +3,7 @@ import { Linking, PermissionsAndroid } from "react-native";
 import type { ModelId, ModelState, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
 import { fixSpelling } from "@/services/spelling";
-import { useDictation } from "@/stores";
+import { useDictation, useSettings } from "@/stores";
 import type { LastDictation } from "@/stores/dictation";
 import type { VoiceEngine } from "@/stores/settings";
 
@@ -131,6 +131,7 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
     return all.every(([, s]) => s) ? Object.fromEntries(all) as Record<ModelId, ModelState> : null;
   });
   useEffect(() => {
+    setMobileDataDownloads(useSettings.getState().voiceMobileData);
     let sub: { remove(): void } | null = null;
     try {
       sub = native().addListener("onDownload", (s) => setStates((was) => {
@@ -327,8 +328,12 @@ export function phoneRecording(model: () => ModelId, hints: () => string): Recor
 /** Opens harns's page in Android's settings (for the microphone permission). */
 export const openSettings = () => background(Linking.openSettings());
 
-/** Starts a model's download (Wi-Fi first). */
-export function downloadModel(model: ModelId, mobileData = false) { try { native().downloadModel(model, mobileData); } catch { /* no module */ } }
+/** Starts a model's download (Wi-Fi first, unless mobile data is enabled or requested for this download). */
+export function downloadModel(model: ModelId, mobileData = false) {
+  try { native().downloadModel(model, mobileData || useSettings.getState().voiceMobileData); } catch { /* no module */ }
+}
+/** Updates the app-wide mobile-data download setting (resumes waiting downloads when turned on). */
+export function setMobileDataDownloads(allow: boolean) { try { native().setMobileDataDownloads(allow); } catch { /* no module */ } }
 export async function deleteModel(model: ModelId) { await native().deleteModel(model); }
 
 /** "Cohere nano: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */
