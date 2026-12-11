@@ -165,7 +165,7 @@ Java_dev_azaeldrm_harns_voice_SpeechNpu_open(JNIEnv *env, jobject, jstring encod
         std::unordered_map<std::string, std::string> qnn = {
             {"backend_path", native_dir + "/libQnnHtp.so"},
             {"htp_performance_mode", "burst"},
-            // ONNX Runtime 1.29.0 was built against QNN 2.42; Qualcomm's w8a16 encoder requires QNN 2.50.
+            // ONNX Runtime 1.29.0 was built against QNN 2.42; harns packages QNN 2.52 (Qualcomm made the w8a16 encoder with 2.50).
             {"skip_qnn_version_check", "1"},
         };
         so.AppendExecutionProvider("QNN", qnn);

@@ -19,7 +19,7 @@ for c in "Lcom/trilead/ssh2/crypto/cipher/ChaCha20Poly1305;" "Lcom/trilead/ssh2/
 done
 # Third-party notices required alongside the NPU native libraries (QNN AI Stack License §2.b/§10.h, ONNX Runtime).
 for pair in \
-  "assets/notices/qnn-runtime-2.50.0-NOTICE.txt:0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924" \
+  "assets/notices/qnn-runtime-2.52.0-NOTICE.txt:0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924" \
   "assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt:53d3fa5821ac016ac24dd35775c996efec86e2ae0841e9a3a5e146c0ae916845"; do
   asset="${pair%%:*}"
   want="${pair#*:}"
