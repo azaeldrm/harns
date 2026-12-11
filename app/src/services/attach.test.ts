@@ -37,6 +37,19 @@ describe("AttachSession", () => {
     expect(f.stream.resize).toHaveBeenCalledWith(90, 20);
     expect(f.stream.close).toHaveBeenCalled();
   });
+  it("reclaim sends the last measured size again as RESIZE, and nothing once closed", async () => {
+    const f = fakeConn();
+    const s = new AttachSession(() => f.conn, "t7", { feed: jest.fn() });
+    s.reclaim(); // not attached yet: nothing to send it on
+    await s.open();
+    s.resize(61, 33);
+    f.stream.resize.mockClear();
+    s.reclaim();
+    expect(f.stream.resize.mock.calls).toEqual([[61, 33]]);
+    await s.close();
+    s.reclaim();
+    expect(f.stream.resize).toHaveBeenCalledTimes(1);
+  });
   it("after a restart it attaches again with resumed", async () => {
     const f = fakeConn();
     const s = new AttachSession(() => f.conn, "t7", { feed: jest.fn() });

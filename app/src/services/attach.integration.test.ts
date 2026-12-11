@@ -30,6 +30,17 @@ maybe("attach against real hc", () => {
       await new Promise((r) => setTimeout(r, 800));
       const t = await conn.call("terminal.get", { terminal: run.address });
       expect([t.cols, t.rows]).toEqual([101, 33]);
+      // another viewer sizes the pty for itself; reclaim's RESIZE, with the same size as before, takes it back
+      const desktop = new AttachSession(() => conn as never, run.address, { feed: () => {} }, undefined, { cols: 150, rows: 50 });
+      await desktop.open();
+      await new Promise((r) => setTimeout(r, 800));
+      const taken = await conn.call("terminal.get", { terminal: run.address });
+      expect([taken.cols, taken.rows]).toEqual([150, 50]);
+      s.reclaim();
+      await new Promise((r) => setTimeout(r, 800));
+      const back = await conn.call("terminal.get", { terminal: run.address });
+      expect([back.cols, back.rows]).toEqual([101, 33]);
+      await desktop.close();
     } finally {
       await s.close();
       await conn.call("terminal.kill", { terminal: run.address }).catch(() => {});
