@@ -142,6 +142,9 @@ export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelI
   return `${name} isn't downloaded yet. Download it below.`;
 }
 
+/** The Whisper row names the exact model harns downloads (ModelPin.whisper: whisper-large-v3-turbo). */
+const WHISPER_ROW_NAME = "Whisper Large v3 Turbo";
+
 /** Radio mark for a speech engine row: filled accent when active, warning mark if selected but unusable, empty otherwise. */
 function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
   const t = useTheme();
@@ -295,7 +298,7 @@ function WhisperRow({
           accessibilityLabel="Speech to text Whisper"
         >
           <Radio selected={selected} canRun={rowCanRun} />
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && rowCanRun ? t.font.uiMedium : t.font.ui }}>Whisper</Text>
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && rowCanRun ? t.font.uiMedium : t.font.ui }}>{WHISPER_ROW_NAME}</Text>
         </Pressable>
         <View style={styles.modelRight}>
           {canDeleteMain ? (
@@ -360,7 +363,14 @@ function WhisperRow({
               </Text>
             </Pressable>
           </View>
-        ) : null}
+        ) : (
+          <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
+            <View accessible accessibilityRole="radio" accessibilityState={{ selected: true, disabled: true }} accessibilityLabel="Whisper on GPU"
+              style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.c.selected }]}>
+              <Text style={{ color: t.c.foreground, fontSize: 12 }}>GPU</Text>
+            </View>
+          </View>
+        )}
         {npuSub ? (
           <View style={styles.npuSub}>
             <View style={styles.npuSubTop}>
