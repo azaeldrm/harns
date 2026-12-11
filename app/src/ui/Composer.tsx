@@ -161,6 +161,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       {/* one card: what's typed on top, its buttons inside it at the bottom (attach left; the session's, then send, right) */}
       <View testID="composer-box" style={[styles.box, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         {top}
+        {/* New agent's box too, outside a chat: what's typed is in the Chat font there as well */}
         <InChatFont>
           <TextInput ref={input} testID="composer-input" value={text} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
             multiline style={[styles.input, { color: t.c.foreground }]} accessibilityLabel={inputLabel} />
@@ -173,7 +174,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
             <View testID="composer-rec" style={styles.rec} accessibilityLabel={phase === "recording" ? `Recording, ${clock(sec)}` : "Transcribing"}>
               {phase === "recording" ? <Pulse color={t.c.blocked} /> : null}
               <Wave levels={levels} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
-              <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.mono, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
+              <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
             </View>
             {phase === "recording" ? (
               <Pressable testID="composer-done" onPress={() => background(finish())} accessibilityRole="button" accessibilityLabel="Done dictating" accessibilityHint="Puts the words in the box"

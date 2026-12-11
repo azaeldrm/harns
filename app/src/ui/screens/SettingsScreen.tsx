@@ -506,9 +506,9 @@ export function SettingsScreen() {
         </View>
       </Group>
       <Group title="Fonts">
-        <FontCards label="App font" hint="Every label, the tree and headers: all but the chat's messages" items={UI_FONT_CHOICES} value={s.appFont}
+        <FontCards label="App font" hint="Every label, the tree and headers: all but a chat under its header" items={UI_FONT_CHOICES} value={s.appFont}
           onChange={(v) => set({ appFont: v })} face={(v) => UI_FONTS[v].ui} sample="Readable at a glance." />
-        <FontCards label="Chat font" hint="Messages and the reply box. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
+        <FontCards label="Chat font" hint="Everything under a chat's header. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
           onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
         <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
           onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />

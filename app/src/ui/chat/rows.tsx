@@ -9,7 +9,7 @@ import { turnDuration } from "@harns/core/model/time.js";
 import { Icon, type IconName } from "../Icon";
 import { useSentImage } from "@/services/sent-images";
 import { useMachines, useSettings, useTerminals } from "@/stores";
-import { InChatFont, MONO_FONTS, useTheme } from "../theme";
+import { MONO_FONTS, useTheme } from "../theme";
 import { Spinner } from "../motion/Spinner";
 import { senderName } from "@harns/core/model/chat/hc-notes.js";
 import { agentView } from "@harns/core/model/agents.js";
@@ -90,7 +90,7 @@ function FromMessage({ text, from }: { text: string; from: { address: string; na
         <Text style={{ color: t.c.dim, fontSize: 11.5 }} numberOfLines={1}>From {name}</Text>
       </View>
       <View style={[styles.fromBubble, { borderColor: t.c.border }]}>
-        <InChatFont><Text style={[styles.body, { color: t.c.foreground }]} selectable>{text}</Text></InChatFont>
+        <Text style={[styles.body, { color: t.c.foreground }]} selectable>{text}</Text>
       </View>
     </View>
   );
@@ -209,13 +209,11 @@ function UserBubble({ text, pending }: { text: string; pending?: string }) {
   return (
     <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
       {pending ? <View style={styles.mark} testID={`pending-${pending}`}><PendingIcon state={pending} size={12} /></View> : null}
-      <InChatFont>
-        <Text style={[styles.body, { color: t.c.foreground }]} selectable>
-          {splitUrls(text).map((p, i) => (p.url
-            ? <Text key={i} style={{ color: t.c.accent, textDecorationLine: "underline" }} onPress={() => openLink(p.url!)} accessibilityRole="link">{p.text}</Text>
-            : p.text))}
-        </Text>
-      </InChatFont>
+      <Text style={[styles.body, { color: t.c.foreground }]} selectable>
+        {splitUrls(text).map((p, i) => (p.url
+          ? <Text key={i} style={{ color: t.c.accent, textDecorationLine: "underline" }} onPress={() => openLink(p.url!)} accessibilityRole="link">{p.text}</Text>
+          : p.text))}
+      </Text>
     </View>
   );
 }
@@ -231,7 +229,7 @@ export function linkedFiles(text: string): { name: string; path: string }[] {
   });
 }
 
-/** A reply's words as markdown; the theme it reads is the chat font's (Assistant draws it inside InChatFont). */
+/** A reply's words as markdown, in the theme's font: the chat's, inside a chat. */
 function Reply({ text, onFile }: { text: string; onFile?: (p: string) => void }) {
   const t = useTheme();
   const mono = MONO_FONTS[useSettings((s) => s.terminalFont)] ?? t.font.mono;
@@ -256,7 +254,7 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
   const files = linkedFiles(text);
   return (
     <View style={styles.assistant}>
-      <InChatFont><Reply text={text} onFile={onFile} /></InChatFont>
+      <Reply text={text} onFile={onFile} />
       {files.length > 0 && (
         <View style={styles.files}>
           {files.map((f) => (
@@ -288,7 +286,8 @@ function Steps({ calls }: { calls: any[] }) {
         return (
           <View key={i} style={[styles.step, { borderLeftColor: t.c.border }]}>
             <Text style={{ color: t.c.foreground, fontSize: 12.5, fontWeight: "500" }} numberOfLines={2}>{c.k === "think" ? "Thought" : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`}</Text>
-            {text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: t.font.mono }} numberOfLines={8}>{text}</Text> : null}
+            {/* a thought is prose, a call's output is code */}
+            {text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: c.k === "think" ? undefined : t.font.mono }} numberOfLines={8}>{text}</Text> : null}
           </View>
         );
       })}

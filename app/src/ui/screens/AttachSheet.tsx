@@ -10,7 +10,7 @@ import type { Picked } from "@/services/uploads";
 import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
 import { Icon, type IconName } from "@/ui/Icon";
-import { useTheme } from "@/ui/theme";
+import { InChatFont, useTheme } from "@/ui/theme";
 import { background } from "@/services/background";
 
 /** The composer's paperclip: photos and screenshots, the camera, any file, or the clipboard; sent beside the agent with hc put. */
@@ -57,17 +57,20 @@ export function AttachSheet() {
     { icon: "clipboard", label: "Paste from clipboard", hint: "image or text", onPress: () => background(clipboard()) },
   ];
   return (
-    <View style={[styles.sheet, { backgroundColor: t.c.raised }]} accessibilityLabel="Attach">
-      <Text style={[styles.h, { color: t.c.idle }]}>Add to the message</Text>
-      {rows.map((r) => (
-        <Pressable key={r.label} onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
-          <Icon name={r.icon} size={20} />
-          <Text style={{ color: t.c.foreground, fontSize: 15, flex: 1 }}>{r.label}</Text>
-          {r.hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{r.hint}</Text> : null}
-        </Pressable>
-      ))}
-      <Text style={[styles.foot, { color: t.c.dim }]}>Sent to the agent's machine with hc put, beside the agent.</Text>
-    </View>
+    // the chat's sheet, opened from its reply box: in the Chat font like the rest of it
+    <InChatFont>
+      <View style={[styles.sheet, { backgroundColor: t.c.raised }]} accessibilityLabel="Attach">
+        <Text style={[styles.h, { color: t.c.idle }]}>Add to the message</Text>
+        {rows.map((r) => (
+          <Pressable key={r.label} onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
+            <Icon name={r.icon} size={20} />
+            <Text style={{ color: t.c.foreground, fontSize: 15, flex: 1 }}>{r.label}</Text>
+            {r.hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{r.hint}</Text> : null}
+          </Pressable>
+        ))}
+        <Text style={[styles.foot, { color: t.c.dim }]}>Sent to the agent's machine with hc put, beside the agent.</Text>
+      </View>
+    </InChatFont>
   );
 }
 

@@ -24,7 +24,7 @@ export type Theme = {
   harness: Record<string, string>;
   /** The app font (Settings), and the monospace one; inside InChatFont, the chat's. */
   font: UiFontSet & { mono: string };
-  /** The font of a chat's messages and reply box (Settings › Chat font). */
+  /** The font of a chat: everything under its header (Settings › Chat font). */
   chatFont: UiFontSet;
 };
 
@@ -102,7 +102,10 @@ export function ThemeProvider({ name, font = "Geist", chatFont = "default", chil
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }
 
-/** Draws `children` in the chat font: inside, the theme's font is the chat's, so their text, links and diagrams use it. */
+/**
+ * Draws `children` in the chat font: inside, the theme's font is the chat's, so their text (modals too), links and
+ * diagrams use it. The chat screen wraps everything under its header in it; code keeps its monospace font.
+ */
 export function InChatFont({ children }: { children: ReactNode }) {
   const t = useTheme();
   const theme = useMemo(() => ({ ...t, font: { ...t.chatFont, mono: t.font.mono } }), [t]);
