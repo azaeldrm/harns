@@ -59,6 +59,7 @@ describe("dictating in the chat", () => {
     HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on homelab"));
     const v = await open();
     await tap(v, "Dictate");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, homelab-compute, homelab");
     await tap(v, "Done dictating");
     expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
     expect(v.getByLabelText("Message").props.value).toBe("restart immich on homelab");
@@ -105,7 +106,7 @@ describe("dictating in the chat", () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper", "whisperNpu"));
     HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Home Lab", "whisperNpu"));
     await tap(v, "Dictate");
-    expect(HarnsVoice.start).toHaveBeenCalledWith("whisperNpu");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisperNpu", "immich, w, homelab-compute, homelab");
     await tap(v, "Done dictating");
     expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
     expect(v.getByLabelText("Message").props.value).toBe("restart immich on Home Lab");
@@ -117,7 +118,26 @@ describe("dictating in the chat", () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     const v = await open();
     await tap(v, "Dictate");
-    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, homelab-compute, homelab");
+  });
+
+  it("on-phone dictation with send-as-soon sends the joined transcript and cancel discards it", async () => {
+    useSettings.getState().update({ voiceEngine: "whisper", voiceAfter: "send" });
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich and check the logs", "whisper"));
+    const v = await open();
+    await tap(v, "Dictate");
+    await tap(v, "Done dictating");
+    expect(mockConn.call).toHaveBeenCalledWith("terminal.send", expect.objectContaining({ terminal: "t7", text: expect.stringContaining("restart immich and check the logs") }), expect.anything());
+    expect(v.getByLabelText("Message").props.value).toBe("");
+
+    // Cancel during on-phone recording calls native cancel and never inserts or sends anything
+    mockConn.call.mockClear();
+    await tap(v, "Dictate");
+    await tap(v, "Cancel dictation");
+    expect(HarnsVoice.cancel).toHaveBeenCalled();
+    expect(mockConn.call).not.toHaveBeenCalled();
+    expect(v.getByLabelText("Message").props.value).toBe("");
   });
 });
 

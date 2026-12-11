@@ -4,12 +4,17 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Process
 import kotlin.math.sqrt
 
-/** What a recording gave: the samples to transcribe (speech and margins, at least 1.1 s), or why there are none. */
+/** What a recording gave: single-shot samples (< 12 s or no pauses), streamed pieces with an optional tail, or why
+ * there are none. */
 internal sealed interface Take {
-  /** [ms]: how long the speech and its margins last, without the zeros after them. */
+  /** Single-shot recording (< 12 s or no background cuts): exact existing path. [ms]: speech and margins without trailing zeros. */
   class Speech(val pcm: FloatArray, val ms: Long) : Take
+  /** Long recording with >= 1 piece already sent to [Recorder]'s `onPiece` callback. [tail] is null when the trailing
+   * audio after the last cut held no speech. [fullPcm] extracts the complete trimmed recording if a fallback needs it. */
+  class Streamed(val tail: AudioPiece?, val ms: Long, val fullPcm: () -> FloatArray?) : Take
   data object Silent : Take
   data object Muted : Take
   data object Cancelled : Take
@@ -17,13 +22,21 @@ internal sealed interface Take {
 
 /**
  * One recording from the microphone for [pin]'s model: 16 kHz mono PCM, up to [CAP_SAMPLES], on its own thread from [start] until
- * [finish] or [cancel]. Tells [onLevel] the level and the time recorded about 20 times a second. No audio focus, no
- * playback, nothing written to storage: the samples live in memory until transcribed. Adapted from Hex's MicCapture
- * (github.com/anomalyco/hex, MIT).
+ * [finish] or [cancel]. Tells [onLevel] the level and the time recorded about 20 times a second, and hands finished
+ * stretches (>= 12 s at natural pauses or 30 s safety-valve cuts) to [onPiece] so the model transcribes while the
+ * person keeps speaking. No audio focus, no playback, nothing written to storage: the samples live in memory until
+ * transcribed. Adapted from Hex's MicCapture (github.com/anomalyco/hex, MIT).
  */
-internal class Recorder(val pin: ModelPin, private val onLevel: (Float, Long) -> Unit) {
+internal class Recorder(
+  val pin: ModelPin,
+  private val onLevel: (Float, Long) -> Unit,
+  private val onPiece: (AudioPiece) -> Unit,
+) {
   @Volatile private var finishing = false
   @Volatile private var cancelled = false
+  /** After [finish]: the chunker's one-line account of its cuts (or why there were none). */
+  @Volatile var streamNote: String? = null
+    private set
   private var thread: Thread? = null
   private var take: Take? = null
   private var failure: Throwable? = null
@@ -64,12 +77,13 @@ internal class Recorder(val pin: ModelPin, private val onLevel: (Float, Long) ->
   val wasCancelled get() = cancelled
 
   private fun record(record: AudioRecord): Take {
+    runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
     val pcm = ShortArray(CAP_SAMPLES)
     val block = RATE / 20 // 50 ms: the level ~20 times a second
     var count = 0
     var zeros = 0
     var live = false
-    val edges = SpeechEdges()
+    val chunker = StreamChunker()
     try {
       while (!finishing && !cancelled && count < pcm.size) {
         val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)
@@ -82,7 +96,8 @@ internal class Recorder(val pin: ModelPin, private val onLevel: (Float, Long) ->
         }
         if (!live) { zeros += n; if (zeros >= RATE * SILENCED_MS / 1000) return Take.Muted }
         val rms = sqrt(energy / n) / 32768.0
-        edges.block(count, n, rms > .004)
+        val piece = chunker.feed(pcm, count, n, rms)
+        if (piece != null && !cancelled) onPiece(piece)
         count += n
         onLevel(level(rms), count * 1000L / RATE)
       }
@@ -90,11 +105,12 @@ internal class Recorder(val pin: ModelPin, private val onLevel: (Float, Long) ->
       try { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() } finally { record.release() }
     }
     if (cancelled) return Take.Cancelled
-    val span = edges.heard(count, pin.strict) ?: return Take.Silent
-    val kept = span.last + 1 - span.first
-    // at least 1.1 s, zeros after the speech (Whisper wants a second or more)
-    val out = FloatArray(maxOf(kept, RATE + RATE / 10))
-    for (i in 0 until kept) out[i] = pcm[span.first + i] / 32768f
-    return Take.Speech(out, kept * 1000L / RATE)
+    val done = chunker.finish(pcm, pin.strict)
+    streamNote = chunker.describe()
+    return when (done) {
+      StreamChunker.FinishResult.Silent -> Take.Silent
+      is StreamChunker.FinishResult.Single -> Take.Speech(done.pcm, done.audioMs)
+      is StreamChunker.FinishResult.Streamed -> Take.Streamed(done.tail, done.audioMs) { chunker.fullSpeechPcm(pcm, pin.strict) }
+    }
   }
 }

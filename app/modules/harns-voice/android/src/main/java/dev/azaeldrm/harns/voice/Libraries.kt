@@ -10,10 +10,20 @@ internal object SpeechCpu : SpeechLib {
   private external fun nativeLoad(file: String, threads: Int): Long
   private external fun nativeOutOfMemory(): Boolean
   private external fun nativeFree(handle: Long)
+  private external fun nativeTranscribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, language: String?, job: Long): ByteArray?
+  private external fun nativeLastDetectedLanguage(): String?
+  private external fun nativeLastEncMs(): Double
+  private external fun nativeLastDecMs(): Double
   override fun load(file: String, threads: Int): Long = nativeLoad(file, threads)
   override fun outOfMemory(): Boolean = nativeOutOfMemory()
   override fun free(handle: Long) = nativeFree(handle)
-  external override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
+  override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray? =
+    transcribe(handle, pcm, count, hints, job, null)
+  override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long, language: String?): ByteArray? =
+    nativeTranscribe(handle, pcm, count, hints, language, job)
+  override fun lastDetectedLanguage(): String? = nativeLastDetectedLanguage()
+  override fun lastEncMs(): Double = nativeLastEncMs()
+  override fun lastDecMs(): Double = nativeLastDecMs()
   external override fun abort(job: Long)
   external override fun lastStatus(): String
 }
@@ -45,6 +55,10 @@ internal object SpeechOpencl : SpeechLib {
   private external fun loadWithNpu(file: String, threads: Int, encodeFn: Long, npuHandle: Long): Long
   private external fun nativeOutOfMemory(): Boolean
   private external fun nativeFree(handle: Long)
+  private external fun nativeTranscribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, language: String?, job: Long): ByteArray?
+  private external fun nativeLastDetectedLanguage(): String?
+  private external fun nativeLastEncMs(): Double
+  private external fun nativeLastDecMs(): Double
 
   override fun load(file: String, threads: Int): Long {
     npuOpenFailed = false
@@ -76,7 +90,13 @@ internal object SpeechOpencl : SpeechLib {
     npuHandles.remove(handle)?.let { SpeechNpu.close(it) }
   }
 
-  external override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
+  override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray? =
+    transcribe(handle, pcm, count, hints, job, null)
+  override fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long, language: String?): ByteArray? =
+    nativeTranscribe(handle, pcm, count, hints, language, job)
+  override fun lastDetectedLanguage(): String? = nativeLastDetectedLanguage()
+  override fun lastEncMs(): Double = nativeLastEncMs()
+  override fun lastDecMs(): Double = nativeLastDecMs()
   external override fun abort(job: Long)
   external override fun lastStatus(): String
 }

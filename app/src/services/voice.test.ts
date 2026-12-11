@@ -166,10 +166,12 @@ describe("recording in the box", () => {
     (HarnsVoice.start as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "noModel" }));
     await expect(phoneRecording(() => "whisper", () => "").start()).rejects.toMatchObject({ code: "noModel" });
   });
-  it("stop hands Whisper the hints as they are then, and gives back the words trimmed", async () => {
+  it("start hands hints for background pieces, and stop hands fresh hints and trims the words", async () => {
     let folder = "a";
     (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("  restart immich "));
     const rec = phoneRecording(() => "whisper", () => folder);
+    await rec.start();
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "a");
     folder = "harns";
     expect(await rec.stop()).toBe("restart immich");
     expect(HarnsVoice.stop).toHaveBeenCalledWith("harns");
@@ -182,7 +184,7 @@ describe("recording in the box", () => {
     await expect(rec.start()).rejects.toMatchObject({ code: "noModel" }); // Whisper's on the phone, whisperNpu isn't
     (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper", "whisperNpu"));
     await rec.start();
-    expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper"], ["whisperNpu"]]);
+    expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper", null], ["whisperNpu", null]]);
   });
   it("Whisper and Whisper on NPU get the hints in their prompt and return what they heard as-is", async () => {
     const rec = phoneRecording(() => "whisper", () => "AgentScreen.tsx, --children, homelab");

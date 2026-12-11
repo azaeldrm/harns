@@ -261,8 +261,8 @@ async function microphone(): Promise<boolean> {
 
 /**
  * On-phone dictation by `model()`, read when recording starts, so a change in Settings counts from the next dictation;
- * `hints()` is read when it stops (the conversation may have moved on meanwhile). Whisper (GPU or NPU) gets the hints
- * in its prompt.
+ * `hints()` is read at start (for pieces transcribed while talking) and again at stop (for the final piece, in case
+ * the conversation moved on meanwhile). Whisper (GPU or NPU) gets the hints in its prompt.
  */
 export function phoneRecording(model: () => ModelId, hints: () => string): Recording {
   return {
@@ -271,7 +271,7 @@ export function phoneRecording(model: () => ModelId, hints: () => string): Recor
       // the model first: no point asking for the microphone to then say there's nothing to listen with
       if (modelState(chosen)?.status !== "ready") throw new VoiceError("noModel", VOICE_LINES.noModel);
       if (!(await microphone())) throw new VoiceError("permission", VOICE_LINES.permission);
-      try { await native().start(chosen); } catch (e) { throw voiceError(e); }
+      try { await native().start(chosen, hints() || null); } catch (e) { throw voiceError(e); }
     },
     async stop() {
       try {
