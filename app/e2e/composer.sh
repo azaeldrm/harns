@@ -1,7 +1,7 @@
 #!/bin/bash
 # The composer card and the chat's ⋯ menu, against the stand-in Claude Code in dev/test-sshd (dev/test-sshd/fake/claude,
 # started with `hc run --bg ~/.local/bin/claude` in ~/work and labelled harns.title="Stand-in session"): the session's buttons (the effort bolt moves a level per
-# tap and types one /effort; a long press lists models; the mode's icon cycles with Shift+Tab; the context heart), the
+# tap and types one /effort; a long press lists models; the mode's icon cycles with Shift+Tab; the context pie), the
 # send button's long press queues a message, and ⋯ opens Files / Changes / Pull request.
 . "$(dirname "$0")/lib.sh"
 set -a; . "${HARNS_ROOT}/dev/test-sshd/.env"; set +a
@@ -22,7 +22,7 @@ wait_for "stand-in Claude Code" 40
 wait_for "Effort medium" 30
 ad record start "${SHOTS}/composer.mp4" >/dev/null 2>&1 || true
 snap | grep -qF "Mode Auto mode" || fail "the mode button isn't there"
-snap | grep -qF "70% of context left" || fail "the context heart isn't there"
+snap | grep -qF "70% of context left" || fail "the context pie isn't there"
 shot "card"
 
 # the bolt: two quick taps (400 ms apart, as a finger) move medium → high → xhigh, the pop-up says so, and one /effort
