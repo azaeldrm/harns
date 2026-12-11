@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { HarnsSsh } from "harns-ssh";
 import { endpointFor } from "@/dev/endpoints";
 import { useMachines } from "@/stores";
+import { Group } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
 import { background } from "@/services/background";
@@ -19,9 +20,9 @@ export function MachinesSettings() {
       { text: "Cancel", style: "cancel" }, { text: "Re-pin", style: "destructive", onPress: () => repin(id, hk) }]);
   };
   return (
-    <View style={styles.wrap} accessibilityLabel="Machines settings">
+    <Group label="Machines settings">
       {machines.map((m, i) => (
-        <View key={m.id} style={[styles.row, { borderColor: t.c.lineSoft }]} accessibilityLabel={`machine ${m.name}`}>
+        <View key={m.id} style={styles.row} accessibilityLabel={`machine ${m.name}`}>
           <Icon name="server" size={18} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.c.foreground, fontSize: 14.5 }}>{m.name}</Text>
@@ -32,16 +33,15 @@ export function MachinesSettings() {
           <Pressable accessibilityLabel={`Forget ${m.name}`} onPress={() => forget(m.id)} style={styles.ib}><Icon name="x" size={16} color={t.c.blocked} /></Pressable>
         </View>
       ))}
-      <Pressable accessibilityRole="button" accessibilityLabel="Add machine" onPress={() => router.push("/connect")} style={[styles.add, { borderColor: t.c.border }]}>
-        <Icon name="plus" size={16} color={t.c.foreground} /><Text style={{ color: t.c.foreground, fontSize: 14 }}>Add machine</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Add machine" onPress={() => router.push("/connect")} style={styles.add}>
+        <Icon name="plus" size={18} color={t.c.foreground} /><Text style={{ color: t.c.foreground, fontSize: 14 }}>Add machine</Text>
       </Pressable>
-    </View>
+    </Group>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 0 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 10 },
   ib: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
-  add: { flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "center", height: 44, borderRadius: 22, borderWidth: 1, marginTop: 12 },
+  add: { flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingHorizontal: 12 },
 });
