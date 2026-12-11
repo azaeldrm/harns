@@ -1,5 +1,5 @@
-harns-voice: speech to text for harns, on the phone (Whisper, Whisper with its encoder on the NPU, or Cohere nano through
-transcribe.cpp) or by the phone's speech app.
+harns-voice: speech to text for harns, on the phone (Whisper, and Whisper with its encoder on the NPU, through
+transcribe.cpp).
 The full licence texts are in LICENSES.md beside this file.
 
 Built into libharnsvoice.so (fetched at build time, not stored in this repository):
@@ -50,25 +50,13 @@ Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Chri
   .../voice/ModelPin.kt               the pin and checks taken out of ModelStore.kt
   .../voice/Recorder.kt               from speech/MicCapture.kt (recording, speech edges, muted capture)
 
-Built into the app's JavaScript:
-
-  SCOWL word list  http://wordlist.aspell.net (Debian's wamerican), Copyright 2000-2011 by Kevin Atkinson, shortened by
-                   dev/ordinary-words.py into app/src/services/ordinary-words.ts: which words are ordinary English, so
-                   the spelling of names in what Cohere nano heard is corrected only where a name was said
-
-Downloaded by the person, at their request (Settings › Voice input), not shipped in the app:
+Downloaded by the person, at their request (Settings › Speech to text), not shipped in the app:
 
   Whisper large-v3-turbo, Q8_0 GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
                    revision 18ada752005f5fddef499256f9a458d0b37a203a, whisper-large-v3-turbo-Q8_0.gguf,
                    886381728 bytes, SHA-256 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220
                    MIT, Copyright (c) 2022 OpenAI (the weights); converted to GGUF by handy-computer (see its NOTICE
                    in LICENSES.md).
-
-  Cohere Transcribe 2.0-nano, Q8_0 GGUF   https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf
-                   revision e964315c3683c5c767418452ccce0819f455ac11, cohere-transcribe-2.0-nano-Q8_0.gguf,
-                   527797280 bytes, SHA-256 2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89
-                   Apache License 2.0, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano); converted
-                   to GGUF and quantized by handy-computer.
 
   Whisper large-v3-turbo's encoder for the NPU (Whisper on the NPU, Snapdragon 8 Gen 3 phones only)
                    Qualcomm AI Hub release v0.68.0, whisper_large_v3_turbo_quantized-precompiled_qnn_onnx-w8a16-

@@ -1,5 +1,5 @@
 // Whisper large-v3-turbo's encoder on the phone's NPU: Qualcomm's precompiled w8a16 encoder through ONNX Runtime's
-// QNN provider (libharnsvoice_npu.so, arm64 only). Built as its own library so plain Whisper and Cohere nano never load
+// QNN provider (libharnsvoice_npu.so, arm64 only). Built as its own library so plain Whisper never loads
 // libonnxruntime.so. Its one real node is a QNN context binary, so it either runs on the Hexagon HTP or fails.
 #include <android/log.h>
 #include <jni.h>

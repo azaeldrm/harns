@@ -20,8 +20,8 @@ internal object SpeechCpu : SpeechLib {
 
 /**
  * libharnsvoice_npu.so (src/main/cpp/npu_encoder.cpp): Qualcomm's precompiled Whisper encoder on the Hexagon NPU
- * through ONNX Runtime's QNN provider. Loaded lazily only when Whisper on NPU is chosen, so plain Whisper and Cohere
- * nano never pay for libonnxruntime.so.
+ * through ONNX Runtime's QNN provider. Loaded lazily only when Whisper on NPU is chosen, so plain Whisper never pays
+ * for libonnxruntime.so.
  */
 internal object SpeechNpu {
   init { System.loadLibrary("harnsvoice_npu") }

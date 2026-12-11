@@ -38,15 +38,22 @@ describe("Composer", () => {
   });
 });
 
+const stubRecord = (said: string | null = null): Recording => ({
+  start: jest.fn(async () => {}),
+  stop: jest.fn(async () => said),
+  cancel: jest.fn(),
+  onLevel: jest.fn(() => () => {}),
+});
+
 describe("Composer mic", () => {
   it("with the box empty, the mic takes send's place; with text, send is back and the mic sits at its left", async () => {
-    const dictate = jest.fn(async () => null);
-    const empty = await render(<Composer {...base} text="" dictate={dictate} />);
+    const rec = stubRecord();
+    const empty = await render(<Composer {...base} text="" record={rec} />);
     expect(within(empty.getByTestId("composer-row")).getAllByTestId("composer-mic")).toHaveLength(1);
     expect(empty.queryByTestId("composer-send")).toBeNull();
     // the closed slot is hidden from TalkBack and touch
     expect(empty.getByTestId("composer-mic-slot", { includeHiddenElements: true }).props.pointerEvents).toBe("none");
-    const typed = await render(<Composer {...base} text="hi" dictate={dictate} />);
+    const typed = await render(<Composer {...base} text="hi" record={rec} />);
     expect(typed.getByTestId("composer-send")).toBeTruthy();
     const slot = typed.getByTestId("composer-mic-slot");
     expect(within(slot).getByTestId("composer-mic")).toBeTruthy();
@@ -58,38 +65,35 @@ describe("Composer mic", () => {
   });
   it("what was said with text in the box goes in where the cursor was", async () => {
     const onChangeText = jest.fn();
-    const view = await render(<Composer {...base} text="restart now" onChangeText={onChangeText} dictate={async () => "immich"} />);
+    const view = await render(<Composer {...base} text="restart now" onChangeText={onChangeText} record={stubRecord("immich")} />);
     await fireEvent(view.getByTestId("composer-input"), "selectionChange", { nativeEvent: { selection: { start: 8, end: 8 } } });
     await fireEvent.press(view.getByTestId("composer-mic"));
+    await fireEvent.press(view.getByTestId("composer-done"));
     expect(onChangeText).toHaveBeenCalledWith("restart immich now");
   });
   it("without the cursor ever placed, what was said goes at the end", async () => {
     const onChangeText = jest.fn();
-    const view = await render(<Composer {...base} text="check" onChangeText={onChangeText} dictate={async () => "the disk"} />);
+    const view = await render(<Composer {...base} text="check" onChangeText={onChangeText} record={stubRecord("the disk")} />);
     await fireEvent.press(view.getByTestId("composer-mic"));
+    await fireEvent.press(view.getByTestId("composer-done"));
     expect(onChangeText).toHaveBeenCalledWith("check the disk");
   });
   it("while the agent works, the mic sits beside Stop", async () => {
-    const view = await render(<Composer {...base} text="" working dictate={jest.fn(async () => null)} />);
+    const view = await render(<Composer {...base} text="" working record={stubRecord()} />);
     expect(view.getByTestId("composer-mic")).toBeTruthy();
     expect(view.getByLabelText("Stop")).toBeTruthy();
   });
-  it("no mic without a speech app", async () => {
+  it("no mic without a recorder", async () => {
     const view = await render(<Composer {...base} text="" />);
     expect(view.queryByTestId("composer-mic")).toBeNull();
   });
   it("what was said goes into the box, not sent", async () => {
     const onChangeText = jest.fn(), onSend = jest.fn();
-    const view = await render(<Composer {...base} onChangeText={onChangeText} onSend={onSend} text="" dictate={async () => "restart immich"} />);
+    const view = await render(<Composer {...base} onChangeText={onChangeText} onSend={onSend} text="" record={stubRecord("restart immich")} />);
     await fireEvent.press(view.getByTestId("composer-mic"));
+    await fireEvent.press(view.getByTestId("composer-done"));
     expect(onChangeText).toHaveBeenCalledWith("restart immich");
     expect(onSend).not.toHaveBeenCalled();
-  });
-  it("a failure shows its line", async () => {
-    const onError = jest.fn();
-    const view = await render(<Composer {...base} text="" onError={onError} dictate={async () => { throw new Error("No speech app answers here."); }} />);
-    await fireEvent.press(view.getByTestId("composer-mic"));
-    expect(onError).toHaveBeenCalledWith("No speech app answers here.");
   });
 });
 
