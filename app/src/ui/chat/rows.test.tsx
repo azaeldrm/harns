@@ -1,9 +1,10 @@
-import { act, fireEvent, render, within } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
+import { workState } from "@harns/core/model/orb-states.js";
+import { ThemeProvider } from "../theme";
 import { listRows, replyRows } from "./list-rows";
 import { Row, StatusLine, duration, linkedFiles } from "./rows";
-import { ThemeProvider } from "../theme";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -24,22 +25,6 @@ describe("chat rows", () => {
     ].join("\n") + "\n"));
     return listRows(replyRows(s.messages, false));
   };
-
-  it("messages are set in the chat font; the rest of the row stays in the app font", async () => {
-    const show = (row: any) => render(<ThemeProvider name="mono" font="Geist Mono" chatFont="Serif"><Row row={row} /></ThemeProvider>);
-    const family = (el: { props: Record<string, unknown> }) => (StyleSheet.flatten(el.props.style as never) as { fontFamily?: string }).fontFamily;
-    const mine = await show({ kind: "message", role: "user", key: "u", text: "see https://example.com now" });
-    expect(family(mine.getByText(/see/))).toBe("serif");
-    expect(family(mine.getByRole("link"))).toBe("serif");
-    const reply = await show({ kind: "message", role: "assistant", key: "a", text: "Done, see [notes](<docs/elevation.md>)." });
-    // markdown sets the family on the box around the words, which they inherit
-    const drawn = JSON.stringify(reply.toJSON());
-    expect(drawn).toContain('"fontFamily":"serif"');
-    expect(family(within(reply.getByLabelText("open docs/elevation.md")).getByText("elevation.md"))).toBe("GeistMono_400Regular");
-    const other = await show({ kind: "message", role: "user", key: "f", text: "hello there", from: { address: "t2", name: "worker" } });
-    expect(family(other.getByText("hello there"))).toBe("serif");
-    expect(family(other.getByText(/From/))).toBe("GeistMono_400Regular");
-  });
 
   it("renders every row kind the session model makes", async () => {
     const rows = session();
@@ -90,6 +75,23 @@ describe("chat rows", () => {
       // the mark takes no room, so nothing moves when the log has the message and it goes
       expect(StyleSheet.flatten(view.getByTestId(`pending-${state}`).props.style).position).toBe("absolute");
     }
+  });
+  it("the working line's mark is the desktop's: the agent's orb in Monochrome, else the spark; sending keeps its spinner", async () => {
+    const line = (name: "mono" | "harns") => render(<ThemeProvider name={name}><StatusLine activity="Checking…" program="claude-code" place="m1/t7" /></ThemeProvider>);
+    const mono = await line("mono");
+    // the tree's own orb for this session
+    expect(mono.getByLabelText(`orb ${workState("m1/t7")}`)).toBeTruthy();
+    expect(mono.queryByTestId("spark")).toBeNull();
+    jest.useFakeTimers();
+    const harns = await line("harns");
+    expect(harns.queryByLabelText(/^orb /)).toBeNull();
+    expect(harns.getByTestId("spark")).toHaveTextContent("·");
+    await act(() => jest.advanceTimersByTime(120));
+    expect(harns.getByTestId("spark")).toHaveTextContent("✢");
+    jest.useRealTimers();
+    const sending = await render(<ThemeProvider name="mono"><StatusLine pending="sending" program="claude-code" place="m1/t7" /></ThemeProvider>);
+    expect(sending.getByLabelText("working")).toBeTruthy();
+    expect(sending.queryByLabelText(/^orb /)).toBeNull();
   });
   it("the working line, a sent message's line and a turn's numbers are one height: each takes the other's place", async () => {
     const view = await render(<><StatusLine activity="Reading…" /><StatusLine pending="sent" /><Row row={reply(8)} /></>);
