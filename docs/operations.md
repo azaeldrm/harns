@@ -40,6 +40,14 @@ What the code and the checks can't tell you about devices, builds and the deskto
   way above 30 s: Whisper with timestamps off drops whole sentences from one long input. `mergeChunkTexts` joins pieces
   without a full stop or capital at a mid-sentence pause; Whisper keeps the first piece's language. The `harns-voice`
   log says how many pieces were cut while recording or why none were, and each piece's times (never the words).
+- On a phone whose GPU ggml can't use (Mali: MediaTek and the like), harns skips the GPU probe and loads the CPU engine
+  directly. Settings' run-mode pill and the last-dictation line say CPU instead of a GPU that isn't there.
+- Whisper small (270 MB, Q8_0) and Cohere Transcribe 2.0-nano (528 MB, Q8_0) are the CPU engines, tagged CPU in Settings
+  and offered on every phone; the NPU Whisper encoder is offered only where `ModelPin.npuSupported` says so. Both CPU
+  models cut no background pieces before 30 s (each piece is a full encode there). Whisper small is several times faster
+  than turbo on the CPU but has a published LibriSpeech test-clean word error rate of 3.33% against turbo's 2.01%; Cohere
+  Nano takes no hints, so its names are put right afterwards by `app/src/services/spelling.ts` and the SCOWL word list.
+  Neither CPU model is chosen by itself.
 - The encoder is downloaded out of Qualcomm's zip by HTTP Range requests (`EncoderPin.kt`, `Zip.kt`). If Qualcomm moves or
   changes it, the download says "not available": take the new release from `release_assets.json` in
   huggingface.co/qualcomm/Whisper-Large-V3-Turbo-Quantized and pin its entries' sizes, CRC and SHA-256 again.

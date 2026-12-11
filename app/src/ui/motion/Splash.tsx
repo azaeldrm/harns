@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Logo } from "./Logo";
 import { useMotion } from "./useMotion";
+import { useTheme } from "../theme";
 
 /** The native splash's background and logo width (app.json's expo-splash-screen `backgroundColor` / `imageWidth`). */
 export const SPLASH = { background: "#080a0b", logo: 120 };
@@ -13,9 +14,14 @@ export const SPLASH_FADE_MS = 300;
 /**
  * The launch splash, animated: drawn exactly over Android's still splash (same background, same logo at the same size,
  * centred), it calls `onShown` once laid out so the native one can hide without a seam, then plays the logo's intro and
- * fades out to the app. With reduced motion it fades out straight away.
+ * fades out to the app. With reduced motion it fades out straight away. Under E Ink there's no animated one at all: an
+ * empty view over the app says when it has been laid out, so the native splash hides.
  */
 export function Splash({ onShown }: { onShown: () => void }) {
+  return useTheme().eink ? <View testID="splash-still" pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={onShown} /> : <Playing onShown={onShown} />;
+}
+
+function Playing({ onShown }: { onShown: () => void }) {
   const animate = useMotion();
   const [done, setDone] = useState(false);
   const opacity = useSharedValue(1);

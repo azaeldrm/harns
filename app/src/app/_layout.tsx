@@ -4,10 +4,11 @@ import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_600Sem
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { Appearance } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { links } from "@/services/links";
+import { links, setCoalesceTerminals } from "@/services/links";
 import { notifier } from "@/services/needs-you";
 import { startPast } from "@/services/past-controller";
 import { startShareIntake } from "@/services/share";
@@ -19,11 +20,16 @@ import { watcher } from "@/services/watcher";
 import { useSettings } from "@/stores";
 import { Splash } from "@/ui/motion/Splash";
 import { ShareSheet } from "@/ui/screens/ShareSheet";
+import { sheetOptions, stackOptions } from "@/ui/still";
 import { ThemeProvider, themeFor } from "@/ui/theme";
 
 // Android's still splash stays until the animated one is drawn over it (fonts loaded), so there's no blank frame
 SplashScreen.preventAutoHideAsync().catch(() => {});
-const hideNativeSplash = () => { SplashScreen.hide(); };
+const hideNativeSplash = () => {
+  // under E Ink the still splash goes at once, without Android's 400 ms fade
+  if (useSettings.getState().colors === "eink") SplashScreen.setOptions({ duration: 0 });
+  SplashScreen.hide();
+};
 
 /** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
 export default function RootLayout() {
@@ -35,7 +41,15 @@ export default function RootLayout() {
     GeistMono_400Regular, GeistMono_500Medium, GeistMono_600SemiBold,
     JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_600SemiBold,
   });
-  const bg = themeFor(colors).c.background;
+  const { eink, c: { background: bg } } = themeFor(colors);
+  // E Ink repaints on every change: hc's terminals reach the store at most once a second
+  useEffect(() => setCoalesceTerminals(eink), [eink]);
+  // Android's own parts (the keyboard, text selection, dialogs) follow app.json's dark, so ask for light under E Ink
+  useEffect(() => {
+    if (!eink) return;
+    Appearance.setColorScheme("light");
+    return () => Appearance.setColorScheme("dark");
+  }, [eink]);
   useEffect(() => { migrateVoiceEngine(); links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); const stopQueue = startQueue(); return stopQueue; }, []);
   // shares wait for the fonts (the sheet draws in them), so start after they load
   useEffect(() => (fontsLoaded ? startShareIntake() : undefined), [fontsLoaded]);
@@ -43,18 +57,18 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>
       <ThemeProvider name={colors} font={font} chatFont={chatFont}>
-        <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg } }}>
+        <StatusBar style={eink ? "dark" : "light"} />
+        <Stack screenOptions={stackOptions(eink, bg)}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="agent/[machine]/[address]" />
           <Stack.Screen name="new" />
           <Stack.Screen name="connect" />
-          <Stack.Screen name="agent-actions" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
+          <Stack.Screen name="agent-actions" options={sheetOptions(eink, { sheetAllowedDetents: "fitToContents" as const, sheetGrabberVisible: true })} />
           {/* full height, not fitToContents: its details arrive after it opens, and the sheet doesn't always grow with them */}
-          <Stack.Screen name="machine-card" options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true }} />
-          <Stack.Screen name="usage" options={{ presentation: "formSheet" }} />
-          <Stack.Screen name="attach" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true }} />
-          <Stack.Screen name="files" options={{ presentation: "formSheet" }} />
+          <Stack.Screen name="machine-card" options={sheetOptions(eink, { sheetAllowedDetents: [1], sheetGrabberVisible: true })} />
+          <Stack.Screen name="usage" options={sheetOptions(eink, {})} />
+          <Stack.Screen name="attach" options={sheetOptions(eink, { sheetAllowedDetents: "fitToContents" as const, sheetGrabberVisible: true })} />
+          <Stack.Screen name="files" options={sheetOptions(eink, {})} />
         </Stack>
         <ShareSheet />
         <Splash onShown={hideNativeSplash} />

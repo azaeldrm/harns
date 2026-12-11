@@ -1,3 +1,4 @@
+// Modified for harns: monochrome rendering (see NOTICE).
 package com.termux.view;
 
 import android.graphics.Canvas;
@@ -17,6 +18,12 @@ import com.termux.terminal.WcWidth;
  * Saves font metrics, so needs to be recreated each time the typeface or font size changes.
  */
 public final class TerminalRenderer {
+
+    /** The two colors of monochrome rendering. */
+    private static final int INK = 0xFF000000, PAPER = 0xFFFFFFFF;
+
+    /** Set by each {@link #render}: monochrome, and whether the program has the whole screen in reverse video. */
+    private boolean mMonochrome, mScreenReversed;
 
     final int mTextSize;
     final Typeface mTypeface;
@@ -53,9 +60,15 @@ public final class TerminalRenderer {
         }
     }
 
-    /** Render the terminal to a canvas with at a specified row scroll, and an optional rectangular selection. */
+    /**
+     * Render the terminal to a canvas with at a specified row scroll, and an optional rectangular selection.
+     * <p/>
+     * With `monochrome` (E Ink screens) every color the program writes is ignored: text is black on white, and inverse
+     * video, the selection and a block cursor are white on black. Bold, italic, underline and strike-through stay; dim
+     * text is drawn like any other.
+     */
     public final void render(TerminalEmulator mEmulator, Canvas canvas, int topRow,
-                             int selectionY1, int selectionY2, int selectionX1, int selectionX2) {
+                             int selectionY1, int selectionY2, int selectionX1, int selectionX2, boolean monochrome) {
         final boolean reverseVideo = mEmulator.isReverseVideo();
         final int endRow = topRow + mEmulator.mRows;
         final int columns = mEmulator.mColumns;
@@ -66,7 +79,12 @@ public final class TerminalRenderer {
         final int[] palette = mEmulator.mColors.mCurrentColors;
         final int cursorShape = mEmulator.getCursorStyle();
 
-        if (reverseVideo)
+        mMonochrome = monochrome;
+        mScreenReversed = reverseVideo;
+
+        if (monochrome)
+            canvas.drawColor(reverseVideo ? INK : PAPER, PorterDuff.Mode.SRC);
+        else if (reverseVideo)
             canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND], PorterDuff.Mode.SRC);
 
         float heightOffset = mFontLineSpacingAndAscent;
@@ -124,7 +142,8 @@ public final class TerminalRenderer {
                         }
                         drawTextRun(canvas, line, palette, heightOffset, lastRunStartColumn, columnWidthSinceLastRun,
                             lastRunStartIndex, charsSinceLastRun, measuredWidthForRun,
-                            cursorColor, cursorShape, lastRunStyle, reverseVideo || invertCursorTextColor || lastRunInsideSelection);
+                            cursorColor, cursorShape, lastRunStyle, reverseVideo || invertCursorTextColor || lastRunInsideSelection,
+                            lastRunInsideSelection);
                     }
                     measuredWidthForRun = 0.f;
                     lastRunStyle = style;
@@ -152,13 +171,14 @@ public final class TerminalRenderer {
                 invertCursorTextColor = true;
             }
             drawTextRun(canvas, line, palette, heightOffset, lastRunStartColumn, columnWidthSinceLastRun, lastRunStartIndex, charsSinceLastRun,
-                measuredWidthForRun, cursorColor, cursorShape, lastRunStyle, reverseVideo || invertCursorTextColor || lastRunInsideSelection);
+                measuredWidthForRun, cursorColor, cursorShape, lastRunStyle, reverseVideo || invertCursorTextColor || lastRunInsideSelection,
+                lastRunInsideSelection);
         }
     }
 
     private void drawTextRun(Canvas canvas, char[] text, int[] palette, float y, int startColumn, int runWidthColumns,
                              int startCharIndex, int runWidthChars, float mes, int cursor, int cursorStyle,
-                             long textStyle, boolean reverseVideo) {
+                             long textStyle, boolean reverseVideo, boolean selected) {
         int foreColor = TextStyle.decodeForeColor(textStyle);
         final int effect = TextStyle.decodeEffect(textStyle);
         int backColor = TextStyle.decodeBackColor(textStyle);
@@ -166,7 +186,7 @@ public final class TerminalRenderer {
         final boolean underline = (effect & TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE) != 0;
         final boolean italic = (effect & TextStyle.CHARACTER_ATTRIBUTE_ITALIC) != 0;
         final boolean strikeThrough = (effect & TextStyle.CHARACTER_ATTRIBUTE_STRIKETHROUGH) != 0;
-        final boolean dim = (effect & TextStyle.CHARACTER_ATTRIBUTE_DIM) != 0;
+        final boolean dim = !mMonochrome && (effect & TextStyle.CHARACTER_ATTRIBUTE_DIM) != 0;
 
         if ((foreColor & 0xff000000) != 0xff000000) {
             // Let bold have bright colors if applicable (one of the first 8):
@@ -186,6 +206,19 @@ public final class TerminalRenderer {
             backColor = tmp;
         }
 
+        boolean hollowCursor = false;
+        if (mMonochrome) {
+            // Whether the cell is white on black before the cursor: a block cursor turns a white cell black, and is
+            // outlined on a black one (inverting it would leave a plain cell, where the cursor can't be told apart).
+            boolean dark = (mScreenReversed || selected) ^ (effect & TextStyle.CHARACTER_ATTRIBUTE_INVERSE) != 0;
+            final boolean block = cursor != 0 && cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK;
+            hollowCursor = block && dark;
+            if (block) dark = !dark;
+            foreColor = dark ? PAPER : INK;
+            backColor = dark ? INK : PAPER;
+            if (cursor != 0) cursor = block ? INK : foreColor;
+        }
+
         float left = startColumn * mFontWidth;
         float right = left + runWidthColumns * mFontWidth;
 
@@ -199,7 +232,8 @@ public final class TerminalRenderer {
             savedMatrix = true;
         }
 
-        if (backColor != palette[TextStyle.COLOR_INDEX_BACKGROUND]) {
+        final int canvasColor = !mMonochrome ? palette[TextStyle.COLOR_INDEX_BACKGROUND] : mScreenReversed ? INK : PAPER;
+        if (backColor != canvasColor) {
             // Only draw non-default background.
             mTextPaint.setColor(backColor);
             canvas.drawRect(left, y - mFontLineSpacingAndAscent + mFontAscent, right, y, mTextPaint);
@@ -210,7 +244,15 @@ public final class TerminalRenderer {
             float cursorHeight = mFontLineSpacingAndAscent - mFontAscent;
             if (cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE) cursorHeight /= 4.;
             else if (cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR) right -= ((right - left) * 3) / 4.;
-            canvas.drawRect(left, y - cursorHeight, right, y, mTextPaint);
+            if (hollowCursor) {
+                final float stroke = Math.max(1.f, mFontWidth / 8.f), inset = stroke / 2;
+                mTextPaint.setStyle(Paint.Style.STROKE);
+                mTextPaint.setStrokeWidth(stroke);
+                canvas.drawRect(left + inset, y - cursorHeight + inset, right - inset, y - inset, mTextPaint);
+                mTextPaint.setStyle(Paint.Style.FILL);
+            } else {
+                canvas.drawRect(left, y - cursorHeight, right, y, mTextPaint);
+            }
         }
 
         if ((effect & TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE) == 0) {

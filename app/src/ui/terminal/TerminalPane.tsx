@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Text } from "@/ui/Text";
 import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
@@ -8,11 +8,15 @@ import { useLink } from "@/services/use-link";
 import { useSettings, useTerminals } from "@/stores";
 import { TERMINAL_FONT_SIZE } from "@/stores/settings";
 import { MONO_FONTS, useTheme } from "../theme";
+import { ScrollView } from "../still";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 import { base64ToText } from "@/services/base64";
 import { background } from "@/services/background";
 
-/** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
+/**
+ * The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. Under
+ * E Ink it draws black on white, and output reaches it once a second except just after typing.
+ */
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
   const t = useTheme();
   const terminalFont = useSettings((st) => st.terminalFont);
@@ -27,6 +31,8 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const restarts = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]?.restarts ?? 0);
 
   const conn = useLink(machine);
+  const batching = useRef(t.eink);
+  batching.current = t.eink;
   // the restarts this pane's attach already covers: one from before it opened isn't a reason to attach again
   const attachedAt = useRef(restarts);
   const restartsNow = useRef(restarts);
@@ -36,9 +42,12 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
     attachedAt.current = restartsNow.current;
     const s = new AttachSession(() => conn, address, { feed: (b64) => background(view.current?.feed(b64)) }, undefined, size.current);
     session.current = s;
+    s.setBatching(batching.current);
     background(s.open());
     return () => { background(s.close()); session.current = null; };
   }, [machine, address, conn]);
+
+  useEffect(() => { session.current?.setBatching(t.eink); }, [t.eink]);
 
   useEffect(() => {
     if (restarts === attachedAt.current) return;
@@ -75,6 +84,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         ref={view}
         style={{ flex: 1 }}
         theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
+        monochrome={t.eink}
         fontSize={fontSize}
         minFontSize={TERMINAL_FONT_SIZE.min}
         maxFontSize={TERMINAL_FONT_SIZE.max}
@@ -91,8 +101,8 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
           const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
           return (
             <Pressable key={k} onPress={() => onKey(k)} accessibilityRole="button" accessibilityLabel={`key ${k}`}
-              style={[styles.key, { backgroundColor: on ? t.c.selected : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
-              <Text numberOfLines={1} style={{ color: on ? t.c.accent : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
+              style={[styles.key, { backgroundColor: on ? (t.eink ? t.c.foreground : t.c.selected) : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
+              <Text numberOfLines={1} style={{ color: on ? (t.eink ? t.c.background : t.c.accent) : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
             </Pressable>
           );
         })}

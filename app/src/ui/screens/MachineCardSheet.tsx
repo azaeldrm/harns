@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Svg, { Circle } from "react-native-svg";
 import { rangeColor } from "@harns/core/model/tones.js";
@@ -10,6 +10,7 @@ import { gpuShort, readDetails, upFor, type Details } from "@/services/machine-d
 import { useMachines } from "@/stores";
 import { Icon, type IconName } from "@/ui/Icon";
 import { useTheme } from "@/ui/theme";
+import { ScrollView, stillTrack } from "@/ui/still";
 
 const GB = 1024 ** 3;
 const gb = (b: number | null | undefined) => (b == null ? "?" : b / GB >= 1000 ? `${(b / GB / 1024).toFixed(1)} TB` : b / GB >= 100 ? `${Math.round(b / GB)} GB` : `${(b / GB).toFixed(1)} GB`);
@@ -48,7 +49,7 @@ export function MachineCardSheet() {
     <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} contentContainerStyle={{ paddingBottom: 24 }} accessibilityLabel="Machine card">
       <View style={[styles.card, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <View style={styles.hd}>
-          <View style={[styles.disc, { backgroundColor: t.c.hover }]}><Icon name="server" size={16} /></View>
+          <View style={[styles.disc, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderWidth: 1, borderColor: t.c.border }]}><Icon name="server" size={16} /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: t.c.foreground, fontSize: 16, fontWeight: "600" }} numberOfLines={1}>{m?.name}</Text>
             <Text style={{ color: t.c.idle, fontSize: 12 }} numberOfLines={1}>{line1 || "…"}</Text>
@@ -101,7 +102,7 @@ function Ring({ label, value }: { label: string; value: number | null }) {
   return (
     <View style={styles.ring} accessibilityLabel={`${label} ${value == null ? "unknown" : Math.round(value) + "%"}`}>
       <Svg width={54} height={54} viewBox="0 0 60 60" style={{ transform: [{ rotate: "-90deg" }] }}>
-        <Circle cx={30} cy={30} r={r} stroke={t.c.border} strokeWidth={5} fill="none" />
+        <Circle cx={30} cy={30} r={r} stroke={t.eink ? t.c.lineSoft : t.c.border} strokeWidth={5} fill="none" />
         <Circle cx={30} cy={30} r={r} stroke={rangeColor(t.c, share)} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={`${c}`} strokeDashoffset={c * (1 - share)} />
       </Svg>
       <Text style={[styles.ringValue, { color: t.c.foreground }]}>{value == null ? "–" : `${Math.round(value)}%`}</Text>
@@ -130,7 +131,7 @@ function Bar({ label, fill, value, warn = 80, crit = 95 }: { label: string; fill
   return (
     <View style={styles.bar}>
       <Text style={[styles.barLabel, { color: t.c.dim }]}>{label}</Text>
-      <View style={[styles.track, { backgroundColor: t.c.border }]}>
+      <View style={[styles.track, { backgroundColor: t.c.border }, stillTrack(t)]}>
         {ok(fill) && <View style={{ width: `${Math.max(2, Math.min(100, fill))}%`, height: "100%", borderRadius: 2, backgroundColor: color }} />}
       </View>
       <Text style={[styles.barValue, { color: color === t.c.accent ? t.c.idle : color }]} numberOfLines={1}>{value}</Text>

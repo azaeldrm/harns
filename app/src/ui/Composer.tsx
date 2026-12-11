@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { VoiceErrorCode } from "harns-voice";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { InChatFont, useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
+import { Busy, FLAT, Modal } from "./still";
 import { insertSaid, type Recording } from "@/services/voice";
 import { background } from "@/services/background";
 
@@ -171,9 +172,19 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
               <Icon name="x" size={20} />
             </Pressable>
             <View testID="composer-rec" style={styles.rec} accessibilityLabel={phase === "recording" ? `Recording, ${clock(sec)}` : "Transcribing"}>
-              {phase === "recording" ? <Pulse color={t.c.blocked} /> : null}
-              <Wave levels={levels} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
-              <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.mono, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
+              {t.eink ? (
+                // E Ink: words and a dot, redrawn once a second; no waveform
+                <>
+                  {phase === "recording" ? <View testID="composer-dot" style={[styles.dot, { backgroundColor: t.c.foreground }]} /> : null}
+                  <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 14, fontVariant: ["tabular-nums"] }}>{`${phase === "recording" ? "Recording" : "Transcribing…"} ${clock(sec)}`}</Text>
+                </>
+              ) : (
+                <>
+                  {phase === "recording" ? <Pulse color={t.c.blocked} /> : null}
+                  <Wave levels={levels} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
+                  <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontFamily: t.font.mono, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
+                </>
+              )}
             </View>
             {phase === "recording" ? (
               <Pressable testID="composer-done" onPress={() => background(finish())} accessibilityRole="button" accessibilityLabel="Done dictating" accessibilityHint="Puts the words in the box"
@@ -181,8 +192,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
                 <Icon name="check" size={20} color={t.c.onAccent} />
               </Pressable>
             ) : (
-              <View testID="composer-transcribing" accessibilityLabel="Writing what you said" style={[styles.slot, { backgroundColor: t.c.hover }]}>
-                <ActivityIndicator color={t.c.idle} />
+              <View testID="composer-transcribing" accessibilityLabel="Writing what you said" style={[styles.slot, { backgroundColor: t.c.hover }, t.eink && styles.clear]}>
+                <Busy color={t.c.idle} />
               </View>
             )}
           </View>
@@ -197,22 +208,24 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.idle} /></View>}</SlideMic> : null}
           {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={() => onSend()} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
             onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
-            style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover }]}>
-            {busy ? <ActivityIndicator color={t.c.idle} /> : <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />}
+            style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover },
+              // E Ink: nothing to send is an empty ring, not a light gray disc
+              t.eink && !working && !canSend && [styles.clear, { borderWidth: 1, borderColor: t.c.lineSoft }]]}>
+            {busy ? <Busy color={t.c.idle} /> : <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />}
           </Pressable>}
         </View>}
       </View>
       {sendMenu && (
         <Modal transparent animationType="fade" onRequestClose={() => setSendMenu(false)} statusBarTranslucent>
           <Pressable style={styles.scrim} onPress={() => setSendMenu(false)} accessibilityLabel="Close" />
-          <View style={[styles.menu, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Send options">
+          <View style={[styles.menu, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="Send options">
             <Pressable onPress={() => { setSendMenu(false); onSend(); }} accessibilityRole="button" accessibilityLabel="Send now"
-              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}>
+              style={({ pressed }) => [styles.menuItem, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
               <Icon name="arrow-up" size={18} color={t.c.foreground} />
               <Text style={{ color: t.c.foreground, fontSize: 15 }}>Send now</Text>
             </Pressable>
             <Pressable onPress={() => { setSendMenu(false); onQueue?.(); }} accessibilityRole="button" accessibilityLabel="Queue after this turn"
-              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]}>
+              style={({ pressed }) => [styles.menuItem, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
               <Icon name="clock" size={18} color={t.c.foreground} />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: t.c.foreground, fontSize: 15 }}>Queue after this turn</Text>
@@ -230,7 +243,21 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
  * The mic beside send: it opens a slot at send's left while sliding out of send's place, so it reads as the mic moving
  * over (and closes back into it). Instant with Remove animations on.
  */
-function SlideMic({ shown, children }: { shown: boolean; children: ReactNode }) {
+function SlideMic(props: { shown: boolean; children: ReactNode }) {
+  return useTheme().eink ? <StillMic {...props} /> : <Sliding {...props} />;
+}
+
+/** E Ink: the slot is there or it isn't. */
+function StillMic({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <View testID="composer-mic-slot" style={[styles.slide, { width: shown ? COMPOSER.slot : 0, marginLeft: shown ? 0 : -4 }]} pointerEvents={shown ? "auto" : "none"}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>
+      {shown ? children : null}
+    </View>
+  );
+}
+
+function Sliding({ shown, children }: { shown: boolean; children: ReactNode }) {
   const animate = useMotion();
   const open = useSharedValue(shown ? 1 : 0);
   useEffect(() => {
@@ -285,6 +312,7 @@ const styles = StyleSheet.create({
   input: { maxHeight: COMPOSER.line * COMPOSER.maxLines + 12, fontSize: 15, lineHeight: COMPOSER.line, paddingTop: 2, paddingBottom: 8, paddingHorizontal: 12, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", gap: 4, height: COMPOSER.slot },
   scrim: { flex: 1 },
+  clear: { backgroundColor: "transparent" },
   // above the send button, at the screen's bottom right
   menu: { position: "absolute", right: 12, bottom: 96, minWidth: 260, borderRadius: 16, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },

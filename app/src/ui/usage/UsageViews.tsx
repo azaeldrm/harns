@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { dailyUsage, formatTokens } from "@harns/core/model/token-usage.js";
 import { brightest, rangeColor } from "@harns/core/model/tones.js";
@@ -11,6 +11,7 @@ import { useUsage } from "@/stores/usage";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { mix, useTheme } from "@/ui/theme";
+import { Busy, ScrollView, stillTrack } from "../still";
 import { background } from "@/services/background";
 
 const CHART_HEIGHT = 132;
@@ -30,7 +31,7 @@ function LimitCell({ service, label, left }: { service: string; label: string; l
   return (
     <View style={styles.limitCell} accessible accessibilityLabel={`${service} ${label} ${left == null ? "unknown" : `${left}% left`}`}>
       <Text style={[styles.limitVal, { color: left == null ? t.c.muted : t.c.foreground }]}>{left == null ? "—" : `${left}%`}</Text>
-      <View style={[styles.limitTrack, { backgroundColor: t.c.border }]}>
+      <View style={[styles.limitTrack, { backgroundColor: t.c.border }, stillTrack(t)]}>
         {left != null && <View testID={`limit-fill-${service}-${label}`} style={[styles.limitFill, { width: `${fill}%`, backgroundColor: rangeColor(t.c, used) }]} />}
       </View>
     </View>
@@ -82,7 +83,7 @@ export function UsageSheet() {
   const selectedBar = cols[selectedIndex];
   const programs = useMemo(() => dayPrograms(selectedDay), [selectedDay]);
   const activeBar = brightest(t.c);
-  const mutedBar = mix(t.c.muted, t.c.raised, 0.31);
+  const mutedBar = t.eink ? t.c.lineSoft : mix(t.c.muted, t.c.raised, 0.31);
 
   const limitRows: { id: "Claude" | "Codex" | "Antigravity"; name: string; program: "claude-code" | "codex" | "antigravity"; q?: Quota }[] = [
     { id: "Claude", name: "Claude Code", program: "claude-code", q: quota.Claude },
@@ -170,7 +171,7 @@ export function UsageSheet() {
       </View>
 
       {failed ? <Text style={{ color: t.c.dim, fontSize: 12 }}>Showing the last reading for {failed} machine{failed === 1 ? "" : "s"} that didn't answer.</Text> : null}
-      {!at && <ActivityIndicator color={t.c.idle} />}
+      {!at && <Busy color={t.c.idle} />}
     </ScrollView>
   );
 }
@@ -186,7 +187,7 @@ export function UsageStrip() {
       style={[styles.strip, { borderTopColor: t.c.lineSoft }]}>
       <View style={styles.cols}>
         {days.map((d: any, i: number) => (
-          <View key={d.key} style={{ flex: 1, minHeight: 2, height: `${(d.fresh / top) * 100}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: i === days.length - 1 ? t.c.accent : t.c.border }} />
+          <View key={d.key} style={{ flex: 1, minHeight: 2, height: `${(d.fresh / top) * 100}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: i === days.length - 1 ? t.c.accent : t.eink ? t.c.lineSoft : t.c.border }} />
         ))}
       </View>
       <View style={{ gap: 2, alignItems: "flex-end" }}>

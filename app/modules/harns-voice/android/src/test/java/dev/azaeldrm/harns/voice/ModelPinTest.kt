@@ -13,6 +13,38 @@ class ModelPinTest {
   private val pin = ModelPin.whisper
   private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 
+  @Test fun pinsWhisperSmallForCpuOnlyPhonesByRevisionSizeAndHash() {
+    val small = ModelPin.whisperSmall
+    assertTrue(small.url.startsWith("https://huggingface.co/handy-computer/whisper-small-gguf/resolve/4afdc7942ecf1997f359deae48a63506b062eac4/"))
+    assertTrue(small.url.endsWith("/whisper-small-Q8_0.gguf"))
+    assertEquals(269_751_136L, small.size)
+    assertEquals("9b9c8811bbcc82a7766f0fb0925614bdacb0923b2cc630daeac17108b655b860", small.sha256)
+    assertEquals(270, small.megabytes)
+    assertFalse(small.gpu)
+    assertTrue(ModelPin.allowed(URL(small.url)))
+  }
+
+  @Test fun pinsCohereNanoOnTheCpuWithoutHintsByRevisionSizeAndHash() {
+    val nano = ModelPin.nano
+    assertEquals("https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf", nano.url)
+    assertTrue(ModelPin.allowed(URL(nano.url)))
+    assertEquals(527_797_280L, nano.size)
+    assertEquals("2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89", nano.sha256)
+    assertFalse(nano.gpu)
+    assertFalse(nano.prompt)
+    assertTrue(nano.strict)
+  }
+
+  @Test fun onlyQualcommAndIntelGpusCanRunGgmlsOpenclKernels() {
+    assertTrue(ModelPin.gpuSupported("Qualcomm"))
+    assertTrue(ModelPin.gpuSupported(" qualcomm "))
+    assertTrue(ModelPin.gpuSupported("Intel"))
+    assertFalse(ModelPin.gpuSupported("MediaTek"))
+    assertFalse(ModelPin.gpuSupported("Mali"))
+    assertFalse(ModelPin.gpuSupported(""))
+    assertFalse(ModelPin.gpuSupported(null))
+  }
+
   @Test fun pinsWhisperByRevisionSizeAndHash() {
     assertTrue(pin.url.startsWith("https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/"))
     assertTrue(pin.url.endsWith("/whisper-large-v3-turbo-Q8_0.gguf"))
@@ -31,9 +63,10 @@ class ModelPinTest {
   @Test fun eachModelHasItsOwnNameAndFiles() {
     assertEquals(pin, ModelPin.named("whisper"))
     assertEquals(ModelPin.whisperNpu, ModelPin.named("whisperNpu"))
-    assertEquals(null, ModelPin.named("nano"))
+    assertEquals(ModelPin.whisperSmall, ModelPin.named("whisperSmall"))
+    assertEquals(ModelPin.nano, ModelPin.named("nano"))
     assertEquals(null, ModelPin.named("phone"))
-    assertEquals(4, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+    assertEquals(8, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
     assertEquals(listOf("whisper-npu-encoder-716f9505c9403eaa", "whisper-npu-encoder-716f9505c9403eaa.part"), ModelPin.whisperNpu.let { listOf(it.fileName, it.partName) })
   }
 
@@ -45,7 +78,7 @@ class ModelPinTest {
       nanoFile, nanoPart, nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
       "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part",
       "opencl-kernels", "notes.gguf")
-    assertEquals(listOf(nanoFile, nanoPart, nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
+    assertEquals(listOf(nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
       "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
       ModelPin.leftovers(names))
   }

@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { Text } from "@/ui/Text";
 import { machineRows, topStatus } from "@harns/core/model/agents.js";
 import { tree } from "@harns/core/model/terminals.js";
@@ -16,6 +16,7 @@ import { useSettings, useUi } from "@/stores";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { background } from "@/services/background";
 import { useTopInset } from "@/ui/insets";
+import { Busy, FLAT, Modal, stillTrack } from "@/ui/still";
 import { useContextUse } from "./context";
 import { MACHINE_MENU_SIZE, MACHINE_PLUS_ITEMS, anchorFromPress, canStartOnMachine, launchMachineTerminal, menuPosition, type AnchorRect } from "./machine-plus";
 
@@ -38,14 +39,15 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
     router.push({ pathname: "/machine-card", params: { machine: machine.id } });
   };
   return (
-    <View style={[styles.machine, (s === "offline" || s === "incompatible") && { opacity: 0.55 }]} accessibilityLabel={`machine ${machine.name}`}>
+    <View style={[styles.machine, !t.eink && (s === "offline" || s === "incompatible") && { opacity: 0.55 }]} accessibilityLabel={`machine ${machine.name}`}>
       <View style={styles.mrow}>
         {hangs && <View style={[styles.stem, { backgroundColor: t.c.tree }]} />}
         {/* tap folds the machine's agents (as the desktop), long press opens its details */}
         <Pressable onPress={() => useUi.getState().toggleFold(machine.id)} onLongPress={details} delayLongPress={350} style={styles.mname}
           accessibilityRole="button" accessibilityLabel={machine.name} accessibilityState={{ expanded: !folded }} accessibilityHint="Tap to fold its agents, long press for its details">
-          <View style={[styles.disc, { backgroundColor: t.c.hover }]}><Icon name="server" size={16} /></View>
-          <Text style={[styles.name, { color: t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
+          <View style={[styles.disc, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderColor: t.c.border, borderWidth: 1 }]}><Icon name="server" size={16} /></View>
+          {/* E Ink says an unreachable machine in gray and in the note under it, not by fading its rows */}
+          <Text style={[styles.name, { color: t.eink && (s === "offline" || s === "incompatible") ? t.c.dim : t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
           <Icon name={folded ? "chevron-right" : "chevron-down"} size={14} color={t.c.dim} />
           {folded && rows.length > 0 && (
             <View style={styles.count} accessibilityLabel={`${agents} agent${agents === 1 ? "" : "s"}`}>
@@ -54,7 +56,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
             </View>
           )}
           {top && <StatusMark state={top} />}
-          {s === "connecting" && <ActivityIndicator size="small" color={t.c.idle} />}
+          {s === "connecting" && <Busy size="small" color={t.c.idle} />}
         </Pressable>
         <MachinePlusButton machine={machine} state={s} terminals={terminals} />
       </View>
@@ -139,7 +141,7 @@ function MachinePlusButton({ machine, state, terminals }: { machine: Machine; st
           onPress={openMenu}
           style={styles.ib}
         >
-          {busy ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="plus" size={20} color={connected ? undefined : t.c.dim} />}
+          {busy ? <Busy size="small" color={t.c.idle} /> : <Icon name="plus" size={20} color={connected ? undefined : t.c.dim} />}
         </Pressable>
       </View>
       {menuOpen && (
@@ -150,7 +152,7 @@ function MachinePlusButton({ machine, state, terminals }: { machine: Machine; st
               const { width, height } = e.nativeEvent.layout;
               if (width > 0 && height > 0) setMenuSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
             }}
-            style={[styles.menu, { top: pos.top, left: pos.left, backgroundColor: t.c.raised, borderColor: t.c.border }]}
+            style={[styles.menu, { top: pos.top, left: pos.left, backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]}
             accessibilityLabel={`Start on ${machine.name}`}
           >
             {MACHINE_PLUS_ITEMS.map((item) => {
@@ -165,10 +167,10 @@ function MachinePlusButton({ machine, state, terminals }: { machine: Machine; st
                   accessibilityState={{ disabled: itemDisabled, busy: itemBusy }}
                   disabled={itemDisabled}
                   onPress={isTerm ? () => background(startNewTerminal()) : startNewChat}
-                  style={({ pressed }) => [styles.menuItem, itemDisabled && { opacity: 0.5 }, pressed && !itemDisabled && { backgroundColor: t.c.selected }]}
+                  style={({ pressed }) => [styles.menuItem, itemDisabled && !t.eink && { opacity: 0.5 }, pressed && !itemDisabled && !t.eink && { backgroundColor: t.c.selected }]}
                 >
                   <View style={styles.menuIcon}>
-                    {itemBusy ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name={item.icon} size={18} color={itemDisabled ? t.c.dim : t.c.foreground} />}
+                    {itemBusy ? <Busy size="small" color={t.c.idle} /> : <Icon name={item.icon} size={18} color={itemDisabled ? t.c.dim : t.c.foreground} />}
                   </View>
                   <Text style={{ color: itemDisabled ? t.c.dim : t.c.foreground, fontSize: 15 }}>{itemBusy ? "Starting…" : item.label}</Text>
                 </Pressable>
@@ -221,7 +223,7 @@ function ContextBar({ percent }: { percent?: number }) {
   const health = useSettings((s) => s.contextBar) === "health";
   const label = percent == null ? undefined : health ? `context ${Math.round(100 - percent)}% left` : `context ${Math.round(percent)}% used`;
   return (
-    <View style={[styles.ctx, { backgroundColor: t.c.tree }]} accessibilityLabel={label}>
+    <View style={[styles.ctx, { backgroundColor: t.c.tree }, stillTrack(t)]} accessibilityLabel={label}>
       {percent != null && <View style={{ width: `${Math.max(6, health ? 100 - percent : percent)}%`, height: "100%", borderRadius: 2,
         backgroundColor: health ? rangeColor(t.c, percent / 100) : t.c.foreground }} />}
     </View>
@@ -236,11 +238,11 @@ const AgentCard = memo(function AgentCard({ machine, row, branch, context, selec
   return (
     <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} delayLongPress={350}
       accessibilityLabel={`agent ${v.title}`} accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.card, selected && { backgroundColor: t.c.selected, borderLeftColor: t.c.foreground }, pressed && { backgroundColor: t.c.hover }]}>
+      style={({ pressed }) => [styles.card, selected && { backgroundColor: t.c.selected, borderLeftColor: t.c.foreground }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
       <View style={styles.cardTop}>
         <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} selected={selected} />
         <Text numberOfLines={1} style={[styles.title, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
-        {(v.state === "blocked" || v.state === "done") && <StatusMark state={v.state} />}
+        {(v.state === "blocked" || v.state === "done" || (t.eink && v.state === "working")) && <StatusMark state={v.state} />}
       </View>
       {/* as the desktop: the bar in the icon's column, under it; the folder and branch start where the title does */}
       <View style={styles.meta}>
@@ -265,12 +267,12 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
   return (
     <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} accessibilityLabel={`sub-agent ${v.title}`}
       accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.sub, { paddingLeft: subIconLeft(n) }, selected && { backgroundColor: t.c.selected }, pressed && { backgroundColor: t.c.hover }]}>
+      style={({ pressed }) => [styles.sub, { paddingLeft: subIconLeft(n) }, selected && { backgroundColor: t.c.selected }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
       <SubTreeLines marks={row.marks} />
       <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} size={18} selected={selected} />
       {t.name === "mono" && v.program && <ProgramLogo program={v.program as Program} size={13} color={t.c.idle} />}
       <Text numberOfLines={1} style={[styles.subName, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
-      {(v.state === "blocked" || v.state === "done") && <StatusMark state={v.state} />}
+      {(v.state === "blocked" || v.state === "done" || (t.eink && v.state === "working")) && <StatusMark state={v.state} />}
     </Pressable>
   );
 }, (a, b) => sameRow(a, b) && a.selected === b.selected && a.machine === b.machine);

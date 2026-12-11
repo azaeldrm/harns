@@ -3,7 +3,8 @@
   "names": {
     "mono": "Monochrome",
     "harns": "harns",
-    "lively": "Lively"
+    "lively": "Lively",
+    "eink": "E Ink"
   },
   "default": "mono",
   "harnessColors": {
@@ -169,6 +170,58 @@
         "barHigh": "#d88179",
         "scene": "#e9aa35",
         "tintPrograms": false
+      }
+    },
+    "eink": {
+      "colors": {
+        "canvas": "#ffffff",
+        "chrome": "#ffffff",
+        "background": "#ffffff",
+        "surface": "#ffffff",
+        "raised": "#ffffff",
+        "foreground": "#000000",
+        "muted": "#555555",
+        "dim": "#555555",
+        "border": "#000000",
+        "input": "#ffffff",
+        "hover": "#e6e6e6",
+        "selected": "#e6e6e6",
+        "accent": "#000000",
+        "working": "#000000",
+        "blocked": "#000000",
+        "done": "#000000",
+        "idle": "#555555"
+      },
+      "ansi": [
+        "#000000",
+        "#000000",
+        "#222222",
+        "#333333",
+        "#111111",
+        "#222222",
+        "#222222",
+        "#333333",
+        "#555555",
+        "#000000",
+        "#222222",
+        "#333333",
+        "#111111",
+        "#222222",
+        "#222222",
+        "#000000"
+      ],
+      "cursor": "#000000",
+      "selection": "#cccccc",
+      "background": "#ffffff",
+      "foreground": "#000000",
+      "app": {
+        "codeBg": "#e6e6e6",
+        "codeFg": "#000000",
+        "onAccent": "#ffffff",
+        "barLow": "#000000",
+        "barHigh": "#000000",
+        "scene": "#000000",
+        "tintPrograms": true
       }
     }
   }

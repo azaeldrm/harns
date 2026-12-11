@@ -1,5 +1,6 @@
 package dev.azaeldrm.harns.voice
 
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
@@ -9,8 +10,9 @@ import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicLong
 
 /** What a transcription gave: the text, how long it took (wait after stop), how long it first waited for the model to
- * load, and whether Whisper on the NPU ran as plain Whisper instead ([Session.fellBack]). */
-internal class Heard(val text: String, val ms: Long, val waitMs: Long, val fellBack: Boolean)
+ * load, whether Whisper on the NPU ran as plain Whisper instead ([Session.fellBack]), and where it ran ("CPU", "GPU"
+ * or "NPU"). */
+internal class Heard(val text: String, val ms: Long, val waitMs: Long, val fellBack: Boolean, val processor: String)
 
 /**
  * The chosen model, loaded once (the first dictation loads it while the person speaks) and kept loaded until another is
@@ -38,8 +40,12 @@ internal object Engine {
   private fun gpu(): SpeechLib? = runCatching { SpeechOpencl.also { it.lastStatus() } }
     .getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
 
+  /** Whether ggml's OpenCL engine can run here (Adreno or Intel). A Mali GPU is rejected by ggml, so its phones load
+   * the CPU engine directly instead of probing the GPU for nothing. */
+  private val gpuSupported = ModelPin.gpuSupported(Build.SOC_MANUFACTURER)
+
   /** Whisper goes on the GPU when it loads there (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU). */
-  private val session = Session({ pin -> listOfNotNull(if (pin.gpu) gpu() else null, SpeechCpu) }, { threads }, { npuFiles() }) { Log.i("harns-voice", it) }
+  private val session = Session({ pin -> listOfNotNull(if (pin.gpu && gpuSupported) gpu() else null, SpeechCpu) }, { threads }, { npuFiles() }) { Log.i("harns-voice", it) }
 
   /** Loads [pin]'s model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(pin: ModelPin, file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(pin, file) } }
@@ -95,7 +101,7 @@ internal object Engine {
         val loadWait = if (prepareDoneAt in 1L..asked) 0L else maxOf(0L, started - asked)
         val pieces = StreamChunker.splitOffline(pcm, pin.strict)
         val summary = runner.transcribeBatch(pieces, audioMs, finalHints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
-        Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack)
+        Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor)
       })
     }
 
@@ -107,7 +113,7 @@ internal object Engine {
         val loadWait = if (prepareDoneAt > stopped) prepareDoneAt - stopped else 0L
         val summary = runner.finish(tail, audioMs, finalHints, { SystemClock.elapsedRealtime() - stopped }, loadWait) ?: return@Callable null
         val waitAfterStop = SystemClock.elapsedRealtime() - stopped
-        Heard(summary.text, maxOf(0L, waitAfterStop - loadWait), loadWait, summary.fellBack)
+        Heard(summary.text, maxOf(0L, waitAfterStop - loadWait), loadWait, summary.fellBack, session.processor)
       })
     }
 
@@ -137,7 +143,7 @@ internal object Engine {
       val runner = StreamRunner(session, pin, file, hints, job, { current }, { SystemClock.elapsedRealtime() }, { Log.i("harns-voice", it) }, pathLabel = "stop")
       val pieces = StreamChunker.splitOffline(pcm, pin.strict)
       val summary = runner.transcribeBatch(pieces, audioMs, hints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
-      Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack)
+      Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor)
     })
   }
 

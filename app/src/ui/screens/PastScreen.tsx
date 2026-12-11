@@ -1,6 +1,6 @@
 import { useFocusEffect, router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { dayGroups, type PAST_HARNESSES } from "@harns/core/model/sidebar/past-sessions.js";
 import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-controller";
@@ -13,6 +13,7 @@ import { Chip } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { ProgramLogo, type Program } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { Busy, useStillScroll } from "@/ui/still";
 import { useTopInset } from "@/ui/insets";
 import { folderName } from "@harns/core/model/paths.js";
 import { background } from "@/services/background";
@@ -35,6 +36,7 @@ type Item = { kind: "head"; label: string } | { kind: "row"; r: any } | { kind: 
 /** Past sessions (SPEC §5.7): kept per machine and searchable offline; tap one to reopen it where it ran. */
 export function PastScreen() {
   const t = useTheme();
+  const still = useStillScroll();
   const top = useTopInset();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -84,12 +86,13 @@ export function PastScreen() {
 
   const session = (s: any, sub: { count?: number; key?: string; live?: any } = {}, kid = false) => (
     <Pressable onPress={() => background(reopen(s))} disabled={s.offline || busy != null} accessibilityRole="button" accessibilityLabel={`session ${s.title || folder(s.cwd)}`}
-      style={({ pressed }) => [styles.ps, kid && styles.kid, { opacity: s.offline ? 0.45 : 1 }, pressed && { backgroundColor: t.c.selected }]}>
+      style={({ pressed }) => [styles.ps, kid && styles.kid, { opacity: s.offline && !t.eink ? 0.45 : 1 }, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
       <View style={{ marginTop: 2 }}><ProgramLogo program={LOGO[s.a] ?? "claude-code"} size={kid ? 16 : 20} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.t}>
-          <Text numberOfLines={1} style={{ flex: 1, color: t.c.foreground, fontSize: kid ? 13.5 : 14.5, fontFamily: t.font.ui }}>{s.title || folder(s.cwd)}</Text>
-          {busy === s.id ? <ActivityIndicator size="small" color={t.c.idle} /> : <Text style={{ color: t.c.dim, fontSize: 12 }}>{age(s.at)}</Text>}
+          <Text numberOfLines={1} style={{ flex: 1, color: t.eink && s.offline ? t.c.dim : t.c.foreground, fontSize: kid ? 13.5 : 14.5, fontFamily: t.font.ui }}>{s.title || folder(s.cwd)}</Text>
+          {/* a sub-agent's row has no chip to say it's offline: under E Ink, which doesn't fade it, its age's place does */}
+          {busy === s.id ? <Busy size="small" color={t.c.idle} /> : <Text style={{ color: t.c.dim, fontSize: 12 }}>{t.eink && kid && s.offline ? "offline" : age(s.at)}</Text>}
         </View>
         {!kid && <View style={{ flexDirection: "row", marginTop: 5 }}><Chip icon="server" label={`${names[s.machine] ?? s.machine} · ${folder(s.cwd)}${s.offline ? " · offline" : ""}`} /></View>}
         {sub.count ? (
@@ -129,7 +132,7 @@ export function PastScreen() {
       <View style={styles.bar}>
         <Text style={{ color: t.c.foreground, fontSize: 20, fontWeight: "600", flex: 1 }}>Past sessions</Text>
         <Pressable accessibilityLabel="Refresh" onPress={() => background(refreshPast())} style={styles.ib}>
-          {anyReading ? <ActivityIndicator size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
+          {anyReading ? <Busy size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
         </Pressable>
       </View>
       <View style={[styles.search, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
@@ -138,7 +141,7 @@ export function PastScreen() {
           style={{ flex: 1, color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }} autoCorrect={false} />
       </View>
       {note ? <Text style={{ color: t.c.blocked, fontSize: 12.5, marginHorizontal: 18 }}>{note}</Text> : null}
-      <FlatList data={items} keyExtractor={(i, n) => (i.kind === "head" ? `h:${i.label}` : i.kind === "kid" ? i.key : `r:${i.r.kind === "group" ? i.r.key : `${i.r.s.machine}|${i.r.s.a}|${i.r.s.id}`}`) + `:${n}`}
+      <FlatList {...still} data={items} keyExtractor={(i, n) => (i.kind === "head" ? `h:${i.label}` : i.kind === "kid" ? i.key : `r:${i.r.kind === "group" ? i.r.key : `${i.r.s.machine}|${i.r.s.a}|${i.r.s.id}`}`) + `:${n}`}
         renderItem={render} accessibilityLabel="Sessions" keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Text style={{ color: t.c.idle, textAlign: "center", marginTop: 48 }}>{q ? `Nothing matches “${q}”.` : anyReading ? "Reading sessions…" : "No past sessions yet."}</Text>} />
     </View>

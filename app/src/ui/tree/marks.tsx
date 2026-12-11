@@ -29,10 +29,20 @@ export function AgentIcon({ program, state, keyFor, size = 24, selected }: { pro
 }
 
 /** Right-hand status: a spinner while working (not in Monochrome, where the orb says it), "Needs you", or the check of a
- * finished agent not yet seen. */
+ * finished agent not yet seen. E Ink says it in words too: "Working" by a still mark, "Needs you" white on black. */
 export function StatusMark({ state }: { state: string }) {
   const t = useTheme();
-  if (state === "working") return t.name === "mono" ? null : <Spinner />;
+  if (state === "working") {
+    if (t.eink) return <View style={styles.needs}><Spinner size={13} /><Text style={{ color: t.c.foreground, fontSize: 12, fontWeight: "600" }}>Working</Text></View>;
+    return t.name === "mono" ? null : <Spinner />;
+  }
+  if (state === "blocked" && t.eink) {
+    return (
+      <View style={[styles.pill, { backgroundColor: t.c.foreground }]} accessibilityLabel="Needs you">
+        <Text style={{ color: t.c.background, fontSize: 12, fontWeight: "600" }}>Needs you</Text>
+      </View>
+    );
+  }
   if (state === "blocked") {
     return (
       <View style={styles.needs} accessibilityLabel="Needs you">
@@ -50,4 +60,5 @@ const styles = StyleSheet.create({
   badge: { position: "absolute", borderRadius: 4, padding: 1 },
   needs: { flexDirection: "row", alignItems: "center", gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 4 },
+  pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
 });

@@ -44,8 +44,8 @@ internal class EngineError(val code: String, message: String) : Exception(messag
 /** Where Whisper on the NPU's encoder is ([encoderDir], checked) and the folder of the app's native libraries ([libDir]). */
 internal class NpuFiles(val encoderDir: String, val libDir: String)
 
-/** One transcribed piece with engine timings and optional detected language (never logged as words). */
-internal class PieceResult(val text: String, val encMs: Double, val decMs: Double, val language: String?)
+/** One transcribed piece with engine timings, optional detected language (never logged as words), and where it ran. */
+internal class PieceResult(val text: String, val encMs: Double, val decMs: Double, val language: String?, val processor: String)
 
 /**
  * The model in an engine: loaded on the first of its [engines] that takes it (the GPU's, then the CPU's) and kept for
@@ -80,6 +80,9 @@ internal class Session(
   /** Whether the last transcription of Whisper on the NPU ran as plain Whisper instead. */
   @Volatile var fellBack = false
     private set
+
+  /** Where the model in memory runs: "NPU", "GPU" or "CPU" ("CPU" before any model loads). */
+  val processor: String get() = if (onNpu) "NPU" else lib?.processor ?: "CPU"
 
   /** Loads [pin]'s model from [file] when it isn't the one loaded. Whisper on the NPU that fell back after a failed
    * transcription loads on the NPU again unless [allowNpu] is false (staying on fallback for the rest of one streaming
@@ -154,7 +157,7 @@ internal class Session(
     }
     fellBack = pin.encoder != null && !onNpu
     if (bytes != null) {
-      return PieceResult(bytes.toString(Charsets.UTF_8), engine.lastEncMs(), engine.lastDecMs(), engine.lastDetectedLanguage())
+      return PieceResult(bytes.toString(Charsets.UTF_8), engine.lastEncMs(), engine.lastDecMs(), engine.lastDetectedLanguage(), processor)
     }
     val status = engine.lastStatus()
     free()

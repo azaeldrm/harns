@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { ScrollView } from "@/ui/still";
 import { Text } from "@/ui/Text";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "../Icon";

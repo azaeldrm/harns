@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { ScrollView } from "../still";
 import { Text } from "@/ui/Text";
 import { answer, previewKey, readPrompt } from "@/services/answer";
 import { useTheme } from "../theme";
@@ -46,7 +47,9 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
   const lines: string[] = [].concat(prompt.question ?? []);
   const context = lines.slice(0, -1);
   return (
-    <View style={[styles.card, { borderColor: t.c.blocked, backgroundColor: t.c.surface, opacity: answered ? 0.55 : 1 }]} accessibilityLabel="Question">
+    <View style={[styles.card, { borderColor: t.c.blocked, backgroundColor: t.c.surface, opacity: answered && !t.eink ? 0.55 : 1 }]} accessibilityLabel="Question">
+      {/* E Ink says it's answered, and dashes the options, instead of fading the card */}
+      {answered && t.eink ? <Text style={{ color: t.c.dim, fontSize: 12 }}>Answered</Text> : null}
       {context.length > 0 && (
         <ScrollView style={[styles.context, { backgroundColor: t.c.background, borderColor: t.c.border }]} nestedScrollEnabled accessibilityLabel="What it asks about">
           <Text selectable style={{ color: t.c.foreground, fontFamily: t.font.mono, fontSize: 12.5, lineHeight: 18 }}>{context.join("\n")}</Text>
@@ -55,8 +58,8 @@ export function QuestionCard({ conn, terminal, program, message }: { conn?: Conn
       <Text style={[styles.q, { color: t.c.blocked }]}>{lines.at(-1) || message || "Needs you"}</Text>
       {prompt.options.map((o: any, i: number) => (
         <Pressable key={`${o.n}-${o.label}`} disabled={answered} onPress={() => background(choose(i))} accessibilityRole="button" accessibilityLabel={`option ${o.n} ${o.label}`}
-          style={[styles.opt, { borderColor: o.selected ? t.c.accent : t.c.border, backgroundColor: t.c.background }]}>
-          <Text style={[styles.n, { color: t.c.idle, backgroundColor: t.c.hover }]}>{o.n}</Text>
+          style={[styles.opt, { borderColor: o.selected ? t.c.accent : t.c.border, backgroundColor: t.c.background }, t.eink && { borderWidth: o.selected ? 3 : 1, borderStyle: answered ? "dashed" : "solid" }]}>
+          <Text style={[styles.n, { color: t.c.idle, backgroundColor: t.c.hover }, t.eink && { color: t.c.foreground, backgroundColor: t.c.background, borderWidth: 1, borderColor: t.c.lineSoft, lineHeight: 18 }]}>{o.n}</Text>
           <Text style={{ color: t.c.foreground, fontSize: 14, flex: 1 }}>{o.label}</Text>
         </Pressable>
       ))}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Modal, ScrollView } from "../still";
 import { SvgXml } from "react-native-svg";
 import { register, render } from "pele/core";
 import flowchart from "pele/diagrams/flowchart";

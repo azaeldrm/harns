@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Modal, ScrollView } from "@/ui/still";
 import { cancelShare, deliverShare, shareSummary, shareTargets } from "@/services/share";
 import { useMachines, useTerminals, useUi } from "@/stores";
 import { useShare } from "@/stores/share";
@@ -28,14 +29,14 @@ export function ShareSheet() {
   const waiting = machines.length > 0 && machines.some((m) => !byMachine[m.id]);
   return (
     <Modal transparent animationType="slide" onRequestClose={cancelShare} statusBarTranslucent>
-      <Pressable style={styles.scrim} onPress={cancelShare} accessibilityLabel="Cancel sharing" />
-      <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Share to an agent">
+      <Pressable style={[styles.scrim, t.eink && styles.clear]} onPress={cancelShare} accessibilityLabel="Cancel sharing" />
+      <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && { borderTopWidth: 2 }]} accessibilityLabel="Share to an agent">
         <Text style={[styles.h, { color: t.c.foreground }]}>Send to an agent</Text>
         <Text numberOfLines={1} style={[styles.sub, { color: t.c.idle }]}>{shareSummary(pending)}</Text>
         <ScrollView style={{ maxHeight: 420 }}>
           {targets.map((a, i) => (
             <Pressable key={`${a.machine}/${a.address}`} onPress={() => pick(a.machine, a.address)} accessibilityRole="button" accessibilityLabel={`Send to ${a.title}`}
-              style={({ pressed }) => [styles.row, { borderBottomColor: t.c.lineSoft }, pressed && { backgroundColor: t.c.selected }]}>
+              style={({ pressed }) => [styles.row, { borderBottomColor: t.c.lineSoft }, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
               <ProgramLogo program={a.program as Program} size={18} color={t.c.idle} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 14.5 }}>{a.title}</Text>
@@ -53,7 +54,7 @@ export function ShareSheet() {
           )}
         </ScrollView>
         <Pressable onPress={cancelShare} accessibilityRole="button" accessibilityLabel="Cancel" style={styles.cancel}>
-          <Text style={{ color: t.c.idle, fontSize: 14.5 }}>Cancel</Text>
+          <Text style={{ color: t.c.idle, fontSize: 14.5, textDecorationLine: t.eink ? "underline" : "none" }}>Cancel</Text>
         </Pressable>
       </View>
     </Modal>
@@ -62,6 +63,7 @@ export function ShareSheet() {
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "#0008" },
+  clear: { backgroundColor: "transparent" },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, paddingTop: 18, paddingBottom: 28 },
   h: { fontSize: 17, fontWeight: "600", marginHorizontal: 20 },
   sub: { fontSize: 12.5, marginHorizontal: 20, marginTop: 2, marginBottom: 10 },
