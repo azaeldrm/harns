@@ -1,6 +1,6 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
 import { execKept } from "./remote-script";
-import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
+import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, pastSessions, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
 import { agentView, programOf, type PROGRAMS } from "@harns/core/model/agents.js";
 import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
@@ -9,7 +9,7 @@ import type { Driver } from "@/storage/db";
 import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 
-export type PastSession = { a: string; id: string; title: string; cwd: string; start?: number; at: number; path: string };
+export type PastSession = { a: string; id: string; title: string; prompt?: string; cwd: string; start?: number; at: number; path: string };
 export type KeptEntry = { at: number; limit: number; v: number; items: PastSession[] };
 export type KeptPast = Record<string, KeptEntry>;
 
@@ -28,8 +28,13 @@ export function mergeMachine(current: KeptPast, read: KeptPast, machineId: strin
   return read[machineId] ? { ...current, [machineId]: read[machineId] } : current;
 }
 
+/** The name each kept session is shown by (pastTitle), by sessionKey, for searching by it. */
+export function pastNames(kept: KeptPast, links: any): Map<string, string> {
+  return new Map(pastSessions(kept, new Set(), new Set(), "", links).map((s: any) => [sessionKey(s.machine, s), s.title]));
+}
+
 /**
- * Past sessions kept on the phone (SPEC §4.2): rows in `past_sessions` and the full-text index (title, folder, machine,
+ * Past sessions kept on the phone (SPEC §4.2): rows in `past_sessions` and the full-text index (title, first prompt, folder, machine,
  * harness) for searching offline; each machine's read time and list shape beside them in MMKV.
  */
 export class PastStore {
@@ -38,12 +43,12 @@ export class PastStore {
   load(): KeptPast {
     let meta: Record<string, Omit<KeptEntry, "items">> = {};
     try { meta = JSON.parse(this.meta.getString("past.meta") ?? "{}"); } catch { meta = {}; }
-    const rows = this.db.getAllSync<any>("SELECT machine_id, harness, id, title, cwd, path, start_ms, at_ms FROM past_sessions ORDER BY at_ms DESC");
+    const rows = this.db.getAllSync<any>("SELECT machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms FROM past_sessions ORDER BY at_ms DESC");
     const kept: KeptPast = {};
     for (const r of rows) {
       const m = meta[r.machine_id];
       if (!m) continue;
-      (kept[r.machine_id] ??= { ...m, items: [] }).items.push({ a: r.harness, id: r.id, title: r.title ?? "", cwd: r.cwd ?? "", path: r.path, at: r.at_ms, ...(r.start_ms != null ? { start: r.start_ms } : {}) });
+      (kept[r.machine_id] ??= { ...m, items: [] }).items.push({ a: r.harness, id: r.id, title: r.title ?? "", ...(r.prompt ? { prompt: r.prompt } : {}), cwd: r.cwd ?? "", path: r.path, at: r.at_ms, ...(r.start_ms != null ? { start: r.start_ms } : {}) });
     }
     for (const [id, m] of Object.entries(meta)) kept[id] ??= { ...m, items: [] };
     return kept;
@@ -59,10 +64,10 @@ export class PastStore {
       this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ?", machineId);
       this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
       for (const s of e.items) {
-        this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          machineId, s.a, s.id, s.title, s.cwd, s.path, s.start ?? null, s.at);
+        this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          machineId, s.a, s.id, s.title, s.prompt ?? null, s.cwd, s.path, s.start ?? null, s.at);
         this.db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
-          sessionKey(machineId, s), machineId, s.title, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
+          sessionKey(machineId, s), machineId, `${s.title} ${s.prompt ?? ""}`, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
       }
       this.db.execSync("COMMIT");
     } catch (err) {
@@ -80,12 +85,19 @@ export class PastStore {
     this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
   }
 
-  /** The keys of sessions matching every word of `query` (each a prefix), or null for an empty query. */
-  search(query: string): Set<string> | null {
+  /**
+   * The keys of sessions matching every word of `query` (each a prefix), or null for an empty query. A word may also be
+   * part of the name a session is shown by (`names`, from pastNames), which the index doesn't hold.
+   */
+  search(query: string, names: Map<string, string> = new Map()): Set<string> | null {
     const words = query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
     if (!words.length) return null;
-    const match = words.map((w) => `"${w}"*`).join(" AND ");
-    return new Set(this.db.getAllSync<{ key: string }>("SELECT key FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", match).map((r) => r.key));
+    const named = [...names].map(([key, name]) => [key, name.toLowerCase()]);
+    const hits = words.map((w) => new Set([
+      ...this.db.getAllSync<{ key: string }>("SELECT key FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", `"${w}"*`).map((r) => r.key),
+      ...named.filter(([, name]) => name.includes(w)).map(([key]) => key),
+    ]));
+    return new Set([...hits[0]].filter((key) => hits.every((h) => h.has(key))));
   }
 }
 
@@ -93,7 +105,8 @@ export class PastStore {
 export function sidebarTerms(byMachine: Record<string, { terminals?: Record<string, any> }>) {
   return Object.entries(byMachine).flatMap(([mid, m]) => Object.values(m?.terminals ?? {}).map((t: any) => ({
     address: `${mid}/${t.address}`, parent: t.parent ? `${mid}/${t.parent}` : null, created_ms: t.created_ms, cwd: t?.foreground?.cwd ?? t.cwd,
-    state: t.state ?? (t.finished_ms ? "finished" : "live"), title: t.title, name: t.name,
+    state: t.state ?? (t.finished_ms ? "finished" : "live"), title: t.title, name: t.name, labels: t.labels,
+    program: { key: HARNESS_OF[programOf(t) ?? ""] },
   })));
 }
 
@@ -150,7 +163,7 @@ export function runningLogs(kept: KeptPast, byMachine: Record<string, { terminal
     if (matched[a.key]?.path) continue;
     const title = agentView(a.t).title;
     const hit = (kept[a.m]?.items ?? [])
-      .filter((s) => s.a === a.harness && s.title === title && sameDir(s.cwd, a.cwd) && s.at >= a.t.created_ms && !out.has(openKey(a.m, s.path)))
+      .filter((s) => s.a === a.harness && (s.title || s.prompt) === title && sameDir(s.cwd, a.cwd) && s.at >= a.t.created_ms && !out.has(openKey(a.m, s.path)))
       .sort((x, y) => y.at - x.at)[0];
     if (hit) out.add(openKey(a.m, hit.path));
   }

@@ -57,7 +57,7 @@ export function PastScreen() {
   const items = useMemo<Item[]>(() => {
     // sessions still running as agents: from the chats read here, else matched to their terminals
     const live = runningLogs(kept, byMachine, views);
-    const rows = pastView(kept, online, live, lk, sidebarTerms(byMachine), searchPast(q));
+    const rows = pastView(kept, online, live, lk, sidebarTerms(byMachine), searchPast(q, kept, lk));
     const out: Item[] = [];
     for (const g of dayGroups(rows, Date.now())) {
       out.push({ kind: "head", label: g.label });

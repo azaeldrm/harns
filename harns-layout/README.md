@@ -36,7 +36,8 @@ switch an agent's tab between Chat and Terminal; Ctrl+Alt+B opens or closes the 
 and agent, and it starts there, the agent naming its own tab.
 
 **Past sessions.** Under the machines, a folded list of every machine's closed Claude Code, Codex, Pi, OpenCode, Hermes and Antigravity
-sessions, newest first, each tagged with its machine and folder, searchable; a click reopens one where it ran.
+sessions, newest first, each named by its terminal or session title and tagged with its machine and folder, searchable; a click reopens
+one where it ran.
 Sessions an agent started through `hc` fold under the one that started them.
 
 **Details on hover.** Rest on an agent for its status, space, folder, branch and context window, or on a machine for
