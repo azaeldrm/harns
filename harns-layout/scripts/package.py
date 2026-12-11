@@ -11,6 +11,7 @@ files that live in core/ but ship inside a mod's own folder are MOD_CORE, as (co
     python scripts/package.py           write them
     python scripts/package.py --check   fail if any is stale (npm test runs this)
 """
+import math
 import re
 import shutil
 import sys
@@ -151,9 +152,23 @@ def share_orbs(name, dest):
     shutil.copy2(SHARED / 'orbs' / 'LICENSE', dest / 'orbs' / 'LICENSE')
 
 
+def draw_pies(dest):
+    """Writes pies/pie-<share>.svg, the chat's health pie from empty to full in steps of 5%: the phone's ContextPie, a
+    wedge clockwise from 12 o'clock inside a faint outline, in one color for herdr to tint."""
+    (dest / 'pies').mkdir()
+    for share in range(0, 101, 5):
+        angle = min(share / 100, 0.999) * 2 * math.pi
+        x, y = 12 + 8 * math.sin(angle), 12 - 8 * math.cos(angle)
+        wedge = f'<path d="M12 12V4A8 8 0 {int(angle > math.pi)} 1 {x:.2f} {y:.2f}Z" fill="currentColor"/>' if share else ''
+        write(dest / 'pies' / f'pie-{share}.svg',
+              '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">'
+              f'<circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.5" stroke-opacity=".3"/>{wedge}</svg>\n')
+
+
 def build_mod(name, dest):
     """One mod as it ships: its src/ folder, the shared code it imports, and what it takes from src/shared besides:
-    the orb clips when it shows orbs, and the spinner and pulse when it shows work."""
+    the orb clips when it shows orbs, the spinner and pulse when it shows work, and the chat's health pies, drawn
+    here."""
     shutil.copytree(SRC / name, dest, ignore=SKIP)
     for source, inside in MOD_CORE.get(name, []):
         if (CORE / source).is_dir():
@@ -166,6 +181,8 @@ def build_mod(name, dest):
         share_orbs(name, dest)
     if (dest / 'working.js').is_file():
         shutil.copytree(SHARED / 'working', dest / 'working')
+    if name == 'agent-chat':
+        draw_pies(dest)
     if name == 'machine-sidebar':
         shutil.copytree(SHARED / 'rings', dest / 'stats' / 'rings')
         for icon in ('cpu.svg', 'ram.svg', 'gpu.svg', 'board.svg', 'usage.svg'):

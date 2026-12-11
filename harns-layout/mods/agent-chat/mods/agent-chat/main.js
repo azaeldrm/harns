@@ -1,4 +1,4 @@
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
 import { panes, focused, props, hc, theme, shared, setShared, appHome, openOverlay, run, layout, spaces, window as appWindow } from "herdr";
 import { exists } from "fs/promises";
@@ -556,8 +556,8 @@ export default class HerdrChat extends View {
   /**
    * Under the message box: the effort (a menu) and the permission mode (a click moves to the next) at the left, each
    * with its icon; the context at the right: a gauge with the tokens used of the window and a filling bar, or with
-   * harns's health bar chosen, a pixel heart in the bar's color with the share left ("62% left") and a bar draining as
-   * the sidebar's does.
+   * harns's health bar chosen, a pie of the share left in the bar's color, that share in words ("62% left") and a bar
+   * draining as the sidebar's does. The pie is drawn in steps of 5% (pies/, written by scripts/package.py).
    */
   sessionLine(t, active, chip = null) {
     const meta = this.meta(active);
@@ -581,7 +581,8 @@ export default class HerdrChat extends View {
     const bar = c?.share == null ? null : health ?? { share: c.share, color: rangeColor(t, c.share / 100) };
     const gauge = c ? h_flex().id("session-context").gap(6).items_center().text_size(11.5).text_color(t.muted)
       .tooltip(c.window ? `${c.used.toLocaleString()} of ${c.window.toLocaleString()} tokens of context in use` : `${c.used.toLocaleString()} tokens of context in use`)
-      .child(health ? icon("heart-pixel", 13, bar.color) : icon("gauge", 12, t.dim))
+      .child(health ? svg(`mods/agent-chat/pies/pie-${Math.round(bar.share / 5) * 5}.svg`).size(13).flex_none().text_color(bar.color)
+        : icon("gauge", 12, t.dim))
       .child(health ? contextText(c.share) : c.window ? `${tokens(c.used)} / ${tokens(c.window)}` : tokens(c.used))
       .when(Boolean(bar), el => el.child(div().w(96).h(4).flex_none().rounded_full().bg(t.border)
         .when(bar.share > 0, b => b.child(div().h_full().rounded_full().w(Math.max(2, Math.round(96 * bar.share / 100))).bg(bar.color))))) : null;

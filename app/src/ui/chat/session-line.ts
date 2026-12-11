@@ -15,7 +15,7 @@ export type SessionLine = {
   mode: { text: string; full: string; key: string; logged: string | null; cycle: string[] | null } | null;
   /** The context left: "62%" of the window, or the tokens used when the window isn't known. */
   left: string | null;
-  /** The share of the context window still free (0..100), when the window is known: the heart's fill. */
+  /** The share of the context window still free (0..100), when the window is known: the health pie's wedge. */
   share: number | null;
   /** Read off the screen after a cycle: { pattern, names, none } per the harness's switching. */
   screen: { effort?: any; mode?: any };

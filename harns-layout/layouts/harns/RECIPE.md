@@ -226,9 +226,10 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   14 × 3 px context bar. It fills with the share used, coloured along the theme's range, or, with shared
   `harness.context-bar` `health` (Settings → Sidebar → Context bar), drains like a health bar to the share left, coloured
   the same way; hovering it gives the percentage either way. The chat's context meter under the
-  reply box follows the same choice (`context-bar.js`, shared by both): with the health bar it shows a pixel heart
-  (`heart-pixel.svg`, 7 × 6 squares) in the bar's color and "N% left", and drains in those colors, its tooltip keeping
-  the tokens in use; with the fill, tokens used of the window, filling along the theme's range. On the
+  reply box follows the same choice (`context-bar.js`, shared by both): with the health bar it shows a pie that starts
+  full and empties (`pies/pie-<share>.svg`, the share left in steps of 5%, written by `scripts/package.py`) in the bar's
+  color and "N% left", and drains in those colors, its tooltip keeping the tokens in use; with the fill, tokens used of
+  the window, filling along the theme's range. On the
   rail the mark sits on the row's second line, under the icon.
   With the Health bar (Tree), the program logo carries the status instead: working, it hops in the working colour from side to side
   over the bot in a round arc (even pace across, easing up and down), a ripple ring of that colour spreading where it lands

@@ -2,7 +2,7 @@ import { rangeColor } from "@harns/core/model/tones.js";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useLink } from "@/services/use-link";
 import { useSettings } from "@/stores";
 import { HARNESSES } from "@/services/send";
@@ -23,8 +23,8 @@ const PIE_CALM = 75;
  * The session's buttons inside the composer card, icons only and all grey (design deck, Model and effort): a bot head is
  * the model (one tap lists the models; read-only for a harness that can't switch them), sliders hold the effort (a bar
  * with a stop per level the harness offers) and the mode in one menu (red while permissions are bypassed), and the
- * context as Settings › Context bar reads it: a pie filling as it's used, or a pixel heart draining to what's left. Each
- * says what it moved to in a small pop-up above it.
+ * context as Settings › Context bar reads it: a pie filling as it's used, or full and emptying to what's left. Each says
+ * what it moved to in a small pop-up above it.
  */
 export function SessionRow({ machine, address, program, meta, onError }: Props) {
   const t = useTheme();
@@ -140,7 +140,9 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
   const effortLevels = line.effort ? (line.effort.choices.length ? line.effort.choices.map((c) => c.key) : line.effort.cycle ? efforts : []) : [];
   const canTune = effortLevels.length > 0 || !!line.mode;
   const used = line.share != null ? Math.round(100 - line.share) : null;
-  const words = used != null ? `${used}% of context used` : line.left ? `${line.left} tokens of context used` : "";
+  const health = bar === "health";
+  const words = line.share == null ? `${line.left} tokens of context used` : health ? `${line.left} of context left` : `${used}% of context used`;
+  const warns = used != null && (health || used >= PIE_CALM);
   const ofModel = line.model ? ` · ${line.model.text}` : "";
   return (
     <View style={styles.row} testID="session-row">
@@ -155,14 +157,9 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
           <Icon name="sliders" size={20} color={bypass ? t.c.blocked : t.c.idle} />
         </IconButton>
       ) : null}
-      {line.left && bar === "health" ? (
-        <IconButton label={`${line.left} of context left`} onPress={() => say("left", (line.share != null ? `${line.left} of context left` : `${line.left} tokens of context used`) + ofModel)}
-          tip={tip?.at === "left" ? tip.text : null}>
-          <Heart left={line.share ?? 100} color={line.share != null ? rangeColor(t.c, 1 - line.share / 100) : t.c.idle} dim={t.c.border} />
-        </IconButton>
-      ) : line.left ? (
+      {line.left ? (
         <IconButton label={words} onPress={() => say("left", words + ofModel)} tip={tip?.at === "left" ? tip.text : null}>
-          <ContextPie used={used ?? 0} color={used != null && used >= PIE_CALM ? rangeColor(t.c, used / 100) : t.c.idle} track={t.c.border} />
+          <ContextPie share={health ? line.share ?? 100 : used ?? 0} color={warns ? rangeColor(t.c, used / 100) : t.c.idle} track={t.c.border} />
         </IconButton>
       ) : null}
       {menu && (
@@ -304,28 +301,18 @@ function IconButton({ label, onPress, tip, children }: { label: string; onPress:
   );
 }
 
-/** The context used as a wedge filling clockwise from 12 o'clock inside a thin outline (design deck, Context window). */
-export function ContextPie({ used, color, track, size = 22 }: { used: number; color: string; track: string; size?: number }) {
-  const share = Math.min(100, Math.max(0, used)) / 100;
-  const a = Math.min(share, 0.999) * 2 * Math.PI, r = 8;
+/**
+ * A share of the context window (0..100) as a wedge clockwise from 12 o'clock inside a thin outline (design deck, Context
+ * window): what's used, or what's left with the health bar.
+ */
+export function ContextPie({ share, color, track, size = 22 }: { share: number; color: string; track: string; size?: number }) {
+  const part = Math.min(100, Math.max(0, share)) / 100;
+  const a = Math.min(part, 0.999) * 2 * Math.PI, r = 8;
   const x = (12 + r * Math.sin(a)).toFixed(2), y = (12 - r * Math.cos(a)).toFixed(2);
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" testID="context-pie">
       <Circle cx={12} cy={12} r={9.5} fill="none" stroke={track} strokeWidth={1.5} />
-      {share > 0 ? <Path d={`M12 12V4A8 8 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y}Z`} fill={color} /> : null}
-    </Svg>
-  );
-}
-
-const HEART = ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"];
-/** The context left as a pixel heart draining from the top: rows still left in the bar's colour, used rows dim. */
-export function Heart({ left, color, dim }: { left: number; color: string; dim: string }) {
-  const full = Math.round((6 * Math.min(100, Math.max(0, left))) / 100);
-  return (
-    <Svg width={21} height={18} viewBox="0 0 7 6" testID="context-heart">
-      {HEART.flatMap((row, y) => [...row].map((c, x) => (c === "1"
-        ? <Rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={y >= 6 - full ? color : dim} />
-        : null)))}
+      {part > 0 ? <Path d={`M12 12V4A8 8 0 ${a > Math.PI ? 1 : 0} 1 ${x} ${y}Z`} fill={color} /> : null}
     </Svg>
   );
 }
