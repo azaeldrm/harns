@@ -6,10 +6,15 @@ export type TerminalTheme = { foreground: string; background: string; cursor: st
 export type HarnsTerminalHandle = { feed(base64: string): Promise<void>; reset(): Promise<void>; showKeyboard(): Promise<void> };
 type NativeProps = ViewProps & {
   theme: TerminalTheme;
+  /** The text's size in sp (scaled pixels), and the range a pinch moves it in. */
   fontSize?: number;
+  minFontSize: number;
+  maxFontSize: number;
   fontFamily?: string;
   onInput?: (e: { nativeEvent: { data: string } }) => void;
   onResize?: (e: { nativeEvent: { cols: number; rows: number } }) => void;
+  /** A pinch changed the text's size: the new one, in sp. */
+  onFontSize?: (e: { nativeEvent: { size: number } }) => void;
 };
 
 const Native = requireNativeView("HarnsTerminal") as ComponentType<NativeProps & { ref?: unknown }>;
