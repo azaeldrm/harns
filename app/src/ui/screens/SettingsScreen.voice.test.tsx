@@ -79,6 +79,10 @@ describe("Settings › Voice input & Speech to text", () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     const v = await render(<SettingsScreen />);
     expect(v.queryByText(/listens for|fixes spelling|Fastest|Slower/)).toBeNull();
+    expect(v.getByText("Whisper Large v3 Turbo")).toBeTruthy(); // the row names the exact model
+    // a phone without the NPU still shows where Whisper runs: one GPU pill, selected, and no NPU choice
+    expect(v.getByLabelText("Whisper on GPU").props.accessibilityState).toEqual({ selected: true, disabled: true });
+    expect(v.queryByLabelText("Whisper on NPU")).toBeNull();
     expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
   });
 
@@ -132,11 +136,11 @@ describe("Settings › Voice input & Speech to text", () => {
     expect(useSettings.getState().voiceEngine).toBe("whisper");
   });
 
-  it("hides the GPU/NPU toggle on unsupported phones, and maps a stored whisperNpu choice to Whisper without losing it", async () => {
+  it("shows only a GPU pill on unsupported phones, and maps a stored whisperNpu choice to Whisper without losing it", async () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     useSettings.getState().update({ voiceEngine: "whisperNpu" });
     const v = await render(<SettingsScreen />);
-    expect(v.queryByLabelText("Whisper run mode")).toBeNull();
+    expect(v.getByLabelText("Whisper on GPU").props.accessibilityState).toEqual({ selected: true, disabled: true });
     expect(v.queryByLabelText("Whisper on NPU")).toBeNull();
     expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
     expect(useSettings.getState().voiceEngine).toBe("whisperNpu");
