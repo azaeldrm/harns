@@ -1,5 +1,6 @@
 import { cloneElement, createContext, memo, useContext, useMemo, useState, type ReactNode } from "react";
-import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Modal } from "../still";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
 import { fileLinks, linkTarget, splitUrls } from "./links";
@@ -139,8 +140,9 @@ export const PENDING_TEXT: Record<string, string> = {
  * the conversation doesn't move then; StatusLine says where it is in words.
  */
 function UserMessage({ text, images, pending }: { text: string; images?: string[]; pending?: string }) {
+  const { eink } = useTheme();
   return (
-    <View style={pending ? styles.faded : undefined} accessibilityLabel={pending ? `not yet received: ${PENDING_TEXT[pending] ?? pending}` : undefined}>
+    <View style={pending && !eink ? styles.faded : undefined} accessibilityLabel={pending ? `not yet received: ${PENDING_TEXT[pending] ?? pending}` : undefined}>
       {images?.length ? (
         <View style={styles.sent}>
           <View style={styles.thumbs}>{images.map((p, i) => <SentImage key={`${i}-${p}`} path={p} />)}</View>
@@ -195,7 +197,7 @@ function SentImage({ path }: { path: string }) {
       </Pressable>
       {open && uri ? (
         <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>
-          <Pressable style={styles.viewer} onPress={() => setOpen(false)} accessibilityLabel="Close image">
+          <Pressable style={[styles.viewer, t.eink && { backgroundColor: t.c.background }]} onPress={() => setOpen(false)} accessibilityLabel="Close image">
             <Image source={{ uri }} style={styles.full} resizeMode="contain" />
           </Pressable>
         </Modal>
@@ -207,7 +209,9 @@ function SentImage({ path }: { path: string }) {
 function UserBubble({ text, pending }: { text: string; pending?: string }) {
   const t = useTheme();
   return (
-    <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
+    <View style={[styles.user, { backgroundColor: t.c.raised, borderColor: t.c.lineSoft },
+      // E Ink: a black bubble, dashed (not faded) until the log has the message
+      t.eink && { borderColor: t.c.border, borderStyle: pending ? "dashed" : "solid" }]} accessibilityLabel={`you: ${text.slice(0, 80)}`}>
       {pending ? <View style={styles.mark} testID={`pending-${pending}`}><PendingIcon state={pending} size={12} /></View> : null}
       <InChatFont>
         <Text style={[styles.body, { color: t.c.foreground }]} selectable>

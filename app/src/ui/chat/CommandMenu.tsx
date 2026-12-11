@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { menuFor, withItem } from "@harns/core/model/chat/skills.js";
 import { MENU_FRESH_MS, builtinItems, readMenu, type MenuItem } from "@/services/commands";
 import { HARNESSES } from "@/services/send";
 import { GUTTER } from "@/ui/Composer";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
+import { FLAT, ScrollView } from "@/ui/still";
 import type { HcConn as Conn } from "@/services/hc";
 import { background } from "@/services/background";
 
@@ -58,11 +59,11 @@ export function CommandMenu({ program, items, text, onPick }: { program: string 
   const v = useMemo(() => (h ? menuFor(h, items, text) : null), [h, items, text]);
   if (!v) return null;
   return (
-    <View testID="command-menu" accessibilityLabel="Skills and commands" style={[styles.menu, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+    <View testID="command-menu" accessibilityLabel="Skills and commands" style={[styles.menu, { backgroundColor: t.c.surface, borderColor: t.c.border }, t.eink && FLAT]}>
       <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: ROW * MENU_ROWS }} nestedScrollEnabled>
         {v.items.map((it: MenuItem) => (
           <Pressable key={it.text} onPress={() => onPick(withItem(text, v.token, it))} accessibilityRole="button" accessibilityLabel={it.text} accessibilityHint={it.description}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
+            style={({ pressed }) => [styles.row, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
             <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "55%", color: t.c.foreground, fontSize: 14, fontFamily: t.font.mono }}>{it.text}</Text>
             <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 12.5 }}>{it.description}</Text>
             {it.source === "project" ? <Text style={{ color: t.c.dim, fontSize: 11 }}>project</Text> : null}
