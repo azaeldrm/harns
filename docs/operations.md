@@ -34,6 +34,12 @@ What the code and the checks can't tell you about devices, builds and the deskto
   which ship `assets/notices/qnn-runtime-2.50.0-NOTICE.txt` and `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt` in
   the APK) and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
   keeps `useLegacyPackaging` (libraries unpacked on install). Its log says `whisperNpu on the NPU` or that it fell back.
+- Long dictations go through `StreamChunker` (`Speech.kt`). Pieces are cut while recording at the first pause of 350
+  ms after 12 s (the quiet level follows the room's noise) or at 30 s (with 1 s of overlap that the join removes), and
+  transcribed meanwhile. A recording that gave no piece (under 12 s, or no such pause) is transcribed at ✓, cut the same
+  way above 30 s: Whisper with timestamps off drops whole sentences from one long input. `mergeChunkTexts` joins pieces
+  without a full stop or capital at a mid-sentence pause; Whisper keeps the first piece's language. The `harns-voice`
+  log says how many pieces were cut while recording or why none were, and each piece's times (never the words).
 - The encoder is downloaded out of Qualcomm's zip by HTTP Range requests (`EncoderPin.kt`, `Zip.kt`). If Qualcomm moves or
   changes it, the download says "not available": take the new release from `release_assets.json` in
   huggingface.co/qualcomm/Whisper-Large-V3-Turbo-Quantized and pin its entries' sizes, CRC and SHA-256 again.

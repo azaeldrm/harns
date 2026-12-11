@@ -29,8 +29,9 @@ type Native = {
   /** Whether this phone has the NPU Whisper on NPU is built for (Snapdragon 8 Gen 3 / SM8650, arm64). */
   npuSupported(): boolean;
 
-  /** On this phone: opens the microphone and records for `model` (onLevel ~20 times a second) until stop or cancel; 1 minute at most. */
-  start(model: ModelId): Promise<void>;
+  /** On this phone: opens the microphone and records for `model` (onLevel ~20 times a second) until stop or cancel;
+   * 1 minute at most. Finished stretches are transcribed in the background with `hints` while the person speaks. */
+  start(model: ModelId, hints: string | null): Promise<void>;
   /** Stops recording and resolves with what the model heard, `hints` in Whisper's prompt; null when cancelled meanwhile. */
   stop(hints: string | null): Promise<Heard | null>;
   /** Drops the recording, or stops the transcription under way. */
