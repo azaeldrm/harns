@@ -1,4 +1,4 @@
-import { cloneElement, createContext, memo, useContext, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
@@ -11,6 +11,9 @@ import { useSentImage } from "@/services/sent-images";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { MONO_FONTS, useTheme } from "../theme";
 import { Spinner } from "../motion/Spinner";
+import { useMotion } from "../motion/useMotion";
+import { AgentIcon } from "../tree/marks";
+import type { Program } from "../ProgramLogo";
 import { senderName } from "@harns/core/model/chat/hc-notes.js";
 import { agentView } from "@harns/core/model/agents.js";
 import { router } from "expo-router";
@@ -157,14 +160,41 @@ function PendingIcon({ state, size }: { state: string; size: number }) {
   return <Icon name={state === "unconfirmed" ? "question" : "clock"} size={size} color={state === "unconfirmed" ? t.c.working : t.c.dim} />;
 }
 
+/** The desktop chat's spark, a frame every SPARK_MS. */
+const SPARK = ["·", "✢", "✶", "✻", "✽", "✻", "✶", "✢"];
+const SPARK_MS = 120;
+
+/** The working line's mark in the colour styles that have no orbs; one still star with animations off. */
+function Spark() {
+  const t = useTheme();
+  const animate = useMotion();
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (!animate) return;
+    const id = setInterval(() => setFrame((f) => (f + 1) % SPARK.length), SPARK_MS);
+    return () => clearInterval(id);
+  }, [animate]);
+  return (
+    <View style={styles.spark} accessible accessibilityLabel="working">
+      <Text testID="spark" style={[styles.sparkText, { color: t.c.accent }]}>{animate ? SPARK[frame] : "✻"}</Text>
+    </View>
+  );
+}
+
 /**
  * The line under the conversation: what the agent is doing now, else where the message just sent is. One line of one
- * height for both, and the turn's numbers (Stats) take the same, so going from one to the next moves nothing.
+ * height for both, and the turn's numbers (Stats) take the same, so going from one to the next moves nothing. The
+ * working mark is the desktop's: in Monochrome the agent's orb, the one it wears in the tree (`program` at `place`,
+ * its machine/address), else the spark.
  */
-export function StatusLine({ activity, pending }: { activity?: string; pending?: string }) {
+export function StatusLine({ activity, pending, program, place = "" }: { activity?: string; pending?: string; program?: string | null; place?: string }) {
   const t = useTheme();
+  const orb = t.name === "mono" && Boolean(program);
   if (activity) return (
-    <View style={styles.status} accessibilityLabel="Working"><Spinner /><Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activity}</Text></View>
+    <View style={[styles.status, orb && styles.withOrb]} accessibilityLabel="Working">
+      {orb ? <View style={styles.orb}><AgentIcon program={program as Program} state="working" keyFor={place} size={20} /></View> : <Spark />}
+      <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13.5 }}>{activity}</Text>
+    </View>
   );
   if (!pending) return null;
   return (
@@ -354,6 +384,11 @@ const styles = StyleSheet.create({
   // beside the bubble, at its left: it takes no room of its own
   mark: { position: "absolute", right: "100%", bottom: 12, marginRight: 8 },
   status: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: STATUS_HEIGHT },
+  // the spark takes the sending spinner's place, so the words stay put; the orb is centred there, with more room after
+  spark: { width: 15, alignItems: "center" },
+  sparkText: { fontSize: 15, lineHeight: 20 },
+  withOrb: { gap: 10 },
+  orb: { width: 20, height: 20, marginLeft: -2, alignItems: "center", justifyContent: "center" },
   // pulled left so the copy icon, centred in its button, starts where the reply's words do
   replyLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, minHeight: STATUS_HEIGHT, marginLeft: -7 },
   codeCopy: { position: "absolute", top: 5, right: 5 },
