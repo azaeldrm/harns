@@ -1,10 +1,12 @@
-// JVM build of the vendored Termux terminal-emulator (and harns's remote TerminalSession), for tests without Android.
+// JVM build of the vendored Termux terminal-emulator (with harns's remote TerminalSession) and harns's pinch steps,
+// for tests without Android.
 plugins { kotlin("jvm") version "2.2.20" }
 repositories { mavenCentral() }
 kotlin { jvmToolchain(17) }
 sourceSets {
   main {
-    java.srcDirs("../android/src/main/java/com/termux/terminal", "src/stubs/java")
+    java.srcDirs("../android/src/main/java/com/termux/terminal", "../android/src/main/java/dev/azaeldrm/harns/terminal/zoom",
+      "src/stubs/java")
   }
 }
 dependencies {

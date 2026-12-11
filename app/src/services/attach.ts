@@ -9,7 +9,7 @@ const b64 = { encode: bytesToBase64, decode: base64ToBytes };
 /**
  * One terminal on screen (SPEC §5.5): hc's attach stream fed to the native view (CREDIT returned for each chunk), the
  * view's input sent as DATA, its size as RESIZE; CLOSE when it leaves; after the terminal restarts, attach again with
- * `resumed`.
+ * `resumed`. hc sizes the terminal for the viewer active last (attach, typing, resize, focus): reclaim() takes it back.
  */
 export class AttachSession {
   private stream: any = null;
@@ -56,6 +56,9 @@ export class AttachSession {
     this.size = { cols, rows };
     this.stream?.resize(cols, rows);
   }
+
+  /** Send the view's size again, so the terminal fits this view after another viewer sized it. */
+  reclaim() { this.stream?.resize(this.size.cols, this.size.rows); }
 
   /** The terminal restarted (hc's `restarted` event): the old stream ended, attach again. */
   async restarted() { this.stream = null; await this.open(true); }

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { Text } from "@/ui/Text";
 import { HarnsTerminalView, type HarnsTerminalHandle } from "harns-terminal";
 import { AttachSession } from "@/services/attach";
 import { useLink } from "@/services/use-link";
 import { useSettings, useTerminals } from "@/stores";
+import { TERMINAL_FONT_SIZE } from "@/stores/settings";
 import { MONO_FONTS, useTheme } from "../theme";
 import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
 import { base64ToText } from "@/services/base64";
@@ -14,6 +16,7 @@ import { background } from "@/services/background";
 export function TerminalPane({ machine, address }: { machine: string; address: string }) {
   const t = useTheme();
   const terminalFont = useSettings((st) => st.terminalFont);
+  const fontSize = useSettings((st) => st.terminalFontSize);
   const view = useRef<HarnsTerminalHandle>(null);
   const session = useRef<AttachSession | null>(null);
   // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
@@ -43,6 +46,12 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
     background(session.current?.restarted());
   }, [restarts]);
 
+  // back in front: another viewer (the desktop) may have sized the terminal for itself meanwhile
+  useFocusEffect(useCallback(() => {
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") session.current?.reclaim(); });
+    return () => sub.remove();
+  }, []));
+
   const release = () => setMods({ ctrl: false, alt: false });
   const onKey = (k: BarKey) => {
     if (STICKY.has(k)) { setMods((m) => ({ ...m, [k]: !m[k as "ctrl" | "alt"] })); return; }
@@ -66,7 +75,10 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         ref={view}
         style={{ flex: 1 }}
         theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
-        fontSize={28}
+        fontSize={fontSize}
+        minFontSize={TERMINAL_FONT_SIZE.min}
+        maxFontSize={TERMINAL_FONT_SIZE.max}
+        onFontSize={(e) => useSettings.getState().update({ terminalFontSize: e.nativeEvent.size })}
         fontFamily={MONO_FONTS[terminalFont]}
         onInput={(e) => onInput(e.nativeEvent.data)}
         onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
