@@ -3,6 +3,7 @@ import Animated, { useAnimatedStyle, useFrameCallback, useSharedValue, type Shar
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { bobPose, fadePose, introPose } from "./logo-keyframes";
 import { useMotion } from "./useMotion";
+import { useTheme } from "../theme";
 
 /** The harns logo's panel and its five placements and gradients (harness-logo.svg), back (teal) to front (orange). */
 const PANEL = "M0,36 Q0,0 31.2,18 L330.8,191 Q362,209 362,245 L362,523 Q362,559 330.8,541 L31.2,368 Q0,350 0,314 Z";
@@ -15,9 +16,26 @@ const LAYERS = [
   { at: [0, 0], from: "#FFA422", to: "#FDAA2C" },
 ];
 
+type Props = { size?: number; working?: boolean; intro?: boolean };
+
 /** The animated harns logo: bobbing when idle, fading in and out while agents work; still with reduced motion.
- * `intro` starts the bob from rest, panels joining back to front, so it can take over from the still splash. */
-export function Logo({ size = 26, working = false, intro = false }: { size?: number; working?: boolean; intro?: boolean }) {
+ * `intro` starts the bob from rest, panels joining back to front, so it can take over from the still splash.
+ * Under E Ink: the panels outlined in black, with no clock. */
+export function Logo(props: Props) {
+  return useTheme().eink ? <Outline {...props} /> : <Moving {...props} />;
+}
+
+function Outline({ size = 26, working = false }: Props) {
+  return (
+    <View style={{ width: size, height: size }} accessibilityLabel={working ? "harns, agents working" : "harns"}>
+      <Svg width={size} height={size} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.side} ${VIEW.side}`}>
+        {LAYERS.map((layer, i) => <Path key={i} d={PANEL} fill="#ffffff" stroke="#000000" strokeWidth={36} transform={`translate(${layer.at[0]},${layer.at[1]})`} />)}
+      </Svg>
+    </View>
+  );
+}
+
+function Moving({ size = 26, working = false, intro = false }: Props) {
   const animate = useMotion();
   const clock = useSharedValue(0);
   useFrameCallback((f) => { clock.value = f.timeSinceFirstFrame; }, animate);
