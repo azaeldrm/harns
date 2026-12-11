@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { age } from "@harns/core/model/time.js";
@@ -8,6 +8,7 @@ import { useMachines, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { agentMenu, renameAgent } from "@/ui/agent-menu";
 import { useTheme } from "@/ui/theme";
+import { ScrollView } from "@/ui/still";
 import { AgentIcon } from "@/ui/tree/marks";
 import type { Program } from "@/ui/ProgramLogo";
 
@@ -58,7 +59,7 @@ export function AgentActionsSheet() {
       ) : rows.map((g: any[], i: number) => (
         <View key={i} style={i > 0 ? [styles.group, { borderTopColor: t.c.lineSoft }] : undefined}>
           {g.map((r) => (
-            <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} onPress={r.onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
+            <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} onPress={r.onPress} style={({ pressed }) => [styles.row, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
               <Icon name={r.icon} size={20} color={r.danger ? t.c.blocked : t.c.idle} />
               <Text style={{ color: r.danger ? t.c.blocked : t.c.foreground, fontSize: 15 }}>{r.label}</Text>
             </Pressable>

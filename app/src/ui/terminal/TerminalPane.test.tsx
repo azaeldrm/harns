@@ -1,6 +1,9 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
-import { AppState } from "react-native";
+import { AppState, StyleSheet } from "react-native";
+import { AttachSession } from "@/services/attach";
 import { useSettings } from "@/stores";
+import type { ColorTheme } from "@/stores/settings";
+import { ThemeProvider } from "../theme";
 import { TerminalPane } from "./TerminalPane";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]) }));
@@ -26,6 +29,39 @@ describe("the terminal pane", () => {
     await fireEvent(v.getByLabelText("Terminal"), "fontSize", { nativeEvent: { size: 14 } });
     expect(useSettings.getState().terminalFontSize).toBe(14);
     expect(v.getByLabelText("Terminal").props.fontSize).toBe(14);
+  });
+
+  it("draws monochrome and batches output under E Ink only, switching without attaching again", async () => {
+    const batching = jest.spyOn(AttachSession.prototype, "setBatching");
+    const pane = (name: ColorTheme) => <ThemeProvider name={name}><TerminalPane machine="m1" address="t7" /></ThemeProvider>;
+    mockConn.open.mockClear();
+    const v = await render(pane("mono"));
+    expect(v.getByLabelText("Terminal").props.monochrome).toBe(false);
+    expect(batching.mock.calls.flat()).not.toContain(true);
+    await v.rerender(pane("eink"));
+    expect(v.getByLabelText("Terminal").props.monochrome).toBe(true);
+    expect(batching).toHaveBeenLastCalledWith(true);
+    await v.rerender(pane("lively"));
+    expect(batching).toHaveBeenLastCalledWith(false);
+    expect(mockConn.open).toHaveBeenCalledTimes(1);
+    batching.mockRestore();
+  });
+
+  it("batches from the first attach under E Ink", async () => {
+    const order: string[] = [];
+    const batching = jest.spyOn(AttachSession.prototype, "setBatching").mockImplementation((on) => { order.push(`batching ${on}`); });
+    const open = jest.spyOn(AttachSession.prototype, "open").mockImplementation(async () => { order.push("open"); });
+    await render(<ThemeProvider name="eink"><TerminalPane machine="m1" address="t7" /></ThemeProvider>);
+    expect(order.slice(0, 2)).toEqual(["batching true", "open"]);
+    batching.mockRestore();
+    open.mockRestore();
+  });
+
+  it("shows a held ctrl inverted under E Ink", async () => {
+    const v = await render(<ThemeProvider name="eink"><TerminalPane machine="m1" address="t7" /></ThemeProvider>);
+    await fireEvent.press(v.getByLabelText("key ctrl"));
+    expect(StyleSheet.flatten(v.getByLabelText("key ctrl").props.style)).toMatchObject({ backgroundColor: "#000000" });
+    expect(StyleSheet.flatten(v.getByText("ctrl").props.style)).toMatchObject({ color: "#ffffff" });
   });
 
   it("sends the view's size again when the app comes back to the front, until it's left", async () => {

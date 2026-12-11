@@ -86,6 +86,9 @@ class HarnsTerminalView(context: Context, appContext: AppContext) : ExpoView(con
     terminal.onScreenUpdated()
   }
 
+  /** E Ink: the terminal drawn black on white, whatever colours the program and the theme use. */
+  fun setMonochrome(on: Boolean) = terminal.setMonochrome(on)
+
   fun showKeyboard() {
     terminal.requestFocus()
     (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(terminal, 0)

@@ -15,6 +15,7 @@ describe("Settings", () => {
   it.each([
     ["harns", { colors: "harns" }],
     ["Lively", { colors: "lively" }],
+    ["E Ink", { colors: "eink" }],
     ["Open agents as a chat", { openAsChat: false }],
     ["New sessions Terminal", { defaultView: "terminal" }],
     ["App font Serif", { appFont: "Serif", chatFont: "default" }],
@@ -32,6 +33,13 @@ describe("Settings", () => {
     const v = await render(<SettingsScreen />);
     await press(v, label);
     expect(useSettings.getState()).toMatchObject(expected);
+  });
+
+  it("says what E Ink does only while it's chosen", async () => {
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByText(/nothing moves/)).toBeNull();
+    await press(v, "E Ink");
+    expect(v.getByText("E Ink: black on white, and nothing moves.")).toBeTruthy();
   });
 
   it("reads in the desktop's order: General, Tree, Chat, then what only the phone has", async () => {

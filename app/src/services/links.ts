@@ -4,8 +4,52 @@ import { HarnsSsh } from "harns-ssh";
 import { endpointFor } from "@/dev/endpoints";
 import type { Machine } from "@/stores/machines";
 import { useMachines, useTerminals } from "@/stores";
-import { MachineService } from "./machine-service";
+import { MachineService, type TerminalsState } from "./machine-service";
 import { sshTransport } from "./transport";
+
+/** While coalescing, the terminals store changes at most this often for each machine. */
+export const COALESCE_MS = 1000;
+let coalescing = false;
+/** Machines whose store entry changed under a second ago: what hc reported since (null: nothing), and the second's end. */
+const windows = new Map<string, { next: TerminalsState | null; timer: ReturnType<typeof setTimeout> }>();
+
+/**
+ * E Ink: put hc's terminals in the store at most once a second per machine, always ending on the latest, so the store's
+ * subscribers (screens, notifier, queue, watcher) see every final state up to a second late.
+ */
+export function setCoalesceTerminals(on: boolean) {
+  coalescing = on;
+  if (!on) flushTerminals();
+}
+
+function deliver(machineId: string, state: TerminalsState) {
+  const w = windows.get(machineId);
+  if (w) { w.next = state; return; }
+  useTerminals.getState().set(machineId, state);
+  // in the background JS timers may not run, and nothing is drawn: nothing is held back there
+  if (!coalescing || AppState.currentState === "background") return;
+  windows.set(machineId, {
+    next: null,
+    timer: setTimeout(() => {
+      const next = windows.get(machineId)?.next;
+      windows.delete(machineId);
+      if (next) deliver(machineId, next);
+    }, COALESCE_MS),
+  });
+}
+
+function forget(machineId: string) {
+  clearTimeout(windows.get(machineId)?.timer);
+  windows.delete(machineId);
+}
+
+/** Put whatever is held in the store now. */
+function flushTerminals() {
+  for (const [machineId, { next }] of [...windows]) {
+    forget(machineId);
+    if (next) useTerminals.getState().set(machineId, next);
+  }
+}
 
 /** One MachineService per saved machine, kept in step with the machines store and the app's foreground state. */
 class LinkManager {
@@ -18,6 +62,7 @@ class LinkManager {
     this.sync(useMachines.getState().machines);
     useMachines.subscribe((s) => this.sync(s.machines));
     AppState.addEventListener("change", (s: AppStateStatus) => {
+      if (s === "background") flushTerminals();
       for (const { svc } of this.services.values()) if (s === "active") svc.foreground(); else if (s === "background") svc.background();
     });
   }
@@ -26,7 +71,7 @@ class LinkManager {
 
   private sync(machines: Machine[]) {
     const ids = new Set(machines.map((m) => m.id));
-    for (const [id, { svc }] of this.services) if (!ids.has(id)) { svc.stop(); this.services.delete(id); useTerminals.getState().drop(id); }
+    for (const [id, { svc }] of this.services) if (!ids.has(id)) { svc.stop(); this.services.delete(id); forget(id); useTerminals.getState().drop(id); }
     for (const m of machines) {
       const had = this.services.get(m.id);
       if (had && had.machine.hostKey.key === m.hostKey.key && had.machine.user === m.user) continue;
@@ -39,7 +84,7 @@ class LinkManager {
             if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`link ${m.name} ${state}${detail ? ` (${detail})` : ""}`);
             useMachines.getState().setState(m.id, state, detail);
           },
-          onTerminals: (t) => useTerminals.getState().set(m.id, t),
+          onTerminals: (t) => deliver(m.id, t),
           onHello: (h) => { if (h.core?.id && h.core.id !== m.coreId) useMachines.getState().setCoreId(m.id, h.core.id); },
         },
       );

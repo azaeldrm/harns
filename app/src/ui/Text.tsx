@@ -20,8 +20,10 @@ export function Text({ style, ...rest }: ComponentProps<typeof RNText>) {
   return <RNText {...rest} style={inUiFont(t.font, style)} />;
 }
 
-/** react-native's TextInput in the theme's font. */
+/** react-native's TextInput in the theme's font. Under E Ink its cursor and selection are the text's black and a gray. */
 export function TextInput({ style, ...rest }: ComponentProps<typeof RNTextInput>) {
   const t = useTheme();
-  return <RNTextInput {...rest} style={inUiFont(t.font, style)} />;
+  // without these Android draws them in its own accent, a teal
+  const ink = t.eink ? { cursorColor: t.c.foreground, selectionHandleColor: t.c.foreground, selectionColor: "#aaaaaa" } : undefined;
+  return <RNTextInput {...rest} {...ink} style={inUiFont(t.font, style)} />;
 }
