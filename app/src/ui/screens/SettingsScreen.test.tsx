@@ -23,7 +23,7 @@ describe("Settings", () => {
     ["Watch at most 2h", { watchMaxHours: 2 }],
     ["Usage under the tree", { usagePlace: "off" }],
     ["Mic in the chat", { voiceInput: false }],
-    ["Speech to text Hex", { voiceEngine: "hex" }],
+    ["Download on mobile data", { voiceMobileData: true }],
     ["Context bar Health bar", { contextBar: "health" }],
   ] as [string, object][])("%s writes its setting", async (label, expected) => {
     const v = await render(<SettingsScreen />);

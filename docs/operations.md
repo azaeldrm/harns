@@ -25,7 +25,6 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Needs `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`; the first build downloads transcribe.cpp.
 - After changing a `.patch` or the patch list, delete the module's `android/.cxx` and `android/build`, or the build
   reports "Reversed patch".
-- Cohere nano runs on the CPU only: on the S24 Ultra's GPU it writes nothing but commas.
 - Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
   operations. `HarnsVoice.transcribeFile(model, path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
 - Whisper on the NPU (Snapdragon 8 Gen 3 only): Qualcomm's compiled encoder through ONNX Runtime's QNN provider

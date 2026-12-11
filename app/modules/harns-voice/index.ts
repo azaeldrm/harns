@@ -1,7 +1,7 @@
 import { requireNativeModule, type EventSubscription } from "expo-modules-core";
 
-/** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU) and Cohere Transcribe 2.0-nano (ModelPin.kt). */
-export type ModelId = "whisper" | "nano" | "whisperNpu";
+/** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU; ModelPin.kt). */
+export type ModelId = "whisper" | "whisperNpu";
 
 /** A speech model on this phone (Settings › Speech to text). */
 export type ModelState = {
@@ -25,15 +25,7 @@ export type Heard = { text: string; model: ModelId; audioMs: number; ms: number;
 /** Error codes the on-phone engine rejects with (`error.code`). */
 export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file" | "noContext";
 
-/** What listen() rejects with: harns isn't on screen, a request is already open, or no speech app answers. */
-export type ListenErrorCode = "noActivity" | "busy" | "none" | "noContext";
-
 type Native = {
-  /** Which app answers a speech request here: Hex ("hex"), another speech app ("other"), or none (null). */
-  answerer(): "hex" | "other" | null;
-  /** Asks for speech and resolves with what was said, or null when it was cancelled or nothing was heard. */
-  listen(): Promise<string | null>;
-
   /** Whether this phone has the NPU Whisper on NPU is built for (Snapdragon 8 Gen 3 / SM8650, arm64). */
   npuSupported(): boolean;
 
@@ -61,7 +53,6 @@ type Native = {
 };
 
 /**
- * Speech to text: on this phone (Whisper, Whisper on the NPU or Cohere nano through transcribe.cpp, once downloaded), or by the
- * phone's speech app (Hex's voice bar when Hex answers speech requests, else Android's default).
+ * On-phone speech to text: Whisper (GPU, or with its encoder on the NPU) through transcribe.cpp, once downloaded.
  */
 export const HarnsVoice = requireNativeModule<Native>("HarnsVoice");

@@ -34,32 +34,25 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
       "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
       "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q8_0.gguf")
 
-    /** Cohere Transcribe 2.0-nano (Cohere, Apache 2.0), converted by the same authors. On the S24 Ultra's CPU an 11 s clip
-     * takes about 1 s; on its GPU (OpenCL) it writes only commas, so it stays on the CPU. It has no prompt: hints fix
-     * spellings afterwards (the app's services/spelling.ts). */
-    val nano = ModelPin("nano", gpu = false, prompt = false, strict = true, "cohere-transcribe-2.0-nano-q8_0", 527_797_280L,
-      "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
-      "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf")
-
     /** Whisper with its encoder on the phone's NPU: Whisper's file for the decoder (and its hints), and Qualcomm's
      * encoder ([EncoderPin.whisperNpu]), on phones it's built for ([npuSupported]). */
     val whisperNpu = EncoderPin.whisperNpu.let {
       ModelPin("whisperNpu", gpu = true, prompt = true, strict = false, it.name, it.size, it.key, it.url, encoder = it)
     }
 
-    val all = listOf(whisper, nano, whisperNpu)
+    val all = listOf(whisper, whisperNpu)
     /** The models that are one GGUF file each (ModelStore); Whisper on the NPU downloads its encoder (EncoderStore). */
     val files = all.filter { it.encoder == null }
     fun named(id: String) = all.firstOrNull { it.id == id }
 
-    /** Model files in the models folder that belong to none of [all] (an earlier pin's, or the voice benchmark's Q5_K_M,
-     * which took 620 MB), and NPU encoder folders of an earlier pin: deleted, so nothing is kept that dictation can't
-     * read. A model that isn't the chosen one stays. */
+    /** Model files in the models folder that belong to none of [all] (an earlier pin's, a removed model's such as
+     * Cohere nano, or the voice benchmark's Q5_K_M, which took 620 MB), and NPU encoder folders of an earlier pin:
+     * deleted on startup, so nothing is kept that dictation can't read. */
     fun leftovers(names: List<String>): List<String> {
       val ours = all.flatMap { listOf(it.fileName, it.partName) }
       return names.filter { n ->
         n !in ours && (n.startsWith(EncoderPin.PREFIX) ||
-          (n.startsWith("whisper-") || n.startsWith("cohere-")) && (n.endsWith(".gguf") || n.endsWith(".part")))
+          (n.startsWith("whisper-") || n.startsWith("cohere-")) && (n.endsWith(".gguf") || n.endsWith(".part") || n.endsWith(".tmp")))
       }
     }
 

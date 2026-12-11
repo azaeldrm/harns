@@ -26,10 +26,10 @@ class SessionTest {
   private val cpu = Fake("CPU")
   private val logs = mutableListOf<String>()
   private val whisper = ModelPin.whisper
-  private val nano = ModelPin.nano
+  private val cpuOnly = ModelPin("cpuOnly", gpu = false, prompt = false, strict = true, "cpu-only", 10L, "0".repeat(64), "https://huggingface.co/x")
   private val session = Session({ pin -> if (pin.gpu) listOf(gpu, cpu) else listOf(cpu) }, { 4 }) { logs += it }
   private fun say(job: Long = 1, current: () -> Long = { job }) = session.transcribe(whisper, model, FloatArray(16), "harns", job, current)
-  private fun sayNano(file: () -> File? = { File("nano.gguf") }) = session.transcribe(nano, file, FloatArray(16), "harns", 1) { 1 }
+  private fun sayCpuOnly(file: () -> File? = { File("cpu-only.gguf") }) = session.transcribe(cpuOnly, file, FloatArray(16), "harns", 1) { 1 }
 
   @Test fun loadsOnTheGpuOnceAndKeepsItForTheNextDictation() {
     assertEquals("hello", say())
@@ -71,25 +71,25 @@ class SessionTest {
   @Test fun switchingFreesTheModelInMemoryBeforeLoadingTheOther() {
     say()
     assertEquals(whisper, session.loaded)
-    sayNano(); sayNano()
-    assertEquals(nano, session.loaded)
+    sayCpuOnly(); sayCpuOnly()
+    assertEquals(cpuOnly, session.loaded)
     assertEquals(listOf("load", "transcribe 1", "free 1"), gpu.events)
-    assertEquals(listOf("load", "transcribe 1", "transcribe 1"), cpu.events) // nano never on the GPU
-    assertEquals(listOf("nano.gguf"), cpu.files)
+    assertEquals(listOf("load", "transcribe 1", "transcribe 1"), cpu.events) // cpu-only never on the GPU
+    assertEquals(listOf("cpu-only.gguf"), cpu.files)
     say()
     assertEquals("free 1", cpu.events.last())
     assertEquals(listOf("load", "transcribe 2"), gpu.events.takeLast(2))
   }
 
-  @Test fun onlyWhisperGetsTheHints() {
-    say(); sayNano()
+  @Test fun onlyModelsWithPromptGetTheHints() {
+    say(); sayCpuOnly()
     assertEquals(listOf<String?>("harns"), gpu.hints)
     assertEquals(listOf<String?>(null), cpu.hints)
   }
 
   @Test fun aModelThatIsntOnThePhoneLeavesTheOneInMemoryLoaded() {
     say()
-    assertEquals("noModel", assertThrows(EngineError::class.java) { sayNano { null } }.code)
+    assertEquals("noModel", assertThrows(EngineError::class.java) { sayCpuOnly { null } }.code)
     assertEquals(whisper, session.loaded)
     say()
     assertEquals(1, gpu.files.size)

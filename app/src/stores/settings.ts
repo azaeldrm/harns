@@ -7,8 +7,10 @@ export type ColorTheme = "mono" | "harns" | "lively";
 export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
 
-export type VoiceEngine = ModelId | "hex";
-export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "nano", "whisperNpu", "hex"];
+export type VoiceEngine = ModelId;
+export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu"];
+/** Engines removed from the app whose saved settings upgrade once native model state is known. */
+export const REMOVED_VOICE_ENGINES: readonly string[] = ["nano", "hex"];
 
 export type Settings = {
   colors: ColorTheme;
@@ -28,7 +30,7 @@ export type Settings = {
   contextBar: "fill" | "health";
   /** The chat's mic (Settings › Voice input). */
   voiceInput: boolean;
-  /** Who turns speech into text: a model on this phone (once it's downloaded), or Hex (services/voice). */
+  /** Who turns speech into text: a model on this phone, once it's downloaded (services/voice). */
   voiceEngine: VoiceEngine;
   /** What the mic does with the words: "box" writes them into the reply box to edit; "send" sends them at once. */
   voiceAfter: "box" | "send";
@@ -64,7 +66,11 @@ export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
 };
 
-export type SettingsStore = Settings & { update(patch: Partial<Settings>): void };
+export type SettingsStore = Settings & {
+  update(patch: Partial<Settings>): void;
+  /** Completes a one-time upgrade from a removed engine ("nano" or "hex") once native model state can be queried. */
+  upgradeVoiceEngine(choose: () => VoiceEngine): void;
+};
 const KEY = "settings";
 
 /** A settings store persisted to `backing` under "settings"; unknown or missing keys fall back to the defaults. */
@@ -75,19 +81,27 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   } catch {
     saved = {};
   }
+  const rawEngine = typeof saved.voiceEngine === "string" ? saved.voiceEngine : undefined;
+  let needsVoiceUpgrade = rawEngine !== undefined && REMOVED_VOICE_ENGINES.includes(rawEngine);
   const initial = { ...DEFAULT_SETTINGS, ...pick(saved) };
   if ((saved.version ?? 1) < 2) initial.notifyDone = true;
   initial.version = SETTINGS_VERSION;
   // an interface font this version doesn't offer (an old "Chat font" value) falls back to Geist
   if (!UI_FONT_CHOICES.includes(initial.font)) initial.font = DEFAULT_SETTINGS.font;
-  // "phone", from when Whisper was the only model on the phone, is Whisper; so is anything this version doesn't offer
+  // "phone", "nano", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
+  // "nano" and "hex" finish upgrading via upgradeVoiceEngine() once native NPU/download state is read
   if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {
+      if ("voiceEngine" in patch) needsVoiceUpgrade = false;
       set(pick(patch));
-      const { update: _, ...values } = get();
-      backing.set(KEY, JSON.stringify(values));
+      backing.set(KEY, JSON.stringify(pick(get())));
+    },
+    upgradeVoiceEngine(choose) {
+      if (!needsVoiceUpgrade) return;
+      needsVoiceUpgrade = false;
+      get().update({ voiceEngine: choose() });
     },
   }));
 }
