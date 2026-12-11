@@ -2,38 +2,12 @@ import { useEffect, useState } from "react";
 import { Linking, PermissionsAndroid } from "react-native";
 import type { ModelId, ModelState, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
-import { fixSpelling } from "@/services/spelling";
 import { useDictation, useSettings } from "@/stores";
 import type { LastDictation } from "@/stores/dictation";
 import type { VoiceEngine } from "@/stores/settings";
 
-// loaded when first used, so the composer (which only needs withSaid) never fails on a build without the module
+// loaded when first used, so the composer (which only needs insertSaid) never fails on a build without the module
 const native = (): typeof import("harns-voice").HarnsVoice => require("harns-voice").HarnsVoice;
-
-/** Whether a speech app answers here (Hex, or Android's own), so the composer offers its mic. */
-export function canDictate(): boolean {
-  try { return native().answerer() != null; } catch { return false; }
-}
-
-/**
- * What was said, by the phone's speech app: Hex's voice bar over harns when Hex answers speech requests, else Android's
- * default (harns records nothing itself). Null when it was cancelled or nothing was heard; throws with a line to show.
- */
-export async function dictate(): Promise<string | null> {
-  try {
-    const said = await native().listen();
-    return said?.trim() || null;
-  } catch (e) {
-    throw new Error((e as { code?: string })?.code === "none"
-      ? "No speech app answers here. In Hex, turn on Labs › Keyboard › Answer apps' speech requests."
-      : "Couldn't start voice input.");
-  }
-}
-
-/** The box's text with what was said added: alone in an empty box, else after what's there with a space. */
-export function withSaid(text: string, said: string): string {
-  return !text ? said : /\s$/.test(text) ? text + said : `${text} ${said}`;
-}
 
 /**
  * What was said put where the cursor was (`at`, the selection when the mic was tapped: a selected range is replaced),
@@ -53,7 +27,7 @@ export function insertSaid(text: string, said: string, at?: { start: number; end
 // ─── Which engine ───
 
 /** The models' names in the app. */
-export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", nano: "Cohere nano", whisperNpu: "Whisper on NPU" };
+export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", whisperNpu: "Whisper on NPU" };
 export const MODELS = Object.keys(MODEL_NAMES) as ModelId[];
 
 /** Shared-file dependencies between user-visible models (e.g. Whisper on NPU reads Whisper's decoder file). */
@@ -73,17 +47,15 @@ export function dependentsUsing(model: ModelId, states: Record<ModelId, ModelSta
   });
 }
 
-/** Whether `engine` can run right now with the installed models and speech app availability. */
-export function engineCanRun(engine: VoiceEngine, states: Record<ModelId, ModelState> | null, hex: boolean, npu = npuSupported()): boolean {
+/** Whether `engine` can run right now with the installed models. */
+export function engineCanRun(engine: VoiceEngine, states: Record<ModelId, ModelState> | null, npu = npuSupported()): boolean {
   const eff = effectiveEngine(engine, npu);
-  if (eff === "hex") return hex;
   return states?.[eff]?.status === "ready";
 }
 
-/** Next runnable engine when the selected engine is deleted: another ready model first, then Hex if answering, else null. */
-export function fallbackEngineAfterDelete(deleted: readonly ModelId[], states: Record<ModelId, ModelState>, available: readonly ModelId[], hex: boolean): VoiceEngine | null {
-  const next = available.find((m) => !deleted.includes(m) && states[m].status === "ready");
-  return next ?? (hex ? "hex" : null);
+/** Next runnable engine when the selected engine is deleted: another ready model if any, else null. */
+export function fallbackEngineAfterDelete(deleted: readonly ModelId[], states: Record<ModelId, ModelState>, available: readonly ModelId[]): VoiceEngine | null {
+  return available.find((m) => !deleted.includes(m) && states[m].status === "ready") ?? null;
 }
 
 /** Whether this phone has the NPU Whisper on NPU is built for; false on a build without the module. */
@@ -101,28 +73,26 @@ export function modelState(model: ModelId): ModelState | null {
   try { return native().modelState(model); } catch { return null; }
 }
 
-/**
- * Who turns speech into text when the mic is tapped: a model on this phone (harns records in the box), "hex" (the phone's
- * speech app, Hex's voice bar), or null (no mic). Settings' engine is a preference: Hex chosen but not answering falls
- * back to a model that's on the phone (`ready`); a model chosen but not downloaded uses Hex once the person said so ("Use
- * Hex" on the error line, `hexMeanwhile`), and until then still records, so the tap says it's missing and offers the
- * download. One model never stands in for the other: they're there to be compared. On a phone without NPU support
- * (`npu: false`), "whisperNpu" maps to "whisper" and is never chosen.
- */
-export function chooseEngine(o: { enabled: boolean; prefer: VoiceEngine; ready: readonly ModelId[]; hex: boolean; hexMeanwhile?: boolean; npu?: boolean }): VoiceEngine | null {
-  if (!o.enabled) return null;
-  const npu = o.npu ?? true;
-  const prefer = effectiveEngine(o.prefer, npu);
-  const ready = npu ? o.ready : o.ready.filter((m) => m !== "whisperNpu");
-  if (prefer === "hex") return o.hex ? "hex" : ready[0] ?? null;
-  if (ready.includes(prefer)) return prefer;
-  return o.hex && o.hexMeanwhile ? "hex" : prefer;
+/** Picks Whisper for an upgraded "nano" or "hex" setting: NPU when supported and downloaded, else GPU. */
+export function upgradedVoiceEngine(): VoiceEngine {
+  return npuSupported() && modelState("whisperNpu")?.status === "ready" ? "whisperNpu" : "whisper";
 }
 
-/** "Use Hex" on the model-missing line: Hex takes dictation until the model is on the phone (this run of the app). */
-let hexMeanwhile = false;
-const meanwhileFans = new Set<() => void>();
-export function hexForNow(on = true) { hexMeanwhile = on; meanwhileFans.forEach((f) => f()); }
+/** Finishes upgrading a saved "nano" or "hex" voiceEngine once native model state can be read. */
+export function migrateVoiceEngine(store = useSettings): void {
+  store.getState().upgradeVoiceEngine(upgradedVoiceEngine);
+}
+
+/**
+ * Who turns speech into text when the mic is tapped: a model on this phone (harns records in the box), or null (no
+ * mic). When the chosen model isn't downloaded yet it is still returned so the tap says it's missing and offers the
+ * download. On a phone without NPU support (`npu: false`), "whisperNpu" maps to "whisper".
+ */
+export function chooseEngine(o: { enabled: boolean; prefer: VoiceEngine; ready: readonly ModelId[]; npu?: boolean }): VoiceEngine | null {
+  if (!o.enabled) return null;
+  const npu = o.npu ?? true;
+  return effectiveEngine(o.prefer, npu);
+}
 
 /** Every model's state, following the downloads (onDownload) while mounted; null on a build without the module. */
 export function useModelStates(): Record<ModelId, ModelState> | null {
@@ -131,6 +101,7 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
     return all.every(([, s]) => s) ? Object.fromEntries(all) as Record<ModelId, ModelState> : null;
   });
   useEffect(() => {
+    migrateVoiceEngine();
     setMobileDataDownloads(useSettings.getState().voiceMobileData);
     let sub: { remove(): void } | null = null;
     try {
@@ -152,17 +123,13 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
   return states;
 }
 
-/** The engine for the chat's mic, following Settings, the models and "Use Hex". */
+/** The engine for the chat's mic, following Settings and the installed models. */
 export function useVoiceEngine(settings: { voiceInput: boolean; voiceEngine: VoiceEngine }): VoiceEngine | null {
   const models = useModelStates();
   const npu = npuSupported();
-  // a speech app answers here (Hex, or Android's own): asked once per visit to the chat
-  const [hex] = useState(canDictate);
-  const [, bump] = useState(0);
-  useEffect(() => { const f = () => bump((n) => n + 1); meanwhileFans.add(f); return () => { meanwhileFans.delete(f); }; }, []);
   // no module at all (an older build): no mic of ours
-  if (!models && !hex) return null;
-  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, ready: MODELS.filter((m) => models?.[m].status === "ready"), hex, hexMeanwhile, npu });
+  if (!models) return null;
+  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, ready: MODELS.filter((m) => models[m].status === "ready"), npu });
 }
 
 // ─── Hints: the names a dictation may hold ───
@@ -259,7 +226,7 @@ export const VOICE_LINES: Record<VoiceErrorCode, string> = {
   silent: "Nothing heard.",
   muted: "The phone muted the microphone.",
   memory: "Not enough memory for the speech model. Close other apps and try again.",
-  load: "The speech model couldn't load. Delete it in Settings › Voice input and download it again.",
+  load: "The speech model couldn't load. Delete it in Settings › Speech to text and download it again.",
   failed: "Transcription failed. Try again.",
   file: "Transcription failed. Try again.",
   noContext: "Voice input isn't ready yet. Try again.",
@@ -295,7 +262,7 @@ async function microphone(): Promise<boolean> {
 /**
  * On-phone dictation by `model()`, read when recording starts, so a change in Settings counts from the next dictation;
  * `hints()` is read when it stops (the conversation may have moved on meanwhile). Whisper (GPU or NPU) gets the hints
- * in its prompt; nano takes none, so they put its spelling right afterwards.
+ * in its prompt.
  */
 export function phoneRecording(model: () => ModelId, hints: () => string): Recording {
   return {
@@ -314,7 +281,7 @@ export function phoneRecording(model: () => ModelId, hints: () => string): Recor
         const said = heard.text.trim();
         if (!said) throw new VoiceError("silent", VOICE_LINES.silent);
         useDictation.getState().heard(heard);
-        return heard.model === "nano" ? fixSpelling(said, expected) : said;
+        return said;
       } catch (e) { throw e instanceof VoiceError ? e : voiceError(e); }
     },
     cancel() { try { native().cancel(); } catch { /* nothing recording */ } },
@@ -336,7 +303,7 @@ export function downloadModel(model: ModelId, mobileData = false) {
 export function setMobileDataDownloads(allow: boolean) { try { native().setMobileDataDownloads(allow); } catch { /* no module */ } }
 export async function deleteModel(model: ModelId) { await native().deleteModel(model); }
 
-/** "Cohere nano: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */
+/** "Whisper on NPU: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */
 export function dictationLine(d: LastDictation): string {
   const s = (ms: number) => (ms / 1000).toFixed(1);
   const speech = d.audioMs < 9_950 ? s(d.audioMs) : Math.round(d.audioMs / 1000);

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Settings › Voice input on a release build: a pinned speech model (MODEL: "Whisper", the default, "Cohere nano", or "Whisper on NPU")
+# Settings › Speech to text on a release build: a pinned speech model (MODEL: "Whisper", the default, or "Whisper on NPU")
 # downloads, is checked, and shows as on the phone; the app stays up through it (the engine's native library ships for this ABI).
 . "$(dirname "$0")/lib.sh"
 app_ready

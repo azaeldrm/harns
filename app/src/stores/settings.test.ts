@@ -37,10 +37,44 @@ describe("settings store", () => {
     s.update({ notifyDone: false }); // turned off again afterwards: that choice stays
     expect(createSettingsStore(b).getState().notifyDone).toBe(false);
   });
-  it("the on-phone engine from before there were multiple models is Whisper; Hex, nano and whisperNpu stay as chosen", () => {
+  it("the on-phone engine from before there were multiple models, removed engines (hex, nano) and unknown values fall back to Whisper; whisperNpu stays as chosen", () => {
     const b = memoryBacking();
     const engine = (voiceEngine?: string) => { b.set("settings", JSON.stringify({ voiceEngine })); return createSettingsStore(b).getState().voiceEngine; };
-    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("parrot")]).toEqual(["whisper", "whisper", "hex", "nano", "whisperNpu", "whisper"]);
+    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("parrot")]).toEqual(["whisper", "whisper", "whisper", "whisper", "whisperNpu", "whisper"]);
+  });
+  it("runs a one-time voice engine upgrade only for removed engines (nano, hex), and cancels it if the user picks manually first", () => {
+    for (const old of ["nano", "hex"]) {
+      const b = memoryBacking();
+      b.set("settings", JSON.stringify({ voiceEngine: old }));
+      const store = createSettingsStore(b);
+      const choose = jest.fn(() => "whisperNpu" as const);
+      store.getState().upgradeVoiceEngine(choose);
+      expect(choose).toHaveBeenCalledTimes(1);
+      expect(store.getState().voiceEngine).toBe("whisperNpu");
+      expect(createSettingsStore(b).getState().voiceEngine).toBe("whisperNpu");
+      // idempotent: second call does nothing
+      store.getState().upgradeVoiceEngine(jest.fn(() => "whisper" as const));
+      expect(store.getState().voiceEngine).toBe("whisperNpu");
+    }
+    // explicit whisper or whisperNpu is never overwritten by upgradeVoiceEngine
+    for (const kept of ["whisper", "whisperNpu"]) {
+      const b = memoryBacking();
+      b.set("settings", JSON.stringify({ voiceEngine: kept }));
+      const store = createSettingsStore(b);
+      const choose = jest.fn(() => "whisperNpu" as const);
+      store.getState().upgradeVoiceEngine(choose);
+      expect(choose).not.toHaveBeenCalled();
+      expect(store.getState().voiceEngine).toBe(kept);
+    }
+    // manual voiceEngine update before upgradeVoiceEngine cancels pending upgrade
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ voiceEngine: "nano" }));
+    const store = createSettingsStore(b);
+    store.getState().update({ voiceEngine: "whisper" });
+    const choose = jest.fn(() => "whisperNpu" as const);
+    store.getState().upgradeVoiceEngine(choose);
+    expect(choose).not.toHaveBeenCalled();
+    expect(store.getState().voiceEngine).toBe("whisper");
   });
   it("ignores unknown keys", () => {
     const b = memoryBacking();

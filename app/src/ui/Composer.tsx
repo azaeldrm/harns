@@ -14,13 +14,12 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
 /**
  * One rounded card, as a chat app's: what's typed on top (a line at a time up to 5, then it scrolls), and inside it at
  * the bottom a row of 40 px icon buttons, all grey: the paperclip at the left; the session's (model, effort and mode, context) and send at
- * the right (approved in the design deck, 2026-11-30). With `dictate`, a mic: in send's place while the box is empty
+ * the right (approved in the design deck, 2026-11-30). With `record`, a mic: in send's place while the box is empty
  * (send would be greyed out there), beside send once there's something to send (it slides out of send's slot to the
  * left, and back when the box empties: design deck, Voice while typing, 2026-12-04), beside Stop while the agent works
- * (design deck, Voice, 2026-12-03); what was said goes in where the cursor was. With
- * `record` the box itself listens (design deck, Voice in the box): the paperclip becomes ✕, the session's icons a
- * pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words in the box and never sends them; then a
- * spinner in ✓'s place while the model writes them, ✕ still cancelling.
+ * (design deck, Voice, 2026-12-03); the box itself listens (design deck, Voice in the box): the paperclip becomes ✕,
+ * the session's icons a pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words where the cursor
+ * was (never sent unless `sendSaid` is on); then a spinner in ✓'s place while the model writes them, ✕ still cancelling.
  */
 /**
  * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
@@ -34,7 +33,7 @@ export const DICTATION_CAP_MS = 60_000;
 const BARS = 30;
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, dictate, record, onError, sendSaid }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid }: {
   text: string; onChangeText: (s: string) => void; onSend: (text?: string) => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
@@ -49,9 +48,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   inputLabel?: string;
   /** Shown inside the box above the text (the messages queued for after this turn). */
   top?: ReactNode;
-  /** Speech to text by another app (Hex's voice bar; services/voice): what was said goes into the box, never sent by itself. */
-  dictate?: () => Promise<string | null>;
-  /** Speech to text in the box, on this phone (services/voice phoneRecording); takes the mic over `dictate`. */
+  /** Speech to text in the box, on this phone (services/voice phoneRecording). */
   record?: Recording;
   /** A line to show when dictation fails, with its code when on-phone dictation failed. */
   onError?: (message: string, code?: VoiceErrorCode) => void;
@@ -61,10 +58,9 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
   const [sendMenu, setSendMenu] = useState(false);
-  // the text when what was said comes back (the speech app's sheet may have been open a while)
+  // the text when what was said comes back
   const latest = useRef(text); latest.current = text;
-  const [listening, setListening] = useState(false);
-  const mic = (dictate || record) && !busy ? (working || canSend ? "beside" : "instead") : null;
+  const mic = record && !busy ? (working || canSend ? "beside" : "instead") : null;
   // where the cursor is, and was when the mic was tapped: what was said goes in there
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const selection = useRef<{ start: number; end: number } | undefined>(undefined);
@@ -130,27 +126,19 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const cancel = () => { round.current++; quiet(); record?.cancel(); setPhase("idle"); };
   // leaving the chat drops a dictation under way
   useEffect(() => () => { round.current++; if (phaseRef.current !== "idle") { quiet(); recRef.current?.cancel(); } }, []);
-  const listen = async () => {
+  const listen = () => {
     // the cursor, unless the box was never touched (then the end)
     at.current = selection.current && selection.current.end <= latest.current.length ? selection.current : undefined;
-    if (record) return void begin();
-    if (!dictate || listening) return;
-    setListening(true);
-    try {
-      const said = await dictate();
-      if (said) put(said);
-    } catch (e) {
-      onError?.((e as Error).message);
-    } finally { setListening(false); }
+    if (record) background(begin());
   };
   const micButton = (instead: boolean) => (
-    <Pressable testID="composer-mic" onPress={() => background(listen())} accessibilityRole="button" accessibilityLabel="Dictate" disabled={listening}
+    <Pressable testID="composer-mic" onPress={listen} accessibilityRole="button" accessibilityLabel="Dictate"
       style={[styles.slot, instead && { backgroundColor: t.c.accent }]}>
       {/* in send's slot it keeps send's look; beside it, grey like the row's other buttons */}
       <Icon name="mic" size={20} color={instead ? t.c.onAccent : t.c.idle} />
     </Pressable>
   );
-  const hasMic = (dictate || record) && !busy;
+  const hasMic = Boolean(record) && !busy;
   return (
     <View testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {attachments.length > 0 && (

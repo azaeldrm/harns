@@ -104,7 +104,7 @@ function(harns_engine NAME CLASS)
         COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:${NAME}> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
 endfunction()
 
-# Dictation on the CPU (Engine.kt: SpeechCpu): Cohere nano always, Whisper when the GPU can't.
+# Dictation on the CPU (Engine.kt: SpeechCpu): Whisper when the GPU isn't available (and on x86_64).
 harns_engine(harnsvoice SpeechCpu CPU ${HARNS_ARM_ARCH} ARGS -DTRANSCRIBE_VULKAN=OFF)
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
@@ -153,7 +153,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(harnsvoice_opencl PRIVATE HARNS_GPU=1)
 
     # ─── Whisper encoder on the NPU (libharnsvoice_npu.so, arm64) ───
-    # Separate library so plain Whisper and Cohere nano never load ONNX Runtime. Fetches pinned Maven Central AARs and
+    # Separate library so plain Whisper never loads ONNX Runtime. Fetches pinned Maven Central AARs and
     # unpacks only the arm64 native libraries and ONNX Runtime headers (never a Gradle dependency: ONNX Runtime's AAR
     # adds the INTERNET permission and a telemetry provider). When moving these pins, also update the notice pins in
     # android/build.gradle, LICENSES.md, NOTICE and app/scripts/release-check.sh.

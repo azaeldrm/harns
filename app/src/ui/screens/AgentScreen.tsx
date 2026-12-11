@@ -30,7 +30,7 @@ import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
-import { MODEL_NAMES, buildHints, canDictate, dictate, downloadModel, hexForNow, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine, withSaid } from "@/services/voice";
+import { MODEL_NAMES, buildHints, downloadModel, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine } from "@/services/voice";
 import type { ModelId, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
 
@@ -66,10 +66,10 @@ export function AgentScreen() {
   const [error, setError] = useState<string | null>(null);
   // what the error line offers (a voice failure's fixes), while that error is the one shown
   const [fixes, setFixes] = useState<{ for: string; actions: { label: string; run: () => void }[] } | null>(null);
-  // the mic: a model on this phone, Hex, or none (Settings › Voice input)
+  // the mic: a model on this phone, or none (Settings › Voice input)
   const engine = useVoiceEngine(settings);
   useEffect(() => {
-    if (engine && engine !== "hex") chatModel = engine;
+    if (engine) chatModel = engine;
     chatHints = () => buildHints({
       machines: useMachines.getState().machines.map((x) => x.name),
       names: Object.values(useTerminals.getState().byMachine).flatMap((st) => Object.values(st?.terminals ?? {}))
@@ -156,19 +156,12 @@ export function AgentScreen() {
       <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
     </View>
   );
-  const hexNow = () => dictate().then((said) => {
-    if (!said) return;
-    const next = withSaid(textRef.current, said);
-    onText(next);
-    if (useSettings.getState().voiceAfter === "send") background(submit(next)); // Settings › Voice input (Hex is in front meanwhile: nothing here changes)
-  }).catch((e) => setError((e as Error).message));
   // a dictation that failed: its line, and what fixes it (the permission, the model)
   const voiceFailed = (line: string, code?: VoiceErrorCode) => {
     setError(line);
     if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
     else if (code === "noModel") setFixes({ for: line, actions: [
-      { label: `Download (${sizeLabel(modelState(chatModel)?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`Downloading ${MODEL_NAMES[chatModel]}. Settings › Voice input shows how far.`); } },
-      ...(canDictate() ? [{ label: "Use Hex meanwhile", run: () => { hexForNow(); setError(null); background(hexNow()); } }] : []),
+      { label: `Download (${sizeLabel(modelState(chatModel)?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`Downloading ${MODEL_NAMES[chatModel]}. Settings › Speech to text shows how far.`); } },
     ] });
     else setFixes(null);
   };
@@ -287,7 +280,7 @@ export function AgentScreen() {
           <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
           </View>
           </ChatMachine.Provider>
-          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} dictate={engine === "hex" ? dictate : undefined} record={engine && engine !== "hex" ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
         </View>
       )}
       {more && (

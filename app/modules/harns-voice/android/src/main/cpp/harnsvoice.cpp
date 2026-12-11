@@ -10,7 +10,7 @@
 #include "transcribe.h"
 #include "transcribe/whisper.h"
 
-// A speech model (Whisper large-v3-turbo or Cohere Transcribe 2.0-nano) through transcribe.cpp, from the file ModelStore
+// A speech model through transcribe.cpp, from the file ModelStore
 // verified. Adapted from Hex's hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open, a job number per
 // transcription so cancel() stops only the one it meant, and nothing logged (transcribe.cpp's log names words it heard).
 

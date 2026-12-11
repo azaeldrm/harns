@@ -11,7 +11,6 @@ import org.junit.Test
 
 class ModelPinTest {
   private val pin = ModelPin.whisper
-  private val nano = ModelPin.nano
   private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 
   @Test fun pinsWhisperByRevisionSizeAndHash() {
@@ -29,27 +28,25 @@ class ModelPinTest {
     assertEquals("whisper-large-v3-turbo-q8_0-257aa7ec9121c22c.part", pin.partName)
   }
 
-  @Test fun pinsNanoByRevisionSizeAndHashOnTheCpuWithoutHints() {
-    assertEquals("https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf", nano.url)
-    assertTrue(ModelPin.allowed(URL(nano.url)))
-    assertEquals(527_797_280L, nano.size)
-    assertEquals(64, nano.sha256.length)
-    assertFalse(nano.gpu)
-    assertFalse(nano.prompt)
-  }
-
   @Test fun eachModelHasItsOwnNameAndFiles() {
-    assertEquals(listOf(pin, nano), listOf("whisper", "nano").map { ModelPin.named(it) })
-    assertEquals(null, ModelPin.named("phone"))
+    assertEquals(pin, ModelPin.named("whisper"))
     assertEquals(ModelPin.whisperNpu, ModelPin.named("whisperNpu"))
-    assertEquals(6, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+    assertEquals(null, ModelPin.named("nano"))
+    assertEquals(null, ModelPin.named("phone"))
+    assertEquals(4, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
     assertEquals(listOf("whisper-npu-encoder-716f9505c9403eaa", "whisper-npu-encoder-716f9505c9403eaa.part"), ModelPin.whisperNpu.let { listOf(it.fileName, it.partName) })
   }
 
-  @Test fun leftoverModelFilesBelongToNoModelWeOfferChosenOrNot() {
-    val names = listOf(pin.fileName, pin.partName, nano.fileName, nano.partName, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf",
-      "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part", "opencl-kernels", "notes.gguf")
-    assertEquals(listOf("cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
+  @Test fun leftoverModelFilesDropRemovedNanoFilesAndOldPinsWhileKeepingWhisper() {
+    val nanoFile = "cohere-transcribe-2.0-nano-q8_0-2afb16bce03e75f2.gguf"
+    val nanoPart = "cohere-transcribe-2.0-nano-q8_0-2afb16bce03e75f2.part"
+    val nanoTmp = "cohere-transcribe-2.0-nano-q8_0-2afb16bce03e75f2.tmp"
+    val names = listOf(pin.fileName, pin.partName, ModelPin.whisperNpu.fileName, ModelPin.whisperNpu.partName,
+      nanoFile, nanoPart, nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
+      "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part",
+      "opencl-kernels", "notes.gguf")
+    assertEquals(listOf(nanoFile, nanoPart, nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
+      "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
       ModelPin.leftovers(names))
   }
 
@@ -133,8 +130,8 @@ class AudioTest {
     for (strict in listOf(true, false)) assertEquals(null, quiet.heard(128_000, strict))
     val clicks = SpeechEdges()
     for (i in 0 until 160) clicks.block(i * 800, 800, voiced = i % 40 == 0) // a click every 2 s
-    assertEquals(null, clicks.heard(128_000, ModelPin.nano.strict))
-    assertEquals(0 until 128_000, clicks.heard(128_000, ModelPin.whisper.strict)) // as before nano
+    assertEquals(null, clicks.heard(128_000, strict = true))
+    assertEquals(0 until 128_000, clicks.heard(128_000, ModelPin.whisper.strict))
   }
 
   @Test fun speechReachesBothModelsAlike() {

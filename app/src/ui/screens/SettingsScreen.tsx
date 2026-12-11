@@ -6,7 +6,7 @@ import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
-import { MODELS, MODEL_NAMES, canDictate, deleteModel, dependentsUsing, dictationLine, downloadModel, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
+import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
@@ -94,32 +94,31 @@ export function npuPartLine(m: ModelState): string | null {
 }
 
 /** Short chooser warning when the stored speech engine can't run right now; null when it's ready to use. */
-export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelId, ModelState> | null, hex: boolean, npu: boolean): string | null {
+export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelId, ModelState> | null, npu: boolean): string | null {
   const eff = effectiveEngine(engine, npu);
-  if (eff === "hex") return hex ? null : "Hex isn't answering speech requests. Turn it on in Hex or download a model.";
   if (!models) return null;
   const m = models[eff];
   if (m.status === "ready") return null;
   if (eff === "whisperNpu") {
     if (models.whisper.status === "ready") {
-      if (m.status === "downloading") return "Whisper NPU part is downloading. Switch to GPU or choose another meanwhile.";
+      if (m.status === "downloading") return "Whisper NPU part is downloading. Switch to GPU meanwhile.";
       if (m.status === "waiting") return "Whisper NPU part is waiting for Wi-Fi. Use mobile data or switch to GPU.";
       if (m.status === "paused") return "Whisper NPU part is paused. Resume it or switch to GPU.";
       if (m.status === "failed") return "Whisper NPU part couldn't download. Try again or switch to GPU.";
       return "Whisper on NPU isn't downloaded yet. Tap NPU (faster) to download or switch to GPU.";
     }
-    if (m.status === "downloading") return "Whisper is downloading. Choose another meanwhile.";
-    if (m.status === "waiting") return "Whisper is waiting for Wi-Fi. Use mobile data or choose another.";
-    if (m.status === "paused") return "Whisper download is paused. Resume it or choose another.";
-    if (m.status === "failed") return "Whisper can't run. Try again or choose another.";
-    return "Whisper isn't downloaded yet. Download a model below or choose Hex.";
+    if (m.status === "downloading") return "Whisper is downloading.";
+    if (m.status === "waiting") return "Whisper is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.";
+    if (m.status === "paused") return "Whisper download is paused. Resume it below.";
+    if (m.status === "failed") return "Whisper can't run. Try again below.";
+    return "Whisper isn't downloaded yet. Download it below.";
   }
   const name = MODEL_NAMES[eff];
-  if (m.status === "downloading") return `${name} is downloading. Choose another meanwhile.`;
-  if (m.status === "waiting") return `${name} is waiting for Wi-Fi. Use mobile data or choose another.`;
-  if (m.status === "paused") return `${name} download is paused. Resume it or choose another.`;
-  if (m.status === "failed") return `${name} can't run. Try again or choose another.`;
-  return `${name} isn't downloaded yet. Download a model below or choose Hex.`;
+  if (m.status === "downloading") return `${name} is downloading.`;
+  if (m.status === "waiting") return `${name} is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.`;
+  if (m.status === "paused") return `${name} download is paused. Resume it below.`;
+  if (m.status === "failed") return `${name} can't run. Try again below.`;
+  return `${name} isn't downloaded yet. Download it below.`;
 }
 
 /** Radio mark for a speech engine row: filled accent when active, warning mark if selected but unusable, empty otherwise. */
@@ -144,13 +143,14 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
 
 /** Merged Whisper row: one model entry with an optional GPU / NPU (faster) toggle on supported NPU chips. */
 function WhisperRow({
-  whisper, whisperNpu, npu, active, off, onSelectEngine, onDeleted,
+  whisper, whisperNpu, npu, active, off, last, onSelectEngine, onDeleted,
 }: {
   whisper: ModelState;
   whisperNpu: ModelState;
   npu: boolean;
   active: VoiceEngine;
   off: boolean;
+  last?: boolean;
   onSelectEngine: (e: "whisper" | "whisperNpu") => void;
   onDeleted: (deleted: ModelId[]) => void;
 }) {
@@ -258,7 +258,7 @@ function WhisperRow({
     <View
       style={[
         styles.modelRow,
-        { borderBottomWidth: 1, borderBottomColor: t.c.lineSoft },
+        !last && { borderBottomWidth: 1, borderBottomColor: t.c.lineSoft },
         selected && rowCanRun && { backgroundColor: t.c.selected },
       ]}
       accessibilityLabel="Whisper model"
@@ -372,152 +372,21 @@ function WhisperRow({
   );
 }
 
-/** One non-Whisper speech model row inside the unified Speech to text list: chooser radio + state + download/delete controls. */
-function SpeechModelRow({
-  model, selected, off, last, dependents, models, onSelect, onDeleted,
-}: {
-  model: ModelState;
-  selected: boolean;
-  off: boolean;
-  last?: boolean;
-  dependents: ModelId[];
-  models: Record<ModelId, ModelState>;
-  onSelect: () => void;
-  onDeleted: (deleted: ModelId[]) => void;
-}) {
-  const t = useTheme();
-  const name = MODEL_NAMES[model.model];
-  const canRun = model.status === "ready";
-  const isStoredFiles = model.status === "ready";
-  const hasCancel = model.status === "downloading" || model.status === "waiting" || model.status === "paused" || (model.status === "failed" && model.bytes > 0);
-  const canDelete = isStoredFiles || hasCancel;
-
-  const deleteModels = (ids: ModelId[]) => background((async () => {
-    for (const id of ids) await deleteModel(id);
-    onDeleted(ids);
-  })());
-
-  const remove = () => {
-    if (model.status === "ready" && dependents.length > 0) {
-      const depNames = dependents.map((d) => MODEL_NAMES[d]).join(", ");
-      const totalBytes = model.bytes + dependents.reduce((sum, d) => sum + models[d].bytes, 0);
-      Alert.alert(
-        `Delete ${name}?`,
-        `${depNames} ${dependents.length === 1 ? "uses" : "use"} these files too. Deleting ${dependents.length === 1 ? "both" : "all"} frees ${sizeLabel(totalBytes)}.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: dependents.length === 1 ? "Delete both" : "Delete all", style: "destructive", onPress: () => deleteModels([...dependents, model.model]) },
-        ],
-      );
-      return;
-    }
-    if (isStoredFiles) {
-      Alert.alert(`Delete ${name}?`, `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.`, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => deleteModels([model.model]) },
-      ]);
-      return;
-    }
-    Alert.alert(`Stop downloading ${name}?`, `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`, [
-      { text: "Keep downloading", style: "cancel" },
-      { text: "Stop", style: "destructive", onPress: () => deleteModels([model.model]) },
-    ]);
-  };
-
-  const pill = (label: string, a11y: string, onPress: () => void, emphasize = false) => (
-    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={4}
-      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }]}>
-      <Text style={{ color: emphasize ? t.c.foreground : t.c.accent, fontSize: 12 }}>{label}</Text>
-    </Pressable>
-  );
-
-  const trailing = canDelete ? (
-    <Pressable onPress={remove} disabled={off} accessibilityRole="button"
-      accessibilityLabel={isStoredFiles ? `Delete ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
-      <Icon name="x" size={14} color={t.c.idle} />
-    </Pressable>
-  ) : null;
-
-  const line = modelLine(model, false);
-  const showBar = model.status === "downloading" || model.status === "paused" || (model.status === "waiting" && model.bytes > 0);
-  const warnLine = model.status === "failed" || (selected && !canRun);
-  const showFooter = model.status !== "ready" && (model.status !== "absent" || selected);
-  const footerText = model.status === "absent"
-    ? "Can't run until downloaded"
-    : selected && !canRun ? `Can't run · ${line}` : line;
-
-  return (
-    <View
-      style={[
-        styles.modelRow,
-        !last && { borderBottomWidth: 1, borderBottomColor: t.c.lineSoft },
-        selected && canRun && { backgroundColor: t.c.selected },
-      ]}
-      accessibilityLabel={`${name} model`}
-    >
-      <View style={styles.modelTop}>
-        <Pressable
-          style={styles.modelSelect}
-          disabled={off || !canRun}
-          onPress={onSelect}
-          onLongPress={canRun ? remove : undefined}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: selected && canRun, disabled: off || !canRun }}
-          accessibilityLabel={`Speech to text ${name}`}
-        >
-          <Radio selected={selected} canRun={canRun} />
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && canRun ? t.font.uiMedium : t.font.ui }}>{name}</Text>
-        </Pressable>
-        <View style={styles.modelRight}>{trailing}</View>
-      </View>
-      <Pressable style={styles.modelBody} accessible={false} disabled={off || !canRun} onPress={onSelect} onLongPress={canRun ? remove : undefined}>
-        <View style={styles.stateSlot}>
-          {model.status === "ready" ? (
-            <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{line}</Text>
-          ) : null}
-          {model.status === "absent" ? pill(`Download · ${sizeLabel(model.size)}`, `Download ${name}`, () => downloadModel(model.model), selected) : null}
-          {model.status === "paused" ? pill("Resume", `Resume ${name}`, () => downloadModel(model.model), selected) : null}
-          {model.status === "waiting" ? pill("Mobile data", `Use mobile data ${name}`, () => downloadModel(model.model, true), selected) : null}
-          {model.status === "failed" ? pill(
-            model.problem === "unavailable" ? "Check again" : "Try again",
-            `${model.problem === "unavailable" ? "Check again" : "Try again"} ${name}`,
-            () => downloadModel(model.model),
-            selected,
-          ) : null}
-        </View>
-        {showFooter ? (
-          <View style={styles.modelFooter}>
-            <Text style={{ color: warnLine ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{footerText}</Text>
-            {showBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }]}>
-                <View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </Pressable>
-    </View>
-  );
-}
-
-/** Settings › Voice input & Speech to text: mic toggles above, then one unified list of speech engines. */
+/** Settings › Voice input & Speech to text: mic toggles above, then the on-phone speech models. */
 function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   const t = useTheme();
   const s = useSettings();
   const models = useModelStates();
   const npu = npuSupported();
-  const hexReady = canDictate();
   const availableModels = MODELS.filter((m) => npu || m !== "whisperNpu");
-  const otherModels = availableModels.filter((m) => m !== "whisper" && m !== "whisperNpu");
   const last = useDictation((d) => d.last);
   const off = !s.voiceInput;
   const active = effectiveEngine(s.voiceEngine, npu);
-  const warning = !off ? selectedEngineWarning(s.voiceEngine, models, hexReady, npu) : null;
+  const warning = !off ? selectedEngineWarning(s.voiceEngine, models, npu) : null;
   const onSelectWhisper = useCallback((e: "whisper" | "whisperNpu") => s.update({ voiceEngine: e }), [s]);
   const onDeleted = (deleted: ModelId[]) => {
-    if (!models) return;
-    if (active === "hex" || !deleted.includes(active)) return;
-    const next = fallbackEngineAfterDelete(deleted, models, availableModels, hexReady);
+    if (!models || !deleted.includes(active)) return;
+    const next = fallbackEngineAfterDelete(deleted, models, availableModels);
     if (next) s.update({ voiceEngine: next });
   };
   return (
@@ -528,82 +397,44 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
         <Toggle label="Send as soon as it's written" value={s.voiceAfter === "send"} onChange={(v) => s.update({ voiceAfter: v ? "send" : "box" })} />
       </Row>
 
-      {h("Speech to text")}
-      <View style={{ opacity: off ? 0.4 : 1 }}>
-        {warning ? (
-          <View style={[styles.warnBox, { backgroundColor: t.c.surface, borderColor: t.c.blocked }]}>
-            <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel="Speech to text warning">{warning}</Text>
-          </View>
-        ) : null}
-        <View style={[styles.modelList, { backgroundColor: t.c.surface, borderColor: t.c.border }]} accessibilityLabel="Speech to text">
-          {models ? (
-            <>
+      {models ? (
+        <>
+          {h("Speech to text")}
+          <View style={{ opacity: off ? 0.4 : 1 }}>
+            {warning ? (
+              <View style={[styles.warnBox, { backgroundColor: t.c.surface, borderColor: t.c.blocked }]}>
+                <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel="Speech to text warning">{warning}</Text>
+              </View>
+            ) : null}
+            <View style={[styles.modelList, { backgroundColor: t.c.surface, borderColor: t.c.border }]} accessibilityLabel="Speech to text">
               <WhisperRow
                 whisper={models.whisper}
                 whisperNpu={models.whisperNpu}
                 npu={npu}
                 active={active}
                 off={off}
+                last
                 onSelectEngine={onSelectWhisper}
                 onDeleted={onDeleted}
               />
-              {otherModels.map((m) => (
-                <SpeechModelRow
-                  key={m}
-                  model={models[m]}
-                  selected={active === m}
-                  off={off}
-                  dependents={dependentsUsing(m, models, availableModels)}
-                  models={models}
-                  onSelect={() => { if (engineCanRun(m, models, hexReady, npu)) s.update({ voiceEngine: m }); }}
-                  onDeleted={onDeleted}
-                />
-              ))}
-            </>
-          ) : null}
-          <View
-            style={[styles.modelRow, active === "hex" && hexReady && { backgroundColor: t.c.selected }]}
-            accessibilityLabel="Hex model"
-          >
-            <View style={styles.modelTop}>
-              <Pressable
-                style={styles.modelSelect}
-                disabled={off || !hexReady}
-                onPress={() => s.update({ voiceEngine: "hex" })}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: active === "hex" && hexReady, disabled: off || !hexReady }}
-                accessibilityLabel="Speech to text Hex"
-              >
-                <Radio selected={active === "hex"} canRun={hexReady} />
-                <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: active === "hex" && hexReady ? t.font.uiMedium : t.font.ui }}>Hex</Text>
-              </Pressable>
             </View>
-            <Pressable style={styles.modelBody} accessible={false} disabled={off || !hexReady} onPress={() => s.update({ voiceEngine: "hex" })}>
-              <Text style={{ color: hexReady ? t.c.idle : t.c.blocked, fontSize: 12 }} accessibilityLabel="Hex state">
-                {hexReady ? "Hex app" : "Hex app · not answering speech requests"}
-              </Text>
-            </Pressable>
+            <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
+              <Toggle
+                label="Download on mobile data"
+                value={s.voiceMobileData}
+                onChange={(v) => {
+                  s.update({ voiceMobileData: v });
+                  setMobileDataDownloads(v);
+                }}
+              />
+            </Row>
+            {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
+            <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
+              What you say stays on this phone. Models download on Wi-Fi unless mobile data is on.
+            </Text>
           </View>
-        </View>
-        {models ? (
-          <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
-            <Toggle
-              label="Download on mobile data"
-              value={s.voiceMobileData}
-              onChange={(v) => {
-                s.update({ voiceMobileData: v });
-                setMobileDataDownloads(v);
-              }}
-            />
-          </Row>
-        ) : null}
-        {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
-        {models ? (
-          <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
-            On-phone models keep what you say on this phone. They download on Wi-Fi unless mobile data is on.
-          </Text>
-        ) : null}
-      </View>
+        </>
+      ) : null}
     </>
   );
 }
