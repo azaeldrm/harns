@@ -1,11 +1,13 @@
-import { fireEvent, render, within } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
-import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { listRows, replyRows } from "./list-rows";
 import { Row, StatusLine, duration, linkedFiles } from "./rows";
 import { ThemeProvider } from "../theme";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+const reply = (secs: number, key = "r") => ({ kind: "copy", key, text: "Done", stats: { secs, out: 5, tps: 1 } });
 const enc = encodeURIComponent;
 
 describe("chat rows", () => {
@@ -20,7 +22,7 @@ describe("chat rows", () => {
       `M|assistant|final|${enc("It draws a sparkline in `web/main.js`. See [notes](<docs/elevation.md>).")}`,
       `S|${enc(JSON.stringify({ at: 18, id: "r1", out: 528 }))}`,
     ].join("\n") + "\n"));
-    return keyRows(s.messages);
+    return listRows(replyRows(s.messages, false));
   };
 
   it("messages are set in the chat font; the rest of the row stays in the app font", async () => {
@@ -41,7 +43,7 @@ describe("chat rows", () => {
 
   it("renders every row kind the session model makes", async () => {
     const rows = session();
-    expect(rows.map((r: any) => r.kind)).toEqual(["message", "tools", "message", "stats"]);
+    expect(rows.map((r: any) => r.kind)).toEqual(["message", "tools", "message", "copy"]);
     for (const r of rows) await render(<Row row={r} />);
   });
   it("the agent's reply can be selected and copied: its paragraphs, headings, lists and code blocks", async () => {
@@ -66,7 +68,7 @@ describe("chat rows", () => {
     expect(view.getByText(/528 tokens/)).toBeTruthy();
   });
   it("each number has its icon, as on the desktop: time, tokens, speed", async () => {
-    const view = await render(<Row row={{ kind: "stats", key: "s", secs: 185, out: 80341, tps: 42.4 }} />);
+    const view = await render(<Row row={{ kind: "copy", key: "s", text: "Done", stats: { secs: 185, out: 80341, tps: 42.4 } }} />);
     expect(view.getByText("3m 05s")).toBeTruthy();
     expect(view.getByText("80k tokens")).toBeTruthy();
     expect(view.getByText("42tk/s")).toBeTruthy();
@@ -90,17 +92,47 @@ describe("chat rows", () => {
     }
   });
   it("the working line, a sent message's line and a turn's numbers are one height: each takes the other's place", async () => {
-    const view = await render(<><StatusLine activity="Reading…" /><StatusLine pending="sent" /><Row row={{ kind: "stats", key: "s", secs: 8, out: 5, tps: 1 }} /></>);
-    const heights = [view.getByLabelText("Working"), view.getByTestId("status-sent"), view.getByLabelText(/^turn /)].map((n) => {
+    const view = await render(<><StatusLine activity="Reading…" /><StatusLine pending="sent" /><Row row={reply(8)} /></>);
+    const heights = [view.getByLabelText("Working"), view.getByTestId("status-sent"), view.getByTestId("reply-line")].map((n) => {
       const { minHeight, marginTop, marginBottom, marginVertical } = StyleSheet.flatten(n.props.style);
       return [minHeight, marginTop, marginBottom, marginVertical];
     });
     expect(heights).toEqual([[28, undefined, undefined, undefined], [28, undefined, undefined, undefined], [28, undefined, undefined, undefined]]);
   });
   it("a turn's numbers are redrawn when they change", async () => {
-    const view = await render(<Row row={{ kind: "stats", key: "s", secs: 8, out: 5, tps: 1 }} />);
-    await view.rerender(<Row row={{ kind: "stats", key: "s", secs: 9, out: 5, tps: 1 }} />);
+    const row = (secs: number) => listRows([reply(secs)])[0];
+    const view = await render(<Row row={row(8)} />);
+    await view.rerender(<Row row={row(9)} />);
     expect(view.getByText("9s")).toBeTruthy();
+  });
+  it("the line under a reply copies the whole reply, and says so for a moment", async () => {
+    const Clipboard = require("expo-clipboard");
+    jest.useFakeTimers();
+    const rows = listRows(replyRows([
+      { kind: "message", role: "user", text: "go" },
+      { kind: "message", role: "assistant", text: "Looking first." },
+      { kind: "tools", calls: [{ k: "shell", t: "Bash", d: "ls" }] },
+      { kind: "message", role: "assistant", text: "Done:\n\n```\nnpm test\n```" },
+    ], false));
+    expect(rows.map((r: any) => r.kind)).toEqual(["message", "message", "tools", "message", "copy"]);
+    const view = await render(<Row row={rows[4]} />);
+    await fireEvent.press(view.getByLabelText("Copy reply"));
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("Looking first.\n\nDone:\n\n```\nnpm test\n```");
+    expect(view.getByText("Copied")).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(view.queryByText("Copied")).toBeNull();
+    expect(view.getByLabelText("Copy reply")).toBeTruthy();
+    jest.useRealTimers();
+  });
+  it("each code block of a reply has its own button, which copies just that block", async () => {
+    const Clipboard = require("expo-clipboard");
+    const view = await render(<Row row={{ kind: "message", role: "assistant", key: "c", text: "Run:\n\n```sh\nnpm ci\n```\n\nthen\n\n    npm test\n\n```mermaid\nflowchart TD\n  A --> B\n```" }} />);
+    const buttons = view.getAllByLabelText("Copy code");
+    expect(buttons).toHaveLength(2); // the drawn diagram has none
+    await fireEvent.press(buttons[0]);
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("npm ci");
+    await fireEvent.press(view.getByLabelText("Copy code"));
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("npm test");
   });
   it("the person's message from the log has no pending note", async () => {
     const view = await render(<Row row={session()[0]} />);

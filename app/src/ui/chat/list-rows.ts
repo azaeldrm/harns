@@ -1,4 +1,4 @@
-import { keyRows } from "@harns/core/model/chat/transcript.js";
+import { keyRows, withCopyRows } from "@harns/core/model/chat/transcript.js";
 
 /** How far from the newest message (px) the conversation counts as scrolled up: from there, what's on screen stays put. */
 export const AWAY_PX = 24;
@@ -15,13 +15,18 @@ export function listRows(rows: any[]): any[] {
   return keyRows(rows.map((r) => ({ ...r }))).map((r: any) => {
     const first = r.calls?.[0];
     r.id = r.kind === "tools" ? counted(`tools-${first?.k}-${first?.t ?? ""}-${first?.d ?? ""}`)
-      : r.kind === "stats" ? counted("stats")
+      : r.kind === "copy" ? counted("reply")
       : r.key.replace(/-g$/, "");
     return r;
   });
 }
 
-/** The messages without the numbers of the turn still being written, as the desktop: the working line is in their place. */
-export function withoutLiveStats(messages: any[], writing: boolean): any[] {
-  return writing && messages.at(-1)?.kind === "stats" ? messages.slice(0, -1) : messages;
+/**
+ * The messages with the line under each of the agent's replies, as the desktop (core's withCopyRows): a reply is what
+ * came between the person's messages, and its line holds its text to copy and the turn's numbers. The one still being
+ * written has none yet: the working line is in its place. The person's own messages get none (a long press selects
+ * them).
+ */
+export function replyRows(messages: any[], writing: boolean): any[] {
+  return withCopyRows(messages, writing).filter((r: any) => !r.prompt);
 }
