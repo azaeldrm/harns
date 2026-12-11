@@ -126,7 +126,7 @@ export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelI
       if (m.status === "waiting") return "Whisper NPU part is waiting for Wi-Fi. Use mobile data or switch to GPU.";
       if (m.status === "paused") return "Whisper NPU part is paused. Resume it or switch to GPU.";
       if (m.status === "failed") return "Whisper NPU part couldn't download. Try again or switch to GPU.";
-      return "Whisper on NPU isn't downloaded yet. Tap NPU (faster) to download or switch to GPU.";
+      return "Whisper on NPU isn't downloaded yet. Tap NPU to download or switch to GPU.";
     }
     if (m.status === "downloading") return "Whisper is downloading.";
     if (m.status === "waiting") return "Whisper is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.";
@@ -165,7 +165,7 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
   return <View style={[styles.radio, { borderColor: canRun ? t.c.idle : t.c.border, opacity: canRun ? 1 : 0.45 }]} />;
 }
 
-/** Merged Whisper row: one model entry with an optional GPU / NPU (faster) toggle on supported NPU chips. */
+/** Merged Whisper row: one model entry with an optional NPU / GPU choice (NPU first, as on Cohere's row) on supported NPU chips. */
 function WhisperRow({
   whisper, whisperNpu, npu, active, off, last, onSelectEngine, onDeleted,
 }: {
@@ -338,16 +338,6 @@ function WhisperRow({
           <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
             <Pressable
               disabled={off}
-              onPress={() => { setPickedMode("gpu"); setWantNpu(false); if (whisperReady) onSelectEngine("whisper"); }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: mode === "gpu", disabled: off }}
-              accessibilityLabel="Whisper on GPU"
-              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? t.c.selected : t.c.surface }]}
-            >
-              <Text style={{ color: mode === "gpu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>GPU</Text>
-            </Pressable>
-            <Pressable
-              disabled={off}
               onPress={() => {
                 setPickedMode("npu");
                 if (npuReady) onSelectEngine("whisperNpu");
@@ -359,8 +349,18 @@ function WhisperRow({
               style={[styles.modeChoice, { borderColor: mode === "npu" ? t.c.accent : t.c.border, backgroundColor: mode === "npu" ? t.c.selected : t.c.surface }]}
             >
               <Text style={{ color: mode === "npu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>
-                {whisperReady && whisperNpu.status === "absent" ? `NPU (faster) · +${sizeLabel(whisperNpu.size)}` : "NPU (faster)"}
+                {whisperReady && whisperNpu.status === "absent" ? `NPU · +${sizeLabel(whisperNpu.size)}` : "NPU"}
               </Text>
+            </Pressable>
+            <Pressable
+              disabled={off}
+              onPress={() => { setPickedMode("gpu"); setWantNpu(false); if (whisperReady) onSelectEngine("whisper"); }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: mode === "gpu", disabled: off }}
+              accessibilityLabel="Whisper on GPU"
+              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? t.c.selected : t.c.surface }]}
+            >
+              <Text style={{ color: mode === "gpu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>GPU</Text>
             </Pressable>
           </View>
         ) : (
