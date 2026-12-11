@@ -1,4 +1,4 @@
-import { cloneElement, createContext, memo, useContext, useMemo, useState } from "react";
+import { cloneElement, createContext, memo, useContext, useMemo, useState, type ReactNode } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
@@ -15,6 +15,7 @@ import { senderName } from "@harns/core/model/chat/hc-notes.js";
 import { agentView } from "@harns/core/model/agents.js";
 import { router } from "expo-router";
 import { Diagram } from "./Diagram";
+import { CopyButton } from "./CopyButton";
 
 /** Markdown as the desktop reads it, with bare web addresses made links too. */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
@@ -37,6 +38,19 @@ export const SELECTABLE_RULES = {
   fence: fenceRule,
 };
 
+/** A reply's rules: those, and each code block with a button that copies just it (a drawn diagram has none). */
+const copyable = (rule: (...a: any[]) => any) => function codeWithCopy(node: any, ...rest: any[]) {
+  const drawn = rule(node, ...rest);
+  if (drawn.type === Diagram) return drawn;
+  return (
+    <View key={node.key}>
+      {drawn}
+      <View style={styles.codeCopy}><CopyButton text={String(node.content ?? "").replace(/\n$/, "")} label="Copy code" /></View>
+    </View>
+  );
+};
+const REPLY_RULES = { ...SELECTABLE_RULES, code_block: copyable(SELECTABLE_RULES.code_block), fence: copyable(fenceRule) };
+
 /** Opens a link from chat: a web address in the browser, a file in Files (`onFile`); returns false (handled here). */
 export function openLink(url: string, onFile?: (path: string) => void): boolean {
   const target = linkTarget(url);
@@ -48,16 +62,15 @@ export function openLink(url: string, onFile?: (path: string) => void): boolean 
 /** The machine the chat's session runs on, for fetching the images placed beside it. */
 export const ChatMachine = createContext<string | undefined>(undefined);
 
-/** One shaped row of a session (core/model/chat/session.js): a message, a group of steps, the turn's stats, a note. */
+/** One row of the chat (list-rows.ts): a message, a group of steps, the line under a reply, a note. */
 export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
   if (row.kind === "message" && row.role === "user" && row.from) return <FromMessage text={row.text} from={row.from} />;
   if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} pending={row.pending ? row.state : undefined} /> : <Assistant text={row.text} onFile={onFile} />;
   if (row.kind === "notice") return <Notice text={row.text} terminal={row.terminal} />;
   if (row.kind === "tools") return <Steps calls={row.calls} />;
-  if (row.kind === "stats") return <Stats row={row} />;
+  if (row.kind === "copy") return <ReplyLine row={row} />;
   return null;
-}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile // a row's key digests its content,
-  && a.row.secs === b.row.secs && a.row.out === b.row.out && a.row.tps === b.row.tps); // but not a turn's numbers
+}, (a, b) => a.row.key === b.row.key && a.row.state === b.row.state && a.onFile === b.onFile); // a row's key digests its content
 
 /**
  * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, in an
@@ -225,8 +238,8 @@ function Reply({ text, onFile }: { text: string; onFile?: (p: string) => void })
   const md = useMemo(() => ({
     body: { color: t.c.foreground, fontFamily: t.font.ui, fontSize: 14.5, lineHeight: 22 },
     code_inline: { fontFamily: mono, fontSize: 12.5, backgroundColor: t.c.codeBg, color: t.c.codeFg, borderRadius: 4, paddingHorizontal: 4 },
-    code_block: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
-    fence: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10 },
+    code_block: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10, paddingRight: 40 },
+    fence: { fontFamily: mono, fontSize: 12, backgroundColor: t.c.canvas, color: t.c.foreground, borderRadius: 8, borderWidth: 1, borderColor: t.c.border, padding: 10, paddingRight: 40 },
     link: { color: t.c.accent },
     heading1: { fontSize: 18, ...t.font.faces.semibold, color: t.c.foreground },
     heading2: { fontSize: 16, ...t.font.faces.semibold, color: t.c.foreground },
@@ -235,7 +248,7 @@ function Reply({ text, onFile }: { text: string; onFile?: (p: string) => void })
     blockquote: { backgroundColor: t.c.surface, borderLeftColor: t.c.border },
     table: { borderColor: t.c.border }, tr: { borderColor: t.c.border },
   }), [t, mono]);
-  return <Markdown style={md as never} rules={SELECTABLE_RULES} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>;
+  return <Markdown style={md as never} rules={REPLY_RULES} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, onFile)}>{text}</Markdown>;
 }
 
 function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => void }) {
@@ -286,27 +299,37 @@ function Steps({ calls }: { calls: any[] }) {
 /** "8s", "42s", "3m 05s", "1h 02m" (core's turnDuration, as the desktop). */
 export const duration = (secs: number): string => turnDuration(secs);
 
-/** A turn's numbers under the reply, each with its icon as on the desktop: time, output tokens, tokens per second. */
-function Stats({ row }: { row: { secs: number | null; out: number; tps: number | null } }) {
+/**
+ * The line under an agent's reply, as the desktop's copy row: the button that copies the reply, whatever else acts on it
+ * (`children`), then the turn's numbers, each with its icon: time, output tokens, tokens per second. It's as tall as the
+ * working line, whose place it takes when the turn ends.
+ */
+export function ReplyLine({ row, children }: { row: { text: string; stats?: { secs: number | null; out: number; tps: number | null } }; children?: ReactNode }) {
   const t = useTheme();
+  const s = row.stats;
   const parts: { icon: IconName; text: string }[] = [];
-  if (row.secs != null) parts.push({ icon: "clock", text: duration(row.secs) });
-  if (row.out) parts.push({ icon: "coins", text: `${tokens(row.out)} tokens` });
-  if (row.tps) parts.push({ icon: "circle-gauge", text: `${Math.round(row.tps)}tk/s` });
-  if (!parts.length) return null;
+  if (s?.secs != null) parts.push({ icon: "clock", text: duration(s.secs) });
+  if (s?.out) parts.push({ icon: "coins", text: `${tokens(s.out)} tokens` });
+  if (s?.tps) parts.push({ icon: "circle-gauge", text: `${Math.round(s.tps)}tk/s` });
   return (
-    <View style={styles.stats} accessibilityLabel={`turn ${parts.map((p) => p.text).join(", ")}`}>
-      {parts.map((p) => (
-        <View key={p.icon} style={styles.stat}>
-          <Icon name={p.icon} size={12} color={t.c.dim} />
-          <Text style={[styles.statText, { color: t.c.dim }]}>{p.text}</Text>
+    <View style={styles.replyLine} testID="reply-line">
+      <CopyButton text={row.text} label="Copy reply" />
+      {children}
+      {parts.length > 0 && (
+        <View style={styles.stats} accessibilityLabel={`turn ${parts.map((p) => p.text).join(", ")}`}>
+          {parts.map((p) => (
+            <View key={p.icon} style={styles.stat}>
+              <Icon name={p.icon} size={12} color={t.c.dim} />
+              <Text style={[styles.statText, { color: t.c.dim }]}>{p.text}</Text>
+            </View>
+          ))}
         </View>
-      ))}
+      )}
     </View>
   );
 }
 
-/** The working line's height, and a turn's numbers', which take its place when the turn ends. */
+/** The working line's height, and a reply line's, which takes its place when the turn ends. */
 const STATUS_HEIGHT = 28;
 
 const styles = StyleSheet.create({
@@ -332,7 +355,10 @@ const styles = StyleSheet.create({
   // beside the bubble, at its left: it takes no room of its own
   mark: { position: "absolute", right: "100%", bottom: 12, marginRight: 8 },
   status: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: STATUS_HEIGHT },
-  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, minHeight: STATUS_HEIGHT },
+  // pulled left so the copy icon, centred in its button, starts where the reply's words do
+  replyLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, minHeight: STATUS_HEIGHT, marginLeft: -7 },
+  codeCopy: { position: "absolute", top: 5, right: 5 },
+  stats: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
   stat: { flexDirection: "row", alignItems: "center", gap: 5 },
   statText: { fontSize: 11.5 },
 });
