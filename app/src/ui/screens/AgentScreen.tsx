@@ -263,7 +263,7 @@ export function AgentScreen() {
               ListHeaderComponent={
                 <View>
                   {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
-                  <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} />
+                  <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} program={program} place={place} />
                   {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
                   {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
                   {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}

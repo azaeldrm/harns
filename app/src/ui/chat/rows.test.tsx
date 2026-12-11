@@ -1,6 +1,8 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
+import { workState } from "@harns/core/model/orb-states.js";
+import { ThemeProvider } from "../theme";
 import { listRows, replyRows } from "./list-rows";
 import { Row, StatusLine, duration, linkedFiles } from "./rows";
 
@@ -73,6 +75,23 @@ describe("chat rows", () => {
       // the mark takes no room, so nothing moves when the log has the message and it goes
       expect(StyleSheet.flatten(view.getByTestId(`pending-${state}`).props.style).position).toBe("absolute");
     }
+  });
+  it("the working line's mark is the desktop's: the agent's orb in Monochrome, else the spark; sending keeps its spinner", async () => {
+    const line = (name: "mono" | "harns") => render(<ThemeProvider name={name}><StatusLine activity="Checking…" program="claude-code" place="m1/t7" /></ThemeProvider>);
+    const mono = await line("mono");
+    // the tree's own orb for this session
+    expect(mono.getByLabelText(`orb ${workState("m1/t7")}`)).toBeTruthy();
+    expect(mono.queryByTestId("spark")).toBeNull();
+    jest.useFakeTimers();
+    const harns = await line("harns");
+    expect(harns.queryByLabelText(/^orb /)).toBeNull();
+    expect(harns.getByTestId("spark")).toHaveTextContent("·");
+    await act(() => jest.advanceTimersByTime(120));
+    expect(harns.getByTestId("spark")).toHaveTextContent("✢");
+    jest.useRealTimers();
+    const sending = await render(<ThemeProvider name="mono"><StatusLine pending="sending" program="claude-code" place="m1/t7" /></ThemeProvider>);
+    expect(sending.getByLabelText("working")).toBeTruthy();
+    expect(sending.queryByLabelText(/^orb /)).toBeNull();
   });
   it("the working line, a sent message's line and a turn's numbers are one height: each takes the other's place", async () => {
     const view = await render(<><StatusLine activity="Reading…" /><StatusLine pending="sent" /><Row row={reply(8)} /></>);

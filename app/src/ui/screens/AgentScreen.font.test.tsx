@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
+import { workState } from "@harns/core/model/orb-states.js";
 import { useMachines, useTerminals } from "@/stores";
 import { ThemeProvider } from "@/ui/theme";
 import { AgentScreen } from "./AgentScreen";
@@ -58,6 +59,11 @@ describe("the chat's fonts", () => {
     // weights keep their faces, and a call's output stays monospace
     expect(inFace(tree, /^Geist_500Medium$/)).toContain("Bash rg elevationChart");
     expect(inFace(tree, /^GeistMono_400Regular$/)).toEqual(["web/main.js:12"]);
+  });
+
+  it("the working line wears this agent's orb, as the tree does", async () => {
+    const v = await show();
+    expect(v.getByLabelText(`orb ${workState("m1/t7")}`)).toBeTruthy();
   });
 
   it("the sheets opened under the header are in it too", async () => {
