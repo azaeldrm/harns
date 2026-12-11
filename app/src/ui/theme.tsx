@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import themes from "@harns/core/tokens/themes.json";
-import type { ColorTheme, UiFont } from "@/stores/settings";
+import type { ChatFont, ColorTheme, UiFont } from "@/stores/settings";
 import { overlay } from "@harns/core/model/tones.js";
 
 type Colors = (typeof themes.themes.mono)["colors"];
@@ -22,7 +22,10 @@ export type Theme = {
   cursor: string;
   tintPrograms: boolean;
   harness: Record<string, string>;
+  /** The app font (Settings), and the monospace one; inside InChatFont, the chat's. */
   font: UiFontSet & { mono: string };
+  /** The font of a chat's messages and reply box (Settings › Chat font). */
+  chatFont: UiFontSet;
 };
 
 /** `a` laid over `b`, `share` of a (0..1), for #rrggbb colours (core's overlay, as the desktop blends). */
@@ -36,7 +39,7 @@ const files = (regular: string, medium: string, semibold: string): UiFontSet => 
   faces: { regular: { fontFamily: regular, fontWeight: "normal" }, medium: { fontFamily: medium, fontWeight: "normal" }, semibold: { fontFamily: semibold, fontWeight: "normal" } },
 });
 /**
- * The interface font for each Interface font choice (Settings), as the face for each weight the app uses. A bundled
+ * The font for each App font and Chat font choice (Settings), as the face for each weight the app uses. A bundled
  * font has one file per weight, so text names the file (Android would fake a weight a file lacks); the phone's own
  * fonts have Roboto Medium, or only regular and bold (Noto Serif).
  */
@@ -67,7 +70,7 @@ export const FONTS = { ...UI_FONTS.Geist, mono: "GeistMono_400Regular" };
 /** The loaded font for each Terminal font choice (Settings), used by the terminal and code in chat. */
 export const MONO_FONTS = { "Geist Mono": "GeistMono_400Regular", "JetBrains Mono": "JetBrainsMono_400Regular" } as const;
 
-export function themeFor(name: ColorTheme, uiFont: UiFont = "Geist"): Theme {
+export function themeFor(name: ColorTheme, appFont: UiFont = "Geist", chatFont: ChatFont = "default"): Theme {
   const t = themes.themes[name] ?? themes.themes.mono;
   const c = t.colors;
   return {
@@ -86,15 +89,23 @@ export function themeFor(name: ColorTheme, uiFont: UiFont = "Geist"): Theme {
     cursor: t.cursor,
     tintPrograms: t.app.tintPrograms,
     harness: themes.harnessColors,
-    font: { ...(UI_FONTS[uiFont] ?? UI_FONTS.Geist), mono: FONTS.mono },
+    font: { ...(UI_FONTS[appFont] ?? UI_FONTS.Geist), mono: FONTS.mono },
+    chatFont: UI_FONTS[chatFont === "default" ? appFont : chatFont] ?? UI_FONTS.Geist,
   };
 }
 
 const ThemeContext = createContext<Theme>(themeFor("mono"));
 
-/** Provides the theme `name` and interface font (from settings); switching either re-renders consumers without remounting anything. */
-export function ThemeProvider({ name, font = "Geist", children }: { name: ColorTheme; font?: UiFont; children: ReactNode }) {
-  const theme = useMemo(() => themeFor(name, font), [name, font]);
+/** Provides the theme `name` and the app and chat fonts (from settings); switching one re-renders consumers without remounting anything. */
+export function ThemeProvider({ name, font = "Geist", chatFont = "default", children }: { name: ColorTheme; font?: UiFont; chatFont?: ChatFont; children: ReactNode }) {
+  const theme = useMemo(() => themeFor(name, font, chatFont), [name, font, chatFont]);
+  return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
+}
+
+/** Draws `children` in the chat font: inside, the theme's font is the chat's, so their text, links and diagrams use it. */
+export function InChatFont({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  const theme = useMemo(() => ({ ...t, font: { ...t.chatFont, mono: t.font.mono } }), [t]);
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }
 

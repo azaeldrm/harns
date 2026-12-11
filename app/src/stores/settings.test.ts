@@ -86,11 +86,23 @@ describe("settings store", () => {
     expect(s.jellyfish).toBeUndefined();
     expect(s.scene).toBeUndefined(); // the animated backgrounds were removed; kept settings from before drop them
   });
-  it("keeps a chosen interface font, and falls back to Geist for one it doesn't offer", () => {
+  it("keeps the chosen app and chat fonts, and falls back to the defaults for ones it doesn't offer", () => {
     const b = memoryBacking();
-    createSettingsStore(b).getState().update({ font: "Serif" });
-    expect(createSettingsStore(b).getState().font).toBe("Serif");
+    createSettingsStore(b).getState().update({ appFont: "Serif", chatFont: "JetBrains Mono" });
+    expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "Serif", chatFont: "JetBrains Mono" });
+    b.set("settings", JSON.stringify({ appFont: "Comic Sans", chatFont: "Papyrus" }));
+    expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "Geist", chatFont: "default" });
+  });
+  it("the one interface font saved before becomes both the app font and the chat font", () => {
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ font: "Serif", colors: "harns", version: 2 }));
+    const store = createSettingsStore(b);
+    expect(store.getState()).toMatchObject({ appFont: "Serif", chatFont: "Serif", colors: "harns" });
+    // from the next save on, only the two new settings are kept, and picking one leaves the other
+    store.getState().update({ appFont: "System" });
+    expect(JSON.parse(b.getString("settings")!)).not.toHaveProperty("font");
+    expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "System", chatFont: "Serif" });
     b.set("settings", JSON.stringify({ font: "Comic Sans" }));
-    expect(createSettingsStore(b).getState().font).toBe("Geist");
+    expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "Geist", chatFont: "default" });
   });
 });
