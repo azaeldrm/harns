@@ -15,6 +15,7 @@ import { Logo } from "./motion/Logo";
 import { Spinner } from "./motion/Spinner";
 import { Splash } from "./motion/Splash";
 import { useMotion } from "./motion/useMotion";
+import { TextInput } from "./Text";
 import { Busy, sheetOptions, ScrollView, stackOptions } from "./still";
 import { ThemeProvider, themeFor } from "./theme";
 import { AgentDrawer } from "./tree/AgentDrawer";
@@ -64,6 +65,10 @@ describe("E Ink: the theme", () => {
   it("keeps bars black from empty to full, where Monochrome's start light", () => {
     for (const share of [0, 0.5, 0.9, 1]) expect(rangeColor(themeFor("eink").c, share)).toBe("#000000");
     expect(rangeColor(themeFor("mono").c, 0)).toBe("#9a9fa2");
+  });
+  it("has a black cursor in its text fields, and leaves Android's in the others", async () => {
+    expect((await under("eink", <TextInput testID="in" />)).getByTestId("in").props.cursorColor).toBe("#000000");
+    expect((await under("mono", <TextInput testID="in" />)).getByTestId("in").props.cursorColor).toBeUndefined();
   });
   it("is the only still one", () => {
     for (const name of OTHERS) expect(themeFor(name).eink).toBe(false);
