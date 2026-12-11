@@ -1,6 +1,7 @@
 package dev.azaeldrm.harns.voice
 
 import java.io.File
+import java.util.Locale
 
 /** An engine library's JNI functions (src/main/cpp/harnsvoice.cpp): [SpeechCpu] on the CPU, [SpeechOpencl] on the GPU,
  * each its own library answering for its own class. */
@@ -13,9 +14,18 @@ internal interface SpeechLib {
   fun free(handle: Long)
   /** UTF-8 text, or null when it failed or [abort] stopped it. [hints] go in Whisper's prompt. */
   fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
+  /** Same as [transcribe], with an optional BCP-47 short [language] code carried from an earlier streaming piece. */
+  fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long, language: String?): ByteArray? =
+    transcribe(handle, pcm, count, hints, job)
   fun abort(job: Long)
   /** How the last transcription ended, by transcribe.cpp's name for it. */
   fun lastStatus(): String
+  /** Detected language code from the last transcription (e.g. "en" for Whisper; null when not reported). */
+  fun lastDetectedLanguage(): String? = null
+  /** Encoder time (ms) from the last transcription, for harns-voice piece logging. */
+  fun lastEncMs(): Double = 0.0
+  /** Decoder time (ms) from the last transcription, for harns-voice piece logging. */
+  fun lastDecMs(): Double = 0.0
   /**
    * Whisper with its encoder on the phone's NPU: the decoder from [file] (Whisper's own encoder weights left unloaded
    * where the engine can), the encoder from [encoderDir] (Qualcomm's encoder.onnx and encoder.bin) through ONNX
@@ -33,6 +43,9 @@ internal class EngineError(val code: String, message: String) : Exception(messag
 
 /** Where Whisper on the NPU's encoder is ([encoderDir], checked) and the folder of the app's native libraries ([libDir]). */
 internal class NpuFiles(val encoderDir: String, val libDir: String)
+
+/** One transcribed piece with engine timings and optional detected language (never logged as words). */
+internal class PieceResult(val text: String, val encMs: Double, val decMs: Double, val language: String?)
 
 /**
  * The model in an engine: loaded on the first of its [engines] that takes it (the GPU's, then the CPU's) and kept for
@@ -69,11 +82,14 @@ internal class Session(
     private set
 
   /** Loads [pin]'s model from [file] when it isn't the one loaded. Whisper on the NPU that fell back after a failed
-   * transcription loads on the NPU again. */
-  fun ensure(pin: ModelPin, file: () -> File?): SpeechLib {
-    lib?.let { if (handle != 0L && loaded == pin && (pin.encoder == null || onNpu || npuBroken)) return it }
+   * transcription loads on the NPU again unless [allowNpu] is false (staying on fallback for the rest of one streaming
+   * dictation). */
+  fun ensure(pin: ModelPin, file: () -> File?, allowNpu: Boolean = true): SpeechLib {
+    lib?.let {
+      if (handle != 0L && loaded == pin && (pin.encoder == null || onNpu || npuBroken || !allowNpu)) return it
+    }
     val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
-    val npu = if (pin.encoder != null) npuFiles() ?: throw EngineError("noModel", "The speech model isn't on this phone") else null
+    val npu = if (pin.encoder != null && allowNpu) npuFiles() ?: throw EngineError("noModel", "The speech model isn't on this phone") else null
     free()
     val started = System.nanoTime()
     if (npu != null && !npuBroken) {
@@ -110,30 +126,45 @@ internal class Session(
     return engine
   }
 
-  /** The text heard in [pcm], or null when [job] stopped being [current] (cancelled or replaced). */
-  fun transcribe(pin: ModelPin, file: () -> File?, pcm: FloatArray, hints: String?, job: Long, current: () -> Long): String? {
+  /** One piece's text, timings and detected language, or null when [job] stopped being [current] (cancelled or replaced). */
+  fun transcribePiece(
+    pin: ModelPin,
+    file: () -> File?,
+    pcm: FloatArray,
+    hints: String?,
+    language: String?,
+    job: Long,
+    current: () -> Long,
+    allowNpu: Boolean = true,
+  ): PieceResult? {
     fellBack = false
-    var engine = ensure(pin, file)
+    var engine = ensure(pin, file, allowNpu)
     if (current() != job) return null // cancelled while the model loaded
-    var bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job)
+    var bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job, language)
     if (current() != job) return null
     if (bytes == null && onNpu) {
-      // the same recording once more by plain Whisper; the next dictation tries the NPU again
+      // the same piece once more by plain Whisper; subsequent pieces in this dictation stay on plain Whisper, and the next dictation tries the NPU again
       log("${pin.id}: transcription failed on the NPU (${engine.lastStatus()}); this one runs as plain Whisper")
       free()
       val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
       engine = loadPlain(pin, model, System.nanoTime())
       if (current() != job) return null
-      bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job)
+      bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job, language)
       if (current() != job) return null
     }
     fellBack = pin.encoder != null && !onNpu
-    if (bytes != null) return bytes.toString(Charsets.UTF_8)
+    if (bytes != null) {
+      return PieceResult(bytes.toString(Charsets.UTF_8), engine.lastEncMs(), engine.lastDecMs(), engine.lastDetectedLanguage())
+    }
     val status = engine.lastStatus()
     free()
     log("transcription failed on the ${engine.processor} ($status); the model loads again next time")
     throw EngineError("failed", "Transcription failed ($status)")
   }
+
+  /** The text heard in [pcm], or null when [job] stopped being [current] (cancelled or replaced). */
+  fun transcribe(pin: ModelPin, file: () -> File?, pcm: FloatArray, hints: String?, job: Long, current: () -> Long): String? =
+    transcribePiece(pin, file, pcm, hints, language = null, job = job, current = current, allowNpu = true)?.text
 
   /** Stops [job] if it's running. */
   fun abort(job: Long) {
@@ -148,5 +179,109 @@ internal class Session(
     lib = null
     loaded = null
     onNpu = false
+  }
+}
+
+/** Assembled output of one streaming (or single-piece) dictation. */
+internal class StreamSummary(
+  val text: String,
+  val pieces: Int,
+  val totalMs: Long,
+  val fellBack: Boolean,
+)
+
+/**
+ * Coordinates pieces of one dictation on [session]'s single worker thread: carries detected language from piece 0 to
+ * later pieces where the engine reports one (Whisper), keeps hints on every piece, merges pieces across pauses and
+ * overlap cuts, keeps an NPU fallback sticky for the rest of the dictation without losing or duplicating pieces,
+ * and logs per-piece and per-dictation timings to [log] (never spoken words).
+ */
+internal class StreamRunner(
+  private val session: Session,
+  private val pin: ModelPin,
+  private val file: () -> File?,
+  private val startHints: String?,
+  private val job: Long,
+  private val current: () -> Long,
+  private val clockMs: () -> Long,
+  private val log: (String) -> Unit,
+  private val pathLabel: String = "stream",
+) {
+  private var assembled = ""
+  private var lockedLanguage: String? = null
+  private var pieces = 0
+  private var totalComputeMs = 0L
+  private var fellBackInRun = false
+  private var failed: Throwable? = null
+
+  /** Transcribes one piece; returns false when cancelled or after a prior failure. */
+  fun processPiece(piece: AudioPiece, hints: String? = startHints, queuedAtMs: Long = -1L): Boolean {
+    if (failed != null) {
+      log("piece ${piece.index} skipped: an earlier piece failed (${failed?.message})")
+      return false
+    }
+    if (current() != job) {
+      log("piece ${piece.index} skipped: this dictation is no longer current (cancelled or replaced)")
+      return false
+    }
+    val t0 = clockMs()
+    val queuedMs = if (queuedAtMs >= 0) maxOf(0L, t0 - queuedAtMs) else -1L
+    val result = try {
+      session.transcribePiece(pin, file, piece.pcm, hints, lockedLanguage, job, current, allowNpu = !fellBackInRun)
+    } catch (e: Throwable) {
+      failed = e
+      log("piece ${piece.index} failed: ${e.message}; later pieces of this dictation are skipped")
+      return false
+    } ?: run {
+      log("piece ${piece.index} stopped: cancelled while transcribing")
+      return false
+    }
+    val wallMs = clockMs() - t0
+    if (session.fellBack) fellBackInRun = true
+    if (lockedLanguage == null && !result.language.isNullOrBlank()) {
+      lockedLanguage = result.language
+    }
+    val pieceText = result.text.trim()
+    assembled = if (assembled.isEmpty()) pieceText else mergeChunkTexts(assembled, pieceText, piece.hasOverlap, hints)
+    pieces++
+    totalComputeMs += wallMs
+    val s0 = String.format(Locale.US, "%.2f", piece.startSample.toDouble() / RATE)
+    val s1 = String.format(Locale.US, "%.2f", piece.endSample.toDouble() / RATE)
+    val enc = String.format(Locale.US, "%.1f", result.encMs)
+    val dec = String.format(Locale.US, "%.1f", result.decMs)
+    val langPart = lockedLanguage?.let { " lang=$it" } ?: ""
+    val ovPart = if (piece.hasOverlap) " ov=1" else ""
+    val queuedPart = if (queuedMs >= 0) " queued_ms=$queuedMs" else ""
+    log("piece: model=${pin.id} i=${piece.index} range=$s0..${s1}s reason=${piece.reason.label}$ovPart enc_ms=$enc dec_ms=$dec wall_ms=$wallMs$queuedPart$langPart")
+    return true
+  }
+
+  /** Transcribes a whole batch of offline-split [pieces] at stop (a whole recording over 30 s that gave no background piece) and finishes. */
+  fun transcribeBatch(pieces: List<AudioPiece>, audioMs: Long, finalHints: String?, waitAfterStopMs: () -> Long, loadWaitMs: Long): StreamSummary? {
+    if (pieces.isEmpty()) return finish(null, audioMs, finalHints, waitAfterStopMs, loadWaitMs)
+    for (i in 0 until pieces.size - 1) {
+      if (!processPiece(pieces[i], finalHints ?: startHints)) {
+        failed?.let { throw it }
+        return null
+      }
+    }
+    return finish(pieces.last(), audioMs, finalHints, waitAfterStopMs, loadWaitMs)
+  }
+
+  /** Finishes the dictation with optional [tail], logging per-dictation timings; returns null when cancelled. */
+  fun finish(tail: AudioPiece?, audioMs: Long, finalHints: String?, waitAfterStopMs: () -> Long, loadWaitMs: Long): StreamSummary? {
+    if (current() != job) return null
+    failed?.let { throw it }
+    if (tail != null) {
+      if (!processPiece(tail, finalHints ?: startHints)) {
+        failed?.let { throw it }
+        return null
+      }
+    }
+    if (current() != job) return null
+    val waitMs = waitAfterStopMs()
+    val audioS = String.format(Locale.US, "%.2f", audioMs / 1000.0)
+    log("dictation: model=${pin.id} path=$pathLabel audio=${audioS}s pieces=$pieces wait_after_stop_ms=$waitMs total_ms=$totalComputeMs load_wait_ms=$loadWaitMs fell_back=$fellBackInRun")
+    return StreamSummary(assembled, pieces, totalComputeMs, fellBackInRun)
   }
 }

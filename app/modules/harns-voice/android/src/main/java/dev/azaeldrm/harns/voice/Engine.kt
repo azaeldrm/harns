@@ -8,8 +8,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicLong
 
-/** What a transcription gave: the text, how long it took, how long it first waited for the model to load, and whether
- * Whisper on the NPU ran as plain Whisper instead ([Session.fellBack]). */
+/** What a transcription gave: the text, how long it took (wait after stop), how long it first waited for the model to
+ * load, and whether Whisper on the NPU ran as plain Whisper instead ([Session.fellBack]). */
 internal class Heard(val text: String, val ms: Long, val waitMs: Long, val fellBack: Boolean)
 
 /**
@@ -26,6 +26,7 @@ internal object Engine {
   /** Whisper on the NPU's encoder folder (checked) and the native-library folder, set by the module. */
   @Volatile var npuFiles: () -> NpuFiles? = { null }
   val loadMs get() = session.loadMs
+  val loadedPin get() = session.loaded
 
   private val threads by lazy {
     val cores = Runtime.getRuntime().availableProcessors()
@@ -43,8 +44,86 @@ internal object Engine {
   /** Loads [pin]'s model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(pin: ModelPin, file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(pin, file) } }
 
+  /** One streaming (or single-shot) dictation bound to a single [job] ID so [cancel] aborts any active piece and
+   * drops all queued pieces atomically. */
+  internal class StreamHandle(
+    private val pin: ModelPin,
+    private val file: () -> File?,
+    startHints: String?,
+    val job: Long,
+  ) {
+    @Volatile private var prepareDoneAt = 0L
+    private val runner = StreamRunner(
+      session = session,
+      pin = pin,
+      file = file,
+      startHints = startHints,
+      job = job,
+      current = { current },
+      clockMs = { SystemClock.elapsedRealtime() },
+      log = { Log.i("harns-voice", it) },
+    )
+
+    /** Activates this stream and starts loading [pin]'s model in the background while the person speaks. */
+    fun begin() {
+      current = job
+      worker.submit {
+        if (current != job) return@submit
+        runCatching { session.ensure(pin, file) }
+        prepareDoneAt = SystemClock.elapsedRealtime()
+      }
+    }
+
+    /** Queues one finished piece cut during recording onto the single speech worker thread. */
+    fun submitPiece(piece: AudioPiece) {
+      if (current != job) {
+        Log.i("harns-voice", "piece ${piece.index} dropped: this dictation is no longer current (cancelled or replaced)")
+        return
+      }
+      val queuedAt = SystemClock.elapsedRealtime()
+      worker.submit { runner.processPiece(piece, queuedAtMs = queuedAt) }
+    }
+
+    /** A recording that gave no background piece (under 12 s, or no pause found before stop): <= 30 s runs in one
+     * piece; > 30 s splits at pauses into <= 30 s pieces so Whisper never drops sentences. */
+    fun finishSingle(pcm: FloatArray, audioMs: Long, finalHints: String?): Future<Heard?> {
+      val asked = SystemClock.elapsedRealtime()
+      return worker.submit(Callable {
+        if (current != job) return@Callable null
+        session.ensure(pin, file)
+        val started = SystemClock.elapsedRealtime()
+        val loadWait = if (prepareDoneAt in 1L..asked) 0L else maxOf(0L, started - asked)
+        val pieces = StreamChunker.splitOffline(pcm, pin.strict)
+        val summary = runner.transcribeBatch(pieces, audioMs, finalHints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
+        Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack)
+      })
+    }
+
+    /** Streaming finish: waits for queued pieces, transcribes optional non-silent [tail], and returns wait-after-stop ms. */
+    fun finish(tail: AudioPiece?, audioMs: Long, finalHints: String?): Future<Heard?> {
+      val stopped = SystemClock.elapsedRealtime()
+      return worker.submit(Callable {
+        if (current != job) return@Callable null
+        val loadWait = if (prepareDoneAt > stopped) prepareDoneAt - stopped else 0L
+        val summary = runner.finish(tail, audioMs, finalHints, { SystemClock.elapsedRealtime() - stopped }, loadWait) ?: return@Callable null
+        val waitAfterStop = SystemClock.elapsedRealtime() - stopped
+        Heard(summary.text, maxOf(0L, waitAfterStop - loadWait), loadWait, summary.fellBack)
+      })
+    }
+
+    /** Discards queued pieces and aborts any piece currently decoding for this dictation. */
+    fun cancel() {
+      if (current == job) Engine.cancel()
+    }
+  }
+
+  /** Allocates a [StreamHandle] for a new dictation; call [StreamHandle.begin] once the microphone has opened. */
+  fun newStream(pin: ModelPin, file: () -> File?, hints: String?): StreamHandle =
+    StreamHandle(pin, file, hints, jobs.incrementAndGet())
+
   /** What [pin]'s model heard in [pcm] (16 kHz mono), or null when [cancel] stopped it. [file] is called on the worker,
-   * where it may hash the model the first time (ModelStore.verified). */
+   * where it may hash the model the first time (ModelStore.verified). Long audio (> 30 s) is internally split at pauses
+   * into <= 30 s pieces so Whisper never drops sentences. */
   fun transcribe(pin: ModelPin, file: () -> File?, pcm: FloatArray, hints: String?): Future<Heard?> {
     val job = jobs.incrementAndGet()
     current = job
@@ -53,11 +132,16 @@ internal object Engine {
       if (current != job) return@Callable null
       session.ensure(pin, file)
       val started = SystemClock.elapsedRealtime()
-      session.transcribe(pin, file, pcm, hints, job) { current }?.let { Heard(it, SystemClock.elapsedRealtime() - started, started - asked, session.fellBack) }
+      val loadWait = started - asked
+      val audioMs = pcm.size * 1000L / RATE
+      val runner = StreamRunner(session, pin, file, hints, job, { current }, { SystemClock.elapsedRealtime() }, { Log.i("harns-voice", it) }, pathLabel = "stop")
+      val pieces = StreamChunker.splitOffline(pcm, pin.strict)
+      val summary = runner.transcribeBatch(pieces, audioMs, hints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
+      Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack)
     })
   }
 
-  /** Stops the transcription in progress (and one queued), which then gives null. */
+  /** Stops the transcription in progress (and any queued pieces), which then give null. */
   fun cancel() {
     val job = current
     current = 0

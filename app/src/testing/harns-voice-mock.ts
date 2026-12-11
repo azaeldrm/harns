@@ -25,7 +25,7 @@ export const heard = (text: string, model: Model = "whisper", o: { fellBack?: bo
 
 export const HarnsVoice = {
   npuSupported: jest.fn(() => false),
-  start: jest.fn(async (_model: Model) => {}),
+  start: jest.fn(async (_model: Model, _hints: string | null = null) => {}),
   stop: jest.fn(async (_hints: string | null): Promise<ReturnType<typeof heard> | null> => null),
   cancel: jest.fn(),
   modelState: jest.fn(withReady()),

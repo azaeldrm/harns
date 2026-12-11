@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -12,7 +13,8 @@
 
 // A speech model through transcribe.cpp, from the file ModelStore
 // verified. Adapted from Hex's hexenglish.cpp (github.com/anomalyco/hex, MIT): one session kept open, a job number per
-// transcription so cancel() stops only the one it meant, and nothing logged (transcribe.cpp's log names words it heard).
+// transcription so cancel() stops only the one it meant, and no spoken words logged (transcribe.cpp's log names words
+// it heard; only statuses and timings are logged).
 
 // The transcription cancel() asked to stop, by Engine.kt's job number. transcribe.cpp asks before each decode step.
 static std::atomic<jlong> abandoned{0};
@@ -21,6 +23,12 @@ static std::atomic<int> failure{TRANSCRIBE_OK};
 // How the last transcription ended (transcribe_status), for the error line when it gave no text. Only the status is
 // logged, never words.
 static std::atomic<int> lastRun{TRANSCRIBE_OK};
+// Per-piece timings from the last transcription (microseconds), exposed for harns-voice piece logging.
+static std::atomic<int64_t> lastEncUs{0};
+static std::atomic<int64_t> lastDecUs{0};
+// Detected language code from the last transcription (e.g. "en" for Whisper; empty when the model does not report one).
+static std::mutex lastLangMu;
+static std::string lastLang;
 
 static jlong open_session(JNIEnv *env, jstring file, jint threads, bool skip_encoder,
                           transcribe_whisper_npu_encode_fn npu_fn, void *npu_user) {
@@ -95,10 +103,12 @@ JNI(nativeFree)(JNIEnv *, jobject, jlong handle) {
 extern "C" JNIEXPORT void JNICALL
 JNI(abort)(JNIEnv *, jobject, jlong job) { abandoned.store(job); }
 
-static transcribe_status run(transcribe_session *session, const std::vector<float> &pcm, const char *prompt) {
+static transcribe_status run(transcribe_session *session, const std::vector<float> &pcm, const char *prompt,
+                             const char *language) {
     transcribe_run_params params;
     transcribe_run_params_init(&params);
     params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
+    params.language = language && *language ? language : nullptr;
     // Whisper's context slot (Session passes no hints to a model without one): names and words the person is likely to
     // say (services/voice.ts's hints). Over the budget transcribe.cpp keeps its end, so the hints put what matters most last.
     params.prompt = prompt && *prompt ? prompt : nullptr;
@@ -107,8 +117,8 @@ static transcribe_status run(transcribe_session *session, const std::vector<floa
 
 // UTF-8 text, or null when it failed or abort() stopped it.
 extern "C" JNIEXPORT jbyteArray JNICALL
-JNI(transcribe)(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint count,
-                                                  jstring hints, jlong job) {
+JNI(nativeTranscribe)(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint count,
+                      jstring hints, jstring language, jlong job) {
     auto session = reinterpret_cast<transcribe_session *>(handle);
     if (!session || count < 1 || count > env->GetArrayLength(samples)) return nullptr;
     std::vector<float> pcm(count);
@@ -119,12 +129,35 @@ JNI(transcribe)(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint co
         const char *chars = env->GetStringUTFChars(hints, nullptr);
         if (chars) { prompt = chars; env->ReleaseStringUTFChars(hints, chars); }
     }
+    std::string lang;
+    if (language) {
+        const char *chars = env->GetStringUTFChars(language, nullptr);
+        if (chars) { lang = chars; env->ReleaseStringUTFChars(language, chars); }
+    }
     transcribe_set_abort_callback(session, [](void *mine) { return abandoned.load() == *static_cast<const jlong *>(mine); }, &job);
-    transcribe_status status = run(session, pcm, prompt.c_str());
+    transcribe_status status = run(session, pcm, prompt.c_str(), lang.c_str());
     // A prompt it refuses (a control-token literal slipped through) shouldn't cost the words: once more without it.
-    if (status == TRANSCRIBE_ERR_INVALID_ARG && !prompt.empty()) status = run(session, pcm, nullptr);
+    if (status == TRANSCRIBE_ERR_INVALID_ARG && !prompt.empty()) {
+        prompt.clear();
+        status = run(session, pcm, nullptr, lang.c_str());
+    }
+    // An unsupported carried language code shouldn't cost the words either: fall back to autodetect.
+    if (status == TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE && !lang.empty()) {
+        lang.clear();
+        status = run(session, pcm, prompt.c_str(), nullptr);
+    }
     transcribe_set_abort_callback(session, nullptr, nullptr);
     lastRun.store(status);
+    transcribe_timings tm;
+    transcribe_timings_init(&tm);
+    transcribe_get_timings(session, &tm);
+    lastEncUs.store(static_cast<int64_t>(tm.encode_ms * 1000.0));
+    lastDecUs.store(static_cast<int64_t>(tm.decode_ms * 1000.0));
+    {
+        const char *dl = transcribe_detected_language(session);
+        std::lock_guard<std::mutex> lk(lastLangMu);
+        lastLang = (dl && dl[0]) ? dl : "";
+    }
     if (status != TRANSCRIBE_OK)
         __android_log_print(ANDROID_LOG_WARN, "harns-voice", "transcribe_run: %s (%d), %d samples, prompt %zu bytes",
                             transcribe_status_string(status), static_cast<int>(status), static_cast<int>(count), prompt.size());
@@ -144,4 +177,24 @@ JNI(transcribe)(JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint co
 extern "C" JNIEXPORT jstring JNICALL
 JNI(lastStatus)(JNIEnv *env, jobject) {
     return env->NewStringUTF(transcribe_status_string(static_cast<transcribe_status>(lastRun.load())));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+JNI(nativeLastDetectedLanguage)(JNIEnv *env, jobject) {
+    std::string copy;
+    {
+        std::lock_guard<std::mutex> lk(lastLangMu);
+        copy = lastLang;
+    }
+    return copy.empty() ? nullptr : env->NewStringUTF(copy.c_str());
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+JNI(nativeLastEncMs)(JNIEnv *, jobject) {
+    return static_cast<jdouble>(lastEncUs.load()) / 1000.0;
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+JNI(nativeLastDecMs)(JNIEnv *, jobject) {
+    return static_cast<jdouble>(lastDecUs.load()) / 1000.0;
 }
