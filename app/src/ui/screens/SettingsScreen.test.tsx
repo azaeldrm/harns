@@ -40,8 +40,8 @@ describe("Settings", () => {
     const headers: string[] = [];
     const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.accessibilityRole === "header") headers.push(text(n)); else (n.children ?? []).forEach(visit); };
     visit(v.toJSON());
-    expect(headers).toEqual(["General", "Colours", "Tree", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
-    const labels = ["harns", "App font Geist", "Terminal font Geist Mono", "Context bar Fill", "Show token usage", "Open agents as a chat", "Chat font Default", "New sessions Chat", "Mic in the chat"];
+    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
+    const labels = ["harns", "App font Geist", "Chat font Default", "Terminal font Geist Mono", "Context bar Fill", "Show token usage", "Open agents as a chat", "New sessions Chat", "Mic in the chat"];
     const drawn = JSON.stringify(v.toJSON());
     const at = labels.map((l) => drawn.indexOf(`"accessibilityLabel":"${l}"`));
     expect(at).not.toContain(-1);
