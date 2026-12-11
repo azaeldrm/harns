@@ -178,7 +178,7 @@ describe("Settings › Voice input & Speech to text", () => {
     const v = await render(<SettingsScreen />);
     expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
     expect(v.getByLabelText("Whisper on GPU").props.accessibilityState.selected).toBe(true);
-    // Tap NPU (faster) -> downloads NPU encoder on top of Whisper; GPU stays active meanwhile
+    // Tap NPU -> downloads NPU encoder on top of Whisper; GPU stays active meanwhile
     await press(v, "Whisper on NPU");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
     expect(useSettings.getState().voiceEngine).toBe("whisper");

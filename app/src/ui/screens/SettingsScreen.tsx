@@ -9,7 +9,7 @@ import type { ModelId, ModelState } from "harns-voice";
 import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
-import { PictureCard, Toggle } from "@/ui/components";
+import { Group, PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
@@ -21,11 +21,11 @@ export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
 
-/** One row: a label (and hint) with its control on the right, or below it when `stacked` (a longer set of choices). */
+/** One row of a Group: a label (and hint) with its control on the right, or below it when `stacked` (a longer set of choices). */
 function Row({ label, hint, children, dim, stacked }: { label: string; hint?: string; children: ReactNode; dim?: boolean; stacked?: boolean }) {
   const t = useTheme();
   return (
-    <View style={[styles.sw, stacked && styles.stacked, { borderBottomColor: t.c.lineSoft, opacity: dim ? 0.4 : 1 }]}>
+    <View style={[styles.sw, stacked && styles.stacked, { opacity: dim ? 0.4 : 1 }]}>
       <View style={stacked ? { paddingBottom: 8 } : { flex: 1, paddingRight: 12 }}>
         <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{label}</Text>
         {hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{hint}</Text> : null}
@@ -126,7 +126,7 @@ export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelI
       if (m.status === "waiting") return "Whisper NPU part is waiting for Wi-Fi. Use mobile data or switch to GPU.";
       if (m.status === "paused") return "Whisper NPU part is paused. Resume it or switch to GPU.";
       if (m.status === "failed") return "Whisper NPU part couldn't download. Try again or switch to GPU.";
-      return "Whisper on NPU isn't downloaded yet. Tap NPU (faster) to download or switch to GPU.";
+      return "Whisper on NPU isn't downloaded yet. Tap NPU to download or switch to GPU.";
     }
     if (m.status === "downloading") return "Whisper is downloading.";
     if (m.status === "waiting") return "Whisper is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.";
@@ -165,16 +165,15 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
   return <View style={[styles.radio, { borderColor: canRun ? t.c.idle : t.c.border, opacity: canRun ? 1 : 0.45 }]} />;
 }
 
-/** Merged Whisper row: one model entry with an optional GPU / NPU (faster) toggle on supported NPU chips. */
+/** Merged Whisper row: one model entry with an optional NPU / GPU choice (NPU first, as on Cohere's row) on supported NPU chips. */
 function WhisperRow({
-  whisper, whisperNpu, npu, active, off, last, onSelectEngine, onDeleted,
+  whisper, whisperNpu, npu, active, off, onSelectEngine, onDeleted,
 }: {
   whisper: ModelState;
   whisperNpu: ModelState;
   npu: boolean;
   active: VoiceEngine;
   off: boolean;
-  last?: boolean;
   onSelectEngine: (e: "whisper" | "whisperNpu") => void;
   onDeleted: (deleted: ModelId[]) => void;
 }) {
@@ -280,11 +279,7 @@ function WhisperRow({
 
   return (
     <View
-      style={[
-        styles.modelRow,
-        !last && { borderBottomWidth: 1, borderBottomColor: t.c.lineSoft },
-        selected && rowCanRun && { backgroundColor: t.c.selected },
-      ]}
+      style={[styles.modelRow, selected && rowCanRun && { backgroundColor: t.c.selected }]}
       accessibilityLabel="Whisper model"
     >
       <View style={styles.modelTop}>
@@ -338,16 +333,6 @@ function WhisperRow({
           <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
             <Pressable
               disabled={off}
-              onPress={() => { setPickedMode("gpu"); setWantNpu(false); if (whisperReady) onSelectEngine("whisper"); }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: mode === "gpu", disabled: off }}
-              accessibilityLabel="Whisper on GPU"
-              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? t.c.selected : t.c.surface }]}
-            >
-              <Text style={{ color: mode === "gpu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>GPU</Text>
-            </Pressable>
-            <Pressable
-              disabled={off}
               onPress={() => {
                 setPickedMode("npu");
                 if (npuReady) onSelectEngine("whisperNpu");
@@ -359,8 +344,18 @@ function WhisperRow({
               style={[styles.modeChoice, { borderColor: mode === "npu" ? t.c.accent : t.c.border, backgroundColor: mode === "npu" ? t.c.selected : t.c.surface }]}
             >
               <Text style={{ color: mode === "npu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>
-                {whisperReady && whisperNpu.status === "absent" ? `NPU (faster) · +${sizeLabel(whisperNpu.size)}` : "NPU (faster)"}
+                {whisperReady && whisperNpu.status === "absent" ? `NPU · +${sizeLabel(whisperNpu.size)}` : "NPU"}
               </Text>
+            </Pressable>
+            <Pressable
+              disabled={off}
+              onPress={() => { setPickedMode("gpu"); setWantNpu(false); if (whisperReady) onSelectEngine("whisper"); }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: mode === "gpu", disabled: off }}
+              accessibilityLabel="Whisper on GPU"
+              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? t.c.selected : t.c.surface }]}
+            >
+              <Text style={{ color: mode === "gpu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>GPU</Text>
             </Pressable>
           </View>
         ) : (
@@ -404,7 +399,7 @@ function WhisperRow({
 }
 
 /** Settings › Voice input & Speech to text: mic toggles above, then the on-phone speech models. */
-function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
+function VoiceSettings() {
   const t = useTheme();
   const s = useSettings();
   const models = useModelStates();
@@ -422,49 +417,52 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   };
   return (
     <>
-      {h("Voice input")}
-      <Row label="Mic in the chat" hint="Speak into the box"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
-      <Row label="Send as soon as it's written" hint={s.voiceAfter === "send" ? "What you said is sent once it's written" : "What you said goes in the box to edit and send"} dim={off}>
-        <Toggle label="Send as soon as it's written" value={s.voiceAfter === "send"} onChange={(v) => s.update({ voiceAfter: v ? "send" : "box" })} />
-      </Row>
+      <Group title="Voice input">
+        <Row label="Mic in the chat" hint="Speak into the box"><Toggle label="Mic in the chat" value={s.voiceInput} onChange={(v) => s.update({ voiceInput: v })} /></Row>
+        <Row label="Send as soon as it's written" hint={s.voiceAfter === "send" ? "What you said is sent once it's written" : "What you said goes in the box to edit and send"} dim={off}>
+          <Toggle label="Send as soon as it's written" value={s.voiceAfter === "send"} onChange={(v) => s.update({ voiceAfter: v ? "send" : "box" })} />
+        </Row>
+      </Group>
 
       {models ? (
-        <>
-          {h("Speech to text")}
-          <View style={{ opacity: off ? 0.4 : 1 }}>
-            {warning ? (
-              <View style={[styles.warnBox, { backgroundColor: t.c.surface, borderColor: t.c.blocked }]}>
-                <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel="Speech to text warning">{warning}</Text>
-              </View>
-            ) : null}
-            <View style={[styles.modelList, { backgroundColor: t.c.surface, borderColor: t.c.border }]} accessibilityLabel="Speech to text">
-              <WhisperRow
-                whisper={models.whisper}
-                whisperNpu={models.whisperNpu}
-                npu={npu}
-                active={active}
-                off={off}
-                last
-                onSelectEngine={onSelectWhisper}
-                onDeleted={onDeleted}
-              />
+        <Group
+          title="Speech to text"
+          label="Speech to text"
+          dim={off}
+          above={warning ? (
+            <View style={[styles.warnBox, { backgroundColor: t.c.surface, borderColor: t.c.blocked }]}>
+              <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel="Speech to text warning">{warning}</Text>
             </View>
-            <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
-              <Toggle
-                label="Download on mobile data"
-                value={s.voiceMobileData}
-                onChange={(v) => {
-                  s.update({ voiceMobileData: v });
-                  setMobileDataDownloads(v);
-                }}
-              />
-            </Row>
-            {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
-            <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
-              What you say stays on this phone. Models download on Wi-Fi unless mobile data is on.
-            </Text>
-          </View>
-        </>
+          ) : null}
+          below={
+            <View style={styles.footnote}>
+              {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
+              <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
+                What you say stays on this phone. Models download on Wi-Fi unless mobile data is on.
+              </Text>
+            </View>
+          }
+        >
+          <WhisperRow
+            whisper={models.whisper}
+            whisperNpu={models.whisperNpu}
+            npu={npu}
+            active={active}
+            off={off}
+            onSelectEngine={onSelectWhisper}
+            onDeleted={onDeleted}
+          />
+          <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
+            <Toggle
+              label="Download on mobile data"
+              value={s.voiceMobileData}
+              onChange={(v) => {
+                s.update({ voiceMobileData: v });
+                setMobileDataDownloads(v);
+              }}
+            />
+          </Row>
+        </Group>
       ) : null}
     </>
   );
@@ -472,7 +470,8 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
 
 /**
  * Settings (SPEC §7, §8), in the order and the words of the desktop's: General, Tree (its Sidebar) and Chat, then the
- * phone's own Notifications, Machines and About. Every change applies at once.
+ * phone's own Notifications, Machines and About; the one move is Chat font, which sits with the other fonts in General.
+ * Each section's rows are in Groups. Every change applies at once.
  */
 export function SettingsScreen() {
   const t = useTheme();
@@ -490,7 +489,6 @@ export function SettingsScreen() {
       links.service(m.id)?.conn?.call("server.status", {}).then((r: any) => setVersions((v) => ({ ...v, [m.id]: r?.version ?? "?" }))).catch(() => {});
     }
   }, []));
-  const h = (text: string) => <Text accessibilityRole="header" style={[styles.h5, { color: t.c.idle }]}>{text}</Text>;
   const section = (text: string) => <Text accessibilityRole="header" style={[styles.section, { color: t.c.foreground }]}>{text}</Text>;
   return (
     <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
@@ -498,84 +496,95 @@ export function SettingsScreen() {
       <Text style={[styles.title, { color: t.c.foreground, fontWeight: "600" }]}>Settings</Text>
 
       {section("General")}
-      {h("Colours")}
-      <View style={styles.cards}>
-        {COLOURS.map((c) => (
-          <PictureCard key={c.key} selected={s.colors === c.key} label={c.label} onPress={() => set({ colors: c.key })} style={styles.card}>
-            <ColourPreview name={c.key} />
-          </PictureCard>
-        ))}
-      </View>
-      <FontCards label="App font" hint="Every label, the tree and headers: all but the chat's messages" items={UI_FONT_CHOICES} value={s.appFont}
-        onChange={(v) => set({ appFont: v })} face={(v) => UI_FONTS[v].ui} sample="Readable at a glance." />
-      <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
-        onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />
+      <Group title="Colours">
+        <View style={styles.cards}>
+          {COLOURS.map((c) => (
+            <PictureCard key={c.key} selected={s.colors === c.key} label={c.label} onPress={() => set({ colors: c.key })} style={styles.card}>
+              <ColourPreview name={c.key} />
+            </PictureCard>
+          ))}
+        </View>
+      </Group>
+      <Group title="Fonts">
+        <FontCards label="App font" hint="Every label, the tree and headers: all but the chat's messages" items={UI_FONT_CHOICES} value={s.appFont}
+          onChange={(v) => set({ appFont: v })} face={(v) => UI_FONTS[v].ui} sample="Readable at a glance." />
+        <FontCards label="Chat font" hint="Messages and the reply box. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
+          onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
+        <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
+          onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />
+      </Group>
 
       {section("Tree")}
-      <Row label="Context bar" hint="The tree's bars and the chat's gauge" stacked>
-        <Choices label="Context bar" items={["fill", "health"] as const} value={s.contextBar} onChange={(v) => set({ contextBar: v })}
-          format={(v) => (v === "fill" ? "Fill" : "Health bar")} />
-      </Row>
-      <Row label="Show token usage" hint="A strip under the tree"><Toggle label="Show token usage" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
+      <Group>
+        <Row label="Context bar" hint="The tree's bars and the chat's gauge" stacked>
+          <Choices label="Context bar" items={["fill", "health"] as const} value={s.contextBar} onChange={(v) => set({ contextBar: v })}
+            format={(v) => (v === "fill" ? "Fill" : "Health bar")} />
+        </Row>
+        <Row label="Show token usage" hint="A strip under the tree"><Toggle label="Show token usage" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
+      </Group>
 
       {section("Chat")}
-      <Row label="Open agents as a chat" hint="Else their terminal"><Toggle label="Open agents as a chat" value={s.openAsChat} onChange={(v) => set({ openAsChat: v })} /></Row>
-      <FontCards label="Chat font" hint="Messages and the reply box. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
-        onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
-      <Row label="New sessions" hint="For agents harns can read" dim={!s.openAsChat}>
-        <Choices label="New sessions" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
-      </Row>
-      <VoiceSettings h={h} />
+      <Group>
+        <Row label="Open agents as a chat" hint="Else their terminal"><Toggle label="Open agents as a chat" value={s.openAsChat} onChange={(v) => set({ openAsChat: v })} /></Row>
+        <Row label="New sessions" hint="For agents harns can read" dim={!s.openAsChat}>
+          <Choices label="New sessions" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
+        </Row>
+      </Group>
+      <VoiceSettings />
 
       {section("Notifications")}
-      <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
-      <Row label="When an agent finishes"><Toggle label="When an agent finishes" value={s.notifyDone} onChange={(v) => set({ notifyDone: v })} /></Row>
-      <Row label="Stop watching after idle" hint="In the background, once every agent is idle">
-        <Choices label="Stop watching after" items={IDLE_STOP_MIN} value={s.watchIdleStopMin as (typeof IDLE_STOP_MIN)[number]} onChange={(v) => set({ watchIdleStopMin: v })} format={(v) => `${v}m`} />
-      </Row>
-      <Row label="Watch at most">
-        <Choices label="Watch at most" items={MAX_HOURS} value={s.watchMaxHours as (typeof MAX_HOURS)[number]} onChange={(v) => set({ watchMaxHours: v })} format={(v) => `${v}h`} />
-      </Row>
-      {!granted && (
-        <Pressable onPress={() => background(askWatchPermissions().then(() => setTimeout(() => background(recheck()), 1500)))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
-          <Text style={{ color: t.c.accent, fontSize: 13.5, paddingVertical: 10 }}>Allow notifications and running in the background…</Text>
-        </Pressable>
-      )}
+      <Group>
+        <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
+        <Row label="When an agent finishes"><Toggle label="When an agent finishes" value={s.notifyDone} onChange={(v) => set({ notifyDone: v })} /></Row>
+        <Row label="Stop watching after idle" hint="In the background, once every agent is idle" stacked>
+          <Choices label="Stop watching after" items={IDLE_STOP_MIN} value={s.watchIdleStopMin as (typeof IDLE_STOP_MIN)[number]} onChange={(v) => set({ watchIdleStopMin: v })} format={(v) => `${v}m`} />
+        </Row>
+        <Row label="Watch at most">
+          <Choices label="Watch at most" items={MAX_HOURS} value={s.watchMaxHours as (typeof MAX_HOURS)[number]} onChange={(v) => set({ watchMaxHours: v })} format={(v) => `${v}h`} />
+        </Row>
+        {!granted && (
+          <Pressable onPress={() => background(askWatchPermissions().then(() => setTimeout(() => background(recheck()), 1500)))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
+            <Text style={{ color: t.c.accent, fontSize: 13.5, paddingHorizontal: 12, paddingVertical: 14 }}>Allow notifications and running in the background…</Text>
+          </Pressable>
+        )}
+      </Group>
 
       {section("Machines")}
       <MachinesSettings />
 
       {section("About")}
-      <View style={{ gap: 4 }} accessibilityLabel="About">
-        <Text style={{ color: t.c.foreground, fontSize: 13.5 }}>harns {Constants.expoConfig?.version ?? "0.1.0"}{process.env.EXPO_PUBLIC_COMMIT ? ` (${process.env.EXPO_PUBLIC_COMMIT})` : ""}</Text>
-        <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Expo SDK {Constants.expoConfig?.sdkVersion ?? "?"}</Text>
-        {machines.map((m) => <Text key={m.id} style={{ color: t.c.idle, fontSize: 12.5 }} accessibilityLabel={`hc on ${m.name}`}>{m.name}: hc {versions[m.id] ?? "—"}</Text>)}
-      </View>
+      <Group label="About">
+        <View style={styles.about}>
+          <Text style={{ color: t.c.foreground, fontSize: 13.5 }}>harns {Constants.expoConfig?.version ?? "0.1.0"}{process.env.EXPO_PUBLIC_COMMIT ? ` (${process.env.EXPO_PUBLIC_COMMIT})` : ""}</Text>
+          <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Expo SDK {Constants.expoConfig?.sdkVersion ?? "?"}</Text>
+          {machines.map((m) => <Text key={m.id} style={{ color: t.c.idle, fontSize: 12.5 }} accessibilityLabel={`hc on ${m.name}`}>{m.name}: hc {versions[m.id] ?? "—"}</Text>)}
+        </View>
+      </Group>
     </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 18, paddingTop: 22, paddingBottom: 40 },
-  title: { fontSize: 20, marginBottom: 2 },
-  section: { marginTop: 28, marginBottom: 2, fontSize: 16, fontWeight: "600" },
-  h5: { marginTop: 18, marginBottom: 8, fontSize: 12, fontWeight: "500" },
-  cards: { flexDirection: "row", gap: 8, marginVertical: 6 },
+  body: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 40 },
+  title: { fontSize: 24, marginBottom: 2 },
+  // clearly above a Group's 14 px title
+  section: { marginTop: 32, fontSize: 19, fontWeight: "600", paddingHorizontal: 4 },
+  cards: { flexDirection: "row", gap: 8, padding: 12 },
   card: { flex: 1 },
-  fontCards: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 2 },
+  // into the row's padding and with thin cards: three to a row have to hold "JetBrains Mono" inside a Group on a 360 dp phone
+  fontCards: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2, marginHorizontal: -4 },
   // three to a row, and the same size on a shorter last row
-  fontCard: { flexBasis: "30%", flexGrow: 1, maxWidth: "31.5%" },
-  sample: { height: 44, borderRadius: 8, paddingHorizontal: 7, justifyContent: "center", overflow: "hidden" },
+  fontCard: { flexBasis: "30%", flexGrow: 1, maxWidth: "32%", padding: 4 },
+  sample: { height: 44, borderRadius: 8, paddingHorizontal: 4, justifyContent: "center", overflow: "hidden" },
   pv: { height: 74, borderRadius: 8, backgroundColor: "#080a0b", padding: 7, gap: 5, overflow: "hidden" },
-  sw: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
+  sw: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 12 },
   stacked: { flexDirection: "column", alignItems: "stretch" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   track: { height: 3, borderRadius: 2, marginTop: 6, overflow: "hidden" },
   choice: { height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  warnBox: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8 },
-  modelList: { borderWidth: 1, borderRadius: 12, overflow: "hidden" },
-  modelRow: { paddingHorizontal: 12, paddingVertical: 11 },
+  warnBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8 },
+  modelRow: { paddingHorizontal: 12, paddingVertical: 12 },
   modelTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   modelSelect: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 11 },
   modelRight: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
@@ -586,6 +595,8 @@ const styles = StyleSheet.create({
   modeChoice: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   npuSub: { marginTop: 6 },
   npuSubTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  footnote: { paddingHorizontal: 4 },
+  about: { gap: 4, paddingHorizontal: 12, paddingVertical: 12 },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   radioDot: { width: 9, height: 9, borderRadius: 5 },
   pill: { height: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },

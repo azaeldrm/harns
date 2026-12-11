@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Text } from "@/ui/Text";
 import { rangeColor } from "@harns/core/model/tones.js";
@@ -76,6 +76,28 @@ export function PictureCard({ selected, label, a11y, onPress, children, style }:
   );
 }
 
+/**
+ * Settings' grouped rows, as Android's: one rounded card with a line between its children, under the group's title if it
+ * has one. `label` names the card; `above` and `below` are drawn outside it (a warning, a footnote) and are dimmed with it.
+ */
+export function Group({ title, label, dim, above, below, children }: { title?: string; label?: string; dim?: boolean; above?: ReactNode; below?: ReactNode; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={styles.group}>
+      {title ? <Text accessibilityRole="header" style={[styles.groupTitle, { color: t.c.foreground }]}>{title}</Text> : null}
+      <View style={{ opacity: dim ? 0.4 : 1 }}>
+        {above}
+        <View accessibilityLabel={label} style={[styles.groupCard, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+          {Children.toArray(children).map((child, i) => (
+            <View key={(isValidElement(child) && child.key) || i} style={i > 0 && { borderTopWidth: 1, borderTopColor: t.c.lineSoft }}>{child}</View>
+          ))}
+        </View>
+        {below}
+      </View>
+    </View>
+  );
+}
+
 /** A bottom sheet over a scrim; a press on the scrim closes it. */
 export function Sheet({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label: string }) {
   const t = useTheme();
@@ -101,6 +123,9 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 12, padding: 6 },
   cardLabel: { fontSize: 12, textAlign: "center", paddingTop: 6, paddingBottom: 2 },
   check: { position: "absolute", top: -6, right: -6, width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  group: { marginTop: 14 },
+  groupTitle: { fontSize: 14, fontWeight: "500", marginBottom: 8, paddingHorizontal: 4 },
+  groupCard: { borderWidth: 1, borderRadius: 14, overflow: "hidden" },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
   sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, paddingTop: 8, paddingBottom: 26 },
   handle: { width: 36, height: 4, borderRadius: 4, alignSelf: "center", marginBottom: 10 },
