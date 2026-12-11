@@ -3,7 +3,7 @@ import { StyleSheet, Text as RNText, TextInput as RNTextInput, type StyleProp, t
 import { levelOf, useTheme, type Theme } from "./theme";
 
 /**
- * `style` in the interface font (Settings): text with no font, or one of the interface font's own names, gets the
+ * `style` in the theme's font (the App font, or the Chat font inside InChatFont): text with no font, or one of that font's own names, gets the
  * face for its weight (fontWeight 500 → medium, 600 → semibold). Text in another font (monospace code) is left alone.
  */
 export function inUiFont(font: Theme["font"], style: StyleProp<TextStyle>): StyleProp<TextStyle> {
@@ -14,13 +14,13 @@ export function inUiFont(font: Theme["font"], style: StyleProp<TextStyle>): Styl
   return [style, font.faces[level]];
 }
 
-/** react-native's Text in the interface font. Every screen uses this one, so the Interface font setting reaches all text. */
+/** react-native's Text in the theme's font. Every screen uses this one, so the font settings reach all text. */
 export function Text({ style, ...rest }: ComponentProps<typeof RNText>) {
   const t = useTheme();
   return <RNText {...rest} style={inUiFont(t.font, style)} />;
 }
 
-/** react-native's TextInput in the interface font. */
+/** react-native's TextInput in the theme's font. */
 export function TextInput({ style, ...rest }: ComponentProps<typeof RNTextInput>) {
   const t = useTheme();
   return <RNTextInput {...rest} style={inUiFont(t.font, style)} />;

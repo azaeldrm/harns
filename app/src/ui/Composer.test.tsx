@@ -2,6 +2,7 @@ import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { COMPOSER, Composer, DICTATION_CAP_MS } from "./Composer";
 import { VoiceError, type Recording } from "@/services/voice";
+import { ThemeProvider } from "./theme";
 
 const base = { onChangeText: () => {}, onSend: () => {}, onAttach: () => {} };
 const flat = (el: { props: Record<string, unknown> }) => StyleSheet.flatten(el.props.style as never) as Record<string, unknown>;
@@ -26,6 +27,10 @@ describe("Composer", () => {
     const { Text } = require("react-native");
     const view = await render(<Composer {...base} text="" line={<Text>Opus 5.5</Text>} />);
     expect(within(view.getByTestId("composer-row")).getByText("Opus 5.5")).toBeTruthy();
+  });
+  it("what's typed is in the chat font, not the app font", async () => {
+    const view = await render(<ThemeProvider name="mono" font="Geist Mono" chatFont="Serif"><Composer {...base} text="hi" /></ThemeProvider>);
+    expect(flat(view.getByTestId("composer-input")).fontFamily).toBe("serif");
   });
   it("send turns into stop while the agent works", async () => {
     const view = await render(<Composer {...base} text="" working />);

@@ -1,8 +1,9 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/session.js";
 import { keyRows } from "@harns/core/model/chat/transcript.js";
 import { Row, StatusLine, duration, linkedFiles } from "./rows";
+import { ThemeProvider } from "../theme";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 const enc = encodeURIComponent;
@@ -21,6 +22,22 @@ describe("chat rows", () => {
     ].join("\n") + "\n"));
     return keyRows(s.messages);
   };
+
+  it("messages are set in the chat font; the rest of the row stays in the app font", async () => {
+    const show = (row: any) => render(<ThemeProvider name="mono" font="Geist Mono" chatFont="Serif"><Row row={row} /></ThemeProvider>);
+    const family = (el: { props: Record<string, unknown> }) => (StyleSheet.flatten(el.props.style as never) as { fontFamily?: string }).fontFamily;
+    const mine = await show({ kind: "message", role: "user", key: "u", text: "see https://example.com now" });
+    expect(family(mine.getByText(/see/))).toBe("serif");
+    expect(family(mine.getByRole("link"))).toBe("serif");
+    const reply = await show({ kind: "message", role: "assistant", key: "a", text: "Done, see [notes](<docs/elevation.md>)." });
+    // markdown sets the family on the box around the words, which they inherit
+    const drawn = JSON.stringify(reply.toJSON());
+    expect(drawn).toContain('"fontFamily":"serif"');
+    expect(family(within(reply.getByLabelText("open docs/elevation.md")).getByText("elevation.md"))).toBe("GeistMono_400Regular");
+    const other = await show({ kind: "message", role: "user", key: "f", text: "hello there", from: { address: "t2", name: "worker" } });
+    expect(family(other.getByText("hello there"))).toBe("serif");
+    expect(family(other.getByText(/From/))).toBe("GeistMono_400Regular");
+  });
 
   it("renders every row kind the session model makes", async () => {
     const rows = session();
