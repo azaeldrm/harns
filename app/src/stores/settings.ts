@@ -3,9 +3,12 @@ import type { ModelId } from "harns-voice";
 import type { Backing } from "@/storage/backing";
 
 export type ColorTheme = "mono" | "harns" | "lively";
-/** The interface font: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
+/** A font for the app or the chat: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
 export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];
+/** The chat's own font, as the desktop's chat Font cards: "default" is the app font. */
+export type ChatFont = UiFont | "default";
+export const CHAT_FONT_CHOICES: readonly ChatFont[] = ["default", ...UI_FONT_CHOICES];
 
 export type VoiceEngine = ModelId;
 export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu"];
@@ -16,8 +19,10 @@ export type Settings = {
   colors: ColorTheme;
   openAsChat: boolean;
   defaultView: "chat" | "terminal";
-  /** The interface font: every label, the tree and chat text. */
-  font: UiFont;
+  /** Every label, the tree, headers and Settings: all but the chat's messages. */
+  appFont: UiFont;
+  /** The text of a chat's messages and of the reply box. */
+  chatFont: ChatFont;
   /** The terminal's (and code's) monospace font. */
   terminalFont: "Geist Mono" | "JetBrains Mono";
   notifyNeedsYou: boolean;
@@ -51,7 +56,8 @@ export const DEFAULT_SETTINGS: Settings = {
   colors: "mono",
   openAsChat: true,
   defaultView: "chat",
-  font: "Geist",
+  appFont: "Geist",
+  chatFont: "default",
   terminalFont: "Geist Mono",
   notifyNeedsYou: true,
   notifyDone: true,
@@ -75,7 +81,7 @@ const KEY = "settings";
 
 /** A settings store persisted to `backing` under "settings"; unknown or missing keys fall back to the defaults. */
 export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<SettingsStore>> {
-  let saved: Partial<Settings> = {};
+  let saved: Partial<Settings> & { font?: UiFont } = {};
   try {
     saved = JSON.parse(backing.getString(KEY) ?? "{}");
   } catch {
@@ -86,8 +92,14 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   const initial = { ...DEFAULT_SETTINGS, ...pick(saved) };
   if ((saved.version ?? 1) < 2) initial.notifyDone = true;
   initial.version = SETTINGS_VERSION;
-  // an interface font this version doesn't offer (an old "Chat font" value) falls back to Geist
-  if (!UI_FONT_CHOICES.includes(initial.font)) initial.font = DEFAULT_SETTINGS.font;
+  // the one Interface font from before the app's and the chat's were separate becomes both, so nothing looks different
+  if (saved.font !== undefined) {
+    initial.appFont = saved.appFont ?? saved.font;
+    initial.chatFont = saved.chatFont ?? saved.font;
+  }
+  // a font this version doesn't offer falls back to the default
+  if (!UI_FONT_CHOICES.includes(initial.appFont)) initial.appFont = DEFAULT_SETTINGS.appFont;
+  if (!CHAT_FONT_CHOICES.includes(initial.chatFont)) initial.chatFont = DEFAULT_SETTINGS.chatFont;
   // "phone", "nano", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
   // "nano" and "hex" finish upgrading via upgradeVoiceEngine() once native NPU/download state is read
   if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;

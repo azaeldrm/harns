@@ -28,7 +28,8 @@ const hideNativeSplash = () => { SplashScreen.hide(); };
 /** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
 export default function RootLayout() {
   const colors = useSettings((s) => s.colors);
-  const font = useSettings((s) => s.font);
+  const font = useSettings((s) => s.appFont);
+  const chatFont = useSettings((s) => s.chatFont);
   const [fontsLoaded] = useFonts({
     Geist_400Regular, Geist_500Medium, Geist_600SemiBold,
     GeistMono_400Regular, GeistMono_500Medium, GeistMono_600SemiBold,
@@ -41,7 +42,7 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>
-      <ThemeProvider name={colors} font={font}>
+      <ThemeProvider name={colors} font={font} chatFont={chatFont}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg } }}>
           <Stack.Screen name="(tabs)" />

@@ -8,15 +8,15 @@ import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
 import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
-import { UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
+import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
 import { PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
-import { themeFor, useTheme } from "@/ui/theme";
+import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
 import { background } from "@/services/background";
 
-const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "mono", label: "Monochrome" }, { key: "harns", label: "harns" }, { key: "lively", label: "Lively" }];
+const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "harns", label: "harns" }, { key: "mono", label: "Monochrome" }, { key: "lively", label: "Lively" }];
 export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
@@ -58,6 +58,27 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
     <View style={styles.pv}>
       {bars.map(([bg, w], i) => <View key={i} style={{ height: 5, borderRadius: 3, width: w, backgroundColor: bg }} />)}
     </View>
+  );
+}
+
+/**
+ * A font setting as the desktop's font cards: each choice with a line set in it, three to a row. `face` gives a
+ * choice's font family, `name` what the card is called.
+ */
+function FontCards<T extends string>({ label, hint, items, value, onChange, face, sample, name = String }: { label: string; hint: string; items: readonly T[]; value: T; onChange: (v: T) => void; face: (v: T) => string; sample: string; name?: (v: T) => string }) {
+  const t = useTheme();
+  return (
+    <Row label={label} hint={hint} stacked>
+      <View style={styles.fontCards}>
+        {items.map((v) => (
+          <PictureCard key={v} selected={v === value} label={name(v)} a11y={`${label} ${name(v)}`} onPress={() => onChange(v)} style={styles.fontCard}>
+            <View style={[styles.sample, { backgroundColor: t.c.background }]}>
+              <Text numberOfLines={2} style={{ color: t.c.foreground, fontFamily: face(v), fontSize: 12, lineHeight: 16 }}>{sample}</Text>
+            </View>
+          </PictureCard>
+        ))}
+      </View>
+    </Row>
   );
 }
 
@@ -439,7 +460,10 @@ function VoiceSettings({ h }: { h: (text: string) => ReactNode }) {
   );
 }
 
-/** Settings (SPEC §7, §8): colours, chat, notifications and the watcher, machines, about; every change applies at once. */
+/**
+ * Settings (SPEC §7, §8), in the order and the words of the desktop's: General, Tree (its Sidebar) and Chat, then the
+ * phone's own Notifications, Machines and About. Every change applies at once.
+ */
 export function SettingsScreen() {
   const t = useTheme();
   const top = useTopInset();
@@ -456,12 +480,14 @@ export function SettingsScreen() {
       links.service(m.id)?.conn?.call("server.status", {}).then((r: any) => setVersions((v) => ({ ...v, [m.id]: r?.version ?? "?" }))).catch(() => {});
     }
   }, []));
-  const h = (text: string) => <Text style={[styles.h5, { color: t.c.idle }]}>{text}</Text>;
+  const h = (text: string) => <Text accessibilityRole="header" style={[styles.h5, { color: t.c.idle }]}>{text}</Text>;
+  const section = (text: string) => <Text accessibilityRole="header" style={[styles.section, { color: t.c.foreground }]}>{text}</Text>;
   return (
     <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
     <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} accessibilityLabel="Settings">
       <Text style={[styles.title, { color: t.c.foreground, fontWeight: "600" }]}>Settings</Text>
 
+      {section("General")}
       {h("Colours")}
       <View style={styles.cards}>
         {COLOURS.map((c) => (
@@ -470,24 +496,28 @@ export function SettingsScreen() {
           </PictureCard>
         ))}
       </View>
+      <FontCards label="App font" hint="Every label, the tree and headers: all but the chat's messages" items={UI_FONT_CHOICES} value={s.appFont}
+        onChange={(v) => set({ appFont: v })} face={(v) => UI_FONTS[v].ui} sample="Readable at a glance." />
+      <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
+        onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />
 
-      {h("Chat")}
-      <Row label="Open agents as a chat" hint="Else their terminal"><Toggle label="Open agents as a chat" value={s.openAsChat} onChange={(v) => set({ openAsChat: v })} /></Row>
-      <Row label="Default view" hint="For agents harns can read" dim={!s.openAsChat}>
-        <Choices label="Default view" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
-      </Row>
-      <Row label="Interface font" hint="Every label, the tree and chat" stacked>
-        <Choices label="Interface font" items={UI_FONT_CHOICES} value={s.font} onChange={(v) => set({ font: v })} />
-      </Row>
-      <Row label="Terminal font" hint="Also code in chats" stacked>
-        <Choices label="Terminal font" items={FONT_CHOICES} value={s.terminalFont} onChange={(v) => set({ terminalFont: v })} />
-      </Row>
-      <Row label="Context bar" hint="The chat's gauge and the tree's bars, as on the desktop" stacked>
+      {section("Tree")}
+      <Row label="Context bar" hint="The tree's bars and the chat's gauge" stacked>
         <Choices label="Context bar" items={["fill", "health"] as const} value={s.contextBar} onChange={(v) => set({ contextBar: v })}
-          format={(v) => (v === "fill" ? "Context window" : "Health bar")} />
+          format={(v) => (v === "fill" ? "Fill" : "Health bar")} />
       </Row>
+      <Row label="Show token usage" hint="A strip under the tree"><Toggle label="Show token usage" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
 
-      {h("Notifications")}
+      {section("Chat")}
+      <Row label="Open agents as a chat" hint="Else their terminal"><Toggle label="Open agents as a chat" value={s.openAsChat} onChange={(v) => set({ openAsChat: v })} /></Row>
+      <FontCards label="Chat font" hint="Messages and the reply box. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
+        onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
+      <Row label="New sessions" hint="For agents harns can read" dim={!s.openAsChat}>
+        <Choices label="New sessions" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
+      </Row>
+      <VoiceSettings h={h} />
+
+      {section("Notifications")}
       <Row label="When an agent needs you" hint="Questions and permission prompts"><Toggle label="When an agent needs you" value={s.notifyNeedsYou} onChange={(v) => set({ notifyNeedsYou: v })} /></Row>
       <Row label="When an agent finishes"><Toggle label="When an agent finishes" value={s.notifyDone} onChange={(v) => set({ notifyDone: v })} /></Row>
       <Row label="Stop watching after idle" hint="In the background, once every agent is idle">
@@ -502,15 +532,10 @@ export function SettingsScreen() {
         </Pressable>
       )}
 
-      <VoiceSettings h={h} />
-
-      {h("Usage")}
-      <Row label="Usage under the tree"><Toggle label="Usage under the tree" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
-
-      {h("Machines")}
+      {section("Machines")}
       <MachinesSettings />
 
-      {h("About")}
+      {section("About")}
       <View style={{ gap: 4 }} accessibilityLabel="About">
         <Text style={{ color: t.c.foreground, fontSize: 13.5 }}>harns {Constants.expoConfig?.version ?? "0.1.0"}{process.env.EXPO_PUBLIC_COMMIT ? ` (${process.env.EXPO_PUBLIC_COMMIT})` : ""}</Text>
         <Text style={{ color: t.c.idle, fontSize: 12.5 }}>Expo SDK {Constants.expoConfig?.sdkVersion ?? "?"}</Text>
@@ -524,9 +549,14 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   body: { padding: 18, paddingTop: 22, paddingBottom: 40 },
   title: { fontSize: 20, marginBottom: 2 },
+  section: { marginTop: 28, marginBottom: 2, fontSize: 16, fontWeight: "600" },
   h5: { marginTop: 18, marginBottom: 8, fontSize: 12, fontWeight: "500" },
   cards: { flexDirection: "row", gap: 8, marginVertical: 6 },
   card: { flex: 1 },
+  fontCards: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 2 },
+  // three to a row, and the same size on a shorter last row
+  fontCard: { flexBasis: "30%", flexGrow: 1, maxWidth: "31.5%" },
+  sample: { height: 44, borderRadius: 8, paddingHorizontal: 7, justifyContent: "center", overflow: "hidden" },
   pv: { height: 74, borderRadius: 8, backgroundColor: "#080a0b", padding: 7, gap: 5, overflow: "hidden" },
   sw: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1 },
   stacked: { flexDirection: "column", alignItems: "stretch" },

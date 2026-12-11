@@ -25,7 +25,7 @@ import { Chip, Segmented } from "@/ui/components";
 import { Composer, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
-import { useTheme } from "@/ui/theme";
+import { InChatFont, useTheme } from "@/ui/theme";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
@@ -329,7 +329,7 @@ function Queued({ owner }: { owner: string }) {
       {list.map((m, i) => (
         <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }]}>
           <Icon name="clock" size={14} />
-          <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text>
+          <View style={{ flex: 1 }}><InChatFont><Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text></InChatFont></View>
           <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
           <Pressable onPress={() => removeQueued(owner, i)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Don't send ${m.text.slice(0, 30)}`}><Icon name="x" size={14} /></Pressable>
         </View>

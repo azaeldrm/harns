@@ -59,11 +59,11 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
-/** A choice drawn as a picture (Settings' colours): outlined in the accent with a check when chosen. */
-export function PictureCard({ selected, label, onPress, children, style }: { selected: boolean; label: string; onPress: () => void; children: ReactNode; style?: ViewStyle }) {
+/** A choice drawn as a picture (Settings' colours and fonts): outlined in the accent with a check when chosen. `a11y` names it where `label` alone repeats. */
+export function PictureCard({ selected, label, a11y, onPress, children, style }: { selected: boolean; label: string; a11y?: string; onPress: () => void; children: ReactNode; style?: ViewStyle }) {
   const t = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={label}
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={a11y ?? label}
       style={[styles.card, { backgroundColor: t.c.surface, borderColor: selected ? t.c.accent : t.c.border }, style]}>
       {children}
       <Text style={[styles.cardLabel, { color: t.c.foreground, fontFamily: t.font.ui }]}>{label}</Text>
