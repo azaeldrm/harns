@@ -8,7 +8,7 @@ import { Appearance } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { links } from "@/services/links";
+import { links, setCoalesceTerminals } from "@/services/links";
 import { notifier } from "@/services/needs-you";
 import { startPast } from "@/services/past-controller";
 import { startShareIntake } from "@/services/share";
@@ -42,6 +42,8 @@ export default function RootLayout() {
     JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_600SemiBold,
   });
   const { eink, c: { background: bg } } = themeFor(colors);
+  // E Ink repaints on every change: hc's terminals reach the store at most once a second
+  useEffect(() => setCoalesceTerminals(eink), [eink]);
   // Android's own parts (the keyboard, text selection, dialogs) follow app.json's dark, so ask for light under E Ink
   useEffect(() => {
     if (!eink) return;
