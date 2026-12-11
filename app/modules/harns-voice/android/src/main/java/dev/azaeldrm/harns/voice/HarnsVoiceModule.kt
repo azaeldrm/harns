@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -22,6 +23,7 @@ import java.util.concurrent.Executors
 class HarnsVoiceModule : Module() {
   private val stores = ModelPin.all.associateWith { ModelStore(it) }
   private var recorder: Recorder? = null
+  private var activeStream: Engine.StreamHandle? = null
   private val main = Handler(Looper.getMainLooper())
   // waits for a recording to stop (Recorder.finish blocks) off the JS thread
   private val stopper = Executors.newSingleThreadExecutor { Thread(it, "harns stop") }
@@ -65,7 +67,7 @@ class HarnsVoiceModule : Module() {
       }
     }
 
-    OnDestroy { recorder?.cancel(); recorder = null; runCatching { Engine.cancel() } }
+    OnDestroy { recorder?.cancel(); recorder = null; activeStream?.cancel(); activeStream = null; runCatching { Engine.cancel() } }
 
     /** Whether this phone has the NPU Whisper on the NPU is built for. */
     Function("npuSupported") { npuSupported }
@@ -103,33 +105,45 @@ class HarnsVoiceModule : Module() {
       val pin = pin(model)
       // Whisper on the NPU reads Whisper's file too
       val users = if (pin == ModelPin.whisper) listOf(pin, ModelPin.whisperNpu) else listOf(pin)
-      if (recorder?.pin in users) { recorder?.cancel(); recorder = null; Engine.cancel() }
+      if (recorder?.pin in users || Engine.loadedPin in users) {
+        recorder?.cancel(); recorder = null
+        activeStream?.cancel(); activeStream = null
+        Engine.cancel()
+      }
       Engine.unload(*users.toTypedArray()).get()
       store(pin).delete(context)
     }
 
-    /** Opens the microphone and starts recording for [model], which loads meanwhile. Rejects with code permission, noModel
-     * or mic. */
-    AsyncFunction("start") { model: String ->
+    /** Opens the microphone and starts recording for [model], which loads meanwhile; finished stretches are transcribed
+     * in the background with [hints]. Rejects with code permission, noModel or mic. */
+    AsyncFunction("start") { model: String, hints: String? ->
       val ctx = context
       val pin = pin(model)
       if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
         throw CodedException("permission", "harns may not use the microphone", null)
       store(pin).refresh(ctx)
       if (!installed(ctx, pin)) throw CodedException("noModel", "The speech model isn't on this phone", null)
-      recorder?.cancel()
-      val take = Recorder(pin) { level, ms ->
-        // ~20 a second, as they come: the waveform wants them all
-        sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
-      }
+      recorder?.cancel(); recorder = null
+      activeStream?.cancel(); activeStream = null
+      val handle = Engine.newStream(pin, file(pin), hints)
+      val take = Recorder(
+        pin = pin,
+        onLevel = { level, ms ->
+          // ~20 a second, as they come: the waveform wants them all
+          sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
+        },
+        onPiece = { piece -> handle.submitPiece(piece) },
+      )
       try { take.start() } catch (e: SecurityException) {
         throw CodedException("permission", "harns may not use the microphone", e)
       } catch (e: Exception) {
         throw CodedException("mic", e.message ?: "Microphone unavailable", e)
       }
       recorder = take
+      activeStream = handle
+      Log.i("harns-voice", "dictation start: model=${pin.id} hints=${if (hints.isNullOrBlank()) "none" else "yes"} model_loaded=${Engine.loadedPin == pin}")
       // loads while the person speaks; its Future isn't the answer (Expo can't hand a FutureTask to JS)
-      Engine.prepare(pin, file(pin))
+      handle.begin()
       Unit
     }
 
@@ -137,16 +151,29 @@ class HarnsVoiceModule : Module() {
      * meanwhile). Rejects with code silent (nothing heard), muted (the phone muted the microphone), noModel, memory, load or failed. */
     AsyncFunction("stop") { hints: String?, promise: Promise ->
       val take = recorder ?: run { promise.resolve(null); return@AsyncFunction }
+      val stream = activeStream
       stopper.execute {
+        take.streamNote?.let { note -> Log.i("harns-voice", "stream: $note") }
         try {
           when (val got = take.finish()) {
             // ✕ between the recording stopping and the model starting: nothing to give back
-            is Take.Speech -> promise.resolve(if (take.wasCancelled) null else Engine.transcribe(take.pin, file(take.pin), got.pcm, hints).get()?.let {
-              mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
-            })
-            Take.Silent -> promise.reject(CodedException("silent", "Nothing heard", null))
-            Take.Muted -> promise.reject(CodedException("muted", "The phone muted the microphone", null))
-            Take.Cancelled -> promise.resolve(null)
+            is Take.Speech -> {
+              val heard = if (take.wasCancelled) null else {
+                (stream?.finishSingle(got.pcm, got.ms, hints) ?: Engine.transcribe(take.pin, file(take.pin), got.pcm, hints)).get()
+              }
+              promise.resolve(heard?.let {
+                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+              })
+            }
+            is Take.Streamed -> {
+              val heard = if (take.wasCancelled) null else stream?.finish(got.tail, got.ms, hints)?.get()
+              promise.resolve(heard?.let {
+                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+              })
+            }
+            Take.Silent -> { stream?.cancel(); promise.reject(CodedException("silent", "Nothing heard", null)) }
+            Take.Muted -> { stream?.cancel(); promise.reject(CodedException("muted", "The phone muted the microphone", null)) }
+            Take.Cancelled -> { stream?.cancel(); promise.resolve(null) }
           }
         } catch (e: ExecutionException) {
           val cause = e.cause
@@ -154,7 +181,7 @@ class HarnsVoiceModule : Module() {
         } catch (e: Throwable) {
           promise.reject(CodedException("failed", "Transcription failed (${why(e)})", e))
         } finally {
-          main.post { if (recorder === take) recorder = null }
+          main.post { if (recorder === take) { recorder = null; activeStream = null } }
         }
       }
     }
@@ -162,6 +189,7 @@ class HarnsVoiceModule : Module() {
     /** ✕: drops the recording, or stops the transcription under way. */
     Function("cancel") {
       recorder?.cancel(); recorder = null
+      activeStream?.cancel(); activeStream = null
       runCatching { Engine.cancel() }
       Unit
     }
