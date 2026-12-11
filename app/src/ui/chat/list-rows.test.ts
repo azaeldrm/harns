@@ -1,4 +1,4 @@
-import { listRows, withoutLiveStats } from "./list-rows";
+import { listRows, replyRows } from "./list-rows";
 
 const user = (text: string) => ({ kind: "message", role: "user", text });
 const call = (d: string, o?: string) => ({ k: "shell", t: "Bash", d, o });
@@ -22,10 +22,12 @@ describe("the conversation's rows in the list", () => {
     const all = ids([...turn(), ...turn()]);
     expect(new Set(all).size).toBe(all.length);
   });
-  it("only the turn being written goes without its numbers", () => {
-    const rows = [user("go"), { kind: "stats", text: "" }];
-    expect(withoutLiveStats(rows, true)).toEqual([user("go")]);
-    expect(withoutLiveStats(rows, false)).toBe(rows);
-    expect(withoutLiveStats([...rows, user("more")], true)).toHaveLength(3);
+  it("each reply gets one line, with its text and the turn's numbers; the person's messages none", () => {
+    const done = { kind: "message", role: "assistant", text: "Done" };
+    const rows = [user("go"), done, { kind: "stats", text: "", secs: 3, out: 9, tps: 2 }, user("more"), done];
+    expect(replyRows(rows, false).map((r) => r.kind)).toEqual(["message", "message", "copy", "message", "message", "copy"]);
+    expect(replyRows(rows, false)[2]).toEqual({ kind: "copy", text: "Done", stats: { secs: 3, out: 9, tps: 2 } });
+    // the reply being written has none yet
+    expect(replyRows(rows, true).map((r) => r.kind)).toEqual(["message", "message", "copy", "message", "message"]);
   });
 });

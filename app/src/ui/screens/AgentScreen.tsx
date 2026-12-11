@@ -15,7 +15,7 @@ import { Kept } from "@/storage/kept";
 import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
-import { AWAY_PX, listRows, withoutLiveStats } from "@/ui/chat/list-rows";
+import { AWAY_PX, listRows, replyRows } from "@/ui/chat/list-rows";
 import { ChatMachine, Row, StatusLine } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
@@ -112,7 +112,7 @@ export function AgentScreen() {
   }, [pending]);
   const data = useMemo(() => {
     const sent = pending && !shown.done ? shown.rows.slice(-1) : [];
-    return listRows([...withoutLiveStats(view?.messages ?? [], writing), ...sent]).reverse();
+    return listRows([...replyRows(view?.messages ?? [], writing), ...sent]).reverse();
   }, [view?.messages, shown, pending, writing]);
   // scrolled up to read: what's on screen stays where it is, whatever arrives or changes below it. At the newest message
   // it's off, so new ones show as they come. Tapping send goes back to the newest; a dictation that sends itself
