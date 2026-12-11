@@ -2,7 +2,8 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { ModelId } from "harns-voice";
 import type { Backing } from "@/storage/backing";
 
-export type ColorTheme = "mono" | "harns" | "lively";
+/** "eink": the phone's own, black on white with nothing moving (an E Ink screen). */
+export type ColorTheme = "mono" | "harns" | "lively" | "eink";
 /** A font for the app or the chat: Geist (the desktop's), the two bundled monospace fonts, or the phone's own sans-serif or serif. */
 export type UiFont = "Geist" | "Geist Mono" | "JetBrains Mono" | "System" | "Serif";
 export const UI_FONT_CHOICES: readonly UiFont[] = ["Geist", "Geist Mono", "JetBrains Mono", "System", "Serif"];

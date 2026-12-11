@@ -10,6 +10,6 @@ Shared by [`harns-layout`](../harns-layout) (the herdr desktop layout) and [`app
 | `model/` | Pure JS: transcript folding and prompts (`chat/`), past sessions and snapshots (`sidebar/`), session titles, tones and range colours, hashing and `workState`, token usage (with its Python), turns |
 | `icons/` | The harns icon set (24 px grid, Lucide-style); `icons/app/` holds icons only the phone uses |
 | `orbs/thinking-orbs/` | The vendored thinking-orbs engine (MIT), pinned in harns-layout's package.json |
-| `tokens/themes.json` | Monochrome, harns and Lively, mirroring the desktop theme files, plus the phone's own values |
+| `tokens/themes.json` | Monochrome, harns and Lively, mirroring the desktop theme files, plus the phone's own values and its E Ink theme |
 
 Nothing here imports `herdr` or `gpui-kit`; the layout's `scripts/package.py` copies each file a mod uses into that mod.
