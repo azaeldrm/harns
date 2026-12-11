@@ -30,4 +30,10 @@ describe("the conversation's rows in the list", () => {
     // the reply being written has none yet
     expect(replyRows(rows, true).map((r) => r.kind)).toEqual(["message", "message", "copy", "message", "message"]);
   });
+  it("a reply line's key covers each of its numbers, so its row is redrawn when one changes", () => {
+    const key = (stats: object) => listRows(replyRows([{ kind: "message", role: "assistant", text: "Done" }, { kind: "stats", text: "", ...stats }], false))[1].key;
+    const base = { secs: 8, out: 5, tps: 1 };
+    expect(key({ ...base })).toBe(key(base));
+    for (const change of [{ secs: 9 }, { out: 6 }, { tps: 2 }]) expect(key({ ...base, ...change })).not.toBe(key(base));
+  });
 });
