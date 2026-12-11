@@ -71,6 +71,15 @@ class StreamTest {
     assertEquals(kept * 1000L / RATE, done.audioMs)
   }
 
+  @Test fun cpuOnlyChunkerWaitsUntil30sSoSlowCpuDictationHasNoBackgroundPieces() {
+    val pcm = ShortArray(RATE * 20)
+    fillTone(pcm, RATE, RATE * 8, rms = 0.12)
+    // 20 s of speech with pauses: under 12 s this would cut, but the CPU-only chunker keeps one piece at stop
+    val chunker = StreamChunker(minMs = 30_000)
+    assertTrue(feedAll(chunker, pcm).isEmpty())
+    assertTrue(chunker.finish(pcm, strict = false) is StreamChunker.FinishResult.Single)
+  }
+
   @Test fun describeSaysWhyNoBackgroundPieceWasCut() {
     val short = ShortArray(RATE * 8)
     fillTone(short, 0, short.size, 0.08)

@@ -6,7 +6,7 @@ import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
-import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
+import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
 import { Group, PictureCard, Toggle } from "@/ui/components";
@@ -170,14 +170,15 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
 
 /** Merged Whisper row: one model entry with an optional NPU / GPU choice (NPU first, as on Cohere's row) on supported NPU chips. */
 function WhisperRow({
-  whisper, whisperNpu, npu, active, off, onSelectEngine, onDeleted,
+  whisper, whisperNpu, npu, gpu, active, off, onSelectEngine, onDeleted,
 }: {
   whisper: ModelState;
   whisperNpu: ModelState;
   npu: boolean;
+  gpu: boolean;
   active: VoiceEngine;
   off: boolean;
-  onSelectEngine: (e: "whisper" | "whisperNpu") => void;
+  onSelectEngine: (e: VoiceEngine) => void;
   onDeleted: (deleted: ModelId[]) => void;
 }) {
   const t = useTheme();
@@ -363,9 +364,9 @@ function WhisperRow({
           </View>
         ) : (
           <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
-            <View accessible accessibilityRole="radio" accessibilityState={{ selected: true, disabled: true }} accessibilityLabel="Whisper on GPU"
+            <View accessible accessibilityRole="radio" accessibilityState={{ selected: true, disabled: true }} accessibilityLabel={gpu ? "Whisper on GPU" : "Whisper on CPU"}
               style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
-              <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>GPU</Text>
+              <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>{gpu ? "GPU" : "CPU"}</Text>
             </View>
           </View>
         )}
@@ -401,18 +402,104 @@ function WhisperRow({
   );
 }
 
+/** One CPU speech model row: radio, state, download/delete controls, and its CPU tag. */
+function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
+  model: ModelState;
+  active: VoiceEngine;
+  off: boolean;
+  onSelect: (m: ModelId) => void;
+  onDeleted: (deleted: ModelId[]) => void;
+}) {
+  const t = useTheme();
+  const name = MODEL_NAMES[model.model];
+  const ready = model.status === "ready";
+  const selected = active === model.model;
+  const transferring = model.status === "downloading" || model.status === "waiting" || model.status === "paused" || (model.status === "failed" && model.bytes > 0);
+  const [want, setWant] = useState(false);
+
+  useEffect(() => {
+    if (want && ready) {
+      setWant(false);
+      onSelect(model.model);
+    }
+  }, [want, ready, onSelect, model.model]);
+
+  const download = (mobileData = false) => { setWant(true); downloadModel(model.model, mobileData); };
+  const remove = () => Alert.alert(
+    ready ? `Delete ${name}?` : `Stop downloading ${name}?`,
+    ready ? `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.` : `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`,
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: ready ? "Delete" : "Stop", style: "destructive", onPress: () => background((async () => {
+        await deleteModel(model.model);
+        onDeleted([model.model]);
+      })()) },
+    ],
+  );
+
+  const pill = (label: string, a11y: string, onPress: () => void, emphasize = false) => (
+    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={4}
+      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }, t.eink && { backgroundColor: t.c.background, borderWidth: emphasize ? 2 : 1 }]}>
+      <Text style={{ color: emphasize ? t.c.foreground : t.c.accent, fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
+
+  const state = () => {
+    if (ready) return <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} ready`}>{modelLine(model)}</Text>;
+    if (model.status === "downloading") return <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model)}</Text>;
+    if (model.status === "waiting") return pill("Mobile data", `Use mobile data ${name}`, () => download(true), selected);
+    if (model.status === "paused") return pill("Resume", `Resume ${name}`, () => download(false), selected);
+    if (model.status === "failed") return pill(model.problem === "unavailable" ? "Check again" : "Try again", `${model.problem === "unavailable" ? "Check again" : "Try again"} ${name}`, () => download(false), selected);
+    return pill(`Download · ${sizeLabel(model.size)}`, `Download ${name}`, () => download(false), selected);
+  };
+
+  return (
+    <View style={[styles.modelRow, selected && ready && { backgroundColor: t.c.selected }]} accessibilityLabel={`${name} model`}>
+      <View style={styles.modelTop}>
+        <Pressable style={styles.modelSelect} disabled={off || !ready} onPress={() => onSelect(model.model)} onLongPress={ready ? remove : undefined}
+          accessibilityRole="radio" accessibilityState={{ selected: selected && ready, disabled: off || !ready }} accessibilityLabel={`Speech to text ${name}`}>
+          <Radio selected={selected} canRun={ready} />
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && ready ? t.font.uiMedium : t.font.ui }}>{name}</Text>
+        </Pressable>
+        <View style={styles.modelRight}>
+          {ready || transferring ? (
+            <Pressable onPress={remove} disabled={off} accessibilityRole="button" accessibilityLabel={ready ? `Delete ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
+              <Icon name="x" size={14} color={t.c.idle} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.modelBody}>
+        <View style={styles.stateSlot}>{state()}</View>
+        <View style={styles.modeRow} accessibilityLabel={`${name} run mode`}>
+          <View accessible accessibilityLabel={`${name} on CPU`} style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
+            <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>CPU</Text>
+          </View>
+        </View>
+        {selected && !ready ? (
+          <View style={styles.modelFooter}>
+            <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel={`${name} state`}>{`Can't run · ${modelLine(model)}`}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 /** Settings › Voice input & Speech to text: mic toggles above, then the on-phone speech models. */
 function VoiceSettings() {
   const t = useTheme();
   const s = useSettings();
   const models = useModelStates();
   const npu = npuSupported();
+  const gpu = gpuSupported();
   const availableModels = MODELS.filter((m) => npu || m !== "whisperNpu");
+  const cpuModels = availableModels.filter((m) => m === "whisperSmall" || m === "nano");
   const last = useDictation((d) => d.last);
   const off = !s.voiceInput;
   const active = effectiveEngine(s.voiceEngine, npu);
   const warning = !off ? selectedEngineWarning(s.voiceEngine, models, npu) : null;
-  const onSelectWhisper = useCallback((e: "whisper" | "whisperNpu") => s.update({ voiceEngine: e }), [s]);
+  const onSelectWhisper = useCallback((e: VoiceEngine) => s.update({ voiceEngine: e }), [s]);
   const onDeleted = (deleted: ModelId[]) => {
     if (!models || !deleted.includes(active)) return;
     const next = fallbackEngineAfterDelete(deleted, models, availableModels);
@@ -450,11 +537,22 @@ function VoiceSettings() {
             whisper={models.whisper}
             whisperNpu={models.whisperNpu}
             npu={npu}
+            gpu={gpu}
             active={active}
             off={off}
             onSelectEngine={onSelectWhisper}
             onDeleted={onDeleted}
           />
+          {cpuModels.map((m) => (
+            <CpuModelRow
+              key={m}
+              model={models[m]}
+              active={active}
+              off={off}
+              onSelect={onSelectWhisper}
+              onDeleted={onDeleted}
+            />
+          ))}
           <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
             <Toggle
               label="Download on mobile data"

@@ -1,7 +1,8 @@
 import { requireNativeModule, type EventSubscription } from "expo-modules-core";
 
-/** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU; ModelPin.kt). */
-export type ModelId = "whisper" | "whisperNpu";
+/** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU), Whisper small (CPU),
+ * and Cohere Transcribe 2.0-nano (CPU), all through transcribe.cpp (ModelPin.kt). */
+export type ModelId = "whisper" | "whisperNpu" | "whisperSmall" | "nano";
 
 /** A speech model on this phone (Settings › Speech to text). */
 export type ModelState = {
@@ -19,8 +20,9 @@ export type ModelState = {
 };
 
 /** What a dictation gave: the text, its model, how long the speech lasts, the time the model took (`waitMs`: what it
- * first waited for the model to load), and `fellBack` (true when a whisperNpu dictation ran on the GPU instead). */
-export type Heard = { text: string; model: ModelId; audioMs: number; ms: number; waitMs: number; fellBack: boolean };
+ * first waited for the model to load), `fellBack` (true when a whisperNpu dictation ran as plain Whisper instead), and
+ * where it ran (`processor`). */
+export type Heard = { text: string; model: ModelId; audioMs: number; ms: number; waitMs: number; fellBack: boolean; processor: "CPU" | "GPU" | "NPU" };
 
 /** Error codes the on-phone engine rejects with (`error.code`). */
 export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "muted" | "memory" | "load" | "failed" | "file" | "noContext";
@@ -28,6 +30,10 @@ export type VoiceErrorCode = "permission" | "noModel" | "mic" | "silent" | "mute
 type Native = {
   /** Whether this phone has the NPU Whisper on NPU is built for (Snapdragon 8 Gen 3 / SM8650, arm64). */
   npuSupported(): boolean;
+
+  /** Whether Whisper can run on this phone's GPU (ggml's Adreno or Intel kernels); false on a Mali phone, which runs
+   * dictation on the CPU directly. */
+  gpuSupported(): boolean;
 
   /** On this phone: opens the microphone and records for `model` (onLevel ~20 times a second) until stop or cancel;
    * 1 minute at most. Finished stretches are transcribed in the background with `hints` while the person speaks. */
