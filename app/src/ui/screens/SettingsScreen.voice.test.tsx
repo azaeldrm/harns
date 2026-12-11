@@ -75,6 +75,13 @@ describe("Settings › Voice input & Speech to text", () => {
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisper", true);
   });
 
+  it("each model row is just its name, with its state or download under it and no description line", async () => {
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByText(/listens for|fixes spelling|Fastest|Slower/)).toBeNull();
+    expect(v.getByLabelText("Whisper state").props.children).toBe("Ready · 886 MB");
+    expect(v.getByLabelText("Download Cohere nano")).toBeTruthy();
+  });
   it("a downloaded model shows Ready · size and deletes after asking, switching away if it was selected", async () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper", "nano"));
     const ask = jest.spyOn(Alert, "alert").mockImplementation((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());

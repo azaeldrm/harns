@@ -122,13 +122,6 @@ export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelI
   return `${name} isn't downloaded yet. Download a model below or choose Hex.`;
 }
 
-/** One-line summary for each speech model (measured on an S24 Ultra). */
-const MODEL_HINTS: Record<ModelId, string> = {
-  whisper: "Slower · listens for chat names",
-  nano: "Faster · fixes spelling of names",
-  whisperNpu: "Fastest · listens for chat names",
-};
-
 /** Radio mark for a speech engine row: filled accent when active, warning mark if selected but unusable, empty otherwise. */
 function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
   const t = useTheme();
@@ -260,7 +253,6 @@ function WhisperRow({
   const npuSubBar = whisperReady && npu && (whisperNpu.status === "downloading" || whisperNpu.status === "paused" || (whisperNpu.status === "waiting" && whisperNpu.bytes > 0));
   const npuSubWarn = whisperNpu.status === "failed" || (active === "whisperNpu" && !npuReady);
   const npuCancelable = whisperNpu.status === "downloading" || whisperNpu.status === "waiting" || whisperNpu.status === "paused" || (whisperNpu.status === "failed" && whisperNpu.bytes > 0);
-  const hint = mode === "npu" ? MODEL_HINTS.whisperNpu : MODEL_HINTS.whisper;
 
   return (
     <View
@@ -285,6 +277,16 @@ function WhisperRow({
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && rowCanRun ? t.font.uiMedium : t.font.ui }}>Whisper</Text>
         </Pressable>
         <View style={styles.modelRight}>
+          {canDeleteMain ? (
+            <Pressable onPress={removeWhisper} disabled={off} accessibilityRole="button"
+              accessibilityLabel={whisperReady || (npu && whisperNpu.status === "needs") ? "Delete Whisper" : "Cancel download Whisper"} hitSlop={8} style={styles.iconBtn}>
+              <Icon name="x" size={14} color={t.c.idle} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.modelBody}>
+        <Pressable style={styles.stateSlot} accessible={false} disabled={off || !selectable} onPress={selectRow} onLongPress={whisperReady ? removeWhisper : undefined}>
           {whisperReady ? (
             <Text style={{ color: selected && rowCanRun ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{readyLabel}</Text>
           ) : null}
@@ -297,19 +299,17 @@ function WhisperRow({
             () => downloadModel(downloadTarget),
             selected,
           ) : null}
-          {!whisperReady && primary.status === "downloading" ? <Text style={{ color: t.c.accent, fontSize: 12 }}>{`${primary.percent}%`}</Text> : null}
-          {canDeleteMain ? (
-            <Pressable onPress={removeWhisper} disabled={off} accessibilityRole="button"
-              accessibilityLabel={whisperReady || (npu && whisperNpu.status === "needs") ? "Delete Whisper" : "Cancel download Whisper"} hitSlop={8} style={styles.iconBtn}>
-              <Icon name="x" size={14} color={t.c.idle} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-      <View style={styles.modelBody}>
-        <Pressable accessible={false} disabled={off || !selectable} onPress={selectRow} onLongPress={whisperReady ? removeWhisper : undefined}>
-          <Text style={{ color: t.c.idle, fontSize: 12 }}>{hint}</Text>
         </Pressable>
+        {showMainFooter ? (
+          <View style={styles.modelFooter}>
+            <Text style={{ color: mainWarn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{mainFooterText}</Text>
+            {showMainBar ? (
+              <View style={[styles.track, { backgroundColor: t.c.hover }]}>
+                <View style={{ width: `${primary.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {npu ? (
           <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
             <Pressable
@@ -338,16 +338,6 @@ function WhisperRow({
                 {whisperReady && whisperNpu.status === "absent" ? `NPU (faster) · +${sizeLabel(whisperNpu.size)}` : "NPU (faster)"}
               </Text>
             </Pressable>
-          </View>
-        ) : null}
-        {showMainFooter ? (
-          <View style={styles.modelFooter}>
-            <Text style={{ color: mainWarn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{mainFooterText}</Text>
-            {showMainBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }]}>
-                <View style={{ width: `${primary.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
-              </View>
-            ) : null}
           </View>
         ) : null}
         {npuSub ? (
@@ -478,7 +468,10 @@ function SpeechModelRow({
           <Radio selected={selected} canRun={canRun} />
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && canRun ? t.font.uiMedium : t.font.ui }}>{name}</Text>
         </Pressable>
-        <View style={styles.modelRight}>
+        <View style={styles.modelRight}>{trailing}</View>
+      </View>
+      <Pressable style={styles.modelBody} accessible={false} disabled={off || !canRun} onPress={onSelect} onLongPress={canRun ? remove : undefined}>
+        <View style={styles.stateSlot}>
           {model.status === "ready" ? (
             <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{line}</Text>
           ) : null}
@@ -491,12 +484,7 @@ function SpeechModelRow({
             () => downloadModel(model.model),
             selected,
           ) : null}
-          {model.status === "downloading" ? <Text style={{ color: t.c.accent, fontSize: 12 }}>{`${model.percent}%`}</Text> : null}
-          {trailing}
         </View>
-      </View>
-      <Pressable style={styles.modelBody} accessible={false} disabled={off || !canRun} onPress={onSelect} onLongPress={canRun ? remove : undefined}>
-        <Text style={{ color: t.c.idle, fontSize: 12 }}>{MODEL_HINTS[model.model]}</Text>
         {showFooter ? (
           <View style={styles.modelFooter}>
             <Text style={{ color: warnLine ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{footerText}</Text>
@@ -721,6 +709,7 @@ const styles = StyleSheet.create({
   modelSelect: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 11 },
   modelRight: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
   modelBody: { paddingLeft: 29, marginTop: 2 },
+  stateSlot: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start" },
   modelFooter: { marginTop: 4 },
   modeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 7 },
   modeChoice: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
