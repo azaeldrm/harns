@@ -13,7 +13,7 @@ import { base64ToText } from "@/services/base64";
 import { background } from "@/services/background";
 
 /** The agent's live terminal: Termux's native view on hc's attach stream, with the key bar a phone keyboard lacks. */
-export function TerminalPane({ machine, address }: { machine: string; address: string }) {
+export function TerminalPane({ machine, address, monochrome = false }: { machine: string; address: string; monochrome?: boolean }) {
   const t = useTheme();
   const terminalFont = useSettings((st) => st.terminalFont);
   const fontSize = useSettings((st) => st.terminalFontSize);
@@ -75,6 +75,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         ref={view}
         style={{ flex: 1 }}
         theme={{ foreground: t.c.foreground, background: t.c.canvas, cursor: t.cursor, ansi: t.ansi }}
+        monochrome={monochrome}
         fontSize={fontSize}
         minFontSize={TERMINAL_FONT_SIZE.min}
         maxFontSize={TERMINAL_FONT_SIZE.max}

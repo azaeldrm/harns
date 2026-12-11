@@ -1,3 +1,4 @@
+// Modified for harns: setMonochrome (see NOTICE).
 package com.termux.view;
 
 import android.annotation.SuppressLint;
@@ -54,6 +55,8 @@ public final class TerminalView extends View {
     public TerminalEmulator mEmulator;
 
     public TerminalRenderer mRenderer;
+
+    private boolean mMonochrome;
 
     public TerminalViewClient mClient;
 
@@ -987,7 +990,7 @@ public final class TerminalView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (mEmulator == null) {
-            canvas.drawColor(0XFF000000);
+            canvas.drawColor(mMonochrome ? 0XFFFFFFFF : 0XFF000000);
         } else {
             // render the terminal view and highlight any selected text
             int[] sel = mDefaultSelectors;
@@ -995,11 +998,18 @@ public final class TerminalView extends View {
                 mTextSelectionCursorController.getSelectors(sel);
             }
 
-            mRenderer.render(mEmulator, canvas, mTopRow, sel[0], sel[1], sel[2], sel[3]);
+            mRenderer.render(mEmulator, canvas, mTopRow, sel[0], sel[1], sel[2], sel[3], mMonochrome);
 
             // render the text selection handles
             renderTextSelection();
         }
+    }
+
+    /** Black on white whatever colors the program writes, for E Ink screens (see {@link TerminalRenderer#render}). */
+    public void setMonochrome(boolean monochrome) {
+        if (monochrome == mMonochrome) return;
+        mMonochrome = monochrome;
+        invalidate();
     }
 
     public TerminalSession getCurrentSession() {

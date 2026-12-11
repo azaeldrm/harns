@@ -14,3 +14,5 @@ Changes made for harns (Apache 2.0 section 4(b)):
     size changes to a RemoteIO; marked "Modified for harns" at the top.
   - view/textselection/*.java import this module's resource class (dev.azaeldrm.harns.terminal.R) instead of
     com.termux.view.R, since the resources build under this module's namespace.
+  - view/TerminalRenderer.java and view/TerminalView.java: a monochrome mode for E Ink screens (black and white only,
+    whatever colors the program writes); marked "Modified for harns" at the top.
