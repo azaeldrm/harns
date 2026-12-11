@@ -25,8 +25,8 @@ export type Settings = {
   watchIdleStopMin: number;
   watchMaxHours: number;
   usagePlace: "strip" | "off";
-  /** How the context window reads, as the desktop's Settings › Context bar: "fill", what's used (a ring in the
-   *  composer, the tree's bars filling), or "health", what's left (a pixel heart, the bars draining). */
+  /** How the context window reads, as the desktop's Settings › Context bar: "fill", what's used (a pie in the
+   *  composer and the tree's bars, filling), or "health", what's left (both draining). */
   contextBar: "fill" | "health";
   /** The chat's mic (Settings › Voice input). */
   voiceInput: boolean;

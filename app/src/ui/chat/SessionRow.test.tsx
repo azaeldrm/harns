@@ -1,12 +1,22 @@
+import { rangeColor } from "@harns/core/model/tones.js";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { useSettings } from "@/stores";
 import { themeFor } from "@/ui/theme";
+import { processColor } from "react-native";
 import { SessionRow } from "./SessionRow";
 
 const mockConn = { call: jest.fn(async (..._a: any[]): Promise<any> => ({})) };
 jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
 
 const meta = { model: "claude-opus-5-5", effort: "medium", mode: "auto", context: 500000 };
+
+/** A color as react-native-svg hands it to the native view. */
+const svgColor = (color: string) => ({ type: 0, payload: processColor(color) });
+/** The context pie's wedge as drawn: its path and fill. */
+const pieWedge = (v: Awaited<ReturnType<typeof render>>) => {
+  const { d, fill } = v.getByTestId("context-pie").queryAll((n) => !!n.props.d)[0].props;
+  return { d, fill };
+};
 
 describe("the composer's session buttons", () => {
   beforeEach(() => { jest.useFakeTimers(); mockConn.call.mockReset(); mockConn.call.mockImplementation(async () => ({})); useSettings.getState().update({ contextBar: "fill" }); });
@@ -98,18 +108,22 @@ describe("the composer's session buttons", () => {
   it("shows the context as a pie filled to what's used, and its card names the model", async () => {
     const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} />);
     expect(v.getByTestId("context-pie")).toBeTruthy();
-    expect(v.queryByTestId("context-heart")).toBeNull();
     await fireEvent.press(v.getByLabelText("50% of context used"));
     expect(v.getByText(/^50% of context used · /)).toBeTruthy();
   });
 
-  it("with the health bar chosen, the context is a heart saying what's left", async () => {
-    useSettings.getState().update({ contextBar: "health" });
-    const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={meta} />);
-    expect(v.getByTestId("context-heart")).toBeTruthy();
-    expect(v.queryByTestId("context-pie")).toBeNull();
-    await fireEvent.press(v.getByLabelText("50% of context left"));
-    expect(v.getByText(/^50% of context left/)).toBeTruthy();
+  it("with the health bar chosen, the pie holds what's left, in the health bar's color, and says so", async () => {
+    const c = themeFor("mono").c;
+    const wedge = (color: string) => ({ d: expect.stringMatching(/^M12 12V4A8 8 0 0 1 /), fill: svgColor(color) });
+    const used = (context: number) => ({ ...meta, context });
+    const v = await render(<SessionRow machine="m" address="7" program="claude-code" meta={used(200000)} />);
+    const filled = pieWedge(v);
+    expect(filled).toEqual(wedge(c.idle));
+    await act(async () => { useSettings.getState().update({ contextBar: "health" }); });
+    await v.rerender(<SessionRow machine="m" address="7" program="claude-code" meta={used(800000)} />);
+    expect(pieWedge(v)).toEqual({ d: filled.d, fill: svgColor(rangeColor(c, 0.8)) });
+    await fireEvent.press(v.getByLabelText("20% of context left"));
+    expect(v.getByText(/^20% of context left · /)).toBeTruthy();
   });
 
   describe("mode changes against Claude Code's real footer (recorded live: auto → manual → accept edits → plan)", () => {
