@@ -8,9 +8,12 @@ const listeners: Record<string, Set<Listener>> = {};
 type Model = "whisper" | "nano" | "whisperNpu";
 const SIZES = { whisper: 886_381_728, nano: 527_797_280, whisperNpu: 686_117_164 }; // ModelPin's (encoder.bin + encoder.onnx)
 /** A model's state as the native module says it: not downloaded, unless `o` says otherwise. */
-export const modelOf = (model: Model, o: object = {}) => ({ model, status: "absent", percent: 0, problem: null, bytes: 0, size: SIZES[model], ...o });
+export const modelOf = (model: Model, o: object = {}) => ({ model, status: "absent", percent: 0, problem: null, needs: null, bytes: 0, size: SIZES[model], ...o });
 /** The same, on the phone. */
 export const readyModel = (model: Model) => modelOf(model, { status: "ready", percent: 100, bytes: SIZES[model] });
+/** A model whose own files are installed, missing its shared dependency (e.g. whisperNpu after deleting Whisper). */
+export const needsModel = (model: Model, needs: Model = "whisper", remaining = SIZES[needs]) =>
+  modelOf(model, { status: "needs", percent: 0, needs, bytes: SIZES[model], size: remaining });
 /** modelState with these models on the phone and no other (whisperNpu's absent size includes Whisper when that isn't ready). */
 export const withReady = (...on: Model[]) => (model: Model) => (
   on.includes(model) ? readyModel(model)
@@ -29,6 +32,7 @@ export const HarnsVoice = {
   cancel: jest.fn(),
   modelState: jest.fn(withReady()),
   downloadModel: jest.fn(),
+  setMobileDataDownloads: jest.fn(),
   deleteModel: jest.fn(async () => {}),
   transcribeFile: jest.fn(async () => ({ text: null, ms: 0, loadMs: 0, audioMs: 0 })),
   addListener: jest.fn((event: string, fn: Listener) => {

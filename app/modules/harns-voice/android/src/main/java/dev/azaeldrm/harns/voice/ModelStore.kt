@@ -124,7 +124,7 @@ internal class ModelStore(private val pin: ModelPin) {
     watchForeground(app)
     if (installed(app) != null) { state = State.Ready; return }
     if (running) return
-    if (ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app))) {
+    if (ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app), allowMobileData(app))) {
       waiting = true; state = State.WaitingForWifi; watchNetwork(app); return
     }
     running = true; waiting = false
@@ -154,7 +154,7 @@ internal class ModelStore(private val pin: ModelPin) {
           result == State.Failed(Problem.Unavailable) -> { part.deleteRecursively(); state = result }
           // Wi-Fi went away mid-download, or harns went to the background (Android closes its connections): it waits,
           // and carries on when harns is in front again on a network it may use.
-          result == State.Failed(Problem.Connection) && (started == 0 || ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app))) -> {
+          result == State.Failed(Problem.Connection) && (started == 0 || ModelPin.waitsForWifi(choices(app).getBoolean(choice, false), unmetered(app), allowMobileData(app))) -> {
             waiting = true; state = if (started == 0) result else State.WaitingForWifi
             watchNetwork(app)
           }
@@ -162,6 +162,12 @@ internal class ModelStore(private val pin: ModelPin) {
         }
       }
     }, "harns ${pin.id} download").start()
+  }
+
+  /** Resumes a download that was waiting for Wi-Fi (e.g. when the person turns on "Download on mobile data"). */
+  @Synchronized fun resumeIfWaiting(context: Context) {
+    val app = context.applicationContext
+    if (waiting && !running && installed(app) == null) download(app)
   }
 
   /** Returns false, after deleting the partial file, when the finished file fails the checksum. */
@@ -403,5 +409,18 @@ internal class ModelStore(private val pin: ModelPin) {
     })
     // registered from JS, so after harns's activity started: it's in front now
     started = 1
+  }
+
+  companion object {
+    private const val ALLOW_MOBILE_DATA = "allowMobileData"
+
+    fun setAllowMobileData(context: Context, allow: Boolean) {
+      context.applicationContext.getSharedPreferences("harns-voice", Context.MODE_PRIVATE)
+        .edit().putBoolean(ALLOW_MOBILE_DATA, allow).apply()
+    }
+
+    fun allowMobileData(context: Context): Boolean =
+      context.applicationContext.getSharedPreferences("harns-voice", Context.MODE_PRIVATE)
+        .getBoolean(ALLOW_MOBILE_DATA, false)
   }
 }

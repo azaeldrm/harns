@@ -32,6 +32,8 @@ export type Settings = {
   voiceEngine: VoiceEngine;
   /** What the mic does with the words: "box" writes them into the reply box to edit; "send" sends them at once. */
   voiceAfter: "box" | "send";
+  /** Allow downloading and updating on-phone speech models over mobile data without waiting for Wi-Fi. */
+  voiceMobileData: boolean;
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
   version: number;
 };
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceInput: true,
   voiceEngine: "whisper",
   voiceAfter: "box",
+  voiceMobileData: false,
   version: SETTINGS_VERSION,
 };
 

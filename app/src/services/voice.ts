@@ -3,7 +3,7 @@ import { Linking, PermissionsAndroid } from "react-native";
 import type { ModelId, ModelState, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
 import { fixSpelling } from "@/services/spelling";
-import { useDictation } from "@/stores";
+import { useDictation, useSettings } from "@/stores";
 import type { LastDictation } from "@/stores/dictation";
 import type { VoiceEngine } from "@/stores/settings";
 
@@ -56,6 +56,36 @@ export function insertSaid(text: string, said: string, at?: { start: number; end
 export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", nano: "Cohere nano", whisperNpu: "Whisper on NPU" };
 export const MODELS = Object.keys(MODEL_NAMES) as ModelId[];
 
+/** Shared-file dependencies between user-visible models (e.g. Whisper on NPU reads Whisper's decoder file). */
+export const MODEL_DEPENDENCIES: Partial<Record<ModelId, ModelId>> = { whisperNpu: "whisper" };
+
+/** Models that depend on `model`'s shared files. */
+export function dependentsOf(model: ModelId): ModelId[] {
+  return MODELS.filter((m) => MODEL_DEPENDENCIES[m] === model);
+}
+
+/** Models in `available` that currently hold files on the phone and depend on `model`. */
+export function dependentsUsing(model: ModelId, states: Record<ModelId, ModelState>, available: readonly ModelId[] = MODELS): ModelId[] {
+  return available.filter((m) => {
+    if (MODEL_DEPENDENCIES[m] !== model) return false;
+    const st = states[m];
+    return st.status === "ready" || st.status === "needs" || st.bytes > 0;
+  });
+}
+
+/** Whether `engine` can run right now with the installed models and speech app availability. */
+export function engineCanRun(engine: VoiceEngine, states: Record<ModelId, ModelState> | null, hex: boolean, npu = npuSupported()): boolean {
+  const eff = effectiveEngine(engine, npu);
+  if (eff === "hex") return hex;
+  return states?.[eff]?.status === "ready";
+}
+
+/** Next runnable engine when the selected engine is deleted: another ready model first, then Hex if answering, else null. */
+export function fallbackEngineAfterDelete(deleted: readonly ModelId[], states: Record<ModelId, ModelState>, available: readonly ModelId[], hex: boolean): VoiceEngine | null {
+  const next = available.find((m) => !deleted.includes(m) && states[m].status === "ready");
+  return next ?? (hex ? "hex" : null);
+}
+
 /** Whether this phone has the NPU Whisper on NPU is built for; false on a build without the module. */
 export function npuSupported(): boolean {
   try { return Boolean(native().npuSupported()); } catch { return false; }
@@ -101,15 +131,18 @@ export function useModelStates(): Record<ModelId, ModelState> | null {
     return all.every(([, s]) => s) ? Object.fromEntries(all) as Record<ModelId, ModelState> : null;
   });
   useEffect(() => {
+    setMobileDataDownloads(useSettings.getState().voiceMobileData);
     let sub: { remove(): void } | null = null;
     try {
       sub = native().addListener("onDownload", (s) => setStates((was) => {
         if (!was) return was;
         const next = { ...was, [s.model]: s };
-        // Whisper becoming ready or being deleted changes whisperNpu's readiness and reported size
-        if (s.model === "whisper" && (s.status === "ready" || was.whisper.status === "ready") && s.status !== was.whisper.status) {
-          const npu = modelState("whisperNpu");
-          if (npu) next.whisperNpu = npu;
+        // Changes to a shared dependency (e.g. Whisper) affect every model that depends on its files (Whisper on NPU)
+        for (const dep of dependentsOf(s.model)) {
+          if (s.status !== was[s.model].status || was[dep].needs === s.model) {
+            const refreshed = modelState(dep);
+            if (refreshed) next[dep] = refreshed;
+          }
         }
         return next;
       }));
@@ -295,8 +328,12 @@ export function phoneRecording(model: () => ModelId, hints: () => string): Recor
 /** Opens harns's page in Android's settings (for the microphone permission). */
 export const openSettings = () => background(Linking.openSettings());
 
-/** Starts a model's download (Wi-Fi first). */
-export function downloadModel(model: ModelId, mobileData = false) { try { native().downloadModel(model, mobileData); } catch { /* no module */ } }
+/** Starts a model's download (Wi-Fi first, unless mobile data is enabled or requested for this download). */
+export function downloadModel(model: ModelId, mobileData = false) {
+  try { native().downloadModel(model, mobileData || useSettings.getState().voiceMobileData); } catch { /* no module */ }
+}
+/** Updates the app-wide mobile-data download setting (resumes waiting downloads when turned on). */
+export function setMobileDataDownloads(allow: boolean) { try { native().setMobileDataDownloads(allow); } catch { /* no module */ } }
 export async function deleteModel(model: ModelId) { await native().deleteModel(model); }
 
 /** "Cohere nano: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */

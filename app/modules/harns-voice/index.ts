@@ -3,16 +3,18 @@ import { requireNativeModule, type EventSubscription } from "expo-modules-core";
 /** The speech models harns offers: Whisper large-v3-turbo (GPU, or with its encoder on the NPU) and Cohere Transcribe 2.0-nano (ModelPin.kt). */
 export type ModelId = "whisper" | "nano" | "whisperNpu";
 
-/** A speech model on this phone (Settings › Voice input). */
+/** A speech model on this phone (Settings › Speech to text). */
 export type ModelState = {
   model: ModelId;
-  /** absent: not downloaded; paused: part of it, from an earlier run; waiting: for Wi-Fi; failed: see `problem`. */
-  status: "absent" | "paused" | "waiting" | "downloading" | "ready" | "failed";
+  /** absent: not downloaded; needs: own files are installed, missing shared model (`needs`); paused: part of it, from an earlier run; waiting: for Wi-Fi; failed: see `problem`. */
+  status: "absent" | "needs" | "paused" | "waiting" | "downloading" | "ready" | "failed";
   percent: number;
   problem: "connection" | "server" | "space" | "unavailable" | null;
-  /** Bytes on the phone: the model, or what's downloaded of it. */
+  /** Shared model whose files this model also needs and are missing (e.g. "whisper" for whisperNpu). */
+  needs?: ModelId | null;
+  /** Bytes on the phone: the model (or encoder when `needs`), or what's downloaded of it. */
   bytes: number;
-  /** The whole download's size (for whisperNpu, includes Whisper's file when that isn't installed). */
+  /** The whole download's size (for whisperNpu when `absent`, includes Whisper's file; when `needs`, the missing shared file's remaining size). */
   size: number;
 };
 
@@ -44,6 +46,8 @@ type Native = {
   modelState(model: ModelId): ModelState;
   /** Starts or resumes a model's download (Wi-Fi first; `mobileData` to use mobile data too); progress as onDownload. */
   downloadModel(model: ModelId, mobileData?: boolean): void;
+  /** Whether model downloads may use mobile data without asking; turning it on resumes downloads waiting for Wi-Fi. */
+  setMobileDataDownloads(allow: boolean): void;
   /** Deletes a model's files or partial download (for whisperNpu, only the NPU encoder files: Whisper's file stays). */
   deleteModel(model: ModelId): Promise<void>;
   /**
