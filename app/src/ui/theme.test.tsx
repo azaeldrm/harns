@@ -11,6 +11,11 @@ describe("theme", () => {
     expect(themeFor("harns").c.accent).toBe("#5ccfcb");
     expect(themeFor("lively").c.accent).toBe("#e9aa35");
   });
+  it("the chat font is the app font until one is chosen", () => {
+    expect(themeFor("mono", "Serif").chatFont.ui).toBe("serif");
+    const chosen = themeFor("mono", "Serif", "JetBrains Mono");
+    expect([chosen.font.ui, chosen.chatFont.ui]).toEqual(["serif", "JetBrainsMono_400Regular"]);
+  });
   it("mixes colours", () => {
     expect(mix("#ffffff", "#000000", 0.5)).toBe("#808080");
   });

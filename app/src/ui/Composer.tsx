@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import type { VoiceErrorCode } from "harns-voice";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
-import { useTheme } from "./theme";
+import { InChatFont, useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
 import { insertSaid, type Recording } from "@/services/voice";
 import { background } from "@/services/background";
@@ -161,8 +161,10 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       {/* one card: what's typed on top, its buttons inside it at the bottom (attach left; the session's, then send, right) */}
       <View testID="composer-box" style={[styles.box, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         {top}
-        <TextInput ref={input} testID="composer-input" value={text} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
-          multiline style={[styles.input, { color: t.c.foreground, fontFamily: t.font.ui }]} accessibilityLabel={inputLabel} />
+        <InChatFont>
+          <TextInput ref={input} testID="composer-input" value={text} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
+            multiline style={[styles.input, { color: t.c.foreground }]} accessibilityLabel={inputLabel} />
+        </InChatFont>
         {phase !== "idle" ? (
           <View testID="composer-row" style={styles.row}>
             <Pressable testID="composer-cancel" onPress={cancel} accessibilityRole="button" accessibilityLabel="Cancel dictation" style={styles.slot}>

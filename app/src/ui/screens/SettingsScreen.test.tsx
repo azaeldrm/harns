@@ -1,4 +1,5 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { useSettings } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { SettingsScreen } from "./SettingsScreen";
@@ -15,13 +16,15 @@ describe("Settings", () => {
     ["harns", { colors: "harns" }],
     ["Lively", { colors: "lively" }],
     ["Open agents as a chat", { openAsChat: false }],
-    ["Default view Terminal", { defaultView: "terminal" }],
+    ["New sessions Terminal", { defaultView: "terminal" }],
+    ["App font Serif", { appFont: "Serif", chatFont: "default" }],
+    ["Chat font JetBrains Mono", { chatFont: "JetBrains Mono", appFont: "Geist" }],
     ["Terminal font JetBrains Mono", { terminalFont: "JetBrains Mono" }],
     ["When an agent needs you", { notifyNeedsYou: false }],
     ["When an agent finishes", { notifyDone: false }],
     ["Stop watching after 10m", { watchIdleStopMin: 10 }],
     ["Watch at most 2h", { watchMaxHours: 2 }],
-    ["Usage under the tree", { usagePlace: "off" }],
+    ["Show token usage", { usagePlace: "off" }],
     ["Mic in the chat", { voiceInput: false }],
     ["Download on mobile data", { voiceMobileData: true }],
     ["Context bar Health bar", { contextBar: "health" }],
@@ -31,12 +34,36 @@ describe("Settings", () => {
     expect(useSettings.getState()).toMatchObject(expected);
   });
 
-  it("default view is greyed and can't change while agents don't open as a chat", async () => {
+  it("reads in the desktop's order: General, Tree, Chat, then what only the phone has", async () => {
+    const v = await render(<SettingsScreen />);
+    const text = (n: any): string => (typeof n === "string" ? n : (n.children ?? []).map(text).join(""));
+    const headers: string[] = [];
+    const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.accessibilityRole === "header") headers.push(text(n)); else (n.children ?? []).forEach(visit); };
+    visit(v.toJSON());
+    expect(headers).toEqual(["General", "Colours", "Tree", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
+    const labels = ["harns", "App font Geist", "Terminal font Geist Mono", "Context bar Fill", "Show token usage", "Open agents as a chat", "Chat font Default", "New sessions Chat", "Mic in the chat"];
+    const drawn = JSON.stringify(v.toJSON());
+    const at = labels.map((l) => drawn.indexOf(`"accessibilityLabel":"${l}"`));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it("each font card is set in its own font, the chat's Default in the app font", async () => {
+    useSettings.getState().update({ appFont: "Serif" });
+    const v = await render(<SettingsScreen />);
+    const sample = (card: string) => StyleSheet.flatten(within(v.getByLabelText(card)).getByText(/Readable|git status/).props.style).fontFamily;
+    expect(sample("App font JetBrains Mono")).toBe("JetBrainsMono_400Regular");
+    expect(sample("Chat font Default")).toBe("serif");
+    expect(sample("Chat font Geist")).toBe("Geist_400Regular");
+    expect(sample("Terminal font JetBrains Mono")).toBe("JetBrainsMono_400Regular");
+  });
+
+  it("new sessions' view is greyed and can't change while agents don't open as a chat", async () => {
     const v = await render(<SettingsScreen />);
     await press(v, "Open agents as a chat");
-    const terminal = v.getByLabelText("Default view Terminal");
+    const terminal = v.getByLabelText("New sessions Terminal");
     expect(terminal.props.accessibilityState.disabled).toBe(true);
-    await press(v, "Default view Terminal");
+    await press(v, "New sessions Terminal");
     expect(useSettings.getState().defaultView).toBe("chat");
   });
 
