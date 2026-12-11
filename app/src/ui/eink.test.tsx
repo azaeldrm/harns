@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { rangeColor } from "@harns/core/model/tones.js";
+import { setCoalesceTerminals } from "@/services/links";
 import { memoryBacking } from "@/storage/backing";
 import { useSettings } from "@/stores";
 import { createSettingsStore, DEFAULT_SETTINGS, type ColorTheme } from "@/stores/settings";
@@ -26,6 +27,8 @@ jest.mock("react-native-gesture-handler", () => ({
   GestureDetector: ({ children }: { children: ReactNode }) => children,
   usePanGesture: (config: typeof drag) => (drag = config),
 }));
+
+jest.mock("@/services/links", () => ({ ...jest.requireActual("@/services/links"), setCoalesceTerminals: jest.fn() }));
 
 const OTHERS: ColorTheme[] = ["mono", "harns", "lively"];
 const under = (name: ColorTheme, ui: ReactNode) => render(<ThemeProvider name={name}>{ui}</ThemeProvider>);
@@ -158,6 +161,12 @@ describe("E Ink: nothing moves", () => {
     await act(async () => fireEvent.press(view.getByLabelText("Close agents")));
     expect(view.queryByLabelText("Agents")).toBeNull();
   });
+
+  it.each([["eink", true], ...OTHERS.map((n) => [n, false])] as [ColorTheme, boolean][])("the app under %s holds the terminals back: %s", async (colors, on) => {
+    useSettings.getState().update({ colors });
+    await renderRouter(path.join(__dirname, "..", "app"), { initialUrl: "/settings" });
+    expect(setCoalesceTerminals).toHaveBeenLastCalledWith(on);
+  }, 20_000);
 
   it("a sheet's route is a page with a close button, and only under E Ink", async () => {
     const APP = path.join(__dirname, "..", "app");

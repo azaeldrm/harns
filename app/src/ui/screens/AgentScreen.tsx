@@ -28,6 +28,7 @@ import { Icon } from "@/ui/Icon";
 import { InChatFont, useTheme } from "@/ui/theme";
 import { FLAT, Modal, useStillScroll } from "@/ui/still";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
+import { useThrottled } from "@/ui/useThrottled";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
@@ -91,13 +92,19 @@ export function AgentScreen() {
   const working = term ? agentView(term).state === "working" : false;
   // the turn being written shows no numbers yet; one sent to an idle agent is a new turn, so the last one keeps its own
   const writing = working && !(pending && !pending.midTurn);
-  const shown = useMemo(() => withPending(view?.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [view?.messages, pending]);
+  const activity = working ? activityLine(term) : undefined;
+  // E Ink repaints on every change: there the conversation and its status line change together, at most once a second
+  const live = useMemo(() => ({ key, sent: pending?.at, messages: view?.messages, writing, activity }), [key, pending?.at, view?.messages, writing, activity]);
+  const held = useThrottled(live, 1000, t.eink);
+  // another session at this address, or a message just sent or taken: what's there now, never what was held before it
+  const chat = held.key === live.key && held.sent === live.sent ? held : live;
+  const shown = useMemo(() => withPending(chat.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [chat.messages, pending]);
   // the log has it but hc doesn't say "working" yet (they come apart, in either order): its line stays until then, so it
   // doesn't go and come back
   const [taken, setTaken] = useState<any>(null);
   useEffect(() => {
     if (!shown.done) return;
-    setTaken(lastUserMessage(view?.messages ?? []));
+    setTaken(lastUserMessage(chat.messages ?? []));
     setPending(null);
   }, [shown.done]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -114,8 +121,8 @@ export function AgentScreen() {
   }, [pending]);
   const data = useMemo(() => {
     const sent = pending && !shown.done ? shown.rows.slice(-1) : [];
-    return listRows([...replyRows(view?.messages ?? [], writing), ...sent]).reverse();
-  }, [view?.messages, shown, pending, writing]);
+    return listRows([...replyRows(chat.messages ?? [], chat.writing), ...sent]).reverse();
+  }, [chat.messages, chat.writing, shown, pending]);
   // scrolled up to read: what's on screen stays where it is, whatever arrives or changes below it. At the newest message
   // it's off, so new ones show as they come. Tapping send goes back to the newest; a dictation that sends itself
   // (`said`) doesn't: it goes seconds after the person stopped talking, when they may be reading further up.
@@ -264,7 +271,7 @@ export function AgentScreen() {
             ListHeaderComponent={
               <View>
                 {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
-                <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} />
+                <StatusLine activity={chat.activity} pending={waiting} />
                 {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
                 {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
                 {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}

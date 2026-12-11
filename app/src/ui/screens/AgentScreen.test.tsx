@@ -2,6 +2,8 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import { useAttachments } from "@/stores/attachments";
 import { useMachines, useTerminals } from "@/stores";
 import { viewing } from "@/services/viewing";
+import type { ColorTheme } from "@/stores/settings";
+import { ThemeProvider } from "@/ui/theme";
 import { AgentScreen } from "./AgentScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ machine: "m1", address: "t7" }) }));
@@ -12,12 +14,17 @@ jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
 // a send that stays on its way until the test lets it finish (a slow link)
 let mockFinish: () => void = () => {};
 jest.mock("@/services/send", () => ({ ...jest.requireActual("@/services/send"), send: jest.fn(() => new Promise<string>((r) => { mockFinish = () => r("typed"); })) }));
+// what the session hook gives: a test changes it and renders again
+const mockIdle = { state: "idle" } as { state: string; msg?: string };
+let mockSession: { key: string; status: typeof mockIdle; view: { messages: unknown[]; meta: object } };
+const mockStart = () => { mockSession = { key: "m1/t7@1", status: mockIdle, view: { messages: [], meta: {} } }; };
 jest.mock("@/services/use-agent-session", () => ({
-  useAgentSession: () => ({ term: { address: "t7", created_ms: 1, state: "live", status: { state: "idle" }, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: "m1/t7@1", view: { messages: [], meta: {} }, readable: true }),
+  useAgentSession: () => ({ term: { address: "t7", created_ms: 1, state: "live", status: mockSession.status, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: mockSession.key, view: mockSession.view, readable: true }),
 }));
 
 describe("sending from the chat", () => {
   beforeEach(() => {
+    mockStart();
     useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
     useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
     useAttachments.setState({ bySession: { "m1/t7@1": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
@@ -66,5 +73,59 @@ describe("sending from the chat", () => {
     expect(v.getByText("Sending…")).toBeTruthy();
     await act(async () => { mockFinish(); });
     expect(v.getByText("Waiting for the agent to take it")).toBeTruthy();
+  });
+});
+
+describe("the chat under E Ink", () => {
+  beforeEach(() => {
+    mockStart();
+    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
+    useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
+    useAttachments.setState({ bySession: {}, paste: {} } as any);
+    jest.useFakeTimers();
+  });
+  afterEach(() => { jest.useRealTimers(); });
+  const screen = (name: ColorTheme) => <ThemeProvider name={name}><AgentScreen /></ThemeProvider>;
+  const said = (...texts: string[]) => texts.map((text, i) => ({ id: `m${i}`, kind: "message", role: "assistant", phase: "", text }));
+  const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+
+  it("changes its messages and status line at most once a second, ending on the latest", async () => {
+    const v = await render(screen("eink"));
+    mockSession = { ...mockSession, status: { state: "working", msg: "Reading" }, view: { messages: said("one"), meta: {} } };
+    await v.rerender(screen("eink"));
+    expect(v.getByText("one")).toBeTruthy();
+    expect(v.getByText("Reading…")).toBeTruthy();
+    await wait(100);
+    mockSession = { ...mockSession, status: { state: "working", msg: "Running tests" }, view: { messages: said("one", "two"), meta: {} } };
+    await v.rerender(screen("eink"));
+    expect(v.queryByText("two")).toBeNull();
+    expect(v.queryByText("Running tests…")).toBeNull();
+    await wait(1000);
+    expect(v.getByText("two")).toBeTruthy();
+    expect(v.getByText("Running tests…")).toBeTruthy();
+  });
+
+  it("never holds back another session at the same address, or what was just sent", async () => {
+    const v = await render(screen("eink"));
+    mockSession = { ...mockSession, view: { messages: said("the old one"), meta: {} } };
+    await v.rerender(screen("eink"));
+    await wait(100);
+    mockSession = { ...mockSession, key: "m1/t7@2", view: { messages: said("the new one"), meta: {} } };
+    await v.rerender(screen("eink"));
+    expect(v.queryByText("the old one")).toBeNull();
+    expect(v.getByText("the new one")).toBeTruthy();
+    await fireEvent.changeText(v.getByLabelText("Message"), "hello there");
+    await fireEvent.press(v.getByLabelText("Send"));
+    expect(v.getByText("hello there")).toBeTruthy();
+    await act(async () => { mockFinish(); });
+  });
+
+  it("is as live as before in the other themes", async () => {
+    const v = await render(screen("mono"));
+    for (const texts of [["one"], ["one", "two"]]) {
+      mockSession = { ...mockSession, view: { messages: said(...texts), meta: {} } };
+      await v.rerender(screen("mono"));
+      expect(v.getByText(texts.at(-1)!)).toBeTruthy();
+    }
   });
 });
