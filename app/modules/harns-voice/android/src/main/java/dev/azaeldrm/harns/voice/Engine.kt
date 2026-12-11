@@ -10,9 +10,9 @@ import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicLong
 
 /** What a transcription gave: the text, how long it took (wait after stop), how long it first waited for the model to
- * load, whether Whisper on the NPU ran as plain Whisper instead ([Session.fellBack]), and where it ran ("CPU", "GPU"
- * or "NPU"). */
-internal class Heard(val text: String, val ms: Long, val waitMs: Long, val fellBack: Boolean, val processor: String)
+ * load, whether an NPU model fell back instead ([Session.fellBack]), where it ran ("CPU", "GPU" or "NPU"), and which
+ * model rescued it when a decoder-only NPU model fell back ([Session.fallbackModel]). */
+internal class Heard(val text: String, val ms: Long, val waitMs: Long, val fellBack: Boolean, val processor: String, val fallbackModel: String? = null)
 
 /**
  * The chosen model, loaded once (the first dictation loads it while the person speaks) and kept loaded until another is
@@ -25,8 +25,10 @@ internal object Engine {
   @Volatile private var current = 0L
   /** Where the GPU library keeps compiled kernels (set by the module from the app's cache folder). */
   @Volatile var kernelCache: File? = null
-  /** Whisper on the NPU's encoder folder (checked) and the native-library folder, set by the module. */
-  @Volatile var npuFiles: () -> NpuFiles? = { null }
+  /** An NPU model's encoder folder (checked), native-library folder, and optional compile cache folder. */
+  @Volatile var npuFiles: (ModelPin) -> NpuFiles? = { null }
+  /** Installed fallback model when a decoder-only NPU model fails (ModelPin.fallbackOrder). */
+  @Volatile var fallbackModel: (ModelPin) -> Pair<ModelPin, File>? = { null }
   val loadMs get() = session.loadMs
   val loadedPin get() = session.loaded
 
@@ -47,10 +49,23 @@ internal object Engine {
   private val gpuEngineUsable = ModelPin.gpuEngineUsable(Build.SOC_MANUFACTURER, npuSupported)
 
   /** Whisper goes on the GPU when it loads there (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU). */
-  private val session = Session({ pin -> listOfNotNull(if (pin.gpu && gpuEngineUsable) gpu() else null, SpeechCpu) }, { threads }, { npuFiles() }) { Log.i("harns-voice", it) }
+  private val session = Session(
+    { pin -> listOfNotNull(if (pin.gpu && gpuEngineUsable) gpu() else null, SpeechCpu) },
+    { threads },
+    { pin -> npuFiles(pin) },
+    { pin -> fallbackModel(pin) },
+  ) { Log.i("harns-voice", it) }
 
   /** Loads [pin]'s model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(pin: ModelPin, file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(pin, file) } }
+
+  /** Compiles the Cohere 2B 30 s ONNX window into [cacheDir] on the worker thread, freeing any loaded
+   * model first so `libQnnHtpPrepare.so` has maximum free RAM. */
+  fun prepareCohere(encoderDir: String, cacheDir: String, libDir: String, listener: CoherePrepareListener?): Future<Boolean> =
+    worker.submit(Callable {
+      session.free()
+      runCatching { SpeechNpu.prepareCohere(encoderDir, cacheDir, libDir, listener) }.getOrDefault(false)
+    })
 
   /** One streaming (or single-shot) dictation bound to a single [job] ID so [cancel] aborts any active piece and
    * drops all queued pieces atomically. */
@@ -77,7 +92,9 @@ internal object Engine {
       current = job
       worker.submit {
         if (current != job) return@submit
+        val wasLoaded = session.loaded == pin
         runCatching { session.ensure(pin, file) }
+        if (!wasLoaded && session.loaded != null) Log.i("harns-voice", "session load: model=${pin.id} load_ms=${session.loadMs}")
         prepareDoneAt = SystemClock.elapsedRealtime()
       }
     }
@@ -103,7 +120,7 @@ internal object Engine {
         val loadWait = if (prepareDoneAt in 1L..asked) 0L else maxOf(0L, started - asked)
         val pieces = StreamChunker.splitOffline(pcm, pin.strict)
         val summary = runner.transcribeBatch(pieces, audioMs, finalHints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
-        Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor)
+        Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor, summary.fallbackModel)
       })
     }
 
@@ -115,7 +132,7 @@ internal object Engine {
         val loadWait = if (prepareDoneAt > stopped) prepareDoneAt - stopped else 0L
         val summary = runner.finish(tail, audioMs, finalHints, { SystemClock.elapsedRealtime() - stopped }, loadWait) ?: return@Callable null
         val waitAfterStop = SystemClock.elapsedRealtime() - stopped
-        Heard(summary.text, maxOf(0L, waitAfterStop - loadWait), loadWait, summary.fellBack, session.processor)
+        Heard(summary.text, maxOf(0L, waitAfterStop - loadWait), loadWait, summary.fellBack, session.processor, summary.fallbackModel)
       })
     }
 
@@ -138,14 +155,16 @@ internal object Engine {
     val asked = SystemClock.elapsedRealtime()
     return worker.submit(Callable {
       if (current != job) return@Callable null
+      val wasLoaded = session.loaded == pin
       session.ensure(pin, file)
       val started = SystemClock.elapsedRealtime()
+      if (!wasLoaded) Log.i("harns-voice", "session load: model=${pin.id} load_ms=${session.loadMs}")
       val loadWait = started - asked
       val audioMs = pcm.size * 1000L / RATE
       val runner = StreamRunner(session, pin, file, hints, job, { current }, { SystemClock.elapsedRealtime() }, { Log.i("harns-voice", it) }, pathLabel = "stop")
       val pieces = StreamChunker.splitOffline(pcm, pin.strict)
       val summary = runner.transcribeBatch(pieces, audioMs, hints, { SystemClock.elapsedRealtime() - started }, loadWait) ?: return@Callable null
-      Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor)
+      Heard(summary.text, SystemClock.elapsedRealtime() - started, loadWait, summary.fellBack, session.processor, summary.fallbackModel)
     })
   }
 

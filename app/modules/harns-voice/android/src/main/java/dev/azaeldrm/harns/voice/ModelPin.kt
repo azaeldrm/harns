@@ -1,16 +1,47 @@
 package dev.azaeldrm.harns.voice
 
+import java.io.File
 import java.net.URL
 
 /**
  * A speech model harns can download, pinned by exact revision, size and SHA-256, and the checks ModelStore makes on it:
  * pure functions, so they're unit-tested without a phone (src/test). [id] is its name in the app (index.ts's ModelId),
- * [gpu] whether it runs on the GPU where there is one, [prompt] whether it takes hints,
- * [strict] whether a recording needs a stretch of speech to reach it (SpeechEdges.heard). [encoder] is set for Whisper on
- * the NPU, whose own download is that encoder (EncoderStore) and whose decoder is Whisper's file: its [size] is the
- * encoder's, unpacked.
+ * [gpu] whether it runs on the GPU where there is one, [prompt] whether it takes hints (Whisper's prompt or Cohere's
+ * decoder vocabulary phrase boost), [strict] whether a recording needs a stretch of speech to reach it
+ * (SpeechEdges.heard). [encoder] is set for NPU models (Whisper on NPU, Cohere 2B on NPU), whose decoder is
+ * [decoderPin], [ownsDecoder] says whether deleting the NPU model deletes [decoderPin] too, and [decoderOnly] marks a
+ * stripped decoder GGUF with no local ggml encoder (so NPU failure falls back to another installed model).
  */
-internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, val strict: Boolean, val name: String, val size: Long, val sha256: String, val url: String, val encoder: EncoderPin? = null) {
+internal class ModelPin(
+  val id: String,
+  val gpu: Boolean,
+  val prompt: Boolean,
+  val strict: Boolean,
+  val name: String,
+  val size: Long,
+  val sha256: String,
+  private val urlProvider: () -> String,
+  val encoder: EncoderSpec? = null,
+  val decoderPin: ModelPin? = null,
+  val ownsDecoder: Boolean = false,
+  val decoderOnly: Boolean = false,
+) {
+  constructor(
+    id: String,
+    gpu: Boolean,
+    prompt: Boolean,
+    strict: Boolean,
+    name: String,
+    size: Long,
+    sha256: String,
+    url: String,
+    encoder: EncoderSpec? = null,
+    decoderPin: ModelPin? = null,
+    ownsDecoder: Boolean = false,
+    decoderOnly: Boolean = false,
+  ) : this(id, gpu, prompt, strict, name, size, sha256, { url }, encoder, decoderPin, ownsDecoder, decoderOnly)
+
+  val url: String get() = urlProvider()
   /** The installed file's name (the encoder's folder's), after its SHA-256, so a new pin never reads an old file. */
   val fileName get() = encoder?.folderName ?: "$name-${sha256.take(16)}.gguf"
   val partName get() = encoder?.partName ?: "$name-${sha256.take(16)}.part"
@@ -52,21 +83,46 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
     /** Whisper with its encoder on the phone's NPU: Whisper's file for the decoder (and its hints), and Qualcomm's
      * encoder ([EncoderPin.whisperNpu]), on phones it's built for ([npuSupported]). */
     val whisperNpu = EncoderPin.whisperNpu.let {
-      ModelPin("whisperNpu", gpu = true, prompt = true, strict = false, it.name, it.size, it.key, it.url, encoder = it)
+      ModelPin("whisperNpu", gpu = true, prompt = true, strict = false, it.name, it.size, it.key, it.url,
+        encoder = it, decoderPin = whisper, ownsDecoder = false, decoderOnly = false)
     }
 
-    val all = listOf(whisper, nano, whisperSmall, whisperNpu)
-    /** The models that are one GGUF file each (ModelStore); Whisper on the NPU downloads its encoder (EncoderStore). */
+    /** Cohere Transcribe 2.0 (2B, Apache 2.0) stripped decoder-only Q8_0 GGUF (148 tensors: frontend + dec.*, 161.9 MB):
+     * backing CPU decoder for [cohere2bNpu], hosted alongside [CohereNpu.encoder] under [CohereNpu.host].
+     * Not offered as a standalone user model and has no ggml encoder. */
+    val cohere2b = ModelPin("cohere2b", gpu = false, prompt = true, strict = true, "cohere-transcribe-2.0-decoder-q8_0", 161_885_440L,
+      "b686c55171701bbbeff55f12f2aaf4a36fdedcb0602336cc29a20e1d15e1db82",
+      urlProvider = { "${CohereNpu.host.trimEnd('/')}/cohere-transcribe-2.0-decoder-Q8_0.gguf" })
+
+    /** Experimental: Cohere Transcribe 2.0 (2B) with its W8A16 ONNX encoder parts
+     * (single 30 s shared-weights window, [CohereNpu.encoder]) compiled on-device to QNN EPContext binaries and its
+     * stripped decoder on the CPU ([cohere2b]), with decoder vocabulary phrase boost (`prompt = true`). */
+    val cohere2bNpu = CohereNpu.encoder.let {
+      ModelPin("cohere2bNpu", gpu = false, prompt = true, strict = true, it.name, it.size, it.key,
+        urlProvider = { it.baseUrl },
+        encoder = it, decoderPin = cohere2b, ownsDecoder = true, decoderOnly = true)
+    }
+
+    /** Every model named in the app (index.ts's ModelId). */
+    val all = listOf(whisper, nano, whisperSmall, whisperNpu, cohere2bNpu)
+    /** Every pin that owns a ModelStore on disk (user-visible models plus [cohere2b]'s backing GGUF). */
+    val stored = all + cohere2b
+    /** The user-facing single-GGUF models. */
     val files = all.filter { it.encoder == null }
+    /** What transcribes instead when a [decoderOnly] NPU model fails, the first installed: Whisper, then the CPU models,
+     * Cohere Nano before Whisper Small for its speed. */
+    val fallbackOrder = listOf(whisper, nano, whisperSmall)
+    /** The first of [fallbackOrder] that [fileOf] has a file for, with that file. */
+    fun fallback(fileOf: (ModelPin) -> File?): Pair<ModelPin, File>? = fallbackOrder.firstNotNullOfOrNull { p -> fileOf(p)?.let { p to it } }
     fun named(id: String) = all.firstOrNull { it.id == id }
 
-    /** Model files in the models folder that belong to none of [all] (an earlier pin's, a removed model's such as
-     * Cohere nano, or the voice benchmark's Q5_K_M, which took 620 MB), and NPU encoder folders of an earlier pin:
-     * deleted on startup, so nothing is kept that dictation can't read. */
-    fun leftovers(names: List<String>): List<String> {
-      val ours = all.flatMap { listOf(it.fileName, it.partName) }
+    /** Model files in the models folder that belong to none of [stored] (an earlier pin's, a removed
+     * model's, or the voice benchmark's Q5_K_M, which took 620 MB), stale NPU encoder folders, and stale compiled
+     * QNN caches ([keepCacheDir] stays): deleted on startup, so nothing is kept that dictation can't read. */
+    fun leftovers(names: List<String>, keepCacheDir: String? = null): List<String> {
+      val ours = stored.flatMap { listOf(it.fileName, it.partName) } + listOfNotNull(keepCacheDir)
       return names.filter { n ->
-        n !in ours && (n.startsWith(EncoderPin.PREFIX) ||
+        n !in ours && (n.startsWith(EncoderPin.PREFIX) || n.startsWith(CohereNpu.PREFIX) || n.startsWith(CohereNpu.CACHE_PREFIX) ||
           (n.startsWith("whisper-") || n.startsWith("cohere-")) && (n.endsWith(".gguf") || n.endsWith(".part") || n.endsWith(".tmp")))
       }
     }
@@ -91,6 +147,10 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
      * the GPU library's `loadNpu`, so excluding the GPU there would silently fall back to the CPU. */
     fun gpuEngineUsable(manufacturer: String?, npu: Boolean): Boolean = npu || gpuSupported(manufacturer)
 
+    /** Whether [pin]'s encoder runs on the CPU here, so a recording isn't cut into pieces before 30 s (each piece is a
+     * full encode). An NPU model's encoder never does, even with its decoder on the CPU. */
+    fun encodesOnCpu(pin: ModelPin, gpuUsable: Boolean): Boolean = pin.encoder == null && (!pin.gpu || !gpuUsable)
+
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 
     /** Only Hugging Face and its CDNs, over HTTPS on the default port, with no credentials in the address: a redirect
@@ -99,6 +159,10 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
       val host = url.host.lowercase()
       return safe(url) && (host == "huggingface.co" || host.endsWith(".cdn.hf.co") || host == "cas-bridge.xethub.hf.co")
     }
+
+    /** Host allowlist for [pin]: Hugging Face for standard GGUF models, and [CohereNpu.encoder]'s configured HTTPS host for [cohere2b]. */
+    fun allowedFor(pin: ModelPin, url: URL): Boolean =
+      if (pin == cohere2b) CohereNpu.encoder.allowed(url) else allowed(url)
 
     /** HTTPS on the default port, with no credentials in the address. */
     fun safe(url: URL) = url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443)

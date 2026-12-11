@@ -1,7 +1,7 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { useDictation, useSettings } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
-import { emit, heard, modelOf, needsModel, readyModel, withReady } from "@/testing/harns-voice-mock";
+import { SIZES, emit, heard, modelOf, needsModel, readyModel, withReady } from "@/testing/harns-voice-mock";
 import { SettingsScreen, modelLine, npuPartLine, selectedEngineWarning } from "./SettingsScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), router: { push: jest.fn() } }));
@@ -19,6 +19,7 @@ describe("Settings › Voice input & Speech to text", () => {
     jest.clearAllMocks();
     HarnsVoice.npuSupported.mockReturnValue(false);
     HarnsVoice.gpuSupported.mockReturnValue(true);
+    HarnsVoice.cohereHosted.mockReturnValue(false);
     HarnsVoice.modelState.mockImplementation(withReady());
     useDictation.setState({ last: null });
   });
@@ -339,5 +340,133 @@ describe("Settings › Voice input & Speech to text", () => {
     await act(async () => emit("onDownload", modelOf("whisperNpu", { status: "absent" })));
     await press(v, "Download Whisper");
     expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("whisper", true);
+  });
+
+  it("in a build with no model host, Cohere 2.0 appears nowhere, Cohere Nano stays, and a stored choice of 2.0 means Whisper", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper", "cohere2bNpu"));
+    useSettings.getState().update({ voiceEngine: "cohere2bNpu" });
+    useDictation.setState({ last: { model: "cohere2bNpu", audioMs: 11_000, ms: 730, waitMs: 0, processor: "NPU" } });
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByText(/Cohere Transcribe|Cohere 2B/)).toBeNull();
+    expect(v.queryByLabelText(/Cohere Transcribe|Cohere 2B/)).toBeNull();
+    expect(v.getByLabelText("Cohere Nano model")).toBeTruthy();
+    expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    expect(HarnsVoice.downloadModel).not.toHaveBeenCalled();
+    expect(useSettings.getState().voiceEngine).toBe("cohere2bNpu");
+  });
+
+  it("shows experimental Cohere 2B on NPU directly on supported NPU phones without any hidden unlock", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    HarnsVoice.cohereHosted.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByLabelText("Developer voice models")).toBeNull();
+    expect(v.queryByLabelText("harns version")).toBeNull();
+    expect(v.getByLabelText("Speech to text Cohere 2B on NPU")).toBeTruthy();
+    expect(within(v.getByLabelText("Speech to text")).getByLabelText("Cohere 2B on NPU model")).toBeTruthy();
+    expect(v.queryByText(/Experimental · listens for|listens for|fixes spelling/)).toBeNull();
+    // the row names the model; its tag says where it runs, like the CPU models': NPU, and no GPU
+    expect(v.getByText("Cohere Transcribe 2.0")).toBeTruthy();
+    expect(v.queryByText("Cohere 2B on NPU")).toBeNull();
+    expect(v.getByLabelText("Cohere Transcribe 2.0 on NPU")).toBeTruthy();
+    expect(v.queryByLabelText("Cohere Transcribe 2.0 on GPU")).toBeNull();
+    // Not ready yet: tapping does not select it
+    await press(v, "Speech to text Cohere 2B on NPU");
+    expect(useSettings.getState().voiceEngine).toBe("whisper");
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "failed", problem: "unavailable" })));
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Unavailable: encoder files aren't hosted yet or changed");
+    await press(v, "Check again Cohere 2B on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("cohere2bNpu", false);
+  });
+
+  it("hides Cohere 2B on NPU on unsupported phones and maps a stored cohere2bNpu choice to Whisper without losing it", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(false);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    useSettings.getState().update({ voiceEngine: "cohere2bNpu" });
+    const v = await render(<SettingsScreen />);
+    expect(v.queryByLabelText("Speech to text Cohere 2B on NPU")).toBeNull();
+    expect(v.queryByLabelText("Cohere 2B on NPU model")).toBeNull();
+    expect(v.getByLabelText("Speech to text Whisper").props.accessibilityState.selected).toBe(true);
+    expect(useSettings.getState().voiceEngine).toBe("cohere2bNpu");
+  });
+
+  it("covers every Cohere 2B on NPU state and shows fallback dictation", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    HarnsVoice.cohereHosted.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper"));
+    const v = await render(<SettingsScreen />);
+    // Downloading
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "downloading", percent: 12, bytes: 280_000_000 })));
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Downloading 12% · 280 MB of 2.3 GB");
+    expect(v.queryByText(/Experimental · listens for/)).toBeNull();
+    // Pin update (shared weights kept, only small new graphs missing): shows Update · 8.3 MB and never fakes Paused
+    const updateBytes = 2_300_873_472;
+    const updateMissing = 8_321_920;
+    await act(async () => {
+      useSettings.getState().update({ voiceEngine: "cohere2bNpu" });
+      emit("onDownload", modelOf("cohere2bNpu", { status: "update", percent: 0, bytes: updateBytes, size: updateMissing }));
+    });
+    expect(v.getByLabelText("Update Cohere 2B on NPU")).toBeTruthy();
+    expect(v.getByText("Update · 8.3 MB")).toBeTruthy();
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("New version · needs 8.3 MB, then about 8 minutes to prepare");
+    expect(v.getByLabelText("Speech to text warning").props.children).toBe("Cohere 2B on NPU needs an update (8.3 MB). Tap Update below.");
+    expect(v.queryByText(/Paused/)).toBeNull();
+    expect(v.queryByText(/Can't run/)).toBeNull();
+    expect(v.queryByText(/Experimental · listens for/)).toBeNull();
+    await press(v, "Update Cohere 2B on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("cohere2bNpu", false);
+    await press(v, "Download on mobile data");
+    await press(v, "Update Cohere 2B on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenLastCalledWith("cohere2bNpu", true);
+    await press(v, "Download on mobile data");
+    expect(v.getByLabelText("Delete Cohere 2B on NPU")).toBeTruthy();
+    await act(async () => useSettings.getState().update({ voiceEngine: "whisper" }));
+    // Genuinely interrupted download still shows Paused + Resume
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "paused", percent: 42, detail: null, bytes: 970_000_000 })));
+    expect(v.getByLabelText("Resume Cohere 2B on NPU")).toBeTruthy();
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Paused at 42% · 970 MB of 2.3 GB");
+    // Unprepared after download: offers Prepare and Delete (not Cancel download)
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "paused", percent: 0, detail: "Not prepared for this phone yet", bytes: SIZES.cohere2bNpu })));
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Not prepared for this phone yet · 2.3 GB");
+    await press(v, "Prepare Cohere 2B on NPU");
+    expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("cohere2bNpu", false);
+    expect(v.getByLabelText("Delete Cohere 2B on NPU")).toBeTruthy();
+    // Single Preparing for this phone step with progress (no window/part text)
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "preparing", percent: 25, detail: null, bytes: SIZES.cohere2bNpu })));
+    expect(v.getByLabelText("Cohere 2B on NPU prepare badge").props.children).toBe("Preparing");
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Preparing for this phone · 25%");
+    const askCancelPrep = jest.spyOn(Alert, "alert").mockImplementationOnce((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Stop and delete").onPress());
+    await press(v, "Cancel Cohere 2B on NPU");
+    expect(askCancelPrep.mock.calls.at(-1)?.[0]).toBe("Stop preparing Cohere 2B on NPU?");
+    expect(HarnsVoice.deleteModel).toHaveBeenCalledWith("cohere2bNpu");
+    // Compile failure: offers Try again and Delete (with cached NPU binaries note)
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "failed", problem: "compile", bytes: SIZES.cohere2bNpu })));
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Couldn't prepare for this phone");
+    await act(async () => emit("onDownload", modelOf("cohere2bNpu", { status: "failed", problem: "compile", detail: "not enough space, needs 2.9 GB free", bytes: SIZES.cohere2bNpu })));
+    expect(v.getByLabelText("Cohere 2B on NPU state").props.children).toBe("Couldn't prepare for this phone: not enough space, needs 2.9 GB free");
+    expect(v.getByLabelText("Try again Cohere 2B on NPU")).toBeTruthy();
+    const askDelCompile = jest.spyOn(Alert, "alert").mockImplementationOnce((_t: any, _m: any, buttons: any) => buttons.find((b: any) => b.text === "Delete").onPress());
+    await press(v, "Delete Cohere 2B on NPU");
+    expect(askDelCompile.mock.calls.at(-1)?.[1]).toContain("cached NPU binaries");
+    // Selected while preparing / unprepared / compile-failed warns in chooser
+    const states = {
+      whisper: modelOf("whisper"),
+      whisperNpu: modelOf("whisperNpu"),
+      cohere2bNpu: modelOf("cohere2bNpu", { status: "preparing", percent: 50, detail: null, bytes: SIZES.cohere2bNpu }),
+    } as any;
+    expect(selectedEngineWarning("cohere2bNpu", states, true)).toContain("preparing");
+    expect(selectedEngineWarning("cohere2bNpu", { ...states, cohere2bNpu: modelOf("cohere2bNpu", { status: "update", percent: 0, bytes: updateBytes, size: updateMissing }) }, true)).toBe(
+      "Cohere 2B on NPU needs an update (8.3 MB). Tap Update below.",
+    );
+    expect(selectedEngineWarning("cohere2bNpu", { ...states, cohere2bNpu: modelOf("cohere2bNpu", { status: "paused", detail: "Not prepared for this phone yet", bytes: SIZES.cohere2bNpu }) }, true)).toContain("Tap Prepare");
+    expect(selectedEngineWarning("cohere2bNpu", { ...states, cohere2bNpu: modelOf("cohere2bNpu", { status: "failed", problem: "compile", bytes: SIZES.cohere2bNpu }) }, true)).toContain("couldn't prepare");
+    // Ready: can select it, fallback dictation line shows rescue model
+    await act(async () => emit("onDownload", readyModel("cohere2bNpu")));
+    expect(v.queryByText(/~5 min setup|Experimental · listens for/)).toBeNull();
+    await press(v, "Speech to text Cohere 2B on NPU");
+    expect(useSettings.getState().voiceEngine).toBe("cohere2bNpu");
+    await act(async () => useDictation.getState().heard({ text: "restart immich", model: "cohere2bNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true, processor: "GPU", fallbackModel: "whisper" }));
+    expect(v.getByLabelText("Last dictation").props.children).toBe("Last dictation: Cohere 2B on NPU (fell back to Whisper) on GPU: 11 s of speech in 3.2 s");
   });
 });

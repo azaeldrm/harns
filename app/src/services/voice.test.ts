@@ -3,7 +3,7 @@ import { memoryBacking } from "@/storage/backing";
 import { useDictation } from "@/stores";
 import { createSettingsStore } from "@/stores/settings";
 import { emit, heard, modelOf, needsModel, readyModel, withReady } from "@/testing/harns-voice-mock";
-import { HINT_BUDGET, VOICE_LINES, buildHints, chooseEngine, dependentsUsing, dictationLine, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, insertSaid, migrateVoiceEngine, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, upgradedVoiceEngine } from "./voice";
+import { HINT_BUDGET, VOICE_LINES, buildHints, chooseEngine, dependentsUsing, dictationLine, effectiveEngine, engineCanRun, fallbackEngineAfterDelete, insertSaid, migrateVoiceEngine, offeredModels, phoneRecording, recentTexts, sizeLabel, techWords, tokensIn, upgradedVoiceEngine } from "./voice";
 
 describe("voice", () => {
   it("puts what was said at the cursor, spaced from the words around it", () => {
@@ -41,6 +41,24 @@ describe("which engine takes the mic", () => {
     expect(effectiveEngine("whisperSmall", false)).toBe("whisperSmall");
     expect(engineCanRun("nano", { nano: readyModel("nano") } as any)).toBe(true);
     expect(engineCanRun("whisperSmall", { whisperSmall: modelOf("whisperSmall") } as any)).toBe(false);
+  });
+  it("cohere2bNpu requires NPU support like whisperNpu, mapping to Whisper otherwise", () => {
+    jest.mocked(require("harns-voice").HarnsVoice.cohereHosted).mockReturnValue(true);
+    expect(effectiveEngine("cohere2bNpu", false)).toBe("whisper");
+    expect(effectiveEngine("cohere2bNpu", true)).toBe("cohere2bNpu");
+    expect(chooseEngine({ ...base, prefer: "cohere2bNpu", ready: ["cohere2bNpu"], npu: false })).toBe("whisper");
+    expect(chooseEngine({ ...base, prefer: "cohere2bNpu", ready: ["cohere2bNpu"], npu: true })).toBe("cohere2bNpu");
+    expect(chooseEngine({ ...base, prefer: "cohere2bNpu", ready: ["whisper"], npu: true })).toBe("cohere2bNpu");
+  });
+
+  it("without a model host cohere2bNpu isn't offered and Cohere Nano still is; a stored choice of 2B means Whisper", () => {
+    jest.mocked(require("harns-voice").HarnsVoice.cohereHosted).mockReturnValue(false);
+    expect(offeredModels(true)).toEqual(["whisper", "whisperNpu", "whisperSmall", "nano"]);
+    expect(offeredModels(true, true)).toEqual(["whisper", "whisperNpu", "whisperSmall", "nano", "cohere2bNpu"]);
+    expect(offeredModels(false, true)).toEqual(["whisper", "whisperSmall", "nano"]);
+    expect(effectiveEngine("nano", true)).toBe("nano");
+    // Whisper even when only a CPU model is downloaded: the tap says it's missing and offers it, as for whisperNpu
+    expect(chooseEngine({ enabled: true, prefer: "cohere2bNpu", ready: ["cohere2bNpu", "nano"], npu: true })).toBe("whisper");
   });
   it("no mic with voice input off", () => {
     expect(chooseEngine({ ...base, enabled: false, ready: ["whisper"] })).toBeNull();
@@ -199,19 +217,29 @@ describe("recording in the box", () => {
     await rec.start();
     expect((HarnsVoice.start as jest.Mock).mock.calls).toEqual([["whisper", null], ["whisperNpu", null]]);
   });
-  it("Whisper and Whisper on NPU get the hints in their prompt and return what they heard as-is", async () => {
-    const rec = phoneRecording(() => "whisper", () => "AgentScreen.tsx, --children, hilltop");
+  it("the hints put cohere2bNpu's spelling right; Whisper and Whisper on NPU get the hints in their prompt and stay as they came", async () => {
+    const rec = phoneRecording(() => "cohere2bNpu", () => "AgentScreen.tsx, --children, devbox");
     (HarnsVoice.stop as jest.Mock)
-      .mockResolvedValueOnce(heard("Open agent screen.tsx on Hill Top."))
-      .mockResolvedValueOnce(heard("Open agent screen.tsx on Hill Top.", "whisperNpu"));
-    expect(await rec.stop()).toBe("Open agent screen.tsx on Hill Top.");
-    expect(await rec.stop()).toBe("Open agent screen.tsx on Hill Top.");
-    expect((HarnsVoice.stop as jest.Mock).mock.calls[1]).toEqual(["AgentScreen.tsx, --children, hilltop"]);
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Dev Box for the children.", "cohere2bNpu"))
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Dev Box."))
+      .mockResolvedValueOnce(heard("Open agent screen.tsx on Dev Box.", "whisperNpu"));
+    expect(await rec.stop()).toBe("Open AgentScreen.tsx on devbox for the children.");
+    expect(await rec.stop()).toBe("Open agent screen.tsx on Dev Box.");
+    expect(await rec.stop()).toBe("Open agent screen.tsx on Dev Box.");
+    expect((HarnsVoice.stop as jest.Mock).mock.calls[2]).toEqual(["AgentScreen.tsx, --children, devbox"]);
   });
   it("Cohere Nano takes no hints, so its spelling is put right after what it heard", async () => {
     const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, hilltop");
     (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Hill Top.", "nano"));
     expect(await rec.stop()).toBe("Open AgentScreen.tsx on hilltop.");
+  });
+  it("a Cohere 2B dictation another model rescued is spelled as that model's: Whisper had the hints, Cohere Nano didn't", async () => {
+    const rec = phoneRecording(() => "cohere2bNpu", () => "AgentScreen.tsx, devbox");
+    (HarnsVoice.stop as jest.Mock)
+      .mockResolvedValueOnce(heard("Open agent screen.tsx.", "cohere2bNpu", { fellBack: true, fallbackModel: "whisper" }))
+      .mockResolvedValueOnce(heard("Open agent screen.tsx.", "cohere2bNpu", { fellBack: true, processor: "CPU", fallbackModel: "nano" }));
+    expect(await rec.stop()).toBe("Open agent screen.tsx.");
+    expect(await rec.stop()).toBe("Open AgentScreen.tsx.");
   });
   it("keeps the last dictation's model, times and fallback flag, never its words; one that heard nothing changes nothing", async () => {
     (HarnsVoice.stop as jest.Mock)
@@ -233,6 +261,9 @@ describe("recording in the box", () => {
     expect(dictationLine({ model: "whisperNpu", audioMs: 2_960, ms: 3_200, waitMs: 1_500, fellBack: true, processor: "CPU" })).toBe("Whisper on NPU (NPU fell back) on CPU: 3.0 s of speech in 3.2 s, after 1.5 s loading the model");
     expect(dictationLine({ model: "whisperSmall", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "CPU" })).toBe("Whisper Small on CPU: 11 s of speech in 1.0 s");
     expect(dictationLine({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "CPU" })).toBe("Cohere Nano on CPU: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "cohere2bNpu", audioMs: 11_000, ms: 730, waitMs: 0, fellBack: false, processor: "NPU" })).toBe("Cohere 2B on NPU: 11 s of speech in 0.7 s");
+    expect(dictationLine({ model: "cohere2bNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true, processor: "GPU", fallbackModel: "whisper" })).toBe("Cohere 2B on NPU (fell back to Whisper) on GPU: 11 s of speech in 3.2 s");
+    expect(dictationLine({ model: "cohere2bNpu", audioMs: 11_000, ms: 1_200, waitMs: 0, fellBack: true, processor: "CPU", fallbackModel: "nano" })).toBe("Cohere 2B on NPU (fell back to Cohere Nano) on CPU: 11 s of speech in 1.2 s");
   });
   it("nothing heard, or an empty transcript: Nothing heard; a failure: Transcription failed", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "silent" })).mockResolvedValueOnce(heard(" ")).mockRejectedValueOnce(new Error("boom"));
@@ -265,6 +296,6 @@ describe("recording in the box", () => {
     expect(fn).toHaveBeenCalledWith(0.5, 1200);
   });
   it("sizes read as MB or GB", () => {
-    expect([sizeLabel(619_628_096), sizeLabel(1_625_935_488), sizeLabel(0)]).toEqual(["620 MB", "1.6 GB", "0 MB"]);
+    expect([sizeLabel(8_321_920), sizeLabel(619_628_096), sizeLabel(1_625_935_488), sizeLabel(0)]).toEqual(["8.3 MB", "620 MB", "1.6 GB", "0 MB"]);
   });
 });
