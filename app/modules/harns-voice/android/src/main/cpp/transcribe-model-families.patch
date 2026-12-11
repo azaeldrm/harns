@@ -4,7 +4,7 @@
          return nullptr;
      }
  
-+    // harns for Android: only the two models it offers, so the linker drops every other family's code.
++    // harns for Android: Whisper and Cohere Transcribe 2 only, so the linker drops every other family's code.
      static const Arch * const k_archs[] = {
 -        &parakeet::arch,     &cohere::arch,
 -        &canary::arch,       &qwen3_asr::arch,

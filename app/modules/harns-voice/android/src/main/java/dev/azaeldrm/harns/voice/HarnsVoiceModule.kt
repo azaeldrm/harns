@@ -1,15 +1,11 @@
 package dev.azaeldrm.harns.voice
 
 import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognizerIntent
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -19,17 +15,11 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /**
- * Speech to text, two ways:
- *  - On this phone: harns records (Recorder) and the chosen model, Whisper large-v3-turbo, Whisper with its encoder on
- *    the NPU (Snapdragon 8 Gen 3 phones only) or Cohere Transcribe 2.0-nano, turns it into text (Engine, transcribe.cpp),
- *    once the person has downloaded it (ModelStore). All can be on the phone; each call names its model (ModelPin.id).
- *    Nothing leaves the phone.
- *  - By the phone's speech app, with Android's standard speech request (RecognizerIntent). Hex answers it with its own
- *    voice bar over harns when its Labs › Keyboard › "Answer apps' speech requests" is on, so the request goes to Hex
- *    by name first (its release or its Preview build, a separate app); otherwise to whatever answers (usually Google's).
+ * On-phone speech to text: harns records (Recorder) and the chosen model, Whisper large-v3-turbo or Whisper with its
+ * encoder on the NPU (Snapdragon 8 Gen 3 phones only), turns it into text (Engine, transcribe.cpp), once the person
+ * has downloaded it (ModelStore). Each call names its model (ModelPin.id). Nothing leaves the phone.
  */
 class HarnsVoiceModule : Module() {
-  private var waiting: Promise? = null
   private val stores = ModelPin.all.associateWith { ModelStore(it) }
   private var recorder: Recorder? = null
   private val main = Handler(Looper.getMainLooper())
@@ -68,7 +58,8 @@ class HarnsVoiceModule : Module() {
           }
         }
       }
-      // model files and encoder folders dictation can't read (an earlier pin's, the voice benchmark's) go, off the JS thread
+      // model files and encoder folders dictation can't read (earlier pins, removed models like Cohere nano, the voice
+      // benchmark's) go, off the JS thread
       appContext.reactContext?.applicationContext?.noBackupFilesDir?.let { dir ->
         stopper.execute { ModelPin.leftovers(dir.list()?.toList().orEmpty()).forEach { File(dir, it).deleteRecursively() } }
       }
@@ -197,43 +188,6 @@ class HarnsVoiceModule : Module() {
         }
       }
     }
-
-    Function("answerer") {
-      val ctx = appContext.reactContext ?: return@Function null
-      when {
-        hex(ctx) != null -> "hex"
-        answers(ctx, request()) -> "other"
-        else -> null
-      }
-    }
-
-    AsyncFunction("listen") { promise: Promise ->
-      val activity = appContext.currentActivity
-      if (activity == null) { promise.reject("noActivity", "harns isn't on screen", null); return@AsyncFunction }
-      if (waiting != null) { promise.reject("busy", "Already listening", null); return@AsyncFunction }
-      val hex = hex(activity)
-      val target = when {
-        hex != null -> hex
-        answers(activity, request()) -> request()
-        else -> { promise.reject("none", "No speech app on this phone", null); return@AsyncFunction }
-      }
-      waiting = promise
-      try {
-        activity.startActivityForResult(target, REQUEST)
-      } catch (e: ActivityNotFoundException) {
-        waiting = null
-        promise.reject("none", "No speech app on this phone", e)
-      }
-    }
-
-    OnActivityResult { _, result ->
-      if (result.requestCode != REQUEST) return@OnActivityResult
-      val promise = waiting ?: return@OnActivityResult
-      waiting = null
-      val said = if (result.resultCode == Activity.RESULT_OK)
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() } else null
-      promise.resolve(said)
-    }
   }
 
   /** [pin]'s download for Settings; Whisper on the NPU's combines its encoder's and Whisper's (Shown.npu). */
@@ -255,21 +209,6 @@ class HarnsVoiceModule : Module() {
       ModelStore.State.Absent -> if (bytes > 0) "paused" else "absent"
     }
     return Shown(status, null, bytes, pin.size)
-  }
-
-  private fun request() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-
-  private fun answers(ctx: Context, intent: Intent) = intent.resolveActivity(ctx.packageManager) != null
-
-  /** The request addressed to the Hex that answers it here, or null when none does. */
-  private fun hex(ctx: Context) = HEX.map { request().setPackage(it) }.firstOrNull { answers(ctx, it) }
-
-  companion object {
-    /** Hex's release and its Preview build (the Android one today), which installs as its own app. */
-    val HEX = listOf("ly.anoma.hex", "ly.anoma.hex.preview")
-    const val REQUEST = 0x4856 // "HV"
   }
 }
 

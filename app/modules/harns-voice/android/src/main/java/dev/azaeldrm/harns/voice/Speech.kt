@@ -46,7 +46,7 @@ internal class SpeechEdges(private val rate: Int = RATE) {
   }
 
   /** What to transcribe of the [count] samples recorded, or null when nothing was said: under 0.1 s of voice, or, with
-   * [strict], no stretch of speech (clicks alone). Cohere nano is strict: it can write words for silence. */
+   * [strict], no stretch of speech (clicks alone). Models that can hallucinate on silence set [strict]. */
   fun heard(count: Int, strict: Boolean): IntRange? =
     if (voiced < rate / 10 || count < rate / 4 || strict && first < 0) null else speechSpan(first, last, count, rate)
 }

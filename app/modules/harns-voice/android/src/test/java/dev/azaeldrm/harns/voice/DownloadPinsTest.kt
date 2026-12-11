@@ -26,7 +26,7 @@ class DownloadPinsTest {
     assertEquals("whisper-npu-encoder-716f9505c9403eaa.part", enc.partName)
     assertEquals(enc.size, ModelPin.whisperNpu.size)
     assertEquals(ModelPin.whisperNpu, ModelPin.named("whisperNpu"))
-    assertEquals(listOf(ModelPin.whisper, ModelPin.nano), ModelPin.files)
+    assertEquals(listOf(ModelPin.whisper), ModelPin.files)
   }
 
   @Test fun theEncoderComesOnlyFromQualcommsHostAndTheModelsOnlyFromHuggingFace() {
