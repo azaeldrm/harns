@@ -17,8 +17,8 @@ export function createDictationStore(backing: Backing): UseBoundStore<StoreApi<D
   } catch { /* unreadable: as if there were none */ }
   return create<DictationStore>((set) => ({
     last,
-    heard({ model, audioMs, ms, waitMs, fellBack, processor }) {
-      const next: LastDictation = { model, audioMs, ms, waitMs, fellBack: Boolean(fellBack), processor };
+    heard({ model, audioMs, ms, waitMs, fellBack, processor, fallbackModel }) {
+      const next: LastDictation = { model, audioMs, ms, waitMs, fellBack: Boolean(fellBack), processor, ...(fallbackModel ? { fallbackModel } : {}) };
       set({ last: next });
       backing.set(KEY, JSON.stringify(next));
     },

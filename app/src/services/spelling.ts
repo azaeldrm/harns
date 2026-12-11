@@ -1,7 +1,8 @@
 import { ORDINARY } from "./ordinary-words";
 
 /**
- * Cohere nano takes no hints, so names it heard right but spelled its own way are put right afterwards: a run of words
+ * Cohere nano takes no hints, and Cohere 2B's vocabulary boost doesn't settle every spelling, so names they heard right
+ * but spelled their own way are put right afterwards: a run of words
  * whose letters and digits are exactly a hint's is written as the hint ("agent screen.tsx" → AgentScreen.tsx, "home
  * lab" → homelab). Nothing is matched by sound.
  *

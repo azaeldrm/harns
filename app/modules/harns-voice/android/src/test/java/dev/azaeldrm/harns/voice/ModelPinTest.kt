@@ -77,8 +77,10 @@ class ModelPinTest {
     assertEquals(ModelPin.whisperNpu, ModelPin.named("whisperNpu"))
     assertEquals(ModelPin.whisperSmall, ModelPin.named("whisperSmall"))
     assertEquals(ModelPin.nano, ModelPin.named("nano"))
+    assertEquals(ModelPin.cohere2bNpu, ModelPin.named("cohere2bNpu"))
+    assertEquals(null, ModelPin.named("cohere2b")) // internal backing GGUF, not a standalone user model
     assertEquals(null, ModelPin.named("phone"))
-    assertEquals(8, ModelPin.all.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
+    assertEquals(ModelPin.stored.size * 2, ModelPin.stored.flatMap { listOf(it.fileName, it.partName) }.distinct().size)
     assertEquals(listOf("whisper-npu-encoder-716f9505c9403eaa", "whisper-npu-encoder-716f9505c9403eaa.part"), ModelPin.whisperNpu.let { listOf(it.fileName, it.partName) })
   }
 
@@ -93,6 +95,20 @@ class ModelPinTest {
     assertEquals(listOf(nanoTmp, "cohere-transcribe-2.0-nano-q4_k_m-96685bb54510d43e.gguf",
       "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.gguf", "whisper-large-v3-turbo-q5_k_m-06fc9923c09fb3ae.part"),
       ModelPin.leftovers(names))
+  }
+
+  @Test fun leftoversKeepCohereNanoAndCohere2bBesideEachOther() {
+    val kept = listOf(ModelPin.nano, ModelPin.cohere2b, ModelPin.cohere2bNpu).flatMap { listOf(it.fileName, it.partName) } + "cohere-npu-ctx-1234"
+    assertEquals(listOf<String>(), ModelPin.leftovers(kept, "cohere-npu-ctx-1234"))
+  }
+
+  @Test fun aRecordingIsCutEarlyUnlessItsEncoderRunsOnTheCpu() {
+    assertFalse(ModelPin.encodesOnCpu(ModelPin.cohere2bNpu, gpuUsable = true)) // its decoder is on the CPU
+    assertFalse(ModelPin.encodesOnCpu(ModelPin.whisperNpu, gpuUsable = true))
+    assertFalse(ModelPin.encodesOnCpu(pin, gpuUsable = true))
+    assertTrue(ModelPin.encodesOnCpu(pin, gpuUsable = false))
+    assertTrue(ModelPin.encodesOnCpu(ModelPin.nano, gpuUsable = true))
+    assertTrue(ModelPin.encodesOnCpu(ModelPin.whisperSmall, gpuUsable = true))
   }
 
   @Test fun aFileMatchesOnlyWithItsSizeAndHash() {

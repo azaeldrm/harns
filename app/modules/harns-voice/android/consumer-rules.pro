@@ -4,3 +4,5 @@
 -keepclasseswithmembernames class dev.azaeldrm.harns.voice.SpeechCpu { native <methods>; }
 -keepclasseswithmembernames class dev.azaeldrm.harns.voice.SpeechOpencl { native <methods>; }
 -keepclasseswithmembernames class dev.azaeldrm.harns.voice.SpeechNpu { native <methods>; }
+-keep interface dev.azaeldrm.harns.voice.CoherePrepareListener { void onProgress(java.lang.String, int, int, int, int); }
+-keep class * implements dev.azaeldrm.harns.voice.CoherePrepareListener { void onProgress(java.lang.String, int, int, int, int); }

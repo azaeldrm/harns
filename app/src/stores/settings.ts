@@ -12,7 +12,7 @@ export type ChatFont = UiFont | "default";
 export const CHAT_FONT_CHOICES: readonly ChatFont[] = ["default", ...UI_FONT_CHOICES];
 
 export type VoiceEngine = ModelId;
-export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu", "whisperSmall", "nano"];
+export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu", "whisperSmall", "nano", "cohere2bNpu"];
 /** Engines removed from the app whose saved settings upgrade once native model state is known. */
 export const REMOVED_VOICE_ENGINES: readonly string[] = ["hex"];
 
