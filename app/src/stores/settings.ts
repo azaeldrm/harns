@@ -12,9 +12,9 @@ export type ChatFont = UiFont | "default";
 export const CHAT_FONT_CHOICES: readonly ChatFont[] = ["default", ...UI_FONT_CHOICES];
 
 export type VoiceEngine = ModelId;
-export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu"];
+export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu", "whisperSmall", "nano"];
 /** Engines removed from the app whose saved settings upgrade once native model state is known. */
-export const REMOVED_VOICE_ENGINES: readonly string[] = ["nano", "hex"];
+export const REMOVED_VOICE_ENGINES: readonly string[] = ["hex"];
 
 export type Settings = {
   colors: ColorTheme;
@@ -88,7 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type SettingsStore = Settings & {
   update(patch: Partial<Settings>): void;
-  /** Completes a one-time upgrade from a removed engine ("nano" or "hex") once native model state can be queried. */
+  /** Completes a one-time upgrade from the removed engine "hex" once native model state can be queried. */
   upgradeVoiceEngine(choose: () => VoiceEngine): void;
 };
 const KEY = "settings";
@@ -114,8 +114,8 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   // a font this version doesn't offer falls back to the default
   if (!UI_FONT_CHOICES.includes(initial.appFont)) initial.appFont = DEFAULT_SETTINGS.appFont;
   if (!CHAT_FONT_CHOICES.includes(initial.chatFont)) initial.chatFont = DEFAULT_SETTINGS.chatFont;
-  // "phone", "nano", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
-  // "nano" and "hex" finish upgrading via upgradeVoiceEngine() once native NPU/download state is read
+  // "phone", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
+  // "hex" finishes upgrading via upgradeVoiceEngine() once native NPU/download state is read
   if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
   initial.terminalFontSize = clampTerminalFontSize(initial.terminalFontSize);
   return create<SettingsStore>((set, get) => ({

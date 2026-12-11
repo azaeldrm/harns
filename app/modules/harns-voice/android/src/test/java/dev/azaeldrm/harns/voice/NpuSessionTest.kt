@@ -54,6 +54,7 @@ class NpuSessionTest {
     assertEquals("npu", say())
     assertEquals("npu", say())
     assertFalse(session.fellBack)
+    assertEquals("NPU", session.processor)
     assertEquals(listOf("loadNpu whisper.gguf /enc /lib", "transcribe 1", "transcribe 1"), gpu.events)
     assertEquals(listOf("whisperNpu on the NPU and the GPU"), logs)
   }
@@ -62,6 +63,7 @@ class NpuSessionTest {
     gpu.npuOpens = false
     assertEquals("plain", say())
     assertTrue(session.fellBack)
+    assertEquals("GPU", session.processor)
     session.free()
     assertEquals("plain", say())
     assertTrue(session.fellBack)

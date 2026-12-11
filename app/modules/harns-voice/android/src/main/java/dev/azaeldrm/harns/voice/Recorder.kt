@@ -24,13 +24,15 @@ internal sealed interface Take {
  * One recording from the microphone for [pin]'s model: 16 kHz mono PCM, up to [CAP_SAMPLES], on its own thread from [start] until
  * [finish] or [cancel]. Tells [onLevel] the level and the time recorded about 20 times a second, and hands finished
  * stretches (>= 12 s at natural pauses or 30 s safety-valve cuts) to [onPiece] so the model transcribes while the
- * person keeps speaking. No audio focus, no playback, nothing written to storage: the samples live in memory until
- * transcribed. Adapted from Hex's MicCapture (github.com/anomalyco/hex, MIT).
+ * person keeps speaking. On a CPU-only phone [cpuOnly] waits until 30 s: each background piece costs a full 30 s encode
+ * there, so pieces would make a long dictation about twice as slow. No audio focus, no playback, nothing written to
+ * storage: the samples live in memory until transcribed. Adapted from Hex's MicCapture (github.com/anomalyco/hex, MIT).
  */
 internal class Recorder(
   val pin: ModelPin,
   private val onLevel: (Float, Long) -> Unit,
   private val onPiece: (AudioPiece) -> Unit,
+  private val cpuOnly: Boolean = false,
 ) {
   @Volatile private var finishing = false
   @Volatile private var cancelled = false
@@ -83,7 +85,7 @@ internal class Recorder(
     var count = 0
     var zeros = 0
     var live = false
-    val chunker = StreamChunker()
+    val chunker = StreamChunker(minMs = if (cpuOnly) 30_000 else 12_000)
     try {
       while (!finishing && !cancelled && count < pcm.size) {
         val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)

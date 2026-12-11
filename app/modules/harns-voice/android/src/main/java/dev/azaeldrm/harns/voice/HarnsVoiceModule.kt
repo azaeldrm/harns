@@ -16,9 +16,10 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /**
- * On-phone speech to text: harns records (Recorder) and the chosen model, Whisper large-v3-turbo or Whisper with its
- * encoder on the NPU (Snapdragon 8 Gen 3 phones only), turns it into text (Engine, transcribe.cpp), once the person
- * has downloaded it (ModelStore). Each call names its model (ModelPin.id). Nothing leaves the phone.
+ * On-phone speech to text: harns records (Recorder) and the chosen model, Whisper large-v3-turbo, Whisper small (the
+ * CPU-only phone's choice) or Whisper with its encoder on the NPU (Snapdragon 8 Gen 3 phones only), turns it into text
+ * (Engine, transcribe.cpp), once the person has downloaded it (ModelStore). Each call names its model (ModelPin.id).
+ * Nothing leaves the phone.
  */
 class HarnsVoiceModule : Module() {
   private val stores = ModelPin.all.associateWith { ModelStore(it) }
@@ -35,6 +36,8 @@ class HarnsVoiceModule : Module() {
   private fun file(pin: ModelPin): () -> File? = { store(if (pin.encoder != null) ModelPin.whisper else pin).verified(context) }
   /** Whether Whisper on the NPU runs on this phone (ModelPin.npuSupported). */
   private val npuSupported by lazy { ModelPin.npuSupported(Build.SUPPORTED_ABIS.toList(), Build.SOC_MODEL, Build.BOARD) }
+  /** Whether ggml's OpenCL engine has kernels for this phone's GPU (Adreno or Intel); false on a Mali phone. */
+  private val gpuSupported by lazy { ModelPin.gpuSupported(Build.SOC_MANUFACTURER) }
   /** Whether [pin] has every file it reads on the phone (not yet checked). */
   private fun installed(ctx: Context, pin: ModelPin) = store(pin).installed(ctx) != null &&
     (pin.encoder == null || npuSupported && store(ModelPin.whisper).installed(ctx) != null)
@@ -71,6 +74,10 @@ class HarnsVoiceModule : Module() {
 
     /** Whether this phone has the NPU Whisper on the NPU is built for. */
     Function("npuSupported") { npuSupported }
+
+    /** Whether Whisper can run on this phone's GPU (ggml's Adreno or Intel kernels); false on a Mali phone, whose
+     * dictation loads the CPU engine directly. */
+    Function("gpuSupported") { gpuSupported }
 
     /** A model's state for Settings: status, percent, bytes on the phone and the full size. */
     Function("modelState") { model: String ->
@@ -133,6 +140,7 @@ class HarnsVoiceModule : Module() {
           sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
         },
         onPiece = { piece -> handle.submitPiece(piece) },
+        cpuOnly = !pin.gpu || !gpuSupported,
       )
       try { take.start() } catch (e: SecurityException) {
         throw CodedException("permission", "harns may not use the microphone", e)
@@ -162,13 +170,13 @@ class HarnsVoiceModule : Module() {
                 (stream?.finishSingle(got.pcm, got.ms, hints) ?: Engine.transcribe(take.pin, file(take.pin), got.pcm, hints)).get()
               }
               promise.resolve(heard?.let {
-                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack, "processor" to it.processor)
               })
             }
             is Take.Streamed -> {
               val heard = if (take.wasCancelled) null else stream?.finish(got.tail, got.ms, hints)?.get()
               promise.resolve(heard?.let {
-                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack, "processor" to it.processor)
               })
             }
             Take.Silent -> { stream?.cancel(); promise.reject(CodedException("silent", "Nothing heard", null)) }

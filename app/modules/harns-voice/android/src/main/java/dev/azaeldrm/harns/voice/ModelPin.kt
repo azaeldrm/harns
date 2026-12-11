@@ -34,13 +34,28 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
       "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
       "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q8_0.gguf")
 
+    /** Whisper small (OpenAI, MIT) as transcribe.cpp's authors converted it to GGUF. The CPU choice: about a seventh
+     * of turbo's encoder work (270 MB against 886 MB), so it keeps up on phones whose GPU can't run Whisper. Published
+     * LibriSpeech test-clean word error rate 3.33% against turbo's 2.01%; how it hears a person's own technical words is
+     * untested. harns offers it, never switches to it by itself. */
+    val whisperSmall = ModelPin("whisperSmall", gpu = false, prompt = true, strict = false, "whisper-small-q8_0", 269_751_136L,
+      "9b9c8811bbcc82a7766f0fb0925614bdacb0923b2cc630daeac17108b655b860",
+      "https://huggingface.co/handy-computer/whisper-small-gguf/resolve/4afdc7942ecf1997f359deae48a63506b062eac4/whisper-small-Q8_0.gguf")
+
+    /** Cohere Transcribe 2.0-nano (Cohere, Apache 2.0), converted by the same authors. On the S24 Ultra's CPU an 11 s clip
+     * takes about 1 s; on its GPU (OpenCL) it writes only commas, so it stays on the CPU. It has no prompt: hints fix
+     * spellings afterwards (the app's services/spelling.ts). */
+    val nano = ModelPin("nano", gpu = false, prompt = false, strict = true, "cohere-transcribe-2.0-nano-q8_0", 527_797_280L,
+      "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+      "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf")
+
     /** Whisper with its encoder on the phone's NPU: Whisper's file for the decoder (and its hints), and Qualcomm's
      * encoder ([EncoderPin.whisperNpu]), on phones it's built for ([npuSupported]). */
     val whisperNpu = EncoderPin.whisperNpu.let {
       ModelPin("whisperNpu", gpu = true, prompt = true, strict = false, it.name, it.size, it.key, it.url, encoder = it)
     }
 
-    val all = listOf(whisper, whisperNpu)
+    val all = listOf(whisper, nano, whisperSmall, whisperNpu)
     /** The models that are one GGUF file each (ModelStore); Whisper on the NPU downloads its encoder (EncoderStore). */
     val files = all.filter { it.encoder == null }
     fun named(id: String) = all.firstOrNull { it.id == id }
@@ -63,6 +78,13 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
      */
     fun npuSupported(abis: List<String>, socModel: String?, board: String?) =
       "arm64-v8a" in abis && (socModel?.uppercase()?.startsWith("SM8650") == true || board.equals("pineapple", ignoreCase = true))
+
+    /** Whether ggml's OpenCL engine has kernels for this phone's GPU: Adreno (Qualcomm) or Intel's. A Mali GPU (MediaTek
+     * and the like) is rejected by ggml, so harns skips the GPU probe there and runs the CPU engine directly. */
+    fun gpuSupported(manufacturer: String?): Boolean {
+      val maker = manufacturer?.trim()?.lowercase()
+      return maker == "qualcomm" || maker == "intel"
+    }
 
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 

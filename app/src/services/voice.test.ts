@@ -33,6 +33,15 @@ describe("which engine takes the mic", () => {
     expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisper"], npu: false })).toBe("whisper");
     expect(chooseEngine({ ...base, prefer: "whisperNpu", ready: ["whisperNpu"], npu: false })).toBe("whisper");
   });
+  it("Whisper Small and Cohere Nano are direct CPU engines on every phone", () => {
+    expect(chooseEngine({ ...base, prefer: "whisperSmall", ready: ["whisperSmall"], npu: true })).toBe("whisperSmall");
+    expect(chooseEngine({ ...base, prefer: "nano", ready: ["nano"], npu: false })).toBe("nano");
+    expect(chooseEngine({ ...base, prefer: "nano", ready: ["whisper"] })).toBe("nano");
+    expect(effectiveEngine("nano", true)).toBe("nano");
+    expect(effectiveEngine("whisperSmall", false)).toBe("whisperSmall");
+    expect(engineCanRun("nano", { nano: readyModel("nano") } as any)).toBe(true);
+    expect(engineCanRun("whisperSmall", { whisperSmall: modelOf("whisperSmall") } as any)).toBe(false);
+  });
   it("no mic with voice input off", () => {
     expect(chooseEngine({ ...base, enabled: false, ready: ["whisper"] })).toBeNull();
   });
@@ -49,7 +58,7 @@ describe("which engine takes the mic", () => {
     expect(fallbackEngineAfterDelete(["whisperNpu"], bothReady, ["whisper", "whisperNpu"])).toBe("whisper");
     expect(fallbackEngineAfterDelete(["whisper", "whisperNpu"], bothReady, ["whisper", "whisperNpu"])).toBeNull();
   });
-  it("upgrades saved nano or hex to whisperNpu when NPU is supported and downloaded, otherwise whisper (GPU)", () => {
+  it("upgrades the removed engine hex to whisperNpu when NPU is supported and downloaded, otherwise whisper (GPU); nano stays nano", () => {
     const prevNpu = (HarnsVoice.npuSupported as jest.Mock).getMockImplementation();
     const prevState = (HarnsVoice.modelState as jest.Mock).getMockImplementation();
     try {
@@ -57,7 +66,7 @@ describe("which engine takes the mic", () => {
       (HarnsVoice.npuSupported as jest.Mock).mockReturnValue(true);
       (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper", "whisperNpu"));
       expect(upgradedVoiceEngine()).toBe("whisperNpu");
-      for (const old of ["nano", "hex"]) {
+      for (const old of ["hex"]) {
         const b = memoryBacking();
         b.set("settings", JSON.stringify({ voiceEngine: old }));
         const store = createSettingsStore(b);
@@ -76,11 +85,15 @@ describe("which engine takes the mic", () => {
       (HarnsVoice.modelState as jest.Mock).mockImplementation(withReady("whisper"));
       expect(upgradedVoiceEngine()).toBe("whisper");
       const bGpuOnly = memoryBacking();
-      bGpuOnly.set("settings", JSON.stringify({ voiceEngine: "nano" }));
+      bGpuOnly.set("settings", JSON.stringify({ voiceEngine: "hex" }));
       const gpuStore = createSettingsStore(bGpuOnly);
       migrateVoiceEngine(gpuStore);
       expect(gpuStore.getState().voiceEngine).toBe("whisper");
       expect(createSettingsStore(bGpuOnly).getState().voiceEngine).toBe("whisper");
+      // Cohere Nano is offered again, so a saved nano setting stays nano
+      const bNano = memoryBacking();
+      bNano.set("settings", JSON.stringify({ voiceEngine: "nano" }));
+      expect(createSettingsStore(bNano).getState().voiceEngine).toBe("nano");
 
       // NPU not supported (even if whisperNpu reports ready) -> whisper
       (HarnsVoice.npuSupported as jest.Mock).mockReturnValue(false);
@@ -195,6 +208,11 @@ describe("recording in the box", () => {
     expect(await rec.stop()).toBe("Open agent screen.tsx on Home Lab.");
     expect((HarnsVoice.stop as jest.Mock).mock.calls[1]).toEqual(["AgentScreen.tsx, --children, homelab"]);
   });
+  it("Cohere Nano takes no hints, so its spelling is put right after what it heard", async () => {
+    const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, homelab");
+    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab.", "nano"));
+    expect(await rec.stop()).toBe("Open AgentScreen.tsx on homelab.");
+  });
   it("keeps the last dictation's model, times and fallback flag, never its words; one that heard nothing changes nothing", async () => {
     (HarnsVoice.stop as jest.Mock)
       .mockResolvedValueOnce(heard("restart immich", "whisper"))
@@ -203,16 +221,18 @@ describe("recording in the box", () => {
     const rec = phoneRecording(() => "whisper", () => "");
     await rec.stop();
     await expect(rec.stop()).rejects.toMatchObject({ code: "silent" });
-    expect(useDictation.getState().last).toEqual({ model: "whisper", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false });
+    expect(useDictation.getState().last).toEqual({ model: "whisper", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "GPU" });
     await rec.stop();
-    expect(useDictation.getState().last).toEqual({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: true });
+    expect(useDictation.getState().last).toEqual({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: true, processor: "GPU" });
   });
-  it("says how the last dictation went, including a GPU fallback", () => {
-    expect(dictationLine({ model: "whisper", audioMs: 11_000, ms: 1_020, waitMs: 3 })).toBe("Whisper: 11 s of speech in 1.0 s");
-    expect(dictationLine({ model: "whisper", audioMs: 2_960, ms: 3_080, waitMs: 2_240 })).toBe("Whisper: 3.0 s of speech in 3.1 s, after 2.2 s loading the model");
-    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false })).toBe("Whisper on NPU: 11 s of speech in 1.0 s");
-    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true })).toBe("Whisper on NPU (fell back to GPU): 11 s of speech in 3.2 s");
-    expect(dictationLine({ model: "whisperNpu", audioMs: 2_960, ms: 3_200, waitMs: 1_500, fellBack: true })).toBe("Whisper on NPU (fell back to GPU): 3.0 s of speech in 3.2 s, after 1.5 s loading the model");
+  it("says how the last dictation went, including where it ran and an NPU fallback", () => {
+    expect(dictationLine({ model: "whisper", audioMs: 11_000, ms: 1_020, waitMs: 3, processor: "CPU" })).toBe("Whisper on CPU: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "whisper", audioMs: 2_960, ms: 3_080, waitMs: 2_240, processor: "GPU" })).toBe("Whisper on GPU: 3.0 s of speech in 3.1 s, after 2.2 s loading the model");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "NPU" })).toBe("Whisper on NPU: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 11_000, ms: 3_200, waitMs: 0, fellBack: true, processor: "GPU" })).toBe("Whisper on NPU (NPU fell back) on GPU: 11 s of speech in 3.2 s");
+    expect(dictationLine({ model: "whisperNpu", audioMs: 2_960, ms: 3_200, waitMs: 1_500, fellBack: true, processor: "CPU" })).toBe("Whisper on NPU (NPU fell back) on CPU: 3.0 s of speech in 3.2 s, after 1.5 s loading the model");
+    expect(dictationLine({ model: "whisperSmall", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "CPU" })).toBe("Whisper Small on CPU: 11 s of speech in 1.0 s");
+    expect(dictationLine({ model: "nano", audioMs: 11_000, ms: 1_020, waitMs: 0, fellBack: false, processor: "CPU" })).toBe("Cohere Nano on CPU: 11 s of speech in 1.0 s");
   });
   it("nothing heard, or an empty transcript: Nothing heard; a failure: Transcription failed", async () => {
     (HarnsVoice.stop as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "silent" })).mockResolvedValueOnce(heard(" ")).mockRejectedValueOnce(new Error("boom"));
