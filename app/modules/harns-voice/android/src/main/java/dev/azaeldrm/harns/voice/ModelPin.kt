@@ -83,8 +83,9 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
     /** HTTPS on the default port, with no credentials in the address. */
     fun safe(url: URL) = url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443)
 
-    /** A Wi-Fi-first download waits on a network that charges for data, unless the person chose mobile data for it.
-     * With no network at all it goes ahead and fails, saying there's no connection. */
-    fun waitsForWifi(mobileDataChosen: Boolean, unmetered: Boolean?) = !mobileDataChosen && unmetered == false
+    /** A Wi-Fi-first download waits on a network that charges for data, unless the person allowed mobile data (either
+     * for this download or in Settings › Speech to text). With no network at all it goes ahead and fails, saying there's no connection. */
+    fun waitsForWifi(mobileDataChosen: Boolean, unmetered: Boolean?, allowMobileData: Boolean = false) =
+      !(mobileDataChosen || allowMobileData) && unmetered == false
   }
 }
