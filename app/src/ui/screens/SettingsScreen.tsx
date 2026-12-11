@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
@@ -13,10 +13,11 @@ import { Group, PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
+import { ScrollView, stillTrack } from "@/ui/still";
 import { useTopInset } from "@/ui/insets";
 import { background } from "@/services/background";
 
-const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "harns", label: "harns" }, { key: "mono", label: "Monochrome" }, { key: "lively", label: "Lively" }];
+const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "harns", label: "harns" }, { key: "mono", label: "Monochrome" }, { key: "lively", label: "Lively" }, { key: "eink", label: "E Ink" }];
 export const FONT_CHOICES = ["Geist Mono", "JetBrains Mono"] as const;
 export const IDLE_STOP_MIN = [2, 5, 10, 15] as const;
 export const MAX_HOURS = [1, 2, 4] as const;
@@ -25,10 +26,11 @@ export const MAX_HOURS = [1, 2, 4] as const;
 function Row({ label, hint, children, dim, stacked }: { label: string; hint?: string; children: ReactNode; dim?: boolean; stacked?: boolean }) {
   const t = useTheme();
   return (
-    <View style={[styles.sw, stacked && styles.stacked, { opacity: dim ? 0.4 : 1 }]}>
+    <View style={[styles.sw, stacked && styles.stacked, { opacity: dim && !t.eink ? 0.4 : 1 }]}>
       <View style={stacked ? { paddingBottom: 8 } : { flex: 1, paddingRight: 12 }}>
-        <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{label}</Text>
-        {hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{hint}</Text> : null}
+        {/* E Ink says a row that does nothing is unavailable, instead of fading it */}
+        <Text style={{ color: dim && t.eink ? t.c.dim : t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>{label}</Text>
+        {hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{dim && t.eink ? `${hint} · Unavailable` : hint}</Text> : null}
       </View>
       {children}
     </View>
@@ -42,8 +44,8 @@ function Choices<T extends string | number>({ items, value, onChange, label, for
     <View style={styles.choices} accessibilityLabel={label}>
       {items.map((v) => (
         <Pressable key={String(v)} disabled={disabled} onPress={() => onChange(v)} accessibilityRole="radio" accessibilityState={{ selected: v === value, disabled }} accessibilityLabel={`${label} ${format(v)}`}
-          style={[styles.choice, { borderColor: v === value ? t.c.accent : t.c.border, backgroundColor: v === value ? t.c.selected : t.c.surface }]}>
-          <Text style={{ color: v === value ? t.c.foreground : t.c.idle, fontSize: 12.5 }}>{format(v)}</Text>
+          style={[styles.choice, { borderColor: v === value ? t.c.accent : t.c.border, backgroundColor: v === value ? (t.eink ? t.c.foreground : t.c.selected) : t.c.surface }, t.eink && disabled && styles.dashed]}>
+          <Text style={{ color: v === value ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle, fontSize: 12.5 }}>{format(v)}</Text>
         </Pressable>
       ))}
     </View>
@@ -55,7 +57,8 @@ function ColourPreview({ name }: { name: Settings["colors"] }) {
   const c = themeFor(name).c;
   const bars: [string, `${number}%`][] = [[c.accent, "60%"], [c.border, "80%"], [c.working, "40%"], [c.blocked, "30%"]];
   return (
-    <View style={styles.pv}>
+    // E Ink's is a white page, outlined
+    <View style={[styles.pv, name === "eink" && { backgroundColor: c.background, borderWidth: 1, borderColor: c.border }]}>
       {bars.map(([bg, w], i) => <View key={i} style={{ height: 5, borderRadius: 3, width: w, backgroundColor: bg }} />)}
     </View>
   );
@@ -162,7 +165,7 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
       </View>
     );
   }
-  return <View style={[styles.radio, { borderColor: canRun ? t.c.idle : t.c.border, opacity: canRun ? 1 : 0.45 }]} />;
+  return <View style={[styles.radio, { borderColor: canRun ? t.c.idle : t.c.border, opacity: canRun || t.eink ? 1 : 0.45 }, t.eink && !canRun && styles.dashed]} />;
 }
 
 /** Merged Whisper row: one model entry with an optional NPU / GPU choice (NPU first, as on Cohere's row) on supported NPU chips. */
@@ -249,7 +252,7 @@ function WhisperRow({
 
   const pill = (label: string, a11y: string, onPress: () => void, emphasize = false) => (
     <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={4}
-      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }]}>
+      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }, t.eink && { backgroundColor: t.c.background, borderWidth: emphasize ? 2 : 1, borderStyle: off ? "dashed" : "solid" }]}>
       <Text style={{ color: emphasize ? t.c.foreground : t.c.accent, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );
@@ -323,7 +326,7 @@ function WhisperRow({
           <View style={styles.modelFooter}>
             <Text style={{ color: mainWarn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{mainFooterText}</Text>
             {showMainBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }]}>
+              <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
                 <View style={{ width: `${primary.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
               </View>
             ) : null}
@@ -341,9 +344,9 @@ function WhisperRow({
               accessibilityRole="radio"
               accessibilityState={{ selected: mode === "npu", disabled: off }}
               accessibilityLabel="Whisper on NPU"
-              style={[styles.modeChoice, { borderColor: mode === "npu" ? t.c.accent : t.c.border, backgroundColor: mode === "npu" ? t.c.selected : t.c.surface }]}
+              style={[styles.modeChoice, { borderColor: mode === "npu" ? t.c.accent : t.c.border, backgroundColor: mode === "npu" ? (t.eink ? t.c.foreground : t.c.selected) : t.c.surface }]}
             >
-              <Text style={{ color: mode === "npu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>
+              <Text style={{ color: mode === "npu" ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle, fontSize: 12 }}>
                 {whisperReady && whisperNpu.status === "absent" ? `NPU · +${sizeLabel(whisperNpu.size)}` : "NPU"}
               </Text>
             </Pressable>
@@ -353,16 +356,16 @@ function WhisperRow({
               accessibilityRole="radio"
               accessibilityState={{ selected: mode === "gpu", disabled: off }}
               accessibilityLabel="Whisper on GPU"
-              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? t.c.selected : t.c.surface }]}
+              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? (t.eink ? t.c.foreground : t.c.selected) : t.c.surface }]}
             >
-              <Text style={{ color: mode === "gpu" ? t.c.foreground : t.c.idle, fontSize: 12 }}>GPU</Text>
+              <Text style={{ color: mode === "gpu" ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle, fontSize: 12 }}>GPU</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
             <View accessible accessibilityRole="radio" accessibilityState={{ selected: true, disabled: true }} accessibilityLabel="Whisper on GPU"
-              style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.c.selected }]}>
-              <Text style={{ color: t.c.foreground, fontSize: 12 }}>GPU</Text>
+              style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
+              <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>GPU</Text>
             </View>
           </View>
         )}
@@ -387,7 +390,7 @@ function WhisperRow({
               </View>
             </View>
             {npuSubBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }]}>
+              <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
                 <View style={{ width: `${whisperNpu.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
               </View>
             ) : null}
@@ -504,6 +507,7 @@ export function SettingsScreen() {
             </PictureCard>
           ))}
         </View>
+        {s.colors === "eink" ? <Text style={[styles.einkHint, { color: t.c.idle }]}>E Ink: black on white, and nothing moves.</Text> : null}
       </Group>
       <Group title="Fonts">
         <FontCards label="App font" hint="Every label, the tree and headers: all but the chat's messages" items={UI_FONT_CHOICES} value={s.appFont}
@@ -544,7 +548,7 @@ export function SettingsScreen() {
         </Row>
         {!granted && (
           <Pressable onPress={() => background(askWatchPermissions().then(() => setTimeout(() => background(recheck()), 1500)))} accessibilityRole="button" accessibilityLabel="Allow notifications and background">
-            <Text style={{ color: t.c.accent, fontSize: 13.5, paddingHorizontal: 12, paddingVertical: 14 }}>Allow notifications and running in the background…</Text>
+            <Text style={{ color: t.c.accent, fontSize: 13.5, paddingHorizontal: 12, paddingVertical: 14, textDecorationLine: t.eink ? "underline" : "none" }}>Allow notifications and running in the background…</Text>
           </Pressable>
         )}
       </Group>
@@ -570,8 +574,10 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, marginBottom: 2 },
   // clearly above a Group's 14 px title
   section: { marginTop: 32, fontSize: 19, fontWeight: "600", paddingHorizontal: 4 },
-  cards: { flexDirection: "row", gap: 8, padding: 12 },
-  card: { flex: 1 },
+  // two to a row: four don't fit across a phone ("Monochrome" would wrap)
+  cards: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 12 },
+  card: { flexBasis: "45%", flexGrow: 1 },
+  einkHint: { fontSize: 12, paddingHorizontal: 12, paddingVertical: 10 },
   // into the row's padding and with thin cards: three to a row have to hold "JetBrains Mono" inside a Group on a 360 dp phone
   fontCards: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 2, marginHorizontal: -4 },
   // three to a row, and the same size on a shorter last row
@@ -580,6 +586,7 @@ const styles = StyleSheet.create({
   pv: { height: 74, borderRadius: 8, backgroundColor: "#080a0b", padding: 7, gap: 5, overflow: "hidden" },
   sw: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 12 },
   stacked: { flexDirection: "column", alignItems: "stretch" },
+  dashed: { borderStyle: "dashed" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   track: { height: 3, borderRadius: 2, marginTop: 6, overflow: "hidden" },
   choice: { height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, alignItems: "center", justifyContent: "center" },
