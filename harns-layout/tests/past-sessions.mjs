@@ -1,4 +1,4 @@
-import { pastSessions, pastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, keepListing, openKey, listProgram } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
+import { promptName, pastTitle, pastSessions, pastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, keepListing, openKey, listProgram } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
 
 let failed = 0;
 const check = (name, got, want) => {
@@ -108,5 +108,44 @@ check('searching the parent keeps its group whole and folded', shape(pastRows(ke
   [['Murmur orchestrator', ['impl-ingest', 'impl-main', 'review-0130', 'ingest-proxy'], 0, false]]);
 check('without links every session stands alone', pastRows(keptM, onlineM, new Set(), {}, []).every(r => r.kind === 'session'), true);
 check('rows fall under their days', dayGroups(pastRows(keptM, onlineM, new Set(), links, allClosed), now).map(g => [g.label, g.items.length]), [['Today', 3]]);
+
+check('a first prompt becomes a name', [
+  '<hc from="t32 r-jim-cramer-nvda">Report is ready</hc>', '<hc from="t32 r-jim-cramer-nvda">The report is lo…',
+  '<hc from="t32 r-jim-cramer-…', 'Read and follow /opt/data/research/briefs/daily-cn.md', 'Read and follow /srv/x/.local/missions/qnn-252/brief.md and report.',
+  'Read and follow the brief at C:\\work\\plans\\tiles.md', '/plan You are one of three independent reviewers.',
+  '/plan Read and follow /srv/x/.local/briefs/past-names.md', '/res', '/home/me/shot.png What colour is this?', 'Read and follow the rules',
+  '✳ [Skill] visual-revamp', '',
+].map(promptName), [
+  'Report is ready', 'The report is lo…', '', 'daily-cn', 'qnn-252', 'tiles', 'You are one of three independent reviewers.',
+  'past-names', '/res', '/home/me/shot.png What colour is this?', 'Read and follow the rules', '[Skill] visual-revamp', '',
+]);
+const row = { a: 'agy', title: 'Worker Task For Health Pie', prompt: 'Read and follow /srv/b/health-pie.md', cwd: '/srv/code/harns' };
+check('the terminal\'s name, else the harness\'s title, else the first prompt, else the folder', [
+  pastTitle(row, 'w-health-pie'), pastTitle(row), pastTitle({ ...row, title: '' }), pastTitle({ ...row, title: '', prompt: '<hc from="t1' }),
+], ['w-health-pie', 'Worker Task For Health Pie', 'health-pie', 'harns']);
+check('a title that only echoes the instruction gives way to the brief\'s name',
+  [pastTitle({ ...row, title: 'Read And Follow Brief' }), pastTitle({ ...row, title: 'Read And Follow Brief', prompt: '' })],
+  ['health-pie', 'Read And Follow Brief']);
+
+const named = (id, created, name, extra = {}) => ({ address: `${M}/${id}`, created_ms: created, cwd: DIR, state: 'live', name, program: { key: 'claude' }, ...extra });
+const workers = [named('t20', T0, 'w-first'), named('t21', T0 + 1000, 'w-second'), named('t22', T0, 'build', { program: undefined }),
+  named('t23', T0 + 9000000, 'w-renamed', { labels: { 'harns.title': 'My rename' } })];
+let nlinks = noteLinks(null, workers, now);
+check('agent terminals given a name are written down with it (a rename first), shells not',
+  Object.values(nlinks).map(r => [r.name, r.a]), [['w-first', 'claude'], ['w-second', 'claude'], ['My rename', 'claude']]);
+check('a name noted once isn\'t noted again', noteLinks(nlinks, workers, now), null);
+check('named links outlast the others', [Object.keys(noteLinks(nlinks, [], T0 + 31 * 86400000) ?? nlinks).length,
+  Object.keys(noteLinks(nlinks, [], T0 + 366 * 86400000)).length], [3, 0]);
+const two = keepListing(null, M, [
+  { a: 'codex', id: 'other', title: 'Not Claude', cwd: DIR, start: T0 + 100, at: now - 5000, path: '/l/other.jsonl' },
+  log('first', T0 + 3000, now - 7000, 'Brief one'), log('second', T0 + 4000, now - 6000, 'Brief two'),
+], now);
+nlinks = matchLinks(nlinks, two, {});
+const shownAs = q => pastSessions(two, new Set([M]), new Set(), q, nlinks).map(s => [s.id, s.title]);
+check('terminals started together take their harness\'s sessions in order, and name them',
+  shownAs(''), [['other', 'Not Claude'], ['second', 'w-second'], ['first', 'w-first']]);
+check('a search finds a session by its name or the title it replaced', [shownAs('w-first'), shownAs('brief two')], [[['first', 'w-first']], [['second', 'w-second']]]);
+const prompted = keepListing(null, M, [{ a: 'codex', id: 'p', title: 'Elevation', prompt: 'Add a gradient profile', cwd: DIR, at: now, path: '/l/p.jsonl' }], now);
+check('and by its first prompt', pastSessions(prompted, new Set([M]), new Set(), 'gradient').map(s => s.title), ['Elevation']);
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

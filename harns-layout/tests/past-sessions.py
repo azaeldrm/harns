@@ -71,8 +71,10 @@ with tempfile.TemporaryDirectory() as home:
     got = listing(home)
     check("every harness's sessions, the last written first", [(a, i) for a, i, _, _ in got],
           [("claude", "c1"), ("claude", "c2"), ("codex", "x1"), ("pi", "p1"), ("opencode", "o1")])
-    check("titles: set by hand, else the harness's own, else the first typed message, on one line", [t for _, _, t, _ in got],
-          ["Tile cache fix", "2.0 release", "Elevation profile", "Write the GPX importer's tests", "Refactor the sync queue"])
+    check("titles: set by hand, else the harness's own; none when it gave none", [t for _, _, t, _ in got],
+          ["Tile cache fix", "2.0 release", "Elevation profile", "", ""])
+    check("each with its first typed message, on one line", [s["prompt"] for s in listing(home, raw=True)],
+          ["Fix the tile cache", "Plan the release", "Add an elevation profile", "Write the GPX importer's tests", "Refactor the sync queue"])
     check("each in its folder", {c for _, _, _, c in got}, {"/srv/trailhead"})
     whole = listing(home, raw=True)
     base = 1795428000000
@@ -100,10 +102,12 @@ with tempfile.TemporaryDirectory() as home:
     con.execute("insert into messages (session_id, role, content) values ('h2', 'user', ?)", ('<hc from="homelab/t9">Check the  disk</hc>',))
     con.commit(); con.close()
     got = listing(home)
+    check("Hermes: the first message as written, for the sidebar to name from",
+          [s["prompt"] for s in listing(home, raw=True)], ["", '<hc from="homelab/t9">Check the disk</hc>'])
     check("Hermes: its terminal sessions, not its gateway's, sub-sessions' or empty ones, the last active first",
           [(a, i) for a, i, _, _ in got], [("hermes", "h1"), ("hermes", "h2")])
-    check("Hermes: its title, else the first message without hc's wrapper; reopened from the home folder",
-          [(t, c) for _, _, t, c in got], [("Rotate the backups", "~"), ("Check the disk", "~")])
+    check("Hermes: its title; reopened from the home folder",
+          [(t, c) for _, _, t, c in got], [("Rotate the backups", "~"), ("", "~")])
 
 with tempfile.TemporaryDirectory() as home:
     root = os.path.join(home, ".gemini", "antigravity-cli")
@@ -130,9 +134,30 @@ with tempfile.TemporaryDirectory() as home:
     got = listing(home)
     check("Antigravity: its conversations, not sub-conversations or empty ones, the last changed first",
           [(a, i) for a, i, _, _ in got], [("agy", "a1"), ("agy", "a2"), ("agy", "a5")])
-    check("Antigravity: its title, else the first prompt without agy's metadata or hc's wrapper; its folder from the summary, else its prompt history",
-          [(t, c) for _, _, t, c in got][:2], [("Homelab Definition", "/srv/work"), ("Name the capital", "/srv/code/my app")])
+    check("Antigravity: its title; its folder from the summary, else its prompt history",
+          [(t, c) for _, _, t, c in got][:2], [("Homelab Definition", "/srv/work"), ("", "/srv/code/my app")])
+    check("Antigravity: its first prompt without agy's metadata",
+          [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a homelab", '<hc from="homelab/t9">Name the capital</hc>'])
     check("Antigravity: a Windows workspace URI reopens in its drive's folder", got[2][3], "C:/work/project")
+
+with tempfile.TemporaryDirectory() as home:
+    log(os.path.join(home, ".claude", "projects", "-srv", "c1.jsonl"), [
+        {"type": "user", "cwd": "/srv", "message": {"content": '<hc from="t32 r-research">Done: the report</hc>'}}], 60)
+    log(os.path.join(home, ".claude", "projects", "-srv", "c2.jsonl"), [
+        {"type": "user", "cwd": "/srv", "message": {"content": "Plan it"}}, {"type": "summary", "summary": "Planning"}], 90)
+    os.makedirs(os.path.join(home, "data", "opencode"))
+    con = sqlite3.connect(os.path.join(home, "data", "opencode", "opencode.db"))
+    con.execute("create table session_v2 (id text, directory text, parent_id text, time_created integer, time_updated integer, title text)")
+    con.execute("create table session_message (id text, session_id text, type text, seq integer, data text)")
+    old = int((time.time() - 300) * 1000)
+    for n, title in enumerate(["New session - 2026-12-01T10:00:00.000Z", "<think> Okay, the user wants", "Sync queue"]):
+        con.execute("insert into session_v2 values (?, '/srv', null, ?, ?, ?)", ("o%d" % n, old, old - n, title))
+        con.execute("insert into session_message values (?, ?, 'user', 0, ?)", ("m%d" % n, "o%d" % n, json.dumps({"text": "Refactor"})))
+    con.commit(); con.close()
+    got = listing(home, raw=True)
+    check("an agent's message counts as a first message; Claude's summary is its title when it has no other",
+          [(s["title"], s["prompt"]) for s in got[:2]], [("", '<hc from="t32 r-research">Done: the report</hc>'), ("Planning", "Plan it")])
+    check("OpenCode: its placeholder and a title model's reasoning aren't titles", [s["title"] for s in got[2:]], ["", "", "Sync queue"])
 
 with tempfile.TemporaryDirectory() as home:
     check("a machine without any harness lists nothing", listing(home), [])

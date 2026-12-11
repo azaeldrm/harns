@@ -1460,7 +1460,7 @@ export default class Agents extends View {
   pastRows(t) {
     const now = Date.now(), open = this.past.open;
     const online = new Set([pastKey(null), ...machines().filter(m => m.name && m.layout === "ready").map(m => m.name)]);
-    const all = pastSessions(this.pastKept, online, this.openLogs());
+    const all = pastSessions(this.pastKept, online, this.openLogs(), "", this.pastLinks);
     const found = open ? pastRows(this.pastKept, online, this.openLogs(), this.pastLinks, terminals(), this.pastQuery.value()) : [];
     const busy = this.past.busy.size > 0;
     const head = h_flex().id("past-head").h(30).pl(10).pr(8).gap(8).flex_none().items_center().rounded(6).cursor_pointer()

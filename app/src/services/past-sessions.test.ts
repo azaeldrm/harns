@@ -3,7 +3,7 @@ import { migrate } from "@/storage/db";
 import { memoryBacking } from "@/storage/backing";
 import { nodeDriver } from "@/testing/node-sqlite";
 import { sessionKey as liveKey } from "./session-key";
-import { PastStore, knownPaths, mergeMachine, openKeys, pastView, runningLogs, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
+import { PastStore, knownPaths, mergeMachine, openKeys, pastNames, pastView, runningLogs, resumeArgv, sessionKey, sidebarTerms, updateLinks, type KeptPast } from "./past-sessions";
 
 const H = 3_600_000;
 const items = [
@@ -28,6 +28,23 @@ describe("past sessions", () => {
     expect(s.search("bench")).toEqual(new Set([sessionKey("m1", items[1])]));
     expect(s.search("homelab-compute codex")).toEqual(new Set([sessionKey("m1", items[1])])); // machine and harness names too
     expect(s.search("  ")).toBeNull();
+  });
+
+  it("names a session by the terminal it ran in, and finds it by that name or its first prompt", () => {
+    const s = store();
+    const prompted = { a: "agy", id: "g1", title: "", prompt: "Read and follow /srv/b/jim-cramer.md", cwd: "/srv/code/murmur", start: 12 * H, at: 13 * H, path: "/l/g1.jsonl" };
+    const kept = keepListing({}, "m1", [...items, prompted], 20 * H) as KeptPast;
+    s.save(kept, "m1");
+    expect(s.load()).toEqual(kept);
+    const terms = sidebarTerms({ m1: { terminals: { t1: { address: "t1", created_ms: 10 * H, cwd: "/srv/code/murmur", state: "live", name: "w-chat-font", foreground: { argv: ["claude"] } } } } });
+    const links = updateLinks({}, terms, kept, {}, 20 * H);
+    const rows = pastView(kept, new Set(["m1"]), new Set(), links, [], null) as any[];
+    expect(rows.map((r) => r.s.title)).toEqual(["w-chat-font", "jim-cramer", "diarization spike", "Benchmarks for Maya"]);
+    const names = pastNames(kept, links);
+    const found = (q: string) => (pastView(kept, new Set(["m1"]), new Set(), links, [], s.search(q, names)) as any[]).map((r) => r.s.id);
+    expect(found("chat-font homelab")).toEqual(["c1"]);
+    expect(found("explore")).toEqual(["c1"]);
+    expect(found("follow cramer")).toEqual(["g1"]);
   });
 
   it("an offline machine's sessions still list and match, marked offline", () => {

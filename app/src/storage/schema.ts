@@ -32,5 +32,9 @@ export const MIGRATIONS: string[] = [
   DROP TABLE past_sessions_fts;
   CREATE VIRTUAL TABLE past_sessions_fts USING fts5(key UNINDEXED, machine_id UNINDEXED, title, cwd, machine, harness, tokenize = 'unicode61');
   `,
+  // v3: a session's first prompt, kept apart from the harness's title for it
+  `
+  ALTER TABLE past_sessions ADD COLUMN prompt TEXT;
+  `,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
