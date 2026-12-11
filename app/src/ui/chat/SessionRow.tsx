@@ -1,7 +1,8 @@
 import { rangeColor } from "@harns/core/model/tones.js";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { FLAT, Modal, ScrollView } from "@/ui/still";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useLink } from "@/services/use-link";
 import { useSettings } from "@/stores";
@@ -164,9 +165,9 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
       ) : null}
       {menu && (
         <Modal transparent animationType="slide" onRequestClose={() => setMenu(null)} statusBarTranslucent>
-          <Pressable style={styles.scrim} onPress={() => setMenu(null)} accessibilityLabel="Close" />
+          <Pressable style={[styles.scrim, t.eink && styles.clear]} onPress={() => setMenu(null)} accessibilityLabel="Close" />
           {menu === "model" && line.model ? (
-            <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Model">
+            <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && styles.edge]} accessibilityLabel="Model">
               <ScrollView style={{ maxHeight: 460 }}>
                 {line.model.choices.length
                   ? <Section title={`Model · ${harness?.label ?? "agent"}`} choices={line.model.choices} onPick={pickModel} />
@@ -178,7 +179,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
             </View>
           ) : null}
           {menu === "tune" ? (
-            <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="Effort and mode">
+            <View style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && styles.edge]} accessibilityLabel="Effort and mode">
               <ScrollView style={{ maxHeight: 520 }}>
                 {effortLevels.length ? (
                   <EffortSlider title={`Effort · ${harness?.label ?? "agent"}`} levels={effortLevels} current={line.effort?.text ?? null} onPick={pickEffort} />
@@ -191,7 +192,7 @@ export function SessionRow({ machine, address, program, meta, onError }: Props) 
                       const danger = key === "bypassPermissions";
                       return (
                         <Pressable key={key} onPress={() => pickMode(key, name)} accessibilityRole="button" accessibilityLabel={`Mode ${name}`} accessibilityState={{ selected: on }}
-                          style={({ pressed }) => [styles.item, (pressed || on) && { backgroundColor: t.c.selected }]}>
+                          style={({ pressed }) => [styles.item, ((pressed && !t.eink) || on) && { backgroundColor: t.c.selected }]}>
                           <Icon name={(MODE_ICONS[key] ?? "shield") as IconName} size={18} color={danger ? t.c.blocked : t.c.idle} />
                           <Text style={{ color: danger ? t.c.blocked : t.c.foreground, fontSize: 15, flex: 1 }}>{name}</Text>
                           {on ? <Icon name="check" size={16} color={t.c.foreground} /> : null}
@@ -252,12 +253,12 @@ function EffortSlider({ title, levels, current, onPick }: { title: string; level
           const i = Math.min(levels.length - 1, Math.max(0, at + (e.nativeEvent.actionName === "increment" ? 1 : -1)));
           if (i !== at) onPick(levels[i]);
         }}>
-        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.c.border }]} />
-        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.c.idle, right: undefined, width: `${p * 100}%` }]} />
+        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.eink ? t.c.lineSoft : t.c.border }]} />
+        <View pointerEvents="none" style={[styles.rail, { backgroundColor: t.eink ? t.c.foreground : t.c.idle, right: undefined, width: `${p * 100}%` }]} />
         {levels.map((l, i) => (
           <View key={l} pointerEvents="none" style={[styles.stop, { left: `${(levels.length > 1 ? i / (levels.length - 1) : 0) * 100}%`, backgroundColor: t.c.dim }]} />
         ))}
-        <View pointerEvents="none" style={[styles.knob, { left: `${p * 100}%`, backgroundColor: t.c.foreground, transform: [{ scale: held != null ? 1.18 : 1 }] }]} />
+        <View pointerEvents="none" style={[styles.knob, { left: `${p * 100}%`, backgroundColor: t.c.foreground, transform: [{ scale: held != null && !t.eink ? 1.18 : 1 }] }, t.eink && FLAT]} />
       </View>
     </View>
   );
@@ -270,7 +271,7 @@ function Section({ title, choices, onPick, current = "current" }: { title: strin
       <Text style={[styles.h, { color: t.c.idle }]}>{title}</Text>
       {choices.map((c) => (
         <Pressable key={c.key} onPress={() => onPick(c)} accessibilityRole="button" accessibilityLabel={c.text}
-          style={({ pressed }) => [styles.item, (pressed || c.on) && { backgroundColor: t.c.selected }]}>
+          style={({ pressed }) => [styles.item, ((pressed && !t.eink) || c.on) && { backgroundColor: t.c.selected }]}>
           <View style={{ width: 20 }}>{c.on ? <Icon name="check" size={16} color={t.c.foreground} /> : null}</View>
           <Text style={{ color: t.c.foreground, fontSize: 15, flex: 1 }}>{c.text}</Text>
           {c.on ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{current}</Text> : null}
@@ -294,7 +295,7 @@ function IconButton({ label, onPress, tip, children }: { label: string; onPress:
         </View>
       ) : null}
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
-        style={({ pressed }) => [styles.btn, pressed && { backgroundColor: t.c.hover }]}>
+        style={({ pressed }) => [styles.btn, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
         {children}
       </Pressable>
     </View>
@@ -323,6 +324,8 @@ const styles = StyleSheet.create({
   tipHolder: { position: "absolute", bottom: 46, left: -120, right: -120, alignItems: "center", zIndex: 10 },
   tip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 9, borderWidth: 1 },
   scrim: { flex: 1, backgroundColor: "#0008" },
+  clear: { backgroundColor: "transparent" },
+  edge: { borderTopWidth: 2 },
   sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, paddingTop: 16, paddingBottom: 24 },
   h: { fontSize: 12, marginHorizontal: 20, marginBottom: 6 },
   item: { flexDirection: "row", alignItems: "center", gap: 12, height: 48, paddingHorizontal: 20 },

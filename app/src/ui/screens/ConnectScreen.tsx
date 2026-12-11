@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
 import { assumeTailnet, endpointFor } from "@/dev/endpoints";
@@ -12,6 +12,7 @@ import { useMachines } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { Logo } from "@/ui/motion/Logo";
 import { useTheme } from "@/ui/theme";
+import { Busy, ScrollView } from "@/ui/still";
 import { useTopInset } from "@/ui/insets";
 
 /** First run and Add machine: name, user, password once; then the machines the first one knows, each with Add. */
@@ -52,6 +53,7 @@ export function ConnectScreen() {
     }
   };
 
+  const off = busy || !name || !user || !password;
   const field = (label: string, value: string, set: (s: string) => void, secure = false) => (
     <TextInput testID={`field-${label.toLowerCase()}`} accessibilityLabel={label} placeholder={label} placeholderTextColor={t.c.dim} value={value} onChangeText={set}
       secureTextEntry={secure} autoCapitalize="none" autoCorrect={false}
@@ -72,9 +74,9 @@ export function ConnectScreen() {
       {field("User", user, setUser)}
       {field("Password", password, setPassword, true)}
       {error && <Text accessibilityLabel="Connect error" style={{ color: t.c.blocked, fontSize: 13 }}>{error}</Text>}
-      <Pressable accessibilityRole="button" accessibilityLabel="Connect this machine" disabled={busy || !name || !user || !password} onPress={() => submit(false)}
-        style={[styles.btn, { backgroundColor: t.c.accent, opacity: busy || !name || !user || !password ? 0.5 : 1 }]}>
-        {busy ? <ActivityIndicator color={t.c.onAccent} /> : <Text style={{ color: t.c.onAccent, fontSize: 15, fontWeight: "600" }}>Connect</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Connect this machine" disabled={off} onPress={() => submit(false)}
+        style={[styles.btn, { backgroundColor: t.c.accent, opacity: !t.eink && off ? 0.5 : 1 }, t.eink && off && styles.off]}>
+        {busy ? <Busy color={t.eink ? t.c.dim : t.c.onAccent} /> : <Text style={{ color: t.eink && off ? t.c.dim : t.c.onAccent, fontSize: 15, fontWeight: "600" }}>Connect</Text>}
       </Pressable>
       {(__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") && (
         <Pressable accessibilityRole="button" accessibilityLabel="Link with this app's key" disabled={busy || !name || !user} onPress={() => submit(true)} style={[styles.btn, styles.ghost, { borderColor: t.c.border }]}>
@@ -107,6 +109,8 @@ const styles = StyleSheet.create({
   input: { height: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 15 },
   btn: { height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", marginTop: 4 },
   ghost: { backgroundColor: "transparent", borderWidth: 1 },
+  // E Ink's disabled button: a dashed outline and gray words, not a faded fill
+  off: { backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed" },
   found: { borderWidth: 1, borderRadius: 16, overflow: "hidden", marginTop: 6 },
   foundH: { fontSize: 12, padding: 12, paddingBottom: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderTopWidth: 1 },

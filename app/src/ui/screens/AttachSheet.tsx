@@ -60,7 +60,7 @@ export function AttachSheet() {
     <View style={[styles.sheet, { backgroundColor: t.c.raised }]} accessibilityLabel="Attach">
       <Text style={[styles.h, { color: t.c.idle }]}>Add to the message</Text>
       {rows.map((r) => (
-        <Pressable key={r.label} onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.c.selected }]}>
+        <Pressable key={r.label} onPress={r.onPress} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.row, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
           <Icon name={r.icon} size={20} />
           <Text style={{ color: t.c.foreground, fontSize: 15, flex: 1 }}>{r.label}</Text>
           {r.hint ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{r.hint}</Text> : null}

@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView, seenLabels } from "@harns/core/model/agents.js";
 import { lastUserMessage, startPending, withPending } from "@harns/core/model/chat/pending.js";
@@ -26,6 +26,7 @@ import { Composer, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
 import { InChatFont, useTheme } from "@/ui/theme";
+import { FLAT, Modal, useStillScroll } from "@/ui/still";
 import { TerminalPane } from "@/ui/terminal/TerminalPane";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
@@ -50,6 +51,7 @@ const TAKEN_MS = 4000;
 
 export function AgentScreen() {
   const t = useTheme();
+  const still = useStillScroll();
   const top = useTopInset();
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
@@ -241,6 +243,7 @@ export function AgentScreen() {
           <ChatMachine.Provider value={machine}>
           <View style={styles.chat}>
           <FlatList
+            {...still}
             ref={list}
             data={data}
             inverted
@@ -269,7 +272,7 @@ export function AgentScreen() {
                   <View style={styles.fixes}>
                     {fixes.actions.map((a) => (
                       <Pressable key={a.label} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} hitSlop={8}>
-                        <Text style={{ color: t.c.accent, fontSize: 12.5, fontWeight: "500" }}>{a.label}</Text>
+                        <Text style={[{ color: t.c.accent, fontSize: 12.5, fontWeight: "500" }, t.eink && styles.link]}>{a.label}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -286,7 +289,7 @@ export function AgentScreen() {
       {more && (
         <Modal transparent animationType="fade" onRequestClose={() => { setMore(false); setRenaming(null); }} statusBarTranslucent>
           <Pressable style={{ flex: 1 }} onPress={() => { setMore(false); setRenaming(null); }} accessibilityLabel="Close" />
-          <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }]} accessibilityLabel="More">
+          <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="More">
             {renaming != null ? (
               <View style={styles.rename}>
                 <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus selectTextOnFocus style={[styles.renameInput, { color: t.c.foreground, borderColor: t.c.border }]} />
@@ -302,7 +305,7 @@ export function AgentScreen() {
                 .map((g, i) => (
                   <View key={i} style={i > 0 ? [styles.menuGroup, { borderTopColor: t.c.border }] : undefined}>
                     {g.map((r) => (
-                      <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.c.selected }]} onPress={r.onPress}>
+                      <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={r.label} style={({ pressed }) => [styles.menuItem, pressed && !t.eink && { backgroundColor: t.c.selected }]} onPress={r.onPress}>
                         <Icon name={r.icon} size={18} color={r.danger ? t.c.blocked : t.c.foreground} />
                         <Text style={{ color: r.danger ? t.c.blocked : t.c.foreground, fontSize: 15 }}>{r.label}</Text>
                       </Pressable>
@@ -327,7 +330,7 @@ function Queued({ owner }: { owner: string }) {
   return (
     <View style={styles.queued} testID="queued">
       {list.map((m, i) => (
-        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }]}>
+        <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderWidth: 1, borderColor: t.c.border }]}>
           <Icon name="clock" size={14} />
           <View style={{ flex: 1 }}><InChatFont><Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text></InChatFont></View>
           <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
@@ -341,6 +344,8 @@ function Queued({ owner }: { owner: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   fixes: { flexDirection: "row", gap: 16, marginTop: 4, marginBottom: 6 },
+  // E Ink's accent is the text's black, so a text button is underlined
+  link: { textDecorationLine: "underline" },
   // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },

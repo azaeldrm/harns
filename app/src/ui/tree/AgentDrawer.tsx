@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useMachines, useTerminals, useUi } from "@/stores";
@@ -9,6 +9,7 @@ import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
+import { FLAT, ScrollView } from "@/ui/still";
 import { MachineSection, TreeOpen } from "./MachineTree";
 import { useBranches } from "./branches";
 
@@ -24,16 +25,81 @@ export function settlesOpen(x: number, width: number, velocityX: number): boolea
   return x > width * OPEN_AT;
 }
 
+type DrawerProps = { children: ReactNode; enabled?: boolean };
+
 /**
  * A conversation's agent drawer: a clearly sideways drag to the right anywhere on it (not only at the edge, which
  * Android keeps for Back) slides the machine tree in over it, as on the home screen. Tapping an agent swaps to its
  * conversation; Back, tapping the chat or dragging left closes it. Off in the terminal, whose drags select text.
+ * Under E Ink it doesn't follow the finger: the same drag opens or closes it when released, with no scrim.
  */
-export function AgentDrawer({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
+export function AgentDrawer(props: DrawerProps) {
+  return useTheme().eink ? <StillDrawer {...props} /> : <SlidingDrawer {...props} />;
+}
+
+function useDrawerWidth() {
+  const { width: screen } = useWindowDimensions();
+  return Math.min(screen * 0.86, 400);
+}
+/** The drag that moves it: sideways only, to the right while closed, either way while open. */
+const activeX = (open: boolean): number | [number, number] => (open ? [-18, 18] : 18);
+const FAIL_Y: [number, number] = [-14, 14];
+
+/** Back closes an open drawer rather than leaving the chat. */
+function useBackCloses(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { close(); return true; });
+    return () => sub.remove();
+  }, [open, close]);
+}
+
+function StillDrawer({ children, enabled = true }: DrawerProps) {
   const t = useTheme();
   const top = useTopInset();
-  const { width: screen } = useWindowDimensions();
-  const W = Math.min(screen * 0.86, 400);
+  const W = useDrawerWidth();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  // each property written out: the worklets plugin refuses a spread here
+  const pan = usePanGesture({
+    enabled,
+    activeOffsetX: activeX(open),
+    failOffsetY: FAIL_Y,
+    runOnJS: true,
+    onDeactivate: (e) => setOpen((was) => settlesOpen(Math.max(0, Math.min(W, (was ? W : 0) + e.translationX)), W, e.velocityX)),
+  });
+  useBackCloses(open, close);
+  return (
+    <GestureDetector gesture={pan}>
+      <View style={styles.fill}>
+        {children}
+        {open && (
+          <>
+            <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close agents" />
+            <View style={[styles.panel, styles.edge, FLAT, { width: W, paddingTop: top, backgroundColor: t.c.background, borderRightColor: t.c.border }]} accessibilityLabel="Agents">
+              <Agents close={close} />
+            </View>
+          </>
+        )}
+      </View>
+    </GestureDetector>
+  );
+}
+
+/** The drawer's page: the machine tree, whose agents swap the conversation. */
+function Agents({ close }: { close: () => void }) {
+  const swap = useCallback((m: Machine, address: string) => {
+    useUi.getState().select(`${m.id}/${address}`);
+    close();
+    router.replace({ pathname: "/agent/[machine]/[address]", params: { machine: m.id, address } });
+  }, [close]);
+  return <TreeOpen.Provider value={swap}><DrawerTree onNew={() => { close(); router.push("/new"); }} /></TreeOpen.Provider>;
+}
+
+function SlidingDrawer({ children, enabled = true }: DrawerProps) {
+  const t = useTheme();
+  const top = useTopInset();
+  const W = useDrawerWidth();
   const x = useSharedValue(0), start = useSharedValue(0);
   const [shown, setShown] = useState(false); // mounted while open or being dragged, so the chat doesn't carry the tree
   const [open, setOpen] = useState(false);
@@ -45,8 +111,8 @@ export function AgentDrawer({ children, enabled = true }: { children: ReactNode;
 
   const pan = usePanGesture({
     enabled,
-    activeOffsetX: open ? [-18, 18] : 18, // closed: only a drag to the right; open: either way
-    failOffsetY: [-14, 14],
+    activeOffsetX: activeX(open),
+    failOffsetY: FAIL_Y,
     onBegin: () => { "worklet"; start.value = x.value; },
     onActivate: () => { "worklet"; runOnJS(setShown)(true); },
     onUpdate: (e) => { "worklet"; x.value = Math.max(0, Math.min(W, start.value + e.translationX)); },
@@ -57,20 +123,11 @@ export function AgentDrawer({ children, enabled = true }: { children: ReactNode;
     },
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { settle(false); return true; });
-    return () => sub.remove();
-  }, [open, settle]);
+  const close = useCallback(() => settle(false), [settle]);
+  useBackCloses(open, close);
 
   const panel = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - W }] }));
   const scrim = useAnimatedStyle(() => ({ opacity: (x.value / W) * 0.55 }));
-  const swap = useCallback((m: Machine, address: string) => {
-    useUi.getState().select(`${m.id}/${address}`);
-    settle(false);
-    router.replace({ pathname: "/agent/[machine]/[address]", params: { machine: m.id, address } });
-  }, [settle]);
-
   return (
     <GestureDetector gesture={pan}>
       <View style={styles.fill}>
@@ -78,10 +135,10 @@ export function AgentDrawer({ children, enabled = true }: { children: ReactNode;
         {shown && (
           <>
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }, scrim]} pointerEvents={open ? "auto" : "none"}>
-              <Pressable style={styles.fill} onPress={() => settle(false)} accessibilityLabel="Close agents" />
+              <Pressable style={styles.fill} onPress={close} accessibilityLabel="Close agents" />
             </Animated.View>
             <Animated.View style={[styles.panel, { width: W, paddingTop: top, backgroundColor: t.c.background, borderRightColor: t.c.border }, panel]} accessibilityLabel="Agents">
-              <TreeOpen.Provider value={swap}><DrawerTree onNew={() => { settle(false); router.push("/new"); }} /></TreeOpen.Provider>
+              <Agents close={close} />
             </Animated.View>
           </>
         )}
@@ -112,6 +169,7 @@ function DrawerTree({ onNew }: { onNew: () => void }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   panel: { position: "absolute", top: 0, bottom: 0, left: 0, borderRightWidth: 1, elevation: 12 },
+  edge: { borderRightWidth: 2 },
   bar: { height: 56, flexDirection: "row", alignItems: "center", paddingLeft: 18, paddingRight: 8 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
 });
