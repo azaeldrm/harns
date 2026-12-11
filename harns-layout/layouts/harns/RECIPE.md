@@ -50,17 +50,20 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     it, so it doesn't move as the sidebar folds. In both, machines can be dragged into an order by their bands (kept in
     the mod's localStorage, `machines.order`).
   - **Past sessions**, below the machines: one row (a clock, "Past sessions", how many, a chevron), closed by default
-    and closed again after a reload. Open, it's a search field, then every machine's Claude Code, Codex, Pi and OpenCode
-    sessions not open as agents now, the last written first, under Today, Yesterday, This week and Earlier, 50 at first
-    and "Show 50 more" after. Each is two lines: the harness's logo, the title (set by hand, else the harness's own, else
-    the first typed message) and how long ago; then a chip with the machine (its icon and name) and the folder. Search
-    looks for every word in the title, folder, machine and harness. Sub-agents (agents another one started with `hc run`)
-    fold under the session that started them, or the one that started that: one entry, its title and `N sub-agents`
-    (`, N running` while some still are), a chevron unfolding them, each reopenable on its own, and a click on the entry
-    reopens that session. While that session still runs, its closed sub-agents wait under its name, tagged `running`
-    and `N closed sub-agents`, and a click shows it. A search matching a sub-agent opens its group to the matches. The
-    sidebar writes down which live terminal started which (hc's `parent`), in its localStorage `past.links`, kept 30
-    days, and finds each one's log: the one the chat read for it, else the session that started in its folder soonest
+    and closed again after a reload. Open, it's a search field, then every machine's Claude Code, Codex, Pi, OpenCode,
+    Hermes and Antigravity sessions not open as agents now, the last written first, under Today, Yesterday, This week and
+    Earlier, 50 at first and "Show 50 more" after. Each is two lines: the harness's logo, the session's name and how long
+    ago; then a chip with the machine (its icon and name) and the folder. The name is the one its terminal was given
+    while it ran (hc's `--name`, or a rename from the phone), else the harness's own title (set by hand, else its own),
+    else the first typed message without hc's wrapper and a leading slash command, "Read and follow <path>" shown as the
+    brief's file or folder name. Search looks for every word in the name, title, first message, folder, machine and
+    harness. Sub-agents (agents another one started with `hc run`) fold under the session that started them, or the one
+    that started that: one entry, its name and `N sub-agents` (`, N running` while some still are), a chevron unfolding
+    them, each reopenable on its own, and a click on the entry reopens that session. While that session still runs, its
+    closed sub-agents wait under its name, tagged `running` and `N closed sub-agents`, and a click shows it. A search
+    matching a sub-agent opens its group to the matches. The sidebar writes down which live terminal started which (hc's
+    `parent`) and the names of those given one, in its localStorage `past.links`, kept 30 days (named ones a year), and
+    finds each one's log: the one the chat read for it, else the session of its harness that started in its folder soonest
     after it, within 2 minutes. Sub-agents from before this was written down stand alone. A click reopens it on its machine, in its folder,
     with the harness's resume command (`claude --resume <id>`, `codex resume <id>`, `pi --session <log>`, `opencode
     --session <id>`) after the program as that machine's `knownAgents()` starts it, as Home starts an agent: a tab in a
