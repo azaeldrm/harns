@@ -19,9 +19,9 @@ export type Settings = {
   colors: ColorTheme;
   openAsChat: boolean;
   defaultView: "chat" | "terminal";
-  /** Every label, the tree, headers and Settings: all but the chat's messages. */
+  /** Every label, the tree, headers and Settings: all but a chat under its header. */
   appFont: UiFont;
-  /** The text of a chat's messages and of the reply box. */
+  /** A chat, everything under its header (and New agent's task box). */
   chatFont: ChatFont;
   /** The terminal's (and code's) monospace font. */
   terminalFont: "Geist Mono" | "JetBrains Mono";

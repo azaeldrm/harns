@@ -153,7 +153,7 @@ export function AgentScreen() {
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
       </View>
-      <Text style={{ color: t.c.idle, padding: 24, fontFamily: t.font.ui }}>This agent is gone.</Text>
+      <InChatFont><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></InChatFont>
     </View>
   );
   // a dictation that failed: its line, and what fixes it (the permission, the model)
@@ -237,51 +237,54 @@ export function AgentScreen() {
       {mode === "terminal" ? (
         <TerminalPane machine={machine} address={address} />
       ) : (
-        <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
-          <ChatMachine.Provider value={machine}>
-          <View style={styles.chat}>
-          <FlatList
-            ref={list}
-            data={data}
-            inverted
-            keyExtractor={(r: any) => r.id}
-            renderItem={({ item }) => <Row row={item} onFile={onFile} />}
-            onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY_PX)}
-            scrollEventThrottle={16}
-            maintainVisibleContentPosition={away ? HOLD : undefined}
-            // off (Android's default is on): holding the position skips the first row still attached, so with clipping
-            // a reply taller than the screen would leave it nothing to hold on to
-            removeClippedSubviews={false}
-            // rows are memoised by their key (which digests their content); render in small batches, keep a short window
-            initialNumToRender={10}
-            maxToRenderPerBatch={6}
-            windowSize={9}
-            contentContainerStyle={styles.list}
-            accessibilityLabel="Conversation"
-            ListHeaderComponent={
-              <View>
-                {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
-                <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} />
-                {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
-                {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
-                {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}
-                {error && fixes?.for === error ? (
-                  <View style={styles.fixes}>
-                    {fixes.actions.map((a) => (
-                      <Pressable key={a.label} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} hitSlop={8}>
-                        <Text style={{ color: t.c.accent, fontSize: 12.5, fontWeight: "500" }}>{a.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            }
-          />
-          <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
+        // everything under the header is the chat's, in the Chat font: text drawn with @/ui/Text takes it from here
+        <InChatFont>
+          <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
+            <ChatMachine.Provider value={machine}>
+            <View style={styles.chat}>
+            <FlatList
+              ref={list}
+              data={data}
+              inverted
+              keyExtractor={(r: any) => r.id}
+              renderItem={({ item }) => <Row row={item} onFile={onFile} />}
+              onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY_PX)}
+              scrollEventThrottle={16}
+              maintainVisibleContentPosition={away ? HOLD : undefined}
+              // off (Android's default is on): holding the position skips the first row still attached, so with clipping
+              // a reply taller than the screen would leave it nothing to hold on to
+              removeClippedSubviews={false}
+              // rows are memoised by their key (which digests their content); render in small batches, keep a short window
+              initialNumToRender={10}
+              maxToRenderPerBatch={6}
+              windowSize={9}
+              contentContainerStyle={styles.list}
+              accessibilityLabel="Conversation"
+              ListHeaderComponent={
+                <View>
+                  {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
+                  <StatusLine activity={working ? activityLine(term) : undefined} pending={waiting} />
+                  {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
+                  {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
+                  {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}
+                  {error && fixes?.for === error ? (
+                    <View style={styles.fixes}>
+                      {fixes.actions.map((a) => (
+                        <Pressable key={a.label} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} hitSlop={8}>
+                          <Text style={{ color: t.c.accent, fontSize: 12.5, fontWeight: "500" }}>{a.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              }
+            />
+            <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
+            </View>
+            </ChatMachine.Provider>
+            <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
           </View>
-          </ChatMachine.Provider>
-          <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
-        </View>
+        </InChatFont>
       )}
       {more && (
         <Modal transparent animationType="fade" onRequestClose={() => { setMore(false); setRenaming(null); }} statusBarTranslucent>
@@ -329,7 +332,7 @@ function Queued({ owner }: { owner: string }) {
       {list.map((m, i) => (
         <View key={`${i}-${m.text}`} style={[styles.queuedItem, { backgroundColor: t.c.hover }]}>
           <Icon name="clock" size={14} />
-          <View style={{ flex: 1 }}><InChatFont><Text numberOfLines={1} style={{ color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text></InChatFont></View>
+          <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 13 }}>{m.text || `${m.imagePaths.length} file${m.imagePaths.length === 1 ? "" : "s"}`}</Text>
           <Text style={{ color: t.c.dim, fontSize: 11.5 }}>after this turn</Text>
           <Pressable onPress={() => removeQueued(owner, i)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Don't send ${m.text.slice(0, 30)}`}><Icon name="x" size={14} /></Pressable>
         </View>
