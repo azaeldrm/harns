@@ -78,6 +78,18 @@ describe("settings store", () => {
     expect(choose).not.toHaveBeenCalled();
     expect(store.getState().voiceEngine).toBe("whisper");
   });
+  it("the terminal's text size defaults to 12 sp, persists, and stays within 8..24", () => {
+    const b = memoryBacking();
+    const store = createSettingsStore(b);
+    expect(store.getState().terminalFontSize).toBe(12);
+    store.getState().update({ terminalFontSize: 14 });
+    expect(createSettingsStore(b).getState().terminalFontSize).toBe(14);
+    store.getState().update({ terminalFontSize: 40 });
+    expect(store.getState().terminalFontSize).toBe(24);
+    expect(createSettingsStore(b).getState().terminalFontSize).toBe(24);
+    const read = (terminalFontSize: unknown) => { b.set("settings", JSON.stringify({ terminalFontSize })); return createSettingsStore(b).getState().terminalFontSize; };
+    expect([read(2), read(99), read(12.6), read("13"), read(null)]).toEqual([8, 24, 13, 12, 12]);
+  });
   it("ignores unknown keys", () => {
     const b = memoryBacking();
     b.set("settings", JSON.stringify({ colors: "harns", jellyfish: true, animatedBackground: true, scene: "shark" }));

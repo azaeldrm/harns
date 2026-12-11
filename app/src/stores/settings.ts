@@ -25,6 +25,8 @@ export type Settings = {
   chatFont: ChatFont;
   /** The terminal's (and code's) monospace font. */
   terminalFont: "Geist Mono" | "JetBrains Mono";
+  /** The terminal's text size in sp (TERMINAL_FONT_SIZE); a pinch on the terminal changes it. */
+  terminalFontSize: number;
   notifyNeedsYou: boolean;
   notifyDone: boolean;
   watchIdleStopMin: number;
@@ -51,6 +53,16 @@ export type Settings = {
  */
 export const SETTINGS_VERSION = 2;
 
+/** The terminal text's sizes in sp: the default fits about 53 columns on a ~384dp phone held upright. */
+export const TERMINAL_FONT_SIZE = { default: 12, min: 8, max: 24 } as const;
+
+/** A whole size within TERMINAL_FONT_SIZE; anything that isn't a number gives the default. */
+export function clampTerminalFontSize(size: unknown): number {
+  const { min, max } = TERMINAL_FONT_SIZE;
+  if (typeof size !== "number" || !Number.isFinite(size)) return TERMINAL_FONT_SIZE.default;
+  return Math.min(max, Math.max(min, Math.round(size)));
+}
+
 /** SPEC §8 defaults. */
 export const DEFAULT_SETTINGS: Settings = {
   colors: "mono",
@@ -59,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appFont: "Geist",
   chatFont: "default",
   terminalFont: "Geist Mono",
+  terminalFontSize: TERMINAL_FONT_SIZE.default,
   notifyNeedsYou: true,
   notifyDone: true,
   watchIdleStopMin: 5,
@@ -103,11 +116,14 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   // "phone", "nano", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
   // "nano" and "hex" finish upgrading via upgradeVoiceEngine() once native NPU/download state is read
   if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
+  initial.terminalFontSize = clampTerminalFontSize(initial.terminalFontSize);
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {
       if ("voiceEngine" in patch) needsVoiceUpgrade = false;
-      set(pick(patch));
+      const next = pick(patch);
+      if ("terminalFontSize" in next) next.terminalFontSize = clampTerminalFontSize(next.terminalFontSize);
+      set(next);
       backing.set(KEY, JSON.stringify(pick(get())));
     },
     upgradeVoiceEngine(choose) {
