@@ -36,8 +36,9 @@ class HarnsVoiceModule : Module() {
   private fun file(pin: ModelPin): () -> File? = { store(if (pin.encoder != null) ModelPin.whisper else pin).verified(context) }
   /** Whether Whisper on the NPU runs on this phone (ModelPin.npuSupported). */
   private val npuSupported by lazy { ModelPin.npuSupported(Build.SUPPORTED_ABIS.toList(), Build.SOC_MODEL, Build.BOARD) }
-  /** Whether ggml's OpenCL engine has kernels for this phone's GPU (Adreno or Intel); false on a Mali phone. */
-  private val gpuSupported by lazy { ModelPin.gpuSupported(Build.SOC_MANUFACTURER) }
+  /** Whether this phone can load the GPU engine: an Adreno/Intel GPU, or an NPU-capable Snapdragon (Whisper on the NPU
+   * needs the GPU library); false on a Mali phone. */
+  private val gpuEngineUsable by lazy { ModelPin.gpuEngineUsable(Build.SOC_MANUFACTURER, npuSupported) }
   /** Whether [pin] has every file it reads on the phone (not yet checked). */
   private fun installed(ctx: Context, pin: ModelPin) = store(pin).installed(ctx) != null &&
     (pin.encoder == null || npuSupported && store(ModelPin.whisper).installed(ctx) != null)
@@ -77,7 +78,7 @@ class HarnsVoiceModule : Module() {
 
     /** Whether Whisper can run on this phone's GPU (ggml's Adreno or Intel kernels); false on a Mali phone, whose
      * dictation loads the CPU engine directly. */
-    Function("gpuSupported") { gpuSupported }
+    Function("gpuSupported") { gpuEngineUsable }
 
     /** A model's state for Settings: status, percent, bytes on the phone and the full size. */
     Function("modelState") { model: String ->
@@ -140,7 +141,7 @@ class HarnsVoiceModule : Module() {
           sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
         },
         onPiece = { piece -> handle.submitPiece(piece) },
-        cpuOnly = !pin.gpu || !gpuSupported,
+        cpuOnly = !pin.gpu || !gpuEngineUsable,
       )
       try { take.start() } catch (e: SecurityException) {
         throw CodedException("permission", "harns may not use the microphone", e)

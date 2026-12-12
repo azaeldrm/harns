@@ -38,11 +38,23 @@ class ModelPinTest {
   @Test fun onlyQualcommAndIntelGpusCanRunGgmlsOpenclKernels() {
     assertTrue(ModelPin.gpuSupported("Qualcomm"))
     assertTrue(ModelPin.gpuSupported(" qualcomm "))
+    assertTrue(ModelPin.gpuSupported("Qualcomm Technologies, Inc."))
+    assertTrue(ModelPin.gpuSupported("QTI"))
     assertTrue(ModelPin.gpuSupported("Intel"))
+    assertTrue(ModelPin.gpuSupported("Intel Corporation"))
     assertFalse(ModelPin.gpuSupported("MediaTek"))
     assertFalse(ModelPin.gpuSupported("Mali"))
     assertFalse(ModelPin.gpuSupported(""))
     assertFalse(ModelPin.gpuSupported(null))
+  }
+
+  @Test fun anNpuCapablePhoneNeedsTheGpuEngineEvenWhenItsManufacturerNameIsUnknown() {
+    // Whisper on the NPU loads through the GPU library's loadNpu; without it the NPU falls back to the CPU
+    assertTrue(ModelPin.gpuEngineUsable("QTI", npu = true))
+    assertTrue(ModelPin.gpuEngineUsable(null, npu = true))
+    assertTrue(ModelPin.gpuEngineUsable("Qualcomm Technologies, Inc.", npu = false))
+    assertFalse(ModelPin.gpuEngineUsable("MediaTek", npu = false))
+    assertFalse(ModelPin.gpuEngineUsable(null, npu = false))
   }
 
   @Test fun pinsWhisperByRevisionSizeAndHash() {
