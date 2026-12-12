@@ -79,12 +79,17 @@ internal class ModelPin(val id: String, val gpu: Boolean, val prompt: Boolean, v
     fun npuSupported(abis: List<String>, socModel: String?, board: String?) =
       "arm64-v8a" in abis && (socModel?.uppercase()?.startsWith("SM8650") == true || board.equals("pineapple", ignoreCase = true))
 
-    /** Whether ggml's OpenCL engine has kernels for this phone's GPU: Adreno (Qualcomm) or Intel's. A Mali GPU (MediaTek
-     * and the like) is rejected by ggml, so harns skips the GPU probe there and runs the CPU engine directly. */
+    /** Whether ggml's OpenCL engine has kernels for this phone's GPU: Adreno (Qualcomm) or Intel's. `Build.SOC_MANUFACTURER`
+     * isn't a single spelling (`"Qualcomm"`, `"Qualcomm Technologies, Inc."`, `"QTI"`), so compare by name. A Mali GPU
+     * (MediaTek and the like) is rejected by ggml, so harns skips the GPU probe there and runs the CPU engine directly. */
     fun gpuSupported(manufacturer: String?): Boolean {
-      val maker = manufacturer?.trim()?.lowercase()
-      return maker == "qualcomm" || maker == "intel"
+      val maker = manufacturer?.trim()?.lowercase().orEmpty()
+      return maker.contains("qualcomm") || maker == "qti" || maker.contains("intel")
     }
+
+    /** Whether this phone can load the GPU engine. An NPU-capable Snapdragon does too: Whisper on the NPU loads through
+     * the GPU library's `loadNpu`, so excluding the GPU there would silently fall back to the CPU. */
+    fun gpuEngineUsable(manufacturer: String?, npu: Boolean): Boolean = npu || gpuSupported(manufacturer)
 
     fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it) }
 

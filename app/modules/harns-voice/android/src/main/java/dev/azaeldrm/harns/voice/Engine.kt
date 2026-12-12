@@ -40,12 +40,14 @@ internal object Engine {
   private fun gpu(): SpeechLib? = runCatching { SpeechOpencl.also { it.lastStatus() } }
     .getOrElse { Log.i("harns-voice", "no GPU engine: ${it.javaClass.simpleName}"); null }
 
-  /** Whether ggml's OpenCL engine can run here (Adreno or Intel). A Mali GPU is rejected by ggml, so its phones load
-   * the CPU engine directly instead of probing the GPU for nothing. */
-  private val gpuSupported = ModelPin.gpuSupported(Build.SOC_MANUFACTURER)
+  /** Whether this phone can load the GPU engine: an Adreno/Intel GPU, or an NPU-capable Snapdragon (Whisper on the NPU
+   * loads through the GPU library's `loadNpu`; excluding it would fall back to the CPU). A Mali GPU is rejected by ggml,
+   * so its phones load the CPU engine directly instead of probing the GPU for nothing. */
+  private val npuSupported = ModelPin.npuSupported(Build.SUPPORTED_ABIS.toList(), Build.SOC_MODEL, Build.BOARD)
+  private val gpuEngineUsable = ModelPin.gpuEngineUsable(Build.SOC_MANUFACTURER, npuSupported)
 
   /** Whisper goes on the GPU when it loads there (11 s of speech in ~2.8 s on the S24 Ultra against ~16 s on the CPU). */
-  private val session = Session({ pin -> listOfNotNull(if (pin.gpu && gpuSupported) gpu() else null, SpeechCpu) }, { threads }, { npuFiles() }) { Log.i("harns-voice", it) }
+  private val session = Session({ pin -> listOfNotNull(if (pin.gpu && gpuEngineUsable) gpu() else null, SpeechCpu) }, { threads }, { npuFiles() }) { Log.i("harns-voice", it) }
 
   /** Loads [pin]'s model now, if it isn't, so the next transcription doesn't wait for it; failures wait for that one. */
   fun prepare(pin: ModelPin, file: () -> File?): Future<*> = worker.submit { runCatching { session.ensure(pin, file) } }
