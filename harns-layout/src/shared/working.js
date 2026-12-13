@@ -12,11 +12,11 @@ const sameColor = (a, b) => String(a).toLowerCase() === b;
 /**
  * The turning ring of something at work, 12 px across in a box of `size`, from `mod`'s folder. Where herdr has `sprite()`
  * and there's a clip in `color`, it's that clip, which turns without redrawing the view; else `drawn()`, the ring as an
- * svg of that size, turned by herdr, which redraws the window for each step.
+ * static SVG of that size.
  */
 export function ring(mod, color, size, drawn) {
   const clip = SPRITES && RING_COLORS.find(c => sameColor(color, c));
-  if (!clip) return drawn().size(size).flex_none().text_color(color).spin(900);
+  if (!clip) return drawn().size(size).flex_none().text_color(color);
   return div().size(size).flex_none().flex().items_center().justify_center()
     .child(played(image(`mods/${mod}/working/ring-${clip.slice(1)}.webp`)).size(12).flex_none());
 }
@@ -24,12 +24,11 @@ export function ring(mod, color, size, drawn) {
 /**
  * Pulses a line of text `el`, up to 24 px tall and 780 wide, between 55% and full every 1.6 s. Over a plain `background`
  * the veil was drawn in, and where herdr has `sprite()`, the text stays as it is and a veil of that colour fades in and
- * out over it, which looks the same and redraws nothing. Elsewhere (`background` null: something moves behind the text)
- * the text itself fades, which redraws its view 30 times a second. The veil reaches 8 px past the line, which clips it,
+ * out over it, which looks the same and redraws nothing. The text stays steady elsewhere, including over a moving backdrop. The veil reaches 8 px past the line, which clips it,
  * as herdr blends a picture's edge with what's around it.
  */
 export function pulsed(mod, el, background) {
-  if (!SPRITES || !sameColor(background, VEIL_COLOR)) return el.loop("opacity", { from: 0.55, to: 1, period: 1600 });
+  if (!SPRITES || !sameColor(background, VEIL_COLOR)) return el;
   return el.relative().overflow_hidden()
     .child(played(image(`mods/${mod}/working/veil.webp`)).absolute().left(-8).top(-8).w(800).h(40));
 }

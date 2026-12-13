@@ -1,9 +1,12 @@
 export const SCENE_NAMES = [
-  { id: "sharks", label: "Sharks", about: "Sharks hunting a school of fish. Click to make a splash." },
+  { id: "sharks", label: "Sharks", about: "Sharks hunting a school of fish." },
   { id: "jellyfish", label: "Jellyfish", about: "Jellyfish drifting up through the dark." },
   { id: "sky", label: "Night sky", about: "Stars twinkling, now and then a shooting one." },
   { id: "rain", label: "Rain", about: "Rain falling and splashing at the bottom." },
 ];
+
+/** Finds the saved scene or chooses Sharks for an unknown selection. */
+export const backdropScene = id => SCENE_NAMES.find(scene => scene.id === id) ?? SCENE_NAMES[0];
 
 /** How the background reads when it's off, as the scene button names it. */
 export const NO_BACKDROP = { id: "none", label: "No background" };

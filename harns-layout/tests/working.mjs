@@ -57,15 +57,15 @@ for (const mod of ['agent-chat', 'harns-tabs', 'machine-sidebar']) {
   const [[picture]] = called(ring, 'child');
   check('with sprite(), a ring is the clip in its colour', [picture.src, called(picture, 'sprite').length, called(ring, 'size')], ['mods/harns-tabs/working/ring-f8c55e.webp', 1, [[15]]]);
   const other = native.ring('harns-tabs', '#123456', 15, () => native.svg('spinner.svg'));
-  check("in a colour there's no clip of, herdr turns the svg", [other.kind, called(other, 'spin'), called(other, 'text_color')], ['svg', [[900]], [['#123456']]]);
+  check("a colour without a clip uses a still SVG", [other.kind, called(other, 'spin'), called(other, 'text_color')], ['svg', [], [['#123456']]]);
   const old = plain.ring('harns-tabs', '#f8c55e', 15, () => plain.svg('spinner.svg'));
-  check('as it does without sprite()', [old.kind, called(old, 'spin')], ['svg', [[900]]]);
+  check('without sprite(), the ring stays still', [old.kind, called(old, 'spin')], ['svg', []]);
 }
 {
   const line = native.pulsed('agent-chat', native.div(), '#080a0b');
   const [[veil]] = called(line, 'child');
   check('with sprite(), a veil fades over the text, which clips it', [veil.src, called(veil, 'sprite').length, called(line, 'loop').length, called(line, 'overflow_hidden').length], ['mods/agent-chat/working/veil.webp', 1, 0, 1]);
-  const fades = [native.pulsed('agent-chat', native.div(), null), native.pulsed('agent-chat', native.div(), '#ffffff'), plain.pulsed('agent-chat', plain.div(), '#080a0b')];
-  check('over a moving or another background, or without sprite(), the text fades itself', fades.map(e => [called(e, 'loop').length, called(e, 'child').length]), [[1, 0], [1, 0], [1, 0]]);
+  const still = [native.pulsed('agent-chat', native.div(), null), native.pulsed('agent-chat', native.div(), '#ffffff'), plain.pulsed('agent-chat', plain.div(), '#080a0b')];
+  check('over a moving or another background, or without sprite(), the text stays steady', still.map(e => [called(e, 'loop').length, called(e, 'child').length]), [[0, 0], [0, 0], [0, 0]]);
 }
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
