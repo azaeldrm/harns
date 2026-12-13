@@ -1,46 +1,106 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, Popup, Popover } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, agents, openOverlay } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout, agents, openOverlay, settings } from "herdr";
 import { find, narrow } from "./layout.js";
 import { showHome } from "./open-home.js";
 import { COLORS_KEY, themeToApply } from "./harns-colors.js";
-import { OrbPool, orbsOn } from "./orbs.js";
-import { played } from "./sprites.js";
+import { orb, orbsOn } from "./orbs.js";
+import { SPRITES, played } from "./sprites.js";
 import { usageDays, usagePlace } from "./token-usage.js";
 import { usageDetails, usageSpark } from "./usage-card.js";
+import { FOLDED_LEFT, SIDEBAR_WIDTH, draggedWidth, fitSidebars, workspaceWidth } from "./responsive-sidebars.js";
 
 const logoSrc = () => agents().some(a => a.status === "working")
   ? "mods/harns-chrome/harness-logo-fade.webp"
   : "mods/harns-chrome/harness-logo-bob.webp";
 
-const RAIL = 52;
+const railWidth = () => window()?.platform === "macos" ? 76 : 52;
+const SIDEBAR_DEFAULT_KEY = "harns.sidebar.default-width";
+
+/** Replaces the previous left default in existing layouts and in the saved widths of folded sidebars. */
+function updateSidebarDefault(root) {
+  const sidebar = find(root, "sidebar");
+  if (!sidebar || shared(SIDEBAR_DEFAULT_KEY) === SIDEBAR_WIDTH) return;
+  const oldWidth = 268;
+  for (const key of ["sidebar.width", FOLDED_LEFT]) {
+    if (shared(key) === oldWidth) setShared(key, SIDEBAR_WIDTH);
+  }
+  if (sidebar.size?.px === oldWidth) run("layout.resize", { id: "sidebar", px: SIDEBAR_WIDTH });
+  setShared(SIDEBAR_DEFAULT_KEY, SIDEBAR_WIDTH);
+}
 
 /** To the rail (on macOS wide enough for the traffic lights), or back to the width it had. */
 function toggleSidebar() {
   const width = find(layout(), "sidebar")?.size?.px;
-  if (!narrow()) setShared("sidebar.width", width);
-  setShared("sidebar.collapsed", !narrow());
-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : RAIL });
+  const collapsed = narrow();
+  const prior = shared(FOLDED_LEFT);
+  if (prior != null) setShared(FOLDED_LEFT, null);
+  if (!collapsed) setShared("sidebar.width", width);
+  setShared("sidebar.collapsed", !collapsed);
+  run("layout.resize", { id: "sidebar", px: collapsed ? (prior ?? shared("sidebar.width") ?? SIDEBAR_WIDTH) : railWidth() });
 }
 
 export default class WorkspaceChrome extends View {
   /**
    * Puts the chosen colours back on at start: an install writes the layout with the Monochrome theme, so the brand bar
-   * switches to the colour theme when that's the choice in harns's settings.
+   * switches to the colour theme when that's the choice in harns's settings. The brand also watches the window width
+   * while the tab bar or chat is hidden.
    */
   init(_props, cx) {
-    if (props()?.footer) return;
+    if (props()?.footer || props()?.divider) return;
+    updateSidebarDefault(layout());
     const name = themeToApply(shared(COLORS_KEY), layout()?.theme);
     if (name) run("app.theme", { name });
-    this.orbs = new OrbPool(cx, "harns-chrome", 1);
+    cx.timer.every(200, () => {
+      const root = layout();
+      const width = workspaceWidth(settings);
+      fitSidebars({ width, previousWidth: this.windowWidth, sidebar: find(root, "sidebar"), right: find(root, "right"),
+        rail: railWidth(), shared, setShared, run });
+      this.windowWidth = width;
+    });
+  }
+
+  /** Resets the pressed sidebar and clears any automatically kept left width. */
+  resetDivider(id) {
+    if (id === "sidebar") {
+      if (shared(FOLDED_LEFT) != null) setShared(FOLDED_LEFT, null);
+      setShared("sidebar.width", SIDEBAR_WIDTH);
+      setShared("sidebar.collapsed", false);
+    }
+    run("layout.resize", { id, px: SIDEBAR_WIDTH });
+  }
+
+  /** Draws the full-height resize handle and follows its drag across the window. */
+  divider(t, id) {
+    return div().id(`resize-${id}`).size_full().bg(t.surface).cursor_col_resize()
+      .hover(el => el.bg(t.border))
+      .on_mouse_down("left", (event, cx) => {
+        cx.stop_propagation();
+        this.drag = null;
+        if (event.click_count === 2) { this.resetDivider(id); return; }
+        const sidebar = find(layout(), id);
+        const width = sidebar?.size?.px;
+        if (width != null) this.drag = { sidebar, width, x: event.position.x, zoom: Number(settings()?.zoom) || 1, last: width };
+      })
+      .on_window_mouse_move(event => {
+        if (event.pressed_button !== "left") { this.drag = null; return; }
+        if (!this.drag) return;
+        const { sidebar, width, x, zoom, last } = this.drag;
+        const px = draggedWidth(sidebar, width, (event.position.x - x) / zoom);
+        if (last === px) return;
+        this.drag.last = px;
+        run("layout.resize", { id, px });
+      })
+      .on_window_mouse_up("left", () => { this.drag = null; });
   }
 
   /**
    * The harns logo, animated while agents work; in Monochrome an orb instead, a listening wave.
    */
   logo(t) {
-    const orb = orbsOn(t) && this.orbs?.begin().orb("listening");
-    return orb ? h_flex().size(28).items_center().justify_center().child(orb) : played(image(logoSrc())).size(28).rounded(5);
+    if (orbsOn(t)) return h_flex().size(28).items_center().justify_center().child(orb("harns-chrome", "listening"));
+    if (!SPRITES) return svg("mods/harns-chrome/harness-logo.svg").size(28);
+    return played(image(logoSrc())).size(28).rounded(5);
   }
 
   button(id, label, action, size = 26, tip = null) {
@@ -99,6 +159,7 @@ export default class WorkspaceChrome extends View {
 
   render() {
     const t = theme();
+    if (props()?.divider) return this.divider(t, props().divider);
     const collapsed = narrow();
     if (props()?.footer) {
       const size = collapsed ? 24 : 28;

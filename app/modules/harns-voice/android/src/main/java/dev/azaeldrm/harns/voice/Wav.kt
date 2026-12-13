@@ -37,5 +37,30 @@ internal object Wav {
     throw IllegalArgumentException("WAV has no audio")
   }
 
+  /** Encodes 16 kHz mono float samples (`-1..1`) as a 16-bit PCM WAV (to keep a failed recording). */
+  fun encodePcm16(samples: FloatArray): ByteArray {
+    val dataBytes = samples.size * 2
+    val out = ByteArray(44 + dataBytes)
+    val b = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+    out[0] = 'R'.code.toByte(); out[1] = 'I'.code.toByte(); out[2] = 'F'.code.toByte(); out[3] = 'F'.code.toByte()
+    b.putInt(4, 36 + dataBytes)
+    out[8] = 'W'.code.toByte(); out[9] = 'A'.code.toByte(); out[10] = 'V'.code.toByte(); out[11] = 'E'.code.toByte()
+    out[12] = 'f'.code.toByte(); out[13] = 'm'.code.toByte(); out[14] = 't'.code.toByte(); out[15] = ' '.code.toByte()
+    b.putInt(16, 16)
+    b.putShort(20, 1) // PCM
+    b.putShort(22, 1) // mono
+    b.putInt(24, RATE)
+    b.putInt(28, RATE * 2)
+    b.putShort(32, 2)
+    b.putShort(34, 16)
+    out[36] = 'd'.code.toByte(); out[37] = 'a'.code.toByte(); out[38] = 't'.code.toByte(); out[39] = 'a'.code.toByte()
+    b.putInt(40, dataBytes)
+    for (i in samples.indices) {
+      val v = (samples[i].coerceIn(-1f, 1f) * 32767f).toInt().coerceIn(-32768, 32767)
+      b.putShort(44 + i * 2, v.toShort())
+    }
+    return out
+  }
+
   private fun tag(bytes: ByteArray, at: Int) = String(bytes, at, 4, Charsets.US_ASCII)
 }

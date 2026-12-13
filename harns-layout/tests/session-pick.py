@@ -11,12 +11,13 @@ def check(name, got, want):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else ": got %r, want %r" % (got, want)))
     if not ok: failed += 1
 
-def read(app, env, cwd, created, known="", screen=None, peers=0):
+def read(app, env, cwd, created, known="", screen=None, peers=0, recorded=""):
     """(the session the reader picked, whether it asked for the screen)."""
     args = [sys.executable, "-I", str(reader), "--app", app, "--created", str(int(created * 1000)), "--cwd", cwd]
     if known: args += ["--known", known]
     if screen is not None: args += ["--screen", screen]
     if peers: args += ["--peers", str(peers)]
+    if recorded: args += ["--recorded", recorded]
     out = subprocess.run(args, capture_output=True, text=True, env={**os.environ, **env}).stdout.splitlines()
     path = next((urllib.parse.unquote(l[5:]) for l in out if l.startswith("PATH|")), "")
     return path, "NEED|screen" in out
@@ -76,7 +77,19 @@ check("OpenCode: nothing in its folder, resumed elsewhere: the screen must confi
 check("OpenCode: resumed elsewhere, shown on the screen", read("opencode", env, "/empty", started, screen="picked up again from another folder")[0], db + "#resumed-away")
 con.execute("insert into session_v2 values ('newer', '/work', null, ?, ?)",(ms(now - 60), ms(now - 5)))
 con.execute("insert into session_message values ('newer-0', 'newer', 'user', 0, ?)", (json.dumps({"text": "a newer session in the same folder"}),))
+note = '<hc from="t20">please do not switch the theme while either session works</hc>'
+for sid in ("resumed-here", "newer"):
+    con.execute("insert into session_message values (?, ?, 'user', 1, ?)", (sid + "-note", sid, json.dumps({"text": note})))
+con.execute("insert into session_v2 values ('child', '/work', 'newer', ?, ?)", (ms(now - 4), ms(now - 4)))
 con.commit(); con.close()
+here, newer = db + "#resumed-here", db + "#newer"
+check("OpenCode: one note sent to both sessions doesn't move a terminal to the other", read("opencode", env, "/work", started, known=here, screen=note, peers=1)[0], here)
+check("OpenCode: nor pick either while nothing else is known", read("opencode", env, "/work", started, screen=note, peers=1)[0], "")
+check("OpenCode: the session it reports is read without asking for the screen", read("opencode", env, "/work", started, peers=1, recorded="resumed-here"), (here, False))
+check("OpenCode: and corrects a wrong known one", read("opencode", env, "/work", started, known=newer, peers=1, recorded="resumed-here"), (here, False))
+check("OpenCode: a sub-session reported beside it doesn't count", read("opencode", env, "/work", started, peers=1, recorded="child,newer"), (newer, False))
+check("OpenCode: several reported, or one the database lacks: the screen decides",
+      [read("opencode", env, "/work", started, screen="picked up again in this folder", peers=1, recorded=r)[0] for r in ("newer,resumed-here", "gone")], [here, here])
 check("OpenCode: two in its folder with other OpenCode agents: the one the screen shows, not just the newest",
       read("opencode", env, "/work", started, screen="picked up again in this folder", peers=1)[0], db + "#resumed-here")
 check("OpenCode: a known session with a newer one in its folder is still read while the screen is asked for",

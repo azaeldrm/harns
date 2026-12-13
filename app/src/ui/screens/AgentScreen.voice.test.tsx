@@ -139,5 +139,23 @@ describe("dictating in the chat", () => {
     expect(mockConn.call).not.toHaveBeenCalled();
     expect(v.getByLabelText("Message").props.value).toBe("");
   });
+
+  it("Cohere 2B on NPU works on supported NPU phones and falls back to Whisper on unsupported phones", async () => {
+    HarnsVoice.npuSupported.mockReturnValue(false);
+    useSettings.getState().update({ voiceEngine: "cohere2bNpu" });
+    HarnsVoice.cohereHosted.mockReturnValue(true);
+    HarnsVoice.modelState.mockImplementation(withReady("whisper", "cohere2bNpu"));
+    const v = await open();
+    await tap(v, "Dictate");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", expect.stringContaining("immich"));
+    // supported NPU phone -> uses cohere2bNpu directly, passes hints at start, and fixes spelling from chat hints
+    HarnsVoice.npuSupported.mockReturnValue(true);
+    const v2 = await open();
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Home Lab", "cohere2bNpu"));
+    await tap(v2, "Dictate");
+    expect(HarnsVoice.start).toHaveBeenLastCalledWith("cohere2bNpu", HarnsVoice.start.mock.calls[0][1]);
+    await tap(v2, "Done dictating");
+    expect(v2.getByLabelText("Message").props.value).toBe(`restart immich on ${useMachines.getState().machines[0].name}`);
+  });
 });
 

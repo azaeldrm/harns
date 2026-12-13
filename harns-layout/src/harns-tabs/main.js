@@ -1,11 +1,12 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, props } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, props } from "herdr";
 import { find } from "./layout.js";
 import { namedSession } from "./named.js";
 import { brandIcons } from "./tones.js";
 import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
+import { FOLDED_LEFT, FOLDED_RIGHT, rightFits, workspaceWidth } from "./responsive-sidebars.js";
 
 /** The views the right sidebar offers: Stats while on, Files and Changes, and the Simulator on Windows and Linux while on. */
 function enabledViews(w) {
@@ -50,12 +51,15 @@ export default class Tabs extends View {
   }
 
   /**
-   * Shows `view` (stats, files, changes or simulator) in the right sidebar, opening it; null closes the sidebar.
+   * Shows a picked view or closes the sidebar. A view recalled when changing spaces waits for enough room.
    */
-  showView(view) {
-    if (!view) { run("layout.hide", { id: "right" }); return; }
-    run("layout.select", { stack: "right-body", child: view });
-    run("layout.show", { id: "right" });
+  showView(view, recalled = false) {
+    const root = layout();
+    const folded = Boolean(view && recalled && !rightFits(workspaceWidth(settings), find(root, "sidebar"),
+      find(root, "right"), shared(FOLDED_LEFT), shared(FOLDED_RIGHT) === true));
+    if (folded !== (shared(FOLDED_RIGHT) === true)) setShared(FOLDED_RIGHT, folded || null);
+    if (view) run("layout.select", { stack: "right-body", child: view });
+    run(view && !folded ? "layout.show" : "layout.hide", { id: "right" });
   }
 
   /** What the right sidebar shows when nothing else is chosen: Stats, unless harns's Settings turn it off (then closed). */
@@ -69,7 +73,7 @@ export default class Tabs extends View {
    */
   syncPanel(space, right, body, enabled) {
     if (!space || !right) return;
-    const now = right.hidden ? null : body?.active ?? null;
+    const now = right.hidden && shared(FOLDED_RIGHT) !== true ? null : body?.active ?? null;
     if (space.id !== this.space) {
       const first = this.space === undefined;
       this.space = space.id; this.pending = null;
@@ -78,7 +82,7 @@ export default class Tabs extends View {
         const want = enabled.includes(stored) ? stored : null;
         if (want !== now) {
           this.pending = { want, until: Date.now() + 1000 };
-          this.showView(want);
+          this.showView(want, true);
           return;
         }
       }

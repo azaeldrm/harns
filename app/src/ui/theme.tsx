@@ -8,6 +8,8 @@ type Colors = (typeof themes.themes.mono)["colors"];
 /** One theme as the app uses it: the desktop's colours, the terminal palette, and the phone's own values. */
 export type Theme = {
   name: ColorTheme;
+  /** E Ink: black on white, borders for fills, and nothing moves. */
+  eink: boolean;
   c: Colors & {
     /** The tree's lines: muted mixed into the background (55%), brighter than the desktop's for a phone screen. */
     tree: string;
@@ -73,12 +75,17 @@ export const MONO_FONTS = { "Geist Mono": "GeistMono_400Regular", "JetBrains Mon
 export function themeFor(name: ColorTheme, appFont: UiFont = "Geist", chatFont: ChatFont = "default"): Theme {
   const t = themes.themes[name] ?? themes.themes.mono;
   const c = t.colors;
+  const eink = name === "eink";
   return {
     name,
+    eink,
     c: {
       ...c,
-      tree: mix(c.idle, c.background, 0.55),
-      lineSoft: mix(c.border, c.background, 0.5),
+      // E Ink: core's bar colours must stay black (its black accent would read as Monochrome, whose bars are light grays)
+      ...(eink ? { family: "eink" } : {}),
+      // E Ink's panel shows few grays well: black lines, and #aaa for separators that say nothing
+      tree: eink ? c.foreground : mix(c.idle, c.background, 0.55),
+      lineSoft: eink ? "#aaaaaa" : mix(c.border, c.background, 0.5),
       codeBg: t.app.codeBg,
       codeFg: t.app.codeFg,
       onAccent: t.app.onAccent,

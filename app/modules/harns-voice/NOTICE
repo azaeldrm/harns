@@ -1,5 +1,5 @@
-harns-voice: speech to text for harns, on the phone (Whisper, and Whisper with its encoder on the NPU, through
-transcribe.cpp).
+harns-voice: speech to text for harns, on the phone (Whisper, Whisper with its encoder on the NPU, Cohere Nano, or
+experimental Cohere 2B on the NPU, through transcribe.cpp).
 The full licence texts are in LICENSES.md beside this file.
 
 Built into libharnsvoice.so (fetched at build time, not stored in this repository):
@@ -9,7 +9,9 @@ Built into libharnsvoice.so (fetched at build time, not stored in this repositor
                    src/main/cpp/transcribe-model-families.patch leaves only Whisper and Cohere Transcribe 2 in its model
                    registry; src/main/cpp/transcribe-opencl.patch makes its OpenCL backend work for Whisper;
                    src/main/cpp/ggml-no-debugger.patch (from Hex) keeps ggml_abort's backtrace in process;
-                   src/main/cpp/transcribe-whisper-npu.patch lets Whisper take its encoder's output from the NPU.
+                   src/main/cpp/transcribe-whisper-npu.patch lets Whisper take its encoder's output from the NPU;
+                   src/main/cpp/transcribe-cohere-npu.patch lets Cohere Transcribe 2 take its encoder's output from the NPU;
+                   src/main/cpp/transcribe-cohere-hints.patch adds vocabulary phrase boosting (boost 5, first-token 0) to Cohere Transcribe 2.
   ggml             vendored in transcribe.cpp (ggml-org/ggml 2ca32666e16586ff4e8008b8c92f2e534b8e4f51)
                    MIT, Copyright (c) 2023-2026 The ggml authors
   miniz            vendored in transcribe.cpp (richgel999/miniz 3.1.1), MIT, Copyright 2013-2014 RAD Game Tools and
@@ -27,18 +29,18 @@ pinned commit:
   Apache License 2.0) is built only to link libharnsvoice_opencl.so against and is not shipped: the phone's own
   libOpenCL.so is used at run time.
 
-Whisper on the NPU, arm64 only (src/main/cpp/CMakeLists.txt), fetched at build time from Maven Central at pinned versions,
-checked by SHA-256; only their native libraries (and QNN's NOTICE.txt, via android/build.gradle) are taken, not the Android
-packages:
+NPU encoders (Whisper and experimental Cohere 2B), arm64 only (src/main/cpp/CMakeLists.txt), fetched at build time from
+Maven Central at pinned versions, checked by SHA-256; only their native libraries (and QNN's NOTICE.txt, via
+android/build.gradle) are taken, not the Android packages:
 
   libharnsvoice_npu.so   harns's own (src/main/cpp/npu_encoder.cpp), adapted from the NPU spike's npu_encoder.cpp
   ONNX Runtime     com.microsoft.onnxruntime:onnxruntime-android-qnn 1.29.0: libonnxruntime.so and its headers
                    MIT, Copyright (c) Microsoft Corporation; its ThirdPartyNotices.txt is shipped unaltered in the APK at
                    assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt (see LICENSES.md).
-  Qualcomm AI Runtime  com.qualcomm.qti:qnn-runtime 2.50.0: libQnnHtp.so, libQnnHtpV75Stub.so, libQnnHtpV75Skel.so,
-                   libQnnSystem.so. Proprietary, Qualcomm Technologies, Inc., AI Stack License (see LICENSES.md); shipped
-                   only inside harns, as that licence allows, with its NOTICE.txt unaltered in the APK at
-                   assets/notices/qnn-runtime-2.50.0-NOTICE.txt.
+  Qualcomm AI Runtime  com.qualcomm.qti:qnn-runtime 2.52.0: libQnnHtp.so, libQnnHtpPrepare.so, libQnnHtpV75Stub.so,
+                   libQnnHtpV75Skel.so, libQnnSystem.so. Proprietary, Qualcomm Technologies, Inc., AI Stack License
+                   (see LICENSES.md); shipped only inside harns, as that licence allows, with its NOTICE.txt unaltered in
+                   the APK at assets/notices/qnn-runtime-2.52.0-NOTICE.txt.
 
 Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton):
 
@@ -50,6 +52,12 @@ Adapted from Hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Chri
   .../voice/ModelPin.kt               the pin and checks taken out of ModelStore.kt
   .../voice/Recorder.kt               from speech/MicCapture.kt (recording, speech edges, muted capture)
 
+Built into the app's JavaScript:
+
+  SCOWL word list  http://wordlist.aspell.net (Debian's wamerican), Copyright 2000-2011 by Kevin Atkinson, shortened by
+                   dev/ordinary-words.py into app/src/services/ordinary-words.ts: which words are ordinary English, so
+                   the spelling of names in what Cohere heard is corrected only where a name was said
+
 Downloaded by the person, at their request (Settings › Speech to text), not shipped in the app:
 
   Whisper large-v3-turbo, Q8_0 GGUF   https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf
@@ -57,6 +65,21 @@ Downloaded by the person, at their request (Settings › Speech to text), not sh
                    886381728 bytes, SHA-256 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220
                    MIT, Copyright (c) 2022 OpenAI (the weights); converted to GGUF by handy-computer (see its NOTICE
                    in LICENSES.md).
+
+  Cohere Transcribe 2.0-nano, Q8_0 GGUF   https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf
+                   revision e964315c3683c5c767418452ccce0819f455ac11, cohere-transcribe-2.0-nano-Q8_0.gguf,
+                   527797280 bytes, SHA-256 2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89
+                   Apache License 2.0, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano); converted
+                   to GGUF and quantized by handy-computer.
+
+  Cohere Transcribe 2.0 (2B), stripped decoder-only Q8_0 GGUF + W8A16 ONNX encoder (experimental Cohere 2B on NPU,
+                   offered only in a build made with a model host)
+                   Derived from CohereLabs/cohere-transcribe-2.0 (Apache License 2.0) and handy-computer/cohere-transcribe-2.0-gguf
+                   revision c5ee570b152bafdede71a08da15a10526d889209: cohere-transcribe-2.0-decoder-Q8_0.gguf
+                   (161885440 bytes, SHA-256 b686c55171701bbbeff55f12f2aaf4a36fdedcb0602336cc29a20e1d15e1db82; frontend + dec.* only)
+                   plus 8 flat shared-weights W8A16 ONNX encoder files (2.15 GB, b3 = 30 s sharing part0..3.weights.data,
+                   2147309952 bytes; compiled on-device via libQnnHtpPrepare.so). Hosting URL comes at build time from
+                   the gitignored app/model-host.local file (BuildConfig.COHERE_HOST -> CohereNpu.host; HTTPS-only, unconfigured by default).
 
   Whisper large-v3-turbo's encoder for the NPU (Whisper on the NPU, Snapdragon 8 Gen 3 phones only)
                    Qualcomm AI Hub release v0.68.0, whisper_large_v3_turbo_quantized-precompiled_qnn_onnx-w8a16-

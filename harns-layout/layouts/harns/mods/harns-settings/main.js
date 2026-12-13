@@ -9,6 +9,7 @@ import { quotaShown } from "./quota-bars.js";
 import { COLORS_KEY, COLOR_THEMES, colorChoice } from "./harns-colors.js";
 import { rangeColor, rangeCalm } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont, chatFonts } from "./chat-font.js";
+import { FOLDED_RIGHT } from "./responsive-sidebars.js";
 
 const SECTIONS = [
   { id: "general", title: "General", icon: "mods/harns-settings/icons/laptop.svg" },
@@ -38,7 +39,7 @@ const STYLES = [
 ];
 
 const PREVIEW_W = 154, PREVIEW_H = 90;
-const BACKGROUNDS = SCENE_NAMES.map(s => ({ id: s.id, name: s.label, about: `${s.about} Dimmed, and slower behind a conversation.` }));
+const BACKGROUNDS = SCENE_NAMES.map(s => ({ id: s.id, name: s.label, about: `${s.about} Dimmer behind a conversation.` }));
 
 const CONTEXT_BARS = [
   { id: "fill", name: "Fill", about: "Fills up as a session uses its context window, its colour moving along the theme's range from calm to urgent." },
@@ -294,7 +295,7 @@ export default class HarnessSettings extends View {
 
   /**
    * agent-chat's settings (its keys keep their herdr-chat. names): agents as a chat, where a new session starts
-   * (`herdr-chat.default-view`), and the background behind the chat: on unless `herdr-chat.animation` is false, playing
+   * (`herdr-chat.default-view`), and the background behind the chat: on when `herdr-chat.animation` is true, playing
    * one of its scenes (`herdr-chat.backdrop`). Picking a scene while it's off turns it on.
    */
   chat(t) {
@@ -324,7 +325,7 @@ export default class HarnessSettings extends View {
       .child(this.cards(t, VIEWS, view, id => this.viewPreview(t, id), id => setShared("herdr-chat.default-view", id), false, !chat))
       .child(div().h(18))
       .child(this.heading(t, "Background"))
-      .child(this.flag(t, "herdr-chat.animation", "Animated background", "A dimmed scene behind the chat. Off: the plain page."))
+      .child(this.flag(t, "herdr-chat.animation", "Animated background", "A dimmed scene behind the chat and Home.", undefined, true))
       .child(div().h(12))
       .child(this.cards(t, BACKGROUNDS, scene, id => this.backgroundPreview(t, id), id => {
         setShared("herdr-chat.animation", true);
@@ -355,7 +356,11 @@ export default class HarnessSettings extends View {
     return v_flex().w_full()
       .child(this.heading(t, "Stats panel"))
       .child(this.flag(t, "harness.stats", "Show the stats panel", "What the right sidebar shows unless Files, Changes or the Simulator is open there. Off: the sidebar opens only for those.",
-        on => { if (on) run("layout.select", { stack: "right-body", child: "stats" }); run(on ? "layout.show" : "layout.hide", { id: "right" }); }))
+        on => {
+          if (shared(FOLDED_RIGHT) === true) setShared(FOLDED_RIGHT, null);
+          if (on) run("layout.select", { stack: "right-body", child: "stats" });
+          run(on ? "layout.show" : "layout.hide", { id: "right" });
+        }))
       .child(div().h(18))
       .child(this.heading(t, "Parts"))
       .child(this.flag(t, "harness.stats.today", "Today", "Tokens so far, how many agents work and need you, and the last 14 days as columns with their average."))

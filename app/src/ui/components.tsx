@@ -1,8 +1,9 @@
 import { Children, isValidElement, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Text } from "@/ui/Text";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { Icon, type IconName } from "./Icon";
+import { Modal, stillTrack } from "./still";
 import { useTheme } from "./theme";
 
 /** How full something is (context, quota), coloured along the theme's range: 14×3 on cards, or any width. */
@@ -10,7 +11,7 @@ export function ContextBar({ used, width = 14, height = 3 }: { used: number; wid
   const t = useTheme();
   const share = Math.max(0, Math.min(1, used / 100));
   return (
-    <View accessibilityLabel={`${Math.round(used)}% used`} style={{ width, height, borderRadius: height, backgroundColor: t.c.tree, overflow: "hidden" }}>
+    <View accessibilityLabel={`${Math.round(used)}% used`} style={[{ width, height, borderRadius: height, backgroundColor: t.c.tree, overflow: "hidden" }, stillTrack(t)]}>
       <View testID="context-fill" style={{ width: `${share * 100}%`, height: "100%", borderRadius: height, backgroundColor: rangeColor(t.c, share) }} />
     </View>
   );
@@ -20,10 +21,12 @@ export function ContextBar({ used, width = 14, height = 3 }: { used: number; wid
 /** `shrink`: the chip gives up width when the row is full, its label cut short (a long folder name). */
 export function Chip({ icon, label, tone = "muted", onPress, a11y, shrink }: { icon?: IconName; label: string; tone?: "muted" | "accent" | "needs"; onPress?: () => void; a11y?: string; shrink?: boolean }) {
   const t = useTheme();
-  const color = tone === "needs" ? t.c.blocked : t.c.idle;
+  // E Ink: "Needs you" is white on black, as the tree's
+  const inverted = t.eink && tone === "needs";
+  const color = inverted ? t.c.background : tone === "needs" ? t.c.blocked : t.c.idle;
   return (
     <Pressable onPress={onPress} accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={a11y ?? label}
-      style={[styles.chip, shrink && styles.shrink, { borderColor: tone === "needs" ? t.c.blocked : t.c.border }]}>
+      style={[styles.chip, shrink && styles.shrink, { borderColor: tone === "needs" ? t.c.blocked : t.c.border }, inverted && { backgroundColor: t.c.foreground }]}>
       {icon && <Icon name={icon} size={13} color={tone === "accent" ? t.c.accent : color} />}
       <Text numberOfLines={1} style={[styles.chipText, shrink && styles.shrink, { color, fontFamily: t.font.ui }]}>{label}</Text>
     </Pressable>
@@ -39,8 +42,8 @@ export function Segmented<K extends string>({ items, value, onChange }: { items:
         const on = it.key === value;
         return (
           <Pressable key={it.key} onPress={() => onChange(it.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={it.label}
-            style={[styles.segItem, on && { backgroundColor: t.c.selected }]}>
-            <Icon name={it.icon} size={16} color={on ? t.c.foreground : t.c.idle} />
+            style={[styles.segItem, on && { backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
+            <Icon name={it.icon} size={16} color={on ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle} />
           </Pressable>
         );
       })}
@@ -53,7 +56,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   const t = useTheme();
   return (
     <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label}
-      style={[styles.toggle, { backgroundColor: value ? t.c.accent : t.c.border }]}>
+      style={[styles.toggle, { backgroundColor: value ? t.c.accent : t.c.border }, t.eink && { borderWidth: 2, padding: 1, borderColor: t.c.foreground, backgroundColor: value ? t.c.foreground : t.c.background }]}>
       <View style={[styles.knob, { backgroundColor: value ? t.c.onAccent : t.c.idle, transform: [{ translateX: value ? 16 : 0 }] }]} />
     </Pressable>
   );
@@ -64,7 +67,8 @@ export function PictureCard({ selected, label, a11y, onPress, children, style }:
   const t = useTheme();
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={a11y ?? label}
-      style={[styles.card, { backgroundColor: t.c.surface, borderColor: selected ? t.c.accent : t.c.border }, style]}>
+      style={[styles.card, { backgroundColor: t.c.surface, borderColor: selected ? t.c.accent : t.c.border }, style,
+        t.eink && { borderColor: selected ? t.c.foreground : t.c.lineSoft, borderWidth: selected ? 3 : 1, padding: selected ? 4 : 6 }]}>
       {children}
       <Text style={[styles.cardLabel, { color: t.c.foreground, fontFamily: t.font.ui }]}>{label}</Text>
       {selected && (
@@ -85,7 +89,8 @@ export function Group({ title, label, dim, above, below, children }: { title?: s
   return (
     <View style={styles.group}>
       {title ? <Text accessibilityRole="header" style={[styles.groupTitle, { color: t.c.foreground }]}>{title}</Text> : null}
-      <View style={{ opacity: dim ? 0.4 : 1 }}>
+      {dim && t.eink ? <Text style={[styles.off, { color: t.c.dim }]}>Unavailable for now</Text> : null}
+      <View style={{ opacity: dim && !t.eink ? 0.4 : 1 }}>
         {above}
         <View accessibilityLabel={label} style={[styles.groupCard, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
           {Children.toArray(children).map((child, i) => (
@@ -103,8 +108,8 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
   const t = useTheme();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View accessibilityLabel={label} style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }]}>
+      <Pressable style={[styles.scrim, t.eink && styles.clear]} onPress={onClose} accessibilityLabel="Close" />
+      <View accessibilityLabel={label} style={[styles.sheet, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && { borderTopWidth: 2 }]}>
         <View style={[styles.handle, { backgroundColor: t.c.border }]} />
         {children}
       </View>
@@ -127,6 +132,8 @@ const styles = StyleSheet.create({
   groupTitle: { fontSize: 14, fontWeight: "500", marginBottom: 8, paddingHorizontal: 4 },
   groupCard: { borderWidth: 1, borderRadius: 14, overflow: "hidden" },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+  clear: { backgroundColor: "transparent" },
+  off: { fontSize: 12, paddingHorizontal: 4, marginBottom: 6 },
   sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, paddingTop: 8, paddingBottom: 26 },
   handle: { width: 36, height: 4, borderRadius: 4, alignSelf: "center", marginBottom: 10 },
 });

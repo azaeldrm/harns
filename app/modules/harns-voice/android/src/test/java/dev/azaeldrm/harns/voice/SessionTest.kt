@@ -31,6 +31,14 @@ class SessionTest {
   private fun say(job: Long = 1, current: () -> Long = { job }) = session.transcribe(whisper, model, FloatArray(16), "harns", job, current)
   private fun sayCpuOnly(file: () -> File? = { File("cpu-only.gguf") }) = session.transcribe(cpuOnly, file, FloatArray(16), "harns", 1) { 1 }
 
+  @Test fun saysWhereTheLoadedModelRunsAndUsesCpuBeforeAnyLoad() {
+    assertEquals("CPU", session.processor)
+    say()
+    assertEquals("GPU", session.processor)
+    sayCpuOnly()
+    assertEquals("CPU", session.processor)
+  }
+
   @Test fun loadsOnTheGpuOnceAndKeepsItForTheNextDictation() {
     assertEquals("hello", say())
     assertEquals("hello", say())

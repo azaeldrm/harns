@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
 import { fenceRule, markdownParser, openLink } from "@/ui/chat/rows";
@@ -9,6 +9,7 @@ import { links } from "@/services/links";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
 import { MONO_FONTS, useTheme } from "@/ui/theme";
+import { ScrollView } from "@/ui/still";
 import { background } from "@/services/background";
 
 type Tab = "files" | "changes" | "pr";
@@ -129,7 +130,7 @@ export function FilesSheet() {
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         {tab === "files" && (viewing ? (
           <View>
-            <Pressable onPress={() => setViewing(null)} accessibilityLabel="Back to files"><Text style={{ color: t.c.accent, marginBottom: 10 }} numberOfLines={1}>‹ {viewing.path.replace(`${cwd}/`, "")}</Text></Pressable>
+            <Pressable onPress={() => setViewing(null)} accessibilityLabel="Back to files"><Text style={[{ color: t.c.accent, marginBottom: 10 }, t.eink && styles.link]} numberOfLines={1}>‹ {viewing.path.replace(`${cwd}/`, "")}</Text></Pressable>
             {viewing.text == null ? <Text style={{ color: t.c.idle }}>Reading…</Text>
               : isMarkdown(viewing.path) ? <Markdown style={md as never} rules={{ fence: fenceRule }} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, (path) => openFile(resolvePath(viewing.path.replace(/\/[^/]*$/, ""), path)))}>{viewing.text}</Markdown>
               : <ScrollView horizontal><Text selectable style={{ color: t.c.foreground, fontFamily: mono, fontSize: 12, lineHeight: 18 }}>{viewing.text}</Text></ScrollView>}
@@ -141,7 +142,7 @@ export function FilesSheet() {
               <Text style={{ color: t.c.idle, fontSize: 12, marginBottom: 6 }} numberOfLines={1}>{cwd}</Text>
               {treeRows.map(({ e, depth }) => (
                 <Pressable key={e.path} onPress={() => (e.dir ? toggle(e.path) : openFile(e.path))} accessibilityLabel={`${e.dir ? "folder" : "file"} ${e.name}`}
-                  style={({ pressed }) => [styles.entry, { paddingLeft: 4 + depth * 16 }, pressed && { backgroundColor: t.c.hover }]}>
+                  style={({ pressed }) => [styles.entry, { paddingLeft: 4 + depth * 16 }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
                   <Icon name={e.dir ? (openDirs.has(e.path) ? "chevron-down" : "chevron-right") : isMarkdown(e.name) ? "file-text" : "file"} size={14} />
                   <Text style={{ flex: 1, color: marks.has(e.path) ? markColor(t, marks.get(e.path)!) : t.c.foreground, fontSize: 13.5, fontFamily: t.font.ui }} numberOfLines={1}>{e.name}</Text>
                   {marks.has(e.path) && <Text style={{ color: markColor(t, marks.get(e.path)!), fontFamily: mono, fontSize: 11 }}>{marks.get(e.path)}</Text>}
@@ -151,7 +152,7 @@ export function FilesSheet() {
           ))}
         {tab === "changes" && (open ? (
           <View>
-            <Pressable onPress={() => setOpen(null)} accessibilityLabel="Back to changes"><Text style={{ color: t.c.accent, marginBottom: 10 }} numberOfLines={1}>‹ {open.path}</Text></Pressable>
+            <Pressable onPress={() => setOpen(null)} accessibilityLabel="Back to changes"><Text style={[{ color: t.c.accent, marginBottom: 10 }, t.eink && styles.link]} numberOfLines={1}>‹ {open.path}</Text></Pressable>
             {open.hunks == null ? <Text style={{ color: t.c.idle }}>Reading…</Text>
               : open.hunks.length === 0 ? <Text style={{ color: t.c.idle }}>No text changes to show (binary, or nothing against HEAD).</Text>
               : open.hunks.map((h, i) => <HunkView key={i} hunk={h} index={i} mono={mono} />)}
@@ -159,7 +160,7 @@ export function FilesSheet() {
         ) : listError ? (
           <View style={{ gap: 10 }}>
             <Text style={{ color: t.c.blocked }}>{listError}</Text>
-            <Pressable onPress={() => background(readChanges())} accessibilityRole="button" accessibilityLabel="Read changes again"><Text style={{ color: t.c.accent }}>Try again</Text></Pressable>
+            <Pressable onPress={() => background(readChanges())} accessibilityRole="button" accessibilityLabel="Read changes again"><Text style={[{ color: t.c.accent }, t.eink && styles.link]}>Try again</Text></Pressable>
           </View>
         ) : list == null ? <Text style={{ color: t.c.idle }}>Reading…</Text> : list.length === 0 ? <Text style={{ color: t.c.idle }}>No changes in {cwd}.</Text> : list.map((c) => (
           <Pressable key={c.path} onPress={() => showDiff(c)} accessibilityLabel={`change ${c.path}`} style={[styles.chg, { borderBottomColor: t.c.lineSoft }]}>
@@ -195,10 +196,10 @@ const HunkView = memo(function HunkView({ hunk, index, mono }: { hunk: Hunk; ind
     const add = l.kind === "+", del = l.kind === "-";
     const fg = add ? t.c.done : del ? t.c.blocked : t.c.idle;
     return (
-      <View key={j} style={[styles.dline, { backgroundColor: add ? "rgba(76,175,110,0.16)" : del ? "rgba(224,108,96,0.16)" : "transparent" }]}>
+      <View key={j} style={[styles.dline, { backgroundColor: add ? "rgba(76,175,110,0.16)" : del ? "rgba(224,108,96,0.16)" : "transparent" }, t.eink && { backgroundColor: "transparent" }]}>
         <Text style={[styles.num, { width, color: t.c.dim, fontFamily: mono }]}>{l.old ?? ""}</Text>
         <Text style={[styles.num, { width, color: t.c.dim, fontFamily: mono }]}>{l.new ?? ""}</Text>
-        <Text style={[styles.sign, { color: fg, fontFamily: mono }]}>{add ? "+" : del ? "−" : " "}</Text>
+        <Text style={[styles.sign, { color: fg, fontFamily: mono }, t.eink && { fontWeight: "bold" }]}>{add ? "+" : del ? "−" : " "}</Text>
         <Text style={[styles.code, { color: add || del ? t.c.foreground : t.c.idle, fontFamily: mono }]}>{l.text || " "}</Text>
       </View>
     );
@@ -215,6 +216,7 @@ const HunkView = memo(function HunkView({ hunk, index, mono }: { hunk: Hunk; ind
 
 const styles = StyleSheet.create({
   sheet: { flex: 1, paddingTop: 12 },
+  link: { textDecorationLine: "underline" },
   tabs: { flexDirection: "row", gap: 4, paddingHorizontal: 16, borderBottomWidth: 1 },
   tab: { paddingVertical: 8, paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: "transparent" },
   entry: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingRight: 6, borderRadius: 6 },
