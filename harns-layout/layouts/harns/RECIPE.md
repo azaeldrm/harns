@@ -19,7 +19,7 @@ its `layout:harns` section.
 
 Left to right: a sidebar, then the work column. There's no system title bar.
 
-- **Sidebar** (268 px, `surface` `#0e1012`; drag 44–480 px, or fold to a 52 px rail, twice its 26 px icon axis so what the rail centres lines up with the open sidebar's icons;
+- **Sidebar** (340 px, `surface` `#0e1012`; drag 44–480 px, or fold to a 52 px icon rail;
   76 px on macOS):
   - **Brand** (46 px, drags the window): the animated harns logo (28 px), "harns"
     (16 px semibold), then the home button, which shows Home. The logo folds the sidebar to the rail and back.
@@ -87,7 +87,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   - **Activity chart** (shared `harness.activity`, Settings → Sidebar, on by default; not on the rail): under the list,
     above the usage, fresh tokens per day as GitHub draws contributions, an 8 px square per day (radius 2), a column
     per week from Sunday (top) to Saturday, this week's the last: as many weeks as fit 3 px apart inside the sidebar's
-    16 px sides (21 at 268 px, at most 53), spread to both sides; empty days `raised`, the rest in four
+    16 px sides (27 at the default width, at most 53), spread to both sides; empty days `raised`, the rest in four
     steps from `surface` to the accent (25, 50, 75 and 100% over it) by the quartiles of the shown days that had use, so
     each theme colours it. A square's tooltip names its day and tokens ("Mon 8 Dec: 666K tokens"); under the squares,
     "N tokens in W weeks" in `dim` 10 px. Usage readings ask each machine for 371 days (53 weeks), and `machine-sidebar`
@@ -120,8 +120,12 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   is minimised, maximised and closed by the system's own keys (Win+Down, Win+Up, Alt+F4) and dragged by the brand bar.
 - **Work area** (12 px padding): the shown tab, as a chat (where a new agent session starts unless its default
   view is Terminal) or as terminal cards (10 px radius, 1 px `border`, a 42 px header with the Chat / Terminal
-  toggle). Stats, Files, Changes and Simulator show in the right sidebar.
-- **Right sidebar** (`right`, a column at the window's right, top to bottom like the sidebar, 340 px, 280 to 900,
+  toggle). Stats, Files, Changes and Simulator show in the right sidebar. When narrowing the window leaves the chat
+  less than 500 px, harns first hides the right sidebar, then folds the left to its logo-button rail if needed.
+  Widening restores each automatically folded sidebar once the chat can keep at least 524 px with it open, including the right sidebar's
+  selected view and the left sidebar's previous width. Sidebar buttons still work at the current window size.
+  Double-click either sidebar's drag divider to restore that sidebar to its 340 px default.
+- **Right sidebar** (`right`, at the window's right, 340 px by default, resizable from 280 to 900 px,
   `surface` with no rules or borders): a 42 px header (`right-header`, a second `harns-tabs` with `role: "right"`,
   drags the window) with +, Stats (a gauge), Files, Changes and Simulator as 14 px icons named in their tooltips, the
   one shown filled, at the left and the window buttons at the right; under it (`right-body`) the view chosen there
@@ -346,14 +350,17 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 ## Built from
 
 - **Layout** `layouts/harns.json`, cloned from `main`: root `row` (`titlebar:
-  none`, theme `harness`, `terminal_padding [14, 12]`) → `sidebar` column [`brand`
-  block, `sidebar-lists` column with the `agents` block, `sidebar-footer` block], `work` column [`tabs` block,
+  none`, theme `harness`, `terminal_padding [14, 12]`) → `sidebar` row with `sidebar-content` (the `brand`
+  block, `sidebar-lists` column with the `agents` block, and `sidebar-footer` block) and `sidebar-divider`;
+  `work` column [`tabs` block,
   `main-stack` stack of the `work-body` row [`chat-view` stack of `chat-panel` and `terminal-panel`] and the `home`
-  block (agent-chat with props `{ role: "home", backdrop: true }`), `status` block] and `right` column [`right-header`
-  block (harns-tabs with props `{ role: "right" }`), `right-body` stack of `stats`, `files`, `changes` and `simulator`].
+  block (agent-chat with props `{ role: "home", backdrop: true }`), `status` block]; and `right` row with
+  `right-divider` and `right-content` (the `right-header` block and the `right-body` stack of `stats`, `files`,
+  `changes` and `simulator`).
 - **Mods:**
-  - `harns-chrome`: the brand bar, or the footer with props `{footer: true}`. Folds
-    the sidebar with `layout.resize`, shows Home (`open-home.js`) and opens the shipped `machine-add`.
+  - `harns-chrome`: the brand bar, footer (`{ footer: true }`) and drag dividers (`{ divider: "sidebar" }` or
+    `{ divider: "right" }`). The brand watches the window width for automatic folding. The dividers resize and reset
+    the sidebars. The brand opens Home (`open-home.js`), and the footer opens the shipped `machine-add`.
   - `machine-sidebar`: the agents list, its machine cards and context bars. Calls `setAgentOrder`, `pane.focus` and
     `terminal.peek`. Opened as a dialog with props `{ home: true, machine? }` (`open-home.js`) it is the new session
     dialog instead (Home's `home.js` from `src/shared`, which agent-chat's `{ role: "home" }` draws full screen; what

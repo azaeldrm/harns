@@ -9,6 +9,7 @@ import { quotaShown } from "./quota-bars.js";
 import { COLORS_KEY, COLOR_THEMES, colorChoice } from "./harns-colors.js";
 import { rangeColor, rangeCalm } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont, chatFonts } from "./chat-font.js";
+import { FOLDED_RIGHT } from "./responsive-sidebars.js";
 
 const SECTIONS = [
   { id: "general", title: "General", icon: "mods/harns-settings/icons/laptop.svg" },
@@ -355,7 +356,11 @@ export default class HarnessSettings extends View {
     return v_flex().w_full()
       .child(this.heading(t, "Stats panel"))
       .child(this.flag(t, "harness.stats", "Show the stats panel", "What the right sidebar shows unless Files, Changes or the Simulator is open there. Off: the sidebar opens only for those.",
-        on => { if (on) run("layout.select", { stack: "right-body", child: "stats" }); run(on ? "layout.show" : "layout.hide", { id: "right" }); }))
+        on => {
+          if (shared(FOLDED_RIGHT) === true) setShared(FOLDED_RIGHT, null);
+          if (on) run("layout.select", { stack: "right-body", child: "stats" });
+          run(on ? "layout.show" : "layout.hide", { id: "right" });
+        }))
       .child(div().h(18))
       .child(this.heading(t, "Parts"))
       .child(this.flag(t, "harness.stats.today", "Today", "Tokens so far, how many agents work and need you, and the last 14 days as columns with their average."))
