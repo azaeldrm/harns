@@ -71,6 +71,15 @@ class StreamTest {
     assertEquals(kept * 1000L / RATE, done.audioMs)
   }
 
+  @Test fun cpuOnlyChunkerWaitsUntil30sSoSlowCpuDictationHasNoBackgroundPieces() {
+    val pcm = ShortArray(RATE * 20)
+    fillTone(pcm, RATE, RATE * 8, rms = 0.12)
+    // 20 s of speech with pauses: under 12 s this would cut, but the CPU-only chunker keeps one piece at stop
+    val chunker = StreamChunker(minMs = 30_000)
+    assertTrue(feedAll(chunker, pcm).isEmpty())
+    assertTrue(chunker.finish(pcm, strict = false) is StreamChunker.FinishResult.Single)
+  }
+
   @Test fun describeSaysWhyNoBackgroundPieceWasCut() {
     val short = ShortArray(RATE * 8)
     fillTone(short, 0, short.size, 0.08)
@@ -304,7 +313,7 @@ class StreamTest {
     private val npuHandles = mutableSetOf<Long>()
 
     override fun load(file: String, threads: Int): Long { events += "load $file"; return ++nextHandle }
-    override fun loadNpu(file: String, threads: Int, encoderDir: String, libDir: String): Long {
+    override fun loadNpu(file: String, threads: Int, encoderDir: String, libDir: String, cacheDir: String?): Long {
       if (!hasNpu) return 0L
       events += "loadNpu $file"
       return (++nextHandle).also { npuHandles += it }
@@ -338,7 +347,7 @@ class StreamTest {
     gpu.replies.addLast("Y mueve el composer.".toByteArray())
     val logs = mutableListOf<String>()
     var clock = 1000L
-    val session = Session({ listOf(gpu) }, { 4 }, { NpuFiles("/enc", "/lib") }) { logs += it }
+    val session = Session({ listOf(gpu) }, { 4 }, { _ -> NpuFiles("/enc", "/lib") }) { logs += it }
     val runner = StreamRunner(session, ModelPin.whisperNpu, { File("whisper.gguf") }, "AgentScreen.tsx", job = 1, current = { 1 }, clockMs = { clock += 100; clock }, log = { logs += it })
 
     assertTrue(runner.processPiece(piece(0, 0, 14, CutReason.PAUSE)))
@@ -397,7 +406,7 @@ class StreamTest {
     gpu.replies.addLast("Second sentence.".toByteArray())
     gpu.replies.addLast("Third sentence.".toByteArray())
     gpu.replies.addLast("Next dictation.".toByteArray())
-    val session = Session({ listOf(gpu) }, { 4 }, { NpuFiles("/enc", "/lib") }) {}
+    val session = Session({ listOf(gpu) }, { 4 }, { _ -> NpuFiles("/enc", "/lib") }) {}
     val file = { File("whisper.gguf") }
     val run1 = StreamRunner(session, ModelPin.whisperNpu, file, null, job = 1, current = { 1 }, clockMs = { 0L }, log = {})
 
@@ -499,5 +508,101 @@ class StreamTest {
     }, clockMs = { 0L }, log = {}, pathLabel = "stop")
     assertNull(runner2.transcribeBatch(pieces, 34_000L, null, { 0L }, 0L))
     assertEquals(1, gpu2.events.count { it.startsWith("plain:") })
+  }
+
+  // ─── Cohere 2B on NPU streaming tests ───
+
+  @Test fun cohere2bNpuStreamsPiecesWithVocabHintsAutoLanguageAndThinkingPauseMerge() {
+    val cpu = FakeStreamLib("CPU", hasNpu = true)
+    cpu.detectedLang = null // cohere_v2 uses <|auto|> per piece
+    cpu.encMs = 640.0
+    cpu.decMs = 520.0
+    cpu.replies.addLast("Convert the checkpoint to GGUF.".toByteArray())
+    cpu.replies.addLast("And quantize it to Q8.".toByteArray())
+    val logs = mutableListOf<String>()
+    val session = Session(
+      { listOf(cpu) },
+      { 6 },
+      { NpuFiles("/cohere-enc", "/lib", "/cohere-ctx") },
+      { ModelPin.whisper to File("whisper.gguf") },
+    ) { logs += it }
+    val runner = StreamRunner(session, ModelPin.cohere2bNpu, { File("cohere2b.gguf") }, "GGUF, Q8", job = 1, current = { 1 }, clockMs = { 100L }, log = { logs += it })
+
+    assertTrue(runner.processPiece(piece(0, 0, 14, CutReason.PAUSE)))
+    val summary = runner.finish(piece(1, 14, 24, CutReason.STOP), 24_000L, "GGUF, Q8, ModelPin.kt", { 850L }, 0L)!!
+
+    assertEquals("Convert the checkpoint to GGUF and quantize it to Q8.", summary.text)
+    assertEquals(2, summary.pieces)
+    assertFalse(summary.fellBack)
+    assertNull(summary.fallbackModel)
+    assertEquals(listOf("GGUF, Q8", "GGUF, Q8, ModelPin.kt"), cpu.seenHints)
+    assertEquals(listOf<String?>(null, null), cpu.seenLangs)
+    assertTrue(logs.any { it.startsWith("piece: model=cohere2bNpu i=0 range=0.00..14.00s reason=pause enc_ms=640.0 dec_ms=520.0") })
+    assertTrue(logs.any { it.startsWith("dictation: model=cohere2bNpu path=stream audio=24.00s pieces=2 wait_after_stop_ms=850") })
+    assertTrue(logs.none { "Convert" in it || "quantize" in it })
+  }
+
+  @Test fun cohere2bNpuFailureOnPiece1FallsBackToWhisperWithoutDuplicatingOrLosingPiece0AndRetriesNextTime() {
+    val gpu = FakeStreamLib("GPU", hasNpu = false)
+    gpu.detectedLang = "en"
+    gpu.replies.addLast("Second piece on Whisper.".toByteArray())
+    gpu.replies.addLast("Third piece on Whisper.".toByteArray())
+    val cpu = FakeStreamLib("CPU", hasNpu = true)
+    cpu.detectedLang = null
+    cpu.npuFailsAtCall = 2 // piece 0 succeeds on Cohere NPU, piece 1 fails!
+    cpu.replies.addLast("First piece on Cohere.".toByteArray())
+    cpu.replies.addLast("Fresh dictation on Cohere.".toByteArray())
+
+    val logs = mutableListOf<String>()
+    val session = Session(
+      { pin -> if (pin.gpu) listOf(gpu, cpu) else listOf(cpu) },
+      { 6 },
+      { NpuFiles("/cohere-enc", "/lib", "/cohere-ctx") },
+      { ModelPin.whisper to File("whisper.gguf") },
+    ) { logs += it }
+    val cohereFile = { File("cohere2b.gguf") }
+
+    val run1 = StreamRunner(session, ModelPin.cohere2bNpu, cohereFile, "harns", job = 1, current = { 1 }, clockMs = { 100L }, log = { logs += it })
+    assertTrue(run1.processPiece(piece(0, 0, 14, CutReason.PAUSE)))
+    assertTrue(run1.processPiece(piece(1, 14, 28, CutReason.PAUSE)))
+    val s1 = run1.finish(piece(2, 28, 36, CutReason.STOP), 36_000L, "harns", { 400L }, 0L)!!
+
+    assertEquals("First piece on Cohere. Second piece on Whisper. Third piece on Whisper.", s1.text)
+    assertEquals(3, s1.pieces)
+    assertTrue(s1.fellBack)
+    assertEquals("whisper", s1.fallbackModel)
+    // Whisper fallback detected "en" on piece 1 and carried it to piece 2!
+    assertEquals(listOf(null, "en"), gpu.seenLangs)
+    // Cohere NPU ran piece 0, failed piece 1, freed once; Whisper ran pieces 1 & 2 without retrying NPU mid-dictation
+    assertEquals(listOf("loadNpu cohere2b.gguf", "npu:1", "npu:1", "free 1"), cpu.events)
+    assertEquals(listOf("load whisper.gguf", "plain:1", "plain:1"), gpu.events)
+    assertTrue(logs.any { "fallback_model=whisper" in it })
+
+    // Next dictation retries Cohere 2B on the NPU again!
+    val run2 = StreamRunner(session, ModelPin.cohere2bNpu, cohereFile, "harns", job = 2, current = { 2 }, clockMs = { 100L }, log = { logs += it })
+    val s2 = run2.finish(piece(0, 0, 6, CutReason.STOP), 6_000L, "harns", { 200L }, 0L)!!
+    assertEquals("Fresh dictation on Cohere.", s2.text)
+    assertFalse(s2.fellBack)
+    assertNull(s2.fallbackModel)
+  }
+
+  @Test fun cohere2bNpuFailureMidDictationWithNoFallbackThrowsNpuError() {
+    val cpu = FakeStreamLib("CPU", hasNpu = true)
+    cpu.npuFailsAtCall = 2
+    cpu.replies.addLast("First piece.".toByteArray())
+    val session = Session(
+      { listOf(cpu) },
+      { 6 },
+      { NpuFiles("/cohere-enc", "/lib", "/cohere-ctx") },
+      { null },
+    ) {}
+    val runner = StreamRunner(session, ModelPin.cohere2bNpu, { File("cohere2b.gguf") }, "harns", job = 1, current = { 1 }, clockMs = { 0L }, log = {})
+
+    assertTrue(runner.processPiece(piece(0, 0, 14, CutReason.PAUSE)))
+    assertFalse(runner.processPiece(piece(1, 14, 28, CutReason.PAUSE)))
+    val err = assertThrows(EngineError::class.java) {
+      runner.finish(piece(2, 28, 35, CutReason.STOP), 35_000L, "harns", { 0L }, 0L)
+    }
+    assertEquals("npu", err.code)
   }
 }

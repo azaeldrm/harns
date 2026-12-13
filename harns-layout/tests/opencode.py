@@ -28,12 +28,13 @@ def add_row(con, sid, seq, kind, data, at, timed=True):
     con.execute("insert into session_message (id, session_id, type, seq, data" + (", time_created, time_updated) values (?, ?, ?, ?, ?, ?, ?)" if timed else ") values (?, ?, ?, ?, ?)"),
                 ("%s-%d" % (sid, seq), sid, kind, seq, json.dumps(data), *((at, at) if timed else ())))
 
-def read(data_home, cwd, created, known="", offset="", hint=""):
+def read(data_home, cwd, created, known="", offset="", hint="", screen=""):
     """The reader's tagged output for an OpenCode terminal in `cwd`, as (tag, fields) pairs."""
     args = [sys.executable, "-I", str(reader), "--app", "opencode", "--label", "OpenCode", "--created", str(created), "--cwd", cwd]
     if known: args += ["--known", known]
     if offset: args += ["--offset", offset, "--hint", hint]
-    out = subprocess.run(args, capture_output=True, text=True, env={**os.environ, "XDG_DATA_HOME": data_home}).stdout
+    if screen: args += ["--screen", screen]
+    out = subprocess.run(args, capture_output=True, text=True, check=True, env={**os.environ, "XDG_DATA_HOME": data_home}).stdout
     return [(l.split("|")[0], [urllib.parse.unquote(x) for x in l.split("|")[1:]]) for l in out.splitlines() if l]
 
 home = tempfile.mkdtemp()
@@ -85,4 +86,50 @@ check("a session the chat already knows is kept", [f for t, f in read(home, "/wo
 check("no session yet: waiting", [f for t, f in read(home, "/nowhere", 90000) if t == "NOTE"], [["Waiting for this OpenCode conversation to start."]])
 check("none in its folder, others updated since: asks for the screen first", [t for t, f in read(home, "/nowhere", 55000) if t == "NEED"], ["NEED"])
 check("no OpenCode database: waiting too", [f for t, f in read(tempfile.mkdtemp(), "/work", 55000) if t == "NOTE"], [["Waiting for this OpenCode conversation to start."]])
+
+parts_home = tempfile.mkdtemp()
+make_db(parts_home, [("s", "/work", 50000, 60000, [
+    ("user", {"text": "check the file"}),
+    ("assistant", {"content": [], "agent": "build", "model": {"id": "test-model"},
+                   "tokens": {"input": 12, "cache": {"read": 30}, "output": 8}}),
+    ("assistant", {"content": [{"type": "text", "text": "A message from before the upgrade."}]}),
+])])
+parts_db = os.path.join(parts_home, "opencode", "opencode.db")
+pc = sqlite3.connect(parts_db)
+pc.execute("create table session_part (message_id text, session_id text, ordinal integer, type text, call_id text, "
+           "time_created integer, time_updated integer, data text, primary key (message_id, ordinal))")
+
+def add_part(ordinal, data):
+    pc.execute("insert into session_part values ('s-2', 's', ?, ?, ?, 50002, 50002, ?)",
+               (ordinal, data['type'], data.get('id'), json.dumps(data)))
+
+reply = "The file is ready to read."
+add_part(2, {"type": "text", "text": reply})
+add_part(0, {"type": "reasoning", "text": "look for the file"})
+add_part(1, tool)
+pc.commit()
+parts = read(parts_home, "/other", 55000, screen=reply)
+check("separate reply text confirms a session even when it was opened from another directory", field(parts, "PATH"), parts_db + "#s")
+check("separate OpenCode parts retain their order and old inline parts still render",
+      said(parts), [("M", "check the file"), ("R", "look for the file"),
+                    ("C", '{"k":"shell","d":"ls"}'), ("O", "a.txt"), ("M", reply),
+                    ("M", "A message from before the upgrade.")])
+check("v2 replies carry model, mode and context without the legacy message table", json.loads(field(parts, "META") or "{}"),
+      {"model": "test-model", "mode": "build", "context": 42})
+
+def read_parts_after(previous):
+    return read(parts_home, "/work", 55000, known=parts_db + "#s", offset=field(previous, "OFFSET"), hint=field(previous, "HINT"))
+
+check("separate parts aren't repeated on an idle read", said(read_parts_after(parts)), [])
+pc.execute("update session_part set data = ? where message_id = 's-2' and ordinal = 2",
+           (json.dumps({"type": "text", "text": "The file has finished loading."}),))
+pc.commit()
+changed = read_parts_after(parts)
+check("streaming changes to a part reset the transcript even while the message row stays the same",
+      (any(t == "RESET" for t, _ in changed), said(changed)[-2]), (True, ("M", "The file has finished loading.")))
+add_part(3, {"type": "text", "text": "One more stream segment."})
+pc.commit(); pc.close()
+added = read_parts_after(changed)
+check("a new part of an existing message is picked up", (any(t == "RESET" for t, _ in added), said(added)[-2]),
+      (True, ("M", "One more stream segment.")))
 sys.exit(1 if failed else 0)

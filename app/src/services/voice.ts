@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, PermissionsAndroid } from "react-native";
 import type { ModelId, ModelState, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
+import { fixSpelling } from "@/services/spelling";
 import { useDictation, useSettings } from "@/stores";
 import type { LastDictation } from "@/stores/dictation";
 import type { VoiceEngine } from "@/stores/settings";
@@ -27,7 +28,7 @@ export function insertSaid(text: string, said: string, at?: { start: number; end
 // ─── Which engine ───
 
 /** The models' names in the app. */
-export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", whisperNpu: "Whisper on NPU" };
+export const MODEL_NAMES: Record<ModelId, string> = { whisper: "Whisper", whisperNpu: "Whisper on NPU", whisperSmall: "Whisper Small", nano: "Cohere Nano", cohere2bNpu: "Cohere 2B on NPU" };
 export const MODELS = Object.keys(MODEL_NAMES) as ModelId[];
 
 /** Shared-file dependencies between user-visible models (e.g. Whisper on NPU reads Whisper's decoder file). */
@@ -58,14 +59,31 @@ export function fallbackEngineAfterDelete(deleted: readonly ModelId[], states: R
   return available.find((m) => !deleted.includes(m) && states[m].status === "ready") ?? null;
 }
 
-/** Whether this phone has the NPU Whisper on NPU is built for; false on a build without the module. */
+/** Whether this phone has the NPU the NPU models are built for; false on a build without the module. */
 export function npuSupported(): boolean {
   try { return Boolean(native().npuSupported()); } catch { return false; }
 }
 
-/** A stored "whisperNpu" choice behaves as Whisper on phones without that NPU, without overwriting the setting. */
-export function effectiveEngine(engine: VoiceEngine, npu = npuSupported()): VoiceEngine {
-  return engine === "whisperNpu" && !npu ? "whisper" : engine;
+/** Whether Whisper can run on this phone's GPU (ggml's Adreno or Intel kernels); false on a Mali phone or a build
+ * without the module. */
+export function gpuSupported(): boolean {
+  try { return Boolean(native().gpuSupported()); } catch { return false; }
+}
+
+/** Whether this build was given a host for Cohere 2B's files; false on a build without the module. */
+export function cohereHosted(): boolean {
+  try { return Boolean(native().cohereHosted()); } catch { return false; }
+}
+
+/** The models offered here: the NPU ones on a phone with the NPU, Cohere 2B only with a model host too, the rest
+ * everywhere. */
+export function offeredModels(npu = npuSupported(), hosted = cohereHosted()): ModelId[] {
+  return MODELS.filter((m) => m === "cohere2bNpu" ? npu && hosted : m !== "whisperNpu" || npu);
+}
+
+/** A stored choice that isn't offered here maps to Whisper, without overwriting the setting. */
+export function effectiveEngine(engine: VoiceEngine, npu = npuSupported(), hosted = cohereHosted()): VoiceEngine {
+  return offeredModels(npu, hosted).includes(engine) ? engine : "whisper";
 }
 
 /** A speech model's state, or null on a build without the module. */
@@ -73,12 +91,12 @@ export function modelState(model: ModelId): ModelState | null {
   try { return native().modelState(model); } catch { return null; }
 }
 
-/** Picks Whisper for an upgraded "nano" or "hex" setting: NPU when supported and downloaded, else GPU. */
+/** Picks Whisper for an upgraded "hex" setting: NPU when supported and downloaded, else GPU. */
 export function upgradedVoiceEngine(): VoiceEngine {
   return npuSupported() && modelState("whisperNpu")?.status === "ready" ? "whisperNpu" : "whisper";
 }
 
-/** Finishes upgrading a saved "nano" or "hex" voiceEngine once native model state can be read. */
+/** Finishes upgrading a saved "hex" voiceEngine once native model state can be read. */
 export function migrateVoiceEngine(store = useSettings): void {
   store.getState().upgradeVoiceEngine(upgradedVoiceEngine);
 }
@@ -86,7 +104,7 @@ export function migrateVoiceEngine(store = useSettings): void {
 /**
  * Who turns speech into text when the mic is tapped: a model on this phone (harns records in the box), or null (no
  * mic). When the chosen model isn't downloaded yet it is still returned so the tap says it's missing and offers the
- * download. On a phone without NPU support (`npu: false`), "whisperNpu" maps to "whisper".
+ * download. On a phone without NPU support (`npu: false`), NPU models map to "whisper".
  */
 export function chooseEngine(o: { enabled: boolean; prefer: VoiceEngine; ready: readonly ModelId[]; npu?: boolean }): VoiceEngine | null {
   if (!o.enabled) return null;
@@ -129,7 +147,12 @@ export function useVoiceEngine(settings: { voiceInput: boolean; voiceEngine: Voi
   const npu = npuSupported();
   // no module at all (an older build): no mic of ours
   if (!models) return null;
-  return chooseEngine({ enabled: settings.voiceInput, prefer: settings.voiceEngine, ready: MODELS.filter((m) => models[m].status === "ready"), npu });
+  return chooseEngine({
+    enabled: settings.voiceInput,
+    prefer: settings.voiceEngine,
+    ready: MODELS.filter((m) => models[m].status === "ready"),
+    npu,
+  });
 }
 
 // ─── Hints: the names a dictation may hold ───
@@ -227,6 +250,7 @@ export const VOICE_LINES: Record<VoiceErrorCode, string> = {
   muted: "The phone muted the microphone.",
   memory: "Not enough memory for the speech model. Close other apps and try again.",
   load: "The speech model couldn't load. Delete it in Settings › Speech to text and download it again.",
+  npu: "Cohere 2B on NPU failed and no other model is downloaded. Your recording was kept; download one in Settings or try again.",
   failed: "Transcription failed. Try again.",
   file: "Transcription failed. Try again.",
   noContext: "Voice input isn't ready yet. Try again.",
@@ -261,8 +285,9 @@ async function microphone(): Promise<boolean> {
 
 /**
  * On-phone dictation by `model()`, read when recording starts, so a change in Settings counts from the next dictation;
- * `hints()` is read at start (for pieces transcribed while talking) and again at stop (for the final piece, in case
- * the conversation moved on meanwhile). Whisper (GPU or NPU) gets the hints in its prompt.
+ * `hints()` is read at start (for pieces transcribed while talking) and again at stop (for the final piece and spelling
+ * fixes, in case the conversation moved on meanwhile). Whisper (GPU or NPU) gets the hints in its prompt, Cohere 2B in
+ * its decoder's vocabulary boost; Cohere Nano takes none. What either Cohere model wrote has its spelling put right.
  */
 export function phoneRecording(model: () => ModelId, hints: () => string): Recording {
   return {
@@ -281,7 +306,8 @@ export function phoneRecording(model: () => ModelId, hints: () => string): Recor
         const said = heard.text.trim();
         if (!said) throw new VoiceError("silent", VOICE_LINES.silent);
         useDictation.getState().heard(heard);
-        return said;
+        const by = heard.fallbackModel ?? heard.model;
+        return by === "nano" || by === "cohere2bNpu" ? fixSpelling(said, expected) : said;
       } catch (e) { throw e instanceof VoiceError ? e : voiceError(e); }
     },
     cancel() { try { native().cancel(); } catch { /* nothing recording */ } },
@@ -303,15 +329,22 @@ export function downloadModel(model: ModelId, mobileData = false) {
 export function setMobileDataDownloads(allow: boolean) { try { native().setMobileDataDownloads(allow); } catch { /* no module */ } }
 export async function deleteModel(model: ModelId) { await native().deleteModel(model); }
 
-/** "Whisper on NPU: 11 s of speech in 1.0 s": the last dictation, for Settings; a GPU fallback or model-load wait is said apart. */
+/** "Whisper on CPU: 11 s of speech in 1.0 s": the last dictation, for Settings; where it ran, a fallback and a
+ * model-load wait are said apart. */
 export function dictationLine(d: LastDictation): string {
   const s = (ms: number) => (ms / 1000).toFixed(1);
   const speech = d.audioMs < 9_950 ? s(d.audioMs) : Math.round(d.audioMs / 1000);
-  const who = d.fellBack ? `${MODEL_NAMES[d.model]} (fell back to GPU)` : MODEL_NAMES[d.model];
+  const name = MODEL_NAMES[d.model];
+  const fell = d.fallbackModel ? `fell back to ${MODEL_NAMES[d.fallbackModel]}` : "NPU fell back";
+  const who = d.fellBack
+    ? `${name} (${fell}) on ${d.processor ?? "GPU"}`
+    : d.processor === "NPU" ? name : `${name} on ${d.processor ?? "CPU"}`;
   return `${who}: ${speech} s of speech in ${s(d.ms)} s${d.waitMs >= 100 ? `, after ${s(d.waitMs)} s loading the model` : ""}`;
 }
 
-/** "620 MB", "1.2 GB": a size for Settings. */
+/** "8.3 MB", "620 MB", "1.6 GB": a size for Settings. */
 export function sizeLabel(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1e6))} MB`;
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes > 0 && bytes < 10_000_000) return `${Math.max(0.1, Math.round(bytes / 1e5) / 10).toFixed(1)} MB`;
+  return `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1e6))} MB`;
 }

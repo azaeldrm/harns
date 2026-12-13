@@ -16,28 +16,115 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /**
- * On-phone speech to text: harns records (Recorder) and the chosen model, Whisper large-v3-turbo or Whisper with its
- * encoder on the NPU (Snapdragon 8 Gen 3 phones only), turns it into text (Engine, transcribe.cpp), once the person
- * has downloaded it (ModelStore). Each call names its model (ModelPin.id). Nothing leaves the phone.
+ * On-phone speech to text: harns records (Recorder) and the chosen model, Whisper large-v3-turbo, Whisper small (the
+ * CPU-only phone's choice), Cohere Transcribe 2.0-nano, Whisper with its encoder on the NPU or experimental Cohere
+ * Transcribe 2.0 (2B) on the NPU (both Snapdragon 8 Gen 3 phones only), turns it into text (Engine, transcribe.cpp),
+ * once the person has downloaded it (ModelStore). Each call names its model (ModelPin.id). Nothing leaves the phone.
  */
 class HarnsVoiceModule : Module() {
-  private val stores = ModelPin.all.associateWith { ModelStore(it) }
+  init {
+    CohereNpu.configureHost(BuildConfig.COHERE_HOST)
+  }
+
+  private sealed interface CoherePrep {
+    data object Idle : CoherePrep
+    data class Running(val percent: Int) : CoherePrep
+    /** [detail] says why, when Settings can tell the person what to do. */
+    data class Failed(val detail: String? = null) : CoherePrep
+  }
+
+  private val stores = ModelPin.stored.associateWith { ModelStore(it) }
   private var recorder: Recorder? = null
   private var activeStream: Engine.StreamHandle? = null
   private val main = Handler(Looper.getMainLooper())
   // waits for a recording to stop (Recorder.finish blocks) off the JS thread
   private val stopper = Executors.newSingleThreadExecutor { Thread(it, "harns stop") }
+  @Volatile private var coherePrep: CoherePrep = CoherePrep.Idle
+  @Volatile private var coherePrepGen = 0
 
   private val context get() = appContext.reactContext ?: throw CodedException("noContext", "harns isn't running", null)
   private fun pin(id: String) = ModelPin.named(id) ?: throw CodedException("noModel", "harns has no speech model called $id", null)
   private fun store(pin: ModelPin) = stores.getValue(pin)
-  /** The GGUF file a model reads: Whisper's for Whisper on the NPU (its decoder), whose encoder comes as Engine.npuFiles. */
-  private fun file(pin: ModelPin): () -> File? = { store(if (pin.encoder != null) ModelPin.whisper else pin).verified(context) }
-  /** Whether Whisper on the NPU runs on this phone (ModelPin.npuSupported). */
+  /** The GGUF file a model reads: [ModelPin.decoderPin] for NPU models, whose encoder comes as Engine.npuFiles. */
+  private fun file(pin: ModelPin): () -> File? = { store(pin.decoderPin ?: pin).verified(context) }
+  /** Whether the NPU models run on this phone (ModelPin.npuSupported). */
   private val npuSupported by lazy { ModelPin.npuSupported(Build.SUPPORTED_ABIS.toList(), Build.SOC_MODEL, Build.BOARD) }
+  /** Whether this phone can load the GPU engine: an Adreno/Intel GPU, or an NPU-capable Snapdragon (Whisper on the NPU
+   * needs the GPU library); false on a Mali phone. */
+  private val gpuEngineUsable by lazy { ModelPin.gpuEngineUsable(Build.SOC_MANUFACTURER, npuSupported) }
+  /** Cache folder for on-device compiled Cohere 2B QNN context binaries (invalidated on pin, QNN, ORT, finalization mode, or OS update). */
+  private val cohereCacheName by lazy {
+    CohereNpu.cacheDirName(CohereNpu.encoder.key, CohereNpu.QNN_RUNTIME_VERSION, CohereNpu.ORT_VERSION, Build.FINGERPRINT)
+  }
+  private fun cohereCacheDir(ctx: Context) = File(ctx.applicationContext.noBackupFilesDir, cohereCacheName)
+  /** File-only check so Settings never loads libonnxruntime.so just to read Cohere 2B's readiness. */
+  private fun cohereCacheReady(ctx: Context): Boolean {
+    val root = cohereCacheDir(ctx)
+    return CohereBucket.entries.all { bucket ->
+      val dir = File(root, bucket.prefix)
+      File(dir, ".ready").isFile && (0..3).all { p -> File(dir, "${bucket.prefix}_part$p.onnx").let { it.isFile && it.length() > 0 } }
+    }
+  }
   /** Whether [pin] has every file it reads on the phone (not yet checked). */
   private fun installed(ctx: Context, pin: ModelPin) = store(pin).installed(ctx) != null &&
-    (pin.encoder == null || npuSupported && store(ModelPin.whisper).installed(ctx) != null)
+    (pin.encoder == null || npuSupported && store(pin.decoderPin!!).installed(ctx) != null)
+  private fun failedRecordingFile(ctx: Context) = File(ctx.applicationContext.cacheDir, "last-failed-recording.wav")
+
+  private fun notifyCohere() {
+    main.post { runCatching { sendEvent("onDownload", describe(ModelPin.cohere2bNpu)) } }
+  }
+
+  /** Compiles the Cohere 2B 30 s window after download finishes, reporting progress to Settings. */
+  private fun startCoherePrepare(ctx: Context) {
+    val app = ctx.applicationContext
+    if (!npuSupported) return
+    val encDir = store(ModelPin.cohere2bNpu).installed(app) ?: return
+    if (store(ModelPin.cohere2b).installed(app) == null) return
+    if (cohereCacheReady(app)) { coherePrep = CoherePrep.Idle; notifyCohere(); return }
+    val gen: Int
+    synchronized(this) {
+      if (coherePrep is CoherePrep.Running) return
+      gen = ++coherePrepGen
+      coherePrep = CoherePrep.Running(0)
+    }
+    notifyCohere()
+    val cacheDir = cohereCacheDir(app)
+    val libDir = app.applicationInfo.nativeLibraryDir
+    val listener = object : CoherePrepareListener {
+      override fun onProgress(window: String, part: Int, totalParts: Int, doneSteps: Int, totalSteps: Int) {
+        if (coherePrepGen != gen) return
+        val pct = if (totalSteps <= 0) 0 else (doneSteps * 100 / totalSteps).coerceIn(0, 99)
+        coherePrep = CoherePrep.Running(pct)
+        notifyCohere()
+      }
+    }
+    stopper.execute {
+      // checked here, after start-up's clean-up of older caches has run on this thread
+      val compiled = cacheDir.walk().filter { it.isFile }.sumOf { it.length() }
+      CohereNpu.lacksSpaceToPrepare(app.noBackupFilesDir.usableSpace, compiled)?.let { why ->
+        synchronized(this) {
+          if (coherePrepGen == gen) coherePrep = CoherePrep.Failed("not enough space, $why")
+        }
+        notifyCohere()
+        return@execute
+      }
+      val verifiedEnc = store(ModelPin.cohere2bNpu).verified(app)
+      val verifiedDec = store(ModelPin.cohere2b).verified(app)
+      val ok = if (verifiedEnc != null && verifiedDec != null && coherePrepGen == gen) {
+        runCatching { Engine.prepareCohere(verifiedEnc.path, cacheDir.path, libDir, listener).get() }.getOrDefault(false)
+      } else false
+      synchronized(this) {
+        if (coherePrepGen != gen) return@synchronized
+        if (ok && cohereCacheReady(app)) {
+          coherePrep = CoherePrep.Idle
+        } else {
+          cacheDir.deleteRecursively()
+          coherePrep = CoherePrep.Failed()
+        }
+      }
+      notifyCohere()
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("HarnsVoice")
@@ -49,44 +136,84 @@ class HarnsVoiceModule : Module() {
       appContext.reactContext?.let { ctx ->
         Engine.kernelCache = File(ctx.cacheDir, "opencl-kernels")
         val app = ctx.applicationContext
-        Engine.npuFiles = { store(ModelPin.whisperNpu).verified(app)?.let { NpuFiles(it.path, app.applicationInfo.nativeLibraryDir) } }
+        Engine.npuFiles = { pin ->
+          val libDir = app.applicationInfo.nativeLibraryDir
+          when (pin) {
+            ModelPin.whisperNpu -> store(pin).verified(app)?.let { NpuFiles(it.path, libDir) }
+            ModelPin.cohere2bNpu -> store(pin).verified(app)?.let { NpuFiles(it.path, libDir, cohereCacheDir(app).path) }
+            else -> null
+          }
+        }
+        // Decoder-only Cohere 2B NPU falls back to another installed model.
+        Engine.fallbackModel = { _ -> ModelPin.fallback { p -> store(p).verified(app) } }
       }
       stores.forEach { (pin, store) ->
         store.onChange = {
           main.post {
-            if (pin.encoder == null) sendEvent("onDownload", describe(pin))
-            // Whisper on the NPU shows its encoder and Whisper's file as one download
-            if (pin.encoder != null || pin == ModelPin.whisper) sendEvent("onDownload", describe(ModelPin.whisperNpu))
+            if (pin in ModelPin.all) sendEvent("onDownload", describe(pin))
+            // An NPU model shows its encoder and backing decoder GGUF as one download
+            ModelPin.all.filter { it.decoderPin == pin }.forEach { sendEvent("onDownload", describe(it)) }
+          }
+          // When both Cohere 2B encoder and decoder finish downloading, compile the 30 s NPU window automatically.
+          if (pin == ModelPin.cohere2bNpu || pin == ModelPin.cohere2b) {
+            appContext.reactContext?.let { ctx ->
+              if (installed(ctx, ModelPin.cohere2bNpu) && !cohereCacheReady(ctx) && coherePrep is CoherePrep.Idle) {
+                startCoherePrepare(ctx)
+              }
+            }
           }
         }
       }
-      // model files and encoder folders dictation can't read (earlier pins, removed models like Cohere nano, the voice
-      // benchmark's) go, off the JS thread
+      // Migrate byte-identical shared Cohere weights before removing stale folders, models no pin names, graphs, and
+      // compiled QNN caches.
       appContext.reactContext?.applicationContext?.noBackupFilesDir?.let { dir ->
-        stopper.execute { ModelPin.leftovers(dir.list()?.toList().orEmpty()).forEach { File(dir, it).deleteRecursively() } }
+        stopper.execute {
+          val migrated = CohereNpu.encoder.migrateReusable(dir)
+          ModelPin.leftovers(dir.list()?.toList().orEmpty(), cohereCacheName).forEach { File(dir, it).deleteRecursively() }
+          if (migrated > 0) {
+            Log.i("harns-voice", "migrated $migrated shared Cohere encoder weight files to ${CohereNpu.encoder.partName}")
+            notifyCohere()
+          }
+        }
       }
     }
 
     OnDestroy { recorder?.cancel(); recorder = null; activeStream?.cancel(); activeStream = null; runCatching { Engine.cancel() } }
 
-    /** Whether this phone has the NPU Whisper on the NPU is built for. */
+    /** Whether this phone has the NPU the NPU models are built for. */
     Function("npuSupported") { npuSupported }
+
+    /** Whether Whisper can run on this phone's GPU (ggml's Adreno or Intel kernels); false on a Mali phone, whose
+     * dictation loads the CPU engine directly. */
+    Function("gpuSupported") { gpuEngineUsable }
+
+    /** Whether this build was given a host for Cohere 2B's files (app/model-host.local); without one it isn't offered. */
+    Function("cohereHosted") { CohereNpu.encoder.configured }
 
     /** A model's state for Settings: status, percent, bytes on the phone and the full size. */
     Function("modelState") { model: String ->
       val pin = pin(model)
       store(pin).refresh(context)
-      if (pin.encoder != null) store(ModelPin.whisper).refresh(context)
+      pin.decoderPin?.let { store(it).refresh(context) }
       describe(pin)
     }
 
-    /** Starts (or resumes) the download; with mobileData, on mobile data too. Progress comes as onDownload. Whisper on
-     * the NPU downloads its encoder and, when it isn't on the phone, Whisper's file, side by side. */
+    /** Starts (or resumes) the download; with mobileData, on mobile data too. Progress comes as onDownload. An NPU
+     * model downloads its encoder and, when it isn't on the phone, its decoder GGUF, side by side. */
     Function("downloadModel") { model: String, mobileData: Boolean? ->
       val pin = pin(model)
-      if (pin.encoder != null) {
-        if (!npuSupported) return@Function
-        store(ModelPin.whisper).download(context, mobileData == true)
+      val enc = pin.encoder
+      if (enc != null) {
+        // a build with no model host offers no Cohere 2B: nothing is downloaded and no host is tried
+        if (!npuSupported || !enc.configured) return@Function
+        if (pin == ModelPin.cohere2bNpu) {
+          if (coherePrep is CoherePrep.Failed) coherePrep = CoherePrep.Idle
+          if (installed(context, pin) && !cohereCacheReady(context)) {
+            startCoherePrepare(context)
+            return@Function
+          }
+        }
+        pin.decoderPin?.let { store(it).download(context, mobileData == true) }
       }
       store(pin).download(context, mobileData == true)
     }
@@ -99,12 +226,15 @@ class HarnsVoiceModule : Module() {
       if (allow) stores.values.forEach { it.resumeIfWaiting(app) }
     }
 
-    /** Deletes a model's file or partial download (Whisper on the NPU's: its encoder; Whisper's file stays); a
-     * dictation using another model carries on. */
+    /** Deletes a model's file or partial download (Whisper on NPU keeps Whisper's file; Cohere 2B on NPU also cancels
+     * any active compile and deletes its backing decoder GGUF and cached QNN context binaries). */
     AsyncFunction("deleteModel") { model: String ->
       val pin = pin(model)
-      // Whisper on the NPU reads Whisper's file too
-      val users = if (pin == ModelPin.whisper) listOf(pin, ModelPin.whisperNpu) else listOf(pin)
+      if (pin == ModelPin.cohere2bNpu) {
+        synchronized(this) { coherePrepGen++; coherePrep = CoherePrep.Idle }
+        runCatching { SpeechNpu.cancelPrepareCohere() }
+      }
+      val users = ModelPin.all.filter { it == pin || it.decoderPin == pin }
       if (recorder?.pin in users || Engine.loadedPin in users) {
         recorder?.cancel(); recorder = null
         activeStream?.cancel(); activeStream = null
@@ -112,6 +242,11 @@ class HarnsVoiceModule : Module() {
       }
       Engine.unload(*users.toTypedArray()).get()
       store(pin).delete(context)
+      if (pin.ownsDecoder) {
+        pin.decoderPin?.let { store(it).delete(context) }
+        if (pin == ModelPin.cohere2bNpu) cohereCacheDir(context).deleteRecursively()
+      }
+      if (pin == ModelPin.cohere2bNpu) notifyCohere()
     }
 
     /** Opens the microphone and starts recording for [model], which loads meanwhile; finished stretches are transcribed
@@ -133,6 +268,7 @@ class HarnsVoiceModule : Module() {
           sendEvent("onLevel", mapOf("level" to level, "ms" to ms))
         },
         onPiece = { piece -> handle.submitPiece(piece) },
+        cpuOnly = ModelPin.encodesOnCpu(pin, gpuEngineUsable),
       )
       try { take.start() } catch (e: SecurityException) {
         throw CodedException("permission", "harns may not use the microphone", e)
@@ -148,27 +284,53 @@ class HarnsVoiceModule : Module() {
     }
 
     /** ✓: stops recording and resolves with what the recording's model heard and how long it took (null when cancelled
-     * meanwhile). Rejects with code silent (nothing heard), muted (the phone muted the microphone), noModel, memory, load or failed. */
+     * meanwhile). Rejects with code silent (nothing heard), muted (the phone muted the microphone), noModel, npu, memory, load or failed. */
     AsyncFunction("stop") { hints: String?, promise: Promise ->
       val take = recorder ?: run { promise.resolve(null); return@AsyncFunction }
       val stream = activeStream
       stopper.execute {
         take.streamNote?.let { note -> Log.i("harns-voice", "stream: $note") }
+        var failedPcm: (() -> FloatArray?)? = null
+        var failedMs = 0L
         try {
           when (val got = take.finish()) {
             // ✕ between the recording stopping and the model starting: nothing to give back
             is Take.Speech -> {
+              failedPcm = { got.pcm }
+              failedMs = got.ms
               val heard = if (take.wasCancelled) null else {
                 (stream?.finishSingle(got.pcm, got.ms, hints) ?: Engine.transcribe(take.pin, file(take.pin), got.pcm, hints)).get()
               }
+              if (heard != null) runCatching { failedRecordingFile(context).delete() }
               promise.resolve(heard?.let {
-                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+                mapOf(
+                  "text" to it.text.trim(),
+                  "model" to take.pin.id,
+                  "audioMs" to got.ms,
+                  "ms" to it.ms,
+                  "waitMs" to it.waitMs,
+                  "fellBack" to it.fellBack,
+                  "processor" to it.processor,
+                  "fallbackModel" to it.fallbackModel,
+                )
               })
             }
             is Take.Streamed -> {
+              failedPcm = got.fullPcm
+              failedMs = got.ms
               val heard = if (take.wasCancelled) null else stream?.finish(got.tail, got.ms, hints)?.get()
+              if (heard != null) runCatching { failedRecordingFile(context).delete() }
               promise.resolve(heard?.let {
-                mapOf("text" to it.text.trim(), "model" to take.pin.id, "audioMs" to got.ms, "ms" to it.ms, "waitMs" to it.waitMs, "fellBack" to it.fellBack)
+                mapOf(
+                  "text" to it.text.trim(),
+                  "model" to take.pin.id,
+                  "audioMs" to got.ms,
+                  "ms" to it.ms,
+                  "waitMs" to it.waitMs,
+                  "fellBack" to it.fellBack,
+                  "processor" to it.processor,
+                  "fallbackModel" to it.fallbackModel,
+                )
               })
             }
             Take.Silent -> { stream?.cancel(); promise.reject(CodedException("silent", "Nothing heard", null)) }
@@ -177,6 +339,15 @@ class HarnsVoiceModule : Module() {
           }
         } catch (e: ExecutionException) {
           val cause = e.cause
+          if (cause is EngineError && cause.code == "npu") {
+            failedPcm?.invoke()?.let { full ->
+              runCatching {
+                val wav = failedRecordingFile(context)
+                wav.writeBytes(Wav.encodePcm16(full))
+                Log.i("harns-voice", "kept failed recording (${failedMs}ms) at ${wav.path}")
+              }
+            }
+          }
           promise.reject(if (cause is EngineError) CodedException(cause.code, cause.message, null) else CodedException("failed", "Transcription failed (${why(cause)})", cause))
         } catch (e: Throwable) {
           promise.reject(CodedException("failed", "Transcription failed (${why(e)})", e))
@@ -218,12 +389,29 @@ class HarnsVoiceModule : Module() {
     }
   }
 
-  /** [pin]'s download for Settings; Whisper on the NPU's combines its encoder's and Whisper's (Shown.npu). */
+  /** [pin]'s download for Settings; NPU models combine their encoder and backing decoder GGUF (Shown.npu). */
   private fun describe(pin: ModelPin): Map<String, Any?> {
-    val shown = if (pin.encoder != null) Shown.npu(shown(pin), shown(ModelPin.whisper), npuSupported, decoderId = ModelPin.whisper.id) else shown(pin)
+    val shown = pin.decoderPin?.let { Shown.npu(shown(pin), shown(it), npuSupported, includeDecoderAlways = pin.ownsDecoder, decoderId = if (pin.ownsDecoder) null else it.id) } ?: shown(pin)
+    if (pin == ModelPin.cohere2bNpu && npuSupported && shown.status == "ready") {
+      val ctx = appContext.reactContext
+      when (val prep = coherePrep) {
+        is CoherePrep.Running -> return mapOf(
+          "model" to pin.id, "status" to "preparing", "percent" to prep.percent, "problem" to null,
+          "detail" to null, "needs" to null, "bytes" to shown.bytes, "size" to shown.size,
+        )
+        is CoherePrep.Failed -> return mapOf(
+          "model" to pin.id, "status" to "failed", "percent" to 0, "problem" to "compile",
+          "detail" to prep.detail, "needs" to null, "bytes" to shown.bytes, "size" to shown.size,
+        )
+        CoherePrep.Idle -> if (ctx != null && !cohereCacheReady(ctx)) return mapOf(
+          "model" to pin.id, "status" to "paused", "percent" to 0, "problem" to null,
+          "detail" to "Not prepared for this phone yet", "needs" to null, "bytes" to shown.bytes, "size" to shown.size,
+        )
+      }
+    }
     // a running download says its own percent; the rest from the bytes on the phone
     val percent = (store(pin).state as? ModelStore.State.Loading)?.takeIf { pin.encoder == null }?.percent ?: shown.percent
-    return mapOf("model" to pin.id, "status" to shown.status, "percent" to percent, "problem" to shown.problem, "needs" to shown.needs, "bytes" to shown.bytes, "size" to shown.size)
+    return mapOf("model" to pin.id, "status" to shown.status, "percent" to percent, "problem" to shown.problem, "detail" to null, "needs" to shown.needs, "bytes" to shown.bytes, "size" to shown.size)
   }
 
   private fun shown(pin: ModelPin): Shown {
@@ -233,8 +421,12 @@ class HarnsVoiceModule : Module() {
       is ModelStore.State.Loading -> "downloading"
       ModelStore.State.WaitingForWifi -> "waiting"
       is ModelStore.State.Failed -> return Shown("failed", state.problem.name.lowercase(), bytes, pin.size)
-      // a partial file from an earlier run: Settings offers to resume it
-      ModelStore.State.Absent -> if (bytes > 0) "paused" else "absent"
+      // a pin update keeps big shared files on disk without faking a paused download; a partial download offers Resume
+      ModelStore.State.Absent -> when {
+        appContext.reactContext?.let { store(pin).isPendingUpdate(it) } == true -> "update"
+        bytes > 0 -> "paused"
+        else -> "absent"
+      }
     }
     return Shown(status, null, bytes, pin.size)
   }

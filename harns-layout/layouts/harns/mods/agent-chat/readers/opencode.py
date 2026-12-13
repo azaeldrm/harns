@@ -25,8 +25,25 @@ def opencode_call(name, inp):
     if name == "task": return {"k": "agent", "d": short(inp.get("description"), 200)}
     return {"k": "other", "d": name}
 
+def opencode_recorded(con):
+    """The session OpenCode itself reports for this terminal (hc's status records, keyed by session id: --recorded), or
+    None when it reports none this database has, or several."""
+    found = [sid for sid in dict.fromkeys(A.recorded.split(",")) if sid
+             and con.execute("select 1 from session_v2 where id = ? and parent_id is null", (sid,)).fetchone()]
+    return found[0] if len(found) == 1 else None
+
+def opencode_has(con, table):
+    """Whether the database has `table`: versions differ in where they keep a reply's content and metadata."""
+    return con.execute("select 1 from sqlite_master where type = 'table' and name = ?", (table,)).fetchone()
+
+def opencode_parts(con, mid, message):
+    """A reply's parts in order: their own rows (session_part), or the message's content where it has none."""
+    rows = con.execute("select data from session_part where message_id = ? order by ordinal", (mid,)) if opencode_has(con, "session_part") else []
+    return [loads(data) for (data,) in rows] or message.get("content") or []
+
 def find_opencode():
-    """The terminal's folders' sessions updated since it started, else (one resumed from elsewhere) any the screen confirms;
+    """The session OpenCode reports for the terminal (opencode_recorded), whatever the chat knew. Without one, the
+    terminal's folders' sessions updated since it started, else (one resumed from elsewhere) any the screen confirms;
     a known one followed (follow_known), or kept while it's there."""
     db = opencode_db()
     if not os.path.exists(db): return None
@@ -34,6 +51,8 @@ def find_opencode():
     if con is None:
         state["waiting"] = "This OpenCode keeps sessions in a format the chat doesn't read yet."
         return None
+    recorded = opencode_recorded(con)
+    if recorded: return db + "#" + recorded
     since = A.created - 10000 if A.created else 0
     query = "select time_updated, id from session_v2 where parent_id is null and time_updated >= ?"
     rows = []
@@ -50,42 +69,49 @@ def find_opencode():
 def opencode_texts(con, sid, count=3):
     """A session's last few message texts from the person or OpenCode, newest first."""
     texts = []
-    for kind, data in con.execute("select type, data from session_message where session_id = ? and type in ('user', 'assistant') order by seq desc limit 20", (sid,)):
+    for mid, kind, data in con.execute("select id, type, data from session_message where session_id = ? and type in ('user', 'assistant') order by seq desc limit 20", (sid,)):
         d = loads(data)
         if not isinstance(d, dict): continue
-        text = d.get("text", "") if kind == "user" else "\n".join(str(c.get("text", "")) for c in d.get("content") or [] if isinstance(c, dict) and c.get("type") == "text")
+        text = d.get("text", "") if kind == "user" else content_text(opencode_parts(con, mid, d))
         if str(text).strip(): texts.append(str(text))
         if len(texts) >= count: break
     return texts
 
 def opencode_runs_with(con, sid):
-    """The agent (its mode), model and context of the session's newest reply, from OpenCode's message table."""
-    try: row = con.execute("select data from message where session_id = ? order by time_created desc limit 20", (sid,)).fetchall()
-    except Exception: return
-    for (data,) in row:
-        d = loads(data)
-        if not isinstance(d, dict) or d.get("role") != "assistant": continue
-        tok = d.get("tokens") or {}
-        cache = tok.get("cache") or {}
-        meta = state["meta"]
-        if d.get("modelID"): meta["model"] = d.get("modelID")
-        if d.get("agent") or d.get("mode"): meta["mode"] = d.get("agent") or d.get("mode")
-        meta["context"] = int(tok.get("input") or 0) + int(cache.get("read") or 0) + int(cache.get("write") or 0)
-        return
+    """The agent (its mode), model and context of the session's newest reply that says, from its own row or else the
+    earlier versions' message table."""
+    meta = state["meta"]
+    for table, reply, order in (("session_message", "type = 'assistant'", "seq"), ("message", "1", "time_created")):
+        if not opencode_has(con, table): continue
+        for (data,) in con.execute(f"select data from {table} where session_id = ? and {reply} order by {order} desc limit 20", (sid,)):
+            d = loads(data)
+            if not isinstance(d, dict) or d.get("role", "assistant") != "assistant": continue
+            model, tok = d.get("model"), d.get("tokens") or {}
+            cache = tok.get("cache") or {}
+            found = {"model": model.get("id") if isinstance(model, dict) else d.get("modelID"), "mode": d.get("agent") or d.get("mode"),
+                     "context": sum(int(n or 0) for n in (tok.get("input"), cache.get("read"), cache.get("write")))}
+            for k, v in found.items():
+                if v: meta.setdefault(k, v)
+            if any(found.values()): break
+        if len(meta) > 2: return
 
 def parse_opencode(path):
     """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot. A reply
     OpenCode is streaming changes its row in place, so reads start over until it's done, as the whole
-    session was read every time before; an idle session's reads give only what's new."""
+    session was read every time before; an idle session's reads give only what's new. A part can change without
+    its message's row, so the offset's fingerprint covers both."""
     db, sid = path.split("#", 1)
     con = opencode_open(db)
     if con is None: return
-    opencode_runs_with(con, sid)
     cols = {r[1] for r in con.execute("pragma table_info(session_message)")}
     times = "time_created, time_updated" if {"time_created", "time_updated"} <= cols else "null, null"
     con.execute("begin")
+    opencode_runs_with(con, sid)
     newest = con.execute("select coalesce(max(seq), 0) from session_message where session_id = ?", (sid,)).fetchone()[0]
-    marks = lambda a, b: row_marks(((r[0], r) for r in con.execute("select seq, data from session_message where session_id = ? and seq <= ? order by seq", (sid, max(a, b)))), a, b)
+    if opencode_has(con, "session_part"):
+        marked = "select m.seq, m.data, p.data from session_message m left join session_part p on p.message_id = m.id where m.session_id = ? and m.seq <= ? order by m.seq, p.ordinal"
+    else: marked = "select seq, data from session_message where session_id = ? and seq <= ? order by seq"
+    marks = lambda a, b: row_marks(((r[0], r) for r in con.execute(marked, (sid, max(a, b)))), a, b)
     after = read_rows(path, newest, marks)
     rows = con.execute(f"select type, data, id, {times} from session_message where session_id = ? and seq > ? and seq <= ? order by seq desc limit ?",
                        (sid, after or -1, newest, -1 if after else MAX_ENTRIES)).fetchall()[::-1]
@@ -99,7 +125,7 @@ def parse_opencode(path):
         elif kind == "assistant":
             add_tick(secs(made))
             add_tick(secs(changed), mid=str(rid), out=(d.get("tokens") or {}).get("output") if isinstance(d.get("tokens"), dict) else None)
-            for c in d.get("content") or []:
+            for c in opencode_parts(con, rid, d):
                 if not isinstance(c, dict): continue
                 if c.get("type") == "text": add_message("assistant", "final", c.get("text"))
                 elif c.get("type") == "reasoning": add_reasoning(c.get("text"))

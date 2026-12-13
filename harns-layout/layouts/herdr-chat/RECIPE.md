@@ -58,9 +58,9 @@ status bar) with the chat and the terminal sharing the work area.
     the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.
 - **Empty chat:** herdr's logo with "Opening this … conversation…", "Waiting for this …
-  conversation to start." or "No messages in this session yet." With the block's `backdrop` prop, a dimmed
-  animation (sharks, jellyfish, a night sky or rain) plays behind the chat, here and slower and dimmer behind a
-  conversation, unless shared `herdr-chat.animation` is false (harns's Settings sets it).
+  conversation to start." or "No messages in this session yet." The `backdrop` prop enables the scene picker when Animated background is turned on. Sharks, jellyfish,
+  night sky, and rain play as native sprites where Herdr supports them, with still images elsewhere.
+  The scene is dimmer behind a conversation.
 
 Colours come from the active theme; icons are the mod's own SVGs in the theme's text colour.
 
@@ -114,7 +114,8 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   Enter or Tab insert, Esc closes.
 - **One draft:** on Linux and macOS, the reply box and the agent's own input box share one draft,
   images included, as you switch between Chat and Terminal.
-- **Reading:** each session log is found once and remembered. The first read takes its last 24 MB
+- **Reading:** each session log is found once and remembered; OpenCode's is the one it reports to hc.
+  The first read takes its last 24 MB
   (up to 400 entries), and later reads take what was added. Agents are read again whenever herdr
   reports a change in them, and the working agent on screen every 1.5 s. The 32 most recent
   conversations stay in memory, so switching back is instant.

@@ -6,6 +6,8 @@ export type TerminalTheme = { foreground: string; background: string; cursor: st
 export type HarnsTerminalHandle = { feed(base64: string): Promise<void>; reset(): Promise<void>; showKeyboard(): Promise<void> };
 type NativeProps = ViewProps & {
   theme: TerminalTheme;
+  /** Black text on white whatever the program writes, inverse as white on black (E Ink screens). Default false. */
+  monochrome?: boolean;
   /** The text's size in sp (scaled pixels), and the range a pinch moves it in. */
   fontSize?: number;
   minFontSize: number;

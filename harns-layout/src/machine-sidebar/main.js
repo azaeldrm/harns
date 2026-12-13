@@ -21,7 +21,7 @@ import { namedSession, namedSub } from "./named.js";
 import { folderName } from "./paths.js";
 import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
 import { age, uptime } from "./time.js";
-import { OrbPool, orbsOn, workState } from "./orbs.js";
+import { orb, orbsOn, workState } from "./orbs.js";
 import { ring } from "./working.js";
 import { collectUsage, dayKey, readMachineUsage, usageDays, usageDue, usagePlace } from "./token-usage.js";
 import { ACTIVITY_DAYS, activityWeeks, keepActivity, weeksThatFit } from "./activity.js";
@@ -92,7 +92,6 @@ function icon(p, size, color) {
   return p.icon.endsWith('.svg') && !brandIcons(theme(), p) ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-const HOP_MS = 700, FEET = 8.8 / 12;
 const HALO = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 /**
@@ -116,15 +115,12 @@ function haloed(src, size, color, ring) {
 
 /**
  * The agent icon (a sub-agent's: the same bot without its antenna), with its program's icon small at its bottom right
- * on a halo of the row's color (badgeOf). `hop` (working; its own place in its hops, { n, up, go, ripple }, from
- * hopFor): that logo hops in amber from side to side over the bot, its halo masking the bot as it passes, a ripple
- * spreading where it lands. `orb` (Monochrome, from orbFor) stands in for the bot; the program's icon stays on it only
- * where it's given (the rail), as a full card shows it in its bottom line, before the folder, and a sub-agent's row
- * beside its name.
+ * on a halo of the row's color (badgeOf). An orb takes the bot's place in Monochrome.
+ * The rail keeps the program icon on the orb, and wider rows place it beside the name or folder.
  */
-function agentPic(t, p, size, color, ring, sub = false, hop = false, tint = null, corner = null, orb = null) {
+function agentPic(t, p, size, color, ring, sub = false, tint = null, corner = null, orb = null) {
   const bot = svg(`mods/machine-sidebar/icons/${sub ? "bot-small" : "bot"}.svg`).size(size).flex_none().text_color(color);
-  const badge = badgeOf(p, Math.round(size * 0.65), hop ? t.working : tint ?? color, ring);
+  const badge = badgeOf(p, Math.round(size * 0.65), tint ?? color, ring);
   const mark = corner === "ask" ? ["mods/machine-sidebar/icons/question.svg", t.blocked]
     : corner === "done" ? ["mods/machine-sidebar/icons/circle-check.svg", alertColors(t).done] : null;
   const cornerMark = () => haloed(mark[0], Math.round(size * 0.6), mark[1], ring).absolute().right(-5).top(-3);
@@ -132,32 +128,9 @@ function agentPic(t, p, size, color, ring, sub = false, hop = false, tint = null
     .child(div().absolute().left((size - 20) / 2).top((size - 20) / 2).child(orb))
     .when(Boolean(badge), el => el.child(badge.absolute().right(-5).bottom(-4)))
     .when(Boolean(mark), el => el.child(cornerMark()));
-  if (!hop || !badge) return div().relative().size(size).flex_none().child(bot)
+  return div().relative().size(size).flex_none().child(bot)
     .when(Boolean(badge), el => el.child(badge.absolute().right(-5).bottom(-4)))
     .when(Boolean(mark), el => el.child(cornerMark()));
-  const box = Math.round(size * 0.65) + 2, rest = size + 5 - box;
-  return div().relative().size(size).flex_none().child(bot)
-    .children(hopParts(t, badge, box, size + 6 - box, [rest - 2, rest + 3], size / 16, hop));
-}
-
-/**
- * A logo hopping between lefts a and b at `top` (its box `box` px), with its ripple, for a relative parent. The view's
- * beat (hopTick) drives it, each step a native transition: across to the other side over one hop at an even pace
- * while it rises (slowing) and falls (speeding up), so it traces a round arc. Every landing starts a fresh ripple ring
- * there, spreading and fading, so ring and landing stay together however long it runs. Each ring is a new element,
- * named by its logo's address and the beat it landed on (`ripple`): herdr keeps an element's last state by its id,
- * so a ring that reused an older one's id, or another logo's landing on the same beat, would animate from that.
- */
-function hopParts(t, badge, box, top, [a, b], scale, hop) {
-  const to = hop.n % 2 ? b : a, landed = hop.n % 2 ? a : b, ground = top + box * FEET;
-  const w = (hop.go ? 16 : 5) * scale, h = (hop.go ? 4 : 1.4) * scale, policy = { duration: 480, easing: "ease-out" };
-  return [
-    ...(hop.n > 0 ? [svg("mods/machine-sidebar/icons/ripple.svg").id(`ripple-${hop.ripple}`).absolute().left(landed + box / 2 - w / 2)
-      .top(ground - h / 2).w(w).h(h).text_color(t.working).opacity(hop.go ? 0 : 0.9)
-      .transition("width", policy).transition("height", policy).transition("left", policy).transition("top", policy).transition("opacity", policy)] : []),
-    div().absolute().top(top).left(to).transition("left", { duration: HOP_MS, easing: "linear" })
-      .child(badge.relative().top(hop.up ? -4 : 0).transition("top", { duration: HOP_MS / 2, easing: hop.up ? "ease-out" : "ease-in" })),
-  ];
 }
 
 const READ_AFTER = [1000, 4000];
@@ -172,7 +145,6 @@ export default class Agents extends View {
       this.menu.init(cx, { form: "space", icons: "mods/machine-sidebar/icons", onStart: () => closeOverlay(props().overlay) });
       return;
     }
-    this.orbs = new OrbPool(cx, "machine-sidebar", 32);
     this.folded = new Set();
     this.past = { open: false, shown: PAST_SHOWN, read: 0, busy: new Set(), unfolded: new Set() };
     try { this.pastLinks = JSON.parse(localStorage.getItem(LINKS_STORE) ?? "{}"); } catch { this.pastLinks = {}; }
@@ -195,10 +167,6 @@ export default class Agents extends View {
     this.osConfirmed = new Set();
     this.scrollHandle = ScrollHandle.new();
     this.scrollHandle.scroll_to_item(0);
-    this.hop = { beat: 0, go: true };
-    this.hopFrom = new Map();
-    this.hopSeen = new Set();
-    cx.timer.every(HOP_MS / 2, (cx) => this.hopTick(cx));
     cx.timer.every(1000, (cx) => {
       this.noticeOs(cx);
       this.noticeTurns(cx);
@@ -275,7 +243,8 @@ export default class Agents extends View {
    */
   activityRow(t) {
     const today = dayKey(Date.now());
-    const width = (find(layout(), "sidebar")?.size?.px ?? 268) - 32;
+    const root = layout();
+    const width = (find(root, "sidebar")?.size?.px ?? 340) - (find(root, "sidebar-divider")?.size?.px ?? 0) - 32;
     const count = weeksThatFit(width, SQUARE, GAP);
     if (this.activityShown?.today !== today || this.activityShown.count !== count) {
       this.activityShown = { today, count, ...activityWeeks(this.activity, count) };
@@ -323,35 +292,6 @@ export default class Agents extends View {
   machineIcon(machine) {
     const os = this.osIcons?.[machine?.name ?? ""];
     return os ? `mods/machine-sidebar/os/${os}.svg` : `mods/machine-sidebar/icons/${machine?.name ? "hard-drive" : "monitor"}.svg`;
-  }
-
-  /**
-   * Half a hop: for each logo, a landing that starts its next hop, or the top of its arc. Nothing to draw while no
-   * logo hops. Logos that stopped hopping since the last beat are forgotten. When one lands, its ripple is drawn small
-   * and let go to spread on the next frame (30 ms on); a beat where none lands needs no second frame.
-   */
-  hopTick(cx) {
-    for (const address of this.hopFrom.keys()) if (!this.hopSeen.has(address)) this.hopFrom.delete(address);
-    if (!this.hopping) return;
-    const h = this.hop;
-    h.beat++;
-    const lands = [...this.hopFrom.values()].some(from => (h.beat - from) % 2 === 0);
-    h.go = !lands;
-    cx.notify();
-    if (lands) cx.timer.after(30, (cx) => { h.go = true; cx.notify(); });
-  }
-
-  /**
-   * A working logo's place in its own hops ({ n, up, go, ripple } for agentPic): counted from the beat it was first
-   * drawn working on, rising on its even beats (each landing starts a hop) and falling on its odd ones.
-   * `ripple` names its latest landing's ring: its address, so two logos landing on one beat don't share a ring, and
-   * the shared beat of that landing, since its own count starts again at 0 each time it starts working.
-   */
-  hopFor(address) {
-    if (!this.hopFrom.has(address)) this.hopFrom.set(address, this.hop.beat);
-    this.hopSeen.add(address);
-    const from = this.hopFrom.get(address), k = this.hop.beat - from, up = k % 2 === 0, n = Math.floor(k / 2);
-    return { n, up, go: up ? this.hop.go : true, ripple: `${address}-${from + 2 * n}` };
   }
 
   /**
@@ -597,29 +537,6 @@ export default class Agents extends View {
         }))));
   }
 
-  /**
-   * Cards whose place within their machine changed since the last draw: each starts offset by the places it moved
-   * (CARD px apiece), with a fresh id so its transition starts there, and slides to 0 a frame later.
-   */
-  noticeMoves(list, cx) {
-    const CARD = 50;
-    const machineOf = x => x.includes("/") ? x.split("/")[0] : "";
-    const place = new Map(), count = {};
-    for (const a of list) { const m = machineOf(a.address); place.set(a.address, count[m] = (count[m] ?? -1) + 1); }
-    const before = this.places;
-    this.places = place;
-    if (!before) return;
-    let moved = false;
-    for (const [address, now] of place) {
-      const was = before.get(address);
-      if (was === undefined || was === now) continue;
-      (this.slides ??= {})[address] = (was - now) * CARD;
-      (this.moveGen ??= {})[address] = (this.moveGen[address] ?? 0) + 1;
-      moved = true;
-    }
-    if (moved) cx.timer.after(32, cx => { this.slides = {}; cx.notify(); });
-  }
-
   /** The rail band's CPU reading: its ring alone, centred under the machine's icon, in the open rings row's 22 px. */
   railCpu(t, machine) {
     const sample = (shared("machine.stats") ?? {})[machine ?? "@local"];
@@ -808,14 +725,12 @@ export default class Agents extends View {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
-    const hops = !classic() && healthBars() && Boolean(k.program?.icon) && st === "working" && !orbsOn(t);
-    const bright = on || (st !== "idle" && !hops);
+    const bright = on || st !== "idle";
     const color = on ? t.accent : compact && bright ? t.foreground : t.muted;
     const ring = this.hoveredSub === k.address ? t.hover : on ? t.raised : t.surface;
-    if (hops) this.hopping = true;
     const orb = classic() ? null : this.orbFor(t, k.address, st);
     const pic = classic() ? icon(k.program, 14, color)
-      : agentPic(t, orb ? null : k.program, 14, color, ring, true, hops ? this.hopFor(k.address) : null, null, null, orb);
+      : agentPic(t, orb ? null : k.program, 14, color, ring, true, null, null, orb);
     const name = namedSub(k) || k.address;
     const box = h_flex().id(`sub-${k.address}`).relative().h(26).flex_none().items_center().rounded(8)
       .when(on, (el) => el.bg(t.raised)).hover((s) => s.bg(t.hover)).cursor_pointer()
@@ -837,7 +752,7 @@ export default class Agents extends View {
       .when(Boolean(pic), el => el.child(div().mr(classic() ? 8 : 10).child(pic)))
       .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(6).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
       .child(div().flex_1().truncate().text_color(st === "working" && monochrome(t) ? WHITE : on ? t.foreground : t.muted).child(name))
-      .child(hops ? div().size(14).flex_none() : this.status(t, { status: st, address: k.address, orbed: Boolean(orb) }));
+      .child(this.status(t, { status: st, address: k.address, orbed: Boolean(orb) }));
   }
 
   /** The machine's panes that aren't agents: a shell, a dev server, lazygit. */
@@ -895,12 +810,11 @@ export default class Agents extends View {
 
   /**
    * The orb that stands in for an agent's bot in Monochrome (Tree): its own while it works, listening while it needs
-   * you, and breathing while it's idle or done. Null outside Monochrome, and for a render that finds the pool short
-   * (orbs.js), which grows it for the next.
+   * you, and breathing while it's idle or done. It appears only in Monochrome.
    */
   orbFor(t, address, status) {
     if (!orbsOn(t) || !address) return null;
-    return this.orbs.orb(status === "working" ? workState(address) : status === "blocked" ? "listening" : "breathing");
+    return orb("machine-sidebar", status === "working" ? workState(address) : status === "blocked" ? "listening" : "breathing");
   }
 
   /**
@@ -916,14 +830,14 @@ export default class Agents extends View {
     const tip = a.address ? `Context: ${known ? contextText(percent) : "unavailable"}${state ? ` · ${state}` : ""}` : state;
     const mark = el => div().size(14).flex_none().flex().items_center().justify_center().when(Boolean(tip), d => d.tooltip(tip)).child(el);
     if (a.orbed && a.status === "working") return mark(div());
-    const orb = orbsOn(t) && !a.orbed && a.address && (a.status === "working" || a.status === "blocked")
-      ? this.orbs.orb(a.status === "working" ? workState(a.address) : "listening") : null;
-    if (a.status === "working" && orb) return mark(orb);
+    const marker = orbsOn(t) && !a.orbed && a.address && (a.status === "working" || a.status === "blocked")
+      ? orb("machine-sidebar", a.status === "working" ? workState(a.address) : "listening") : null;
+    if (a.status === "working" && marker) return mark(marker);
     if (a.status === "working") return mark(ring("machine-sidebar", t.working, 15, () => svg("mods/machine-sidebar/icons/spinner.svg")));
     if (a.status === "done") return mark(svg("mods/machine-sidebar/icons/circle-check.svg").size(13).flex_none().text_color(alertColors(t).done));
-    if (a.status === "blocked" && compact && orb) return mark(orb);
+    if (a.status === "blocked" && compact && marker) return mark(marker);
     if (a.status === "blocked" && compact) return mark(div().size(14).rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!"));
-    if (a.status === "blocked" && orb) return h_flex().flex_none().gap(6).items_center().child(mark(orb))
+    if (a.status === "blocked" && marker) return h_flex().flex_none().gap(6).items_center().child(mark(marker))
       .child(div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center()
         .when(Boolean(tip), d => d.tooltip(tip)).child("Needs you"));
     if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center()
@@ -1106,7 +1020,7 @@ export default class Agents extends View {
     if (changed) setShared(KEPT_FOLDERS, kept);
   }
 
-  render(cx) {
+  render() {
     const t = theme();
     if (props()?.loginBar) return this.loginBar(t);
     if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu, Boolean(props().sub));
@@ -1115,13 +1029,9 @@ export default class Agents extends View {
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     if (this.menu) return v_flex().size_full().bg(theme().background).px(24).pt(20).pb(16).child(this.menu.render());
     this.rememberFolders();
-    if (this.orbs.short) cx.timer.after(1, cx => { if (this.orbs.grow(cx)) cx.notify(); });
-    this.orbs.begin();
     const home = atHome(layout);
     if (!spaces().length && !home) showHome(run, layout, setShared);
     const collapsed = narrow();
-    this.hopping = false;
-    this.hopSeen = new Set();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
@@ -1134,11 +1044,10 @@ export default class Agents extends View {
     const pinned = this.pins.map((p) => list.find((a) => a.address === p)).filter(Boolean);
     const rest = list.filter((a) => !this.pins.includes(a.address));
     list = [...pinned, ...rest];
-    this.noticeMoves(list, cx);
 
-    const withKids = (a, i) => {
+    const withKids = a => {
       const subs = this.tree(all, a.address);
-      const r = row(a, i, subs);
+      const r = row(a, subs);
       if (this.folded.has(a.address)) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, collapsed))];
     };
@@ -1182,20 +1091,19 @@ export default class Agents extends View {
     };
 
     /**
-     * With the Health bar context bars (Tree) the logo carries the status (agentPic): it hops in amber while working;
-     * a green check (finished, not yet looked at) or a red question mark (it needs you) sits above it. So the
-     * spinner, check and "Needs you" badge go, and on the rail its second line is always the health bar.
+     * In Tree with the Health context bar, a corner mark shows finished or blocked agents.
+     * Working agents show an orb or a ring beside the name.
      */
-    const row = (a, i, subs = []) => {
+    const row = (a, subs) => {
       const on = a.focused && !home;
-      const logoStatus = !classic() && healthBars() && Boolean(a.program?.icon) && !orbsOn(t);
-      const hops = logoStatus && a.status === "working", finished = logoStatus && a.status === "done", asks = logoStatus && a.status === "blocked";
+      const logoStatus = !classic() && healthBars() && Boolean(a.program?.icon) && !orbsOn(t)
+        && a.status !== "working";
+      const finished = logoStatus && a.status === "done", asks = logoStatus && a.status === "blocked";
       const ring = this.hovered === a.address ? t.hover : on ? t.selected : t.surface;
       const iconColor = logoStatus ? (on ? t.foreground : t.muted) : on ? t.accent : t.muted;
-      if (hops) this.hopping = true;
       const orb = classic() ? null : this.orbFor(t, a.address, a.status);
       const pic = classic() ? icon(a.program, 16, on ? t.accent : t.muted)
-        : agentPic(t, orb && !collapsed ? null : a.program, 16, iconColor, ring, false, hops ? this.hopFor(a.address) : null, asks ? t.working : null, asks ? "ask" : finished ? "done" : null, orb);
+        : agentPic(t, orb && !collapsed ? null : a.program, 16, iconColor, ring, false, asks ? t.working : null, asks ? "ask" : finished ? "done" : null, orb);
       const idle = logoStatus ? !on : a.status === "idle" && !on;
       const isPinned = this.pins.includes(a.address);
       const full = isPinned;
@@ -1211,12 +1119,9 @@ export default class Agents extends View {
       const draggable = !isPinned;
       const dragging = this.drag?.moved && this.drag.address === a.address;
       const dropHere = this.drag?.moved && this.drop?.target === a.address;
-      const slide = this.slides?.[a.address];
       const card = v_flex()
-        .id(`ag-${a.address}-${this.moveGen?.[a.address] ?? 0}`)
+        .id(`ag-${a.address}`)
         .relative()
-        .top(slide ?? 0)
-        .transition("top", { duration: 280, easing: "ease-out" })
         .py(6)
         .gap(2)
         .flex_none()
@@ -1278,7 +1183,7 @@ export default class Agents extends View {
             })).child(pic)))
           .child(div().flex_1().min_w(0).truncate().text_color(a.status === "working" && monochrome(t) ? WHITE : idle ? t.muted : t.foreground).child(name))
           .when(subs.length > 0, el => el.child(fold(a, subs)))
-          .when(!(hops || finished || asks || a.status === "idle" || (orb && a.status === "working")),
+          .when(!(finished || asks || a.status === "idle" || (orb && a.status === "working")),
             el => el.child(this.status(t, { ...a, orbed: Boolean(orb) }))))
         .child(h_flex().w_full().gap(8).items_center().text_size(11.5).text_color(t.dim)
           .when(Boolean(pic), el => el.child(h_flex().w(16).flex_none().ml(-2).mr(2).justify_center().when(Boolean(bar), c => c.child(bar))))
@@ -1313,7 +1218,7 @@ export default class Agents extends View {
     const empty = (g) => {
       const ready = g.machine?.layout === "ready", loading = !ready && g.machine?.layout === "loading";
       const text = ready ? "No agents" : this.hosts[g.machine?.name]?.state === "needs_login" ? "Needs login" : loading ? "Connecting…" : "Offline";
-      const mark = ready ? svg("mods/machine-sidebar/icons/minus.svg").size(12) : loading ? svg("mods/machine-sidebar/icons/spinner.svg").size(13).spin(900) : svg("mods/machine-sidebar/icons/x.svg").size(11);
+      const mark = ready ? svg("mods/machine-sidebar/icons/minus.svg").size(12) : loading ? ring("machine-sidebar", t.muted, 13, () => svg("mods/machine-sidebar/icons/spinner.svg")) : svg("mods/machine-sidebar/icons/x.svg").size(11);
       return div().id(`empty-${g.id}`).h(26).flex_none().flex().items_center().text_size(11).text_color(t.dim)
         .when(collapsed, el => el.justify_center().tooltip(text).child(mark.flex_none().text_color(t.dim)))
         .when(!collapsed, el => el.pl(29).child(text));
@@ -1427,7 +1332,7 @@ export default class Agents extends View {
           ...this.terminalRows(t, g.machine, collapsed),
         ] : [
           ...(g.members.length ? [] : [empty(g)]),
-          ...((terms) => [...g.members.map((a, i) => [withKids(a, i), 17]), ...terms.map(r => [[r], 14])]
+          ...((terms) => [...g.members.map(a => [withKids(a), 17]), ...terms.map(r => [[r], 14])]
             .flatMap(([rows, at], n, all) => collapsed ? rows : underMachine(t, rows, n === all.length - 1, at)))(this.terminalRows(t, g.machine, collapsed)),
         ]),
       ]));
@@ -1460,7 +1365,7 @@ export default class Agents extends View {
   pastRows(t) {
     const now = Date.now(), open = this.past.open;
     const online = new Set([pastKey(null), ...machines().filter(m => m.name && m.layout === "ready").map(m => m.name)]);
-    const all = pastSessions(this.pastKept, online, this.openLogs());
+    const all = pastSessions(this.pastKept, online, this.openLogs(), "", this.pastLinks);
     const found = open ? pastRows(this.pastKept, online, this.openLogs(), this.pastLinks, terminals(), this.pastQuery.value()) : [];
     const busy = this.past.busy.size > 0;
     const head = h_flex().id("past-head").h(30).pl(10).pr(8).gap(8).flex_none().items_center().rounded(6).cursor_pointer()
@@ -1473,7 +1378,7 @@ export default class Agents extends View {
       })
       .child(svg("mods/machine-sidebar/icons/clock.svg").size(14).flex_none().text_color(t.muted))
       .child(div().flex_1().text_color(t.muted).child("Past sessions"))
-      .when(open && busy, el => el.child(svg("mods/machine-sidebar/icons/spinner.svg").size(12).flex_none().text_color(t.dim).spin(900)))
+      .when(open && busy, el => el.child(ring("machine-sidebar", t.dim, 12, () => svg("mods/machine-sidebar/icons/spinner.svg"))))
       .when(!open && all.length > 0, el => el.child(div().text_size(11).text_color(t.dim).child(String(all.length))))
       .child(svg(`mods/machine-sidebar/icons/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim));
     const rows = [div().h(1).mx(10).mt(14).mb(6).flex_none().bg(t.border), head];
@@ -1536,7 +1441,7 @@ export default class Agents extends View {
       .on_click(() => (g.live ? show() : this.reopen(h)))
       .child(h_flex().gap(8).items_center()
         .child(h_flex().size(14).flex_none().items_center().justify_center()
-          .child(g.live ? svg("mods/machine-sidebar/icons/spinner.svg").size(13).flex_none().text_color(t.working ?? t.foreground).spin(900) : this.pastMark(t, h.a, 14)))
+          .child(g.live ? ring("machine-sidebar", t.working ?? t.foreground, 13, () => svg("mods/machine-sidebar/icons/spinner.svg")) : this.pastMark(t, h.a, 14)))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(h.title))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - g.at)))
         .child(div().id(`past-fold-${g.key}`).size(16).flex_none().rounded(4).flex().items_center().justify_center()

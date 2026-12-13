@@ -20,9 +20,8 @@ import { QuestionCard } from "./components/question-card.js";
 import { Composer } from "./components/composer.js";
 import { SessionReader } from "./components/session-reader.js";
 import { isDiagramViewer, openDiagram, DiagramViewer } from "./components/diagram-viewer.js";
-import { BackdropView } from "./backdrop/view.js";
-import { sceneFor } from "./backdrop/scenes/index.js";
-import { NO_BACKDROP, nextBackdrop } from "./backdrop-scenes.js";
+import { backdropImage } from "./backdrop-image.js";
+import { NO_BACKDROP, nextBackdrop, backdropScene } from "./backdrop-scenes.js";
 import { noticeTerminals } from "./opened.js";
 import { contextText, healthFill } from "./context-bar.js";
 import { fileLink, fileLinks } from "./model/links.js";
@@ -31,10 +30,8 @@ import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";
 import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
-import { OrbPool, orbsOn, workState } from "./orbs.js";
-import { SPRITES } from "./sprites.js";
-import { pulsed } from "./working.js";
-import { LiveOrb } from "./live-orb.js";
+import { orb, orbsOn, workState } from "./orbs.js";
+import { pulsed, ring } from "./working.js";
 
 function inputHighlight(cx) {
   const t = theme(), th = cx.theme();
@@ -44,12 +41,10 @@ function inputHighlight(cx) {
   set_theme({ appearance: th.appearance, tokens: { colors: { ...th.colors, accent: want, selection: see }, spacing: th.spacing, radius: th.radius } });
 }
 
-const BACKDROP_SCENE = "herdr-chat.backdrop", BACKDROP_DIM = 0.3, BACKDROP_CHAT_DIM = 0.07;
+const BACKDROP_SCENE = "herdr-chat.backdrop";
 
 /** How much room beside the reply's column the background button needs, so it shows in a conversation only beside it. */
 const BUTTON_ROOM = 150;
-
-const SPARK = ["·", "✢", "✶", "✻", "✽", "✻", "✶", "✢"];
 
 /** How often a conversation without messages has its screen read for what the line under the box lacks (meta), in ms. */
 const START_READ = 3000;
@@ -68,12 +63,11 @@ export default class HerdrChat extends View {
     if (isDiagramViewer(props())) { this.diagram = new DiagramViewer(cx); return; }
     if (props()?.role === "home") { this.initHome(cx); return; }
     this.list = new ChatList();
-    this.orbs = new OrbPool(cx, "agent-chat", 1);
     this.reader = new SessionReader(this);
     this.card = new QuestionCard(this);
     this.composer = new Composer(this, cx);
     this.width = 900; this.zoom = 1; this.rootPx = 0;
-    if (props()?.backdrop) this.backdrop = cx.new(BackdropView, { dim: BACKDROP_DIM, sceneKey: BACKDROP_SCENE });
+    this.hasBackdrop = Boolean(props()?.backdrop);
     this.visit = shared("herdr-chat.visit");
     this.refresh(cx);
     cx.timer.every(1500, cx => inputHighlight(cx));
@@ -235,10 +229,8 @@ export default class HerdrChat extends View {
   initHome(cx) {
     this.home = new Home();
     this.home.init(cx, { form: "full", icons: "mods/agent-chat/icons", onStart: () => showWork(run, layout) });
-    if (props()?.backdrop) this.backdrop = cx.new(BackdropView, { dim: BACKDROP_DIM, sceneKey: BACKDROP_SCENE });
+    this.hasBackdrop = Boolean(props()?.backdrop);
     this.homeStamp = shared(HOME_SHOWN);
-    this.orbs = new OrbPool(cx, "agent-chat", 0);
-    this.homeOrb = SPRITES ? null : cx.new(LiveOrb, { state: "shaping", size: 64 });
     this.homeTab = shownTab();
   }
 
@@ -246,8 +238,7 @@ export default class HerdrChat extends View {
    * Home's screen: the box and its choices centred over the backdrop. Asked for again (HOME_SHOWN), it starts over where
    * it was asked to (HOME_WHERE: a machine's or an agent's menu, its folder chosen), else on the active space's
    * machine; when another tab is shown meanwhile (a key, a toast, a session it started), it gives the work area back.
-   * In Monochrome a large orb shapes itself above the heading: a clip where herdr has `sprite()`, else drawn live
-   * (live-orb.js).
+   * In Monochrome a large shaping orb sits above the heading.
    */
   homeScreen(cx) {
     const t = theme();
@@ -259,14 +250,14 @@ export default class HerdrChat extends View {
       this.home.reset(cx, start ? start.machine : spaces().find(s => s.active)?.machine ?? null, start?.folder ?? null);
     }
     if (tab && tab !== this.homeTab) { this.homeTab = tab; showWork(run, layout); }
-    const backdrop = Boolean(this.backdrop) && shared("herdr-chat.animation") !== false;
+    const backdrop = this.hasBackdrop && shared("herdr-chat.animation") === true;
     return v_flex().id("home-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border).overflow_hidden()
       .bg(t.background).text_color(t.foreground)
-      .when(backdrop, el => el.child(this.backdrop))
+      .when(backdrop, el => el.child(backdropImage(shared(BACKDROP_SCENE))))
       .child(v_flex().size_full().items_center().justify_center().px(32).pb(32)
-        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(this.homeOrb ?? this.orbs.orb("shaping", 64))))
+        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(orb("agent-chat", "shaping", 64))))
         .child(div().w_full().max_w(760).child(this.home.render())))
-      .when(Boolean(this.backdrop), el => el.child(this.backdropButton(t)));
+      .when(this.hasBackdrop, el => el.child(this.backdropButton(t)));
   }
 
   /**
@@ -275,19 +266,19 @@ export default class HerdrChat extends View {
    * the window leaves it room beside the reply's column. Drawn after the page's content, which would take its clicks.
    */
   backdropButton(t) {
-    const on = shared("herdr-chat.animation") !== false;
+    const on = shared("herdr-chat.animation") === true;
     return h_flex().id("backdrop-scene").absolute().bottom(12).right(14).h(26).px(10).gap(6).items_center().rounded(13)
       .border_1().border_color(t.border).bg(t.background).cursor_pointer()
       .text_size(11.5).text_color(t.muted).hover(s => s.text_color(t.foreground).bg(t.hover))
       .tooltip("Next background")
       .on_click((_e, cx) => {
-        const next = nextBackdrop(on, sceneFor(shared(BACKDROP_SCENE)).id);
+        const next = nextBackdrop(on, backdropScene(shared(BACKDROP_SCENE)).id);
         setShared("herdr-chat.animation", next.on);
         setShared(BACKDROP_SCENE, next.id);
         cx.notify();
       })
       .child(icon("layers", 12, t.dim))
-      .child(on ? sceneFor(shared(BACKDROP_SCENE)).label : NO_BACKDROP.label);
+      .child(on ? backdropScene(shared(BACKDROP_SCENE)).label : NO_BACKDROP.label);
   }
 
   header(t, active) {
@@ -323,24 +314,24 @@ export default class HerdrChat extends View {
           .border_1().border_color(t.border).text_size(12.5).text_color(t.foreground).hover(s => s.bg(t.hover))
           .on_click((_e, cx) => this.reader.retry(cx)).child("Retry"));
     }
-    const orb = active?.status === "working" && orbsOn(t) ? this.orbs.begin().orb(workState(active.address)) : null;
-    if (active?.status === "working") return h_flex().w_full().max_w(COLUMN).h(24).pl(orb ? 6 : 10).gap(orb ? 9 : 5).items_center()
-      .child(orb ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(orb)
-        : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).frames(SPARK, 120).child(SPARK[0]))
+    const marker = active?.status === "working" && orbsOn(t) ? orb("agent-chat", workState(active.address)) : null;
+    if (active?.status === "working") return h_flex().w_full().max_w(COLUMN).h(24).pl(marker ? 6 : 10).gap(marker ? 9 : 5).items_center()
+      .child(marker ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(marker)
+        : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).child("✶"))
       .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
         .child((active.activity ? `${active.activity}…`.replace(/……$/, "…") : "Working…") + (cue === "checking" ? " · checking for new messages" : "")), background));
     if (cue === "checking") return h_flex().w_full().max_w(COLUMN).h(24).pl(10).gap(5).items_center()
-      .child(div().size(6).mx(3).rounded(3).flex_none().bg(t.accent).loop("opacity", { from: 0.25, to: 1, period: 900 }))
+      .child(div().size(6).mx(3).rounded(3).flex_none().bg(t.accent))
       .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
         .child("Checking for new messages…"), background));
     return null;
   }
 
-  /** Grey stand-ins for a conversation being read for the first time, in the shape of one. */
+  /** Grey stand-ins and a loading ring while the conversation is read for the first time. */
   placeholder(t) {
     const line = (w, op) => div().h(12).w(w).rounded(6).bg(t.raised).opacity(op);
     return v_flex().flex_1().min_h(0).justify_end().items_center().px(24).pb(8)
-      .loop("opacity", { from: 0.45, to: 1, period: 1400 })
+      .child(div().mb(12).child(ring("agent-chat", t.working, 16, () => svg("mods/agent-chat/icons/spinner-tight.svg"))))
       .child(v_flex().w_full().max_w(COLUMN).gap(22)
         .child(h_flex().w_full().justify_end().child(div().h(44).w(260).rounded(18).bg(t.raised)))
         .child(v_flex().w_full().gap(10).child(line(520, 1)).child(line(460, 1)).child(line(300, 1)))
@@ -596,12 +587,6 @@ export default class HerdrChat extends View {
       .when(Boolean(gauge), el => el.child(gauge));
   }
 
-  /** What the backdrop is told: slower and dimmer behind a conversation. */
-  backdropProps() {
-    const slow = Boolean(this.backdropSlow);
-    return { dim: slow ? BACKDROP_CHAT_DIM : BACKDROP_DIM, slow, sceneKey: BACKDROP_SCENE };
-  }
-
   renderInner(cx) {
     if (this.asHeader) return terminalHeader(this);
     if (this.diagram) return this.diagram.render(cx);
@@ -617,11 +602,7 @@ export default class HerdrChat extends View {
     keyRows(rows);
     rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "tools" && this.reader.session.open[r.key] ? [r, ...stepRows(r)] : [r]));
     const inner = Math.min(COLUMN, Math.max(280, Math.floor(this.width) - 50));
-    this.backdropShown = Boolean(this.backdrop) && shared("herdr-chat.animation") !== false;
-    if (this.backdropShown && this.backdropSlow !== !empty) {
-      this.backdropSlow = !empty;
-      cx.timer.after(0, () => this.backdrop.set_props(this.backdropProps()));
-    }
+    this.backdropShown = this.hasBackdrop && shared("herdr-chat.animation") === true;
     const { body, measure } = this.list.render(cx, {
       rows, empty, t, inner, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${diagramFor(m.text, t).state}` : ""}`,
@@ -654,7 +635,7 @@ export default class HerdrChat extends View {
     return v_flex().id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(Boolean(font), el => el.font_family(font))
-      .when(this.backdropShown, el => el.child(this.backdrop))
+      .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
       .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= 200 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
@@ -662,8 +643,8 @@ export default class HerdrChat extends View {
       .when(empty && /^Opening/.test(this.note || ""), el => el.child(this.placeholder(t)))
       .when(empty && this.fresh(active), el => el.child(this.welcome(t, active)))
       .when(empty && !/^Opening/.test(this.note || "") && !this.fresh(active), el => el.child(v_flex().flex_1().min_h(0).items_center().justify_center().gap(14).px(24)
-        .child(image("frame/welcome/herdr.png").size(64).rounded(14).flex_none()
-          .when(/^(Opening|Finding)/.test(this.note || ""), el => el.loop("opacity", { from: 0.4, to: 1, period: 1600 })))
+        .child(image("frame/welcome/herdr.png").size(64).rounded(14).flex_none())
+        .when(/^Finding/.test(this.note || ""), el => el.child(ring("agent-chat", t.working, 16, () => svg("mods/agent-chat/icons/spinner-tight.svg"))))
         .child(div().max_w(420).text_center().text_size(14).text_color(t.muted).child(this.note))))
       .when(!empty, el => el.child(body))
       .when(Boolean(measure), el => el.child(measure))
@@ -672,7 +653,7 @@ export default class HerdrChat extends View {
         .when(Boolean(status), el => el.child(status))
         .when(!status, el => el.child(div().w_full().h(24).flex_none()))
         .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active)))))
-      .when(Boolean(this.backdrop) && (empty || this.columnLeft() >= BUTTON_ROOM), el => el.child(this.backdropButton(t)));
+      .when(this.hasBackdrop && (empty || this.columnLeft() >= BUTTON_ROOM), el => el.child(this.backdropButton(t)));
   }
 
   /** Keeps what's typed in the reply box and the question card when the chat goes, past the pause they'd wait for. */

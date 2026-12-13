@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { folderName } from "@harns/core/model/paths.js";
 import { Composer, GUTTER } from "@/ui/Composer";
@@ -16,6 +16,7 @@ import { Logo } from "@/ui/motion/Logo";
 import { Orb } from "@/ui/motion/Orb";
 import { ProgramLogo } from "@/ui/ProgramLogo";
 import { useTheme } from "@/ui/theme";
+import { ScrollView } from "@/ui/still";
 import { base64ToText as decode } from "@/services/base64";
 import { background } from "@/services/background";
 
@@ -70,6 +71,7 @@ export function NewAgentScreen() {
       {opts.logo ? <ProgramLogo program={opts.logo} size={20} /> : <Icon name={opts.icon ?? "folder"} size={20} />}
       <Text style={{ color: opts.disabled ? t.c.dim : t.c.foreground, fontSize: 15, flex: 1 }} numberOfLines={1}>{label}</Text>
       {opts.right ? <Text style={{ color: t.c.idle, fontSize: 12 }}>{opts.right}</Text> : null}
+      {opts.on && t.eink ? <Icon name="check" size={16} /> : null}
     </Pressable>
   );
 

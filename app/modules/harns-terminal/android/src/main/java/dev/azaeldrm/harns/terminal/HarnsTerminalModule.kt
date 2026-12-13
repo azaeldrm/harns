@@ -9,6 +9,7 @@ class HarnsTerminalModule : Module() {
     View(HarnsTerminalView::class) {
       Events("onInput", "onResize", "onFontSize")
       Prop("theme") { view: HarnsTerminalView, theme: Map<String, Any?> -> view.setTheme(theme) }
+      Prop("monochrome") { view: HarnsTerminalView, on: Boolean? -> view.setMonochrome(on == true) }
       Prop("fontSize") { view: HarnsTerminalView, sp: Int -> view.setFontSize(sp) }
       Prop("minFontSize") { view: HarnsTerminalView, sp: Int -> view.minFontSize = sp }
       Prop("maxFontSize") { view: HarnsTerminalView, sp: Int -> view.maxFontSize = sp }

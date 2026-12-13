@@ -1,5 +1,6 @@
 import { UsageSheet } from "@/ui/usage/UsageViews";
+import { SheetFrame } from "@/ui/still";
 
 export default function Usage() {
-  return <UsageSheet />;
+  return <SheetFrame><UsageSheet /></SheetFrame>;
 }

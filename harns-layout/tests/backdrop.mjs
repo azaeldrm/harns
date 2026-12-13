@@ -1,12 +1,13 @@
-import { stage } from "./stage.mjs";
-const s = stage();
-const { rowRuns, frameRuns } = await s.load("backdrop/runs.js");
-const { SharkCells } = await s.load("backdrop/scenes/sharks/cells.js");
-const { Palette } = await s.load("backdrop/palette.js");
-const { World } = await s.load("backdrop/vendor/ascii-sharks/world.js");
-const { cellSize } = await s.load("backdrop/config.js");
-const { pickSharks } = await s.load("backdrop/scenes/sharks/config.js");
-const { KINDS } = await s.load("backdrop/scenes/sharks/shapes.js");
+import { readFileSync } from "node:fs";
+import { SCENES, sceneFor } from "../scripts/backdrop/scenes/index.js";
+import { nextBackdrop, NO_BACKDROP } from "../src/shared/backdrop-scenes.js";
+import { rowRuns, frameRuns } from "../scripts/backdrop/runs.js";
+import { SharkCells } from "../scripts/backdrop/scenes/sharks/cells.js";
+import { Palette } from "../scripts/backdrop/palette.js";
+import { World } from "../scripts/backdrop/vendor/ascii-sharks/world.js";
+import { cellSize } from "../scripts/backdrop/config.js";
+import { pickSharks } from "../scripts/backdrop/scenes/sharks/config.js";
+import { KINDS } from "../scripts/backdrop/scenes/sharks/shapes.js";
 let failed = 0;
 const check = (got, want, what) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -48,8 +49,8 @@ const runs = frameRuns(cells);
 check(runs.length, cells.rows, "a list of runs per row");
 check(runs.flat().every(u => u.text.length === u.len && u.len > 0), true, "every run's text fills its cells");
 
-const { SCENES, sceneFor } = await s.load("backdrop/scenes/index.js");
-const { nextBackdrop, NO_BACKDROP } = await s.load("backdrop-scenes.js");
+
+
 for (const entry of SCENES) {
   const scene = entry.make();
   scene.resize(1200, 640, cw, ch); scene.setDim(0.3);
@@ -65,5 +66,20 @@ check(steps.map(x => x.on ? x.id : NO_BACKDROP.id), [...SCENES.map(x => x.id), "
 check(nextBackdrop(true, "nope"), { on: true, id: SCENES[1].id }, "an unknown scene steps on as the first");
 check([sceneFor("nope").id, sceneFor(undefined).id], ["sharks", "sharks"], "an unknown or missing scene is the sharks");
 
-s.cleanup();
+for (const { id } of SCENES) {
+  const read = suffix => readFileSync(new URL(`../layouts/harns/mods/agent-chat/scenes/${id}${suffix}.webp`, import.meta.url));
+  const clip = read(""), still = read(".still");
+  let frames = 0, duration = 0;
+  for (let cursor = 12; cursor + 8 <= clip.length;) {
+    const size = clip.readUInt32LE(cursor + 4);
+    if (clip.toString("ascii", cursor, cursor + 4) === "ANMF") {
+      frames++;
+      duration += clip.readUIntLE(cursor + 20, 3);
+    }
+    cursor += 8 + size + (size % 2);
+  }
+  const animated = still.toString("ascii", 12, 16) === "VP8X" && Boolean(still[20] & 2);
+  check([frames, duration, animated], [72, 6000, false], `${id}: packages a six-second native loop and a still frame`);
+}
+
 process.exit(failed ? 1 : 0);

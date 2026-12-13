@@ -29,9 +29,13 @@ const LOGO_TEAL = "#5ccfcb";
  * calm stops, its last stop (an alarm) blended in only past it: Monochrome climbs through grays to its whitest white
  * and turns red only in the last stretch. `series`, a chart's colours, or null to keep each series' own; `backdrop`,
  * the chat scenes' highlights (null entries take the theme's accent and done); `brand`, whether program icons show
- * their own colours rather than one tint.
+ * their own colours rather than one tint. `eink` is the phone's E Ink theme: bars black from empty to full, since a light
+ * gray doesn't show on its screen.
  */
 const FAMILIES = {
+  eink: {
+    range: ["#000000", "#000000"], series: ["#000000", "#555555", "#aaaaaa", "#000000"], backdrop: [null, null, null, null], brand: false,
+  },
   harns: {
     range: ["#5ccfcb", "#b2dec8", "#f8c55e", "#ffa422"], series: ["#05b9c5", "#72cabf", "#f8c55e", "#ffa422"],
     backdrop: [null, "#72cabf", "#f8c55e", "#ffa422"], brand: false,
@@ -53,10 +57,12 @@ export function monochrome(t) {
 }
 
 /**
- * The family theme `t` belongs to: "harns" (the logo's teal accent), "mono" (a gray accent) or "lively" (any other,
- * herdr's own themes included, so a mod used outside harns keeps its colours).
+ * The family theme `t` belongs to: the one it names (`t.family`: the phone's E Ink), else "harns" (the logo's teal
+ * accent), "mono" (a gray accent) or "lively" (any other, herdr's own themes included, so a mod used outside harns keeps
+ * its colours).
  */
 export function family(t) {
+  if (FAMILIES[t?.family]) return t.family;
   if (String(t?.accent ?? "").toLowerCase() === LOGO_TEAL) return "harns";
   return monochrome(t) ? "mono" : "lively";
 }

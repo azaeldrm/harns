@@ -19,7 +19,7 @@ its `layout:harns` section.
 
 Left to right: a sidebar, then the work column. There's no system title bar.
 
-- **Sidebar** (268 px, `surface` `#0e1012`; drag 44–480 px, or fold to a 52 px rail, twice its 26 px icon axis so what the rail centres lines up with the open sidebar's icons;
+- **Sidebar** (340 px, `surface` `#0e1012`; drag 44–480 px, or fold to a 52 px icon rail;
   76 px on macOS):
   - **Brand** (46 px, drags the window): the animated harns logo (28 px), "harns"
     (16 px semibold), then the home button, which shows Home. The logo folds the sidebar to the rail and back.
@@ -50,17 +50,20 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     it, so it doesn't move as the sidebar folds. In both, machines can be dragged into an order by their bands (kept in
     the mod's localStorage, `machines.order`).
   - **Past sessions**, below the machines: one row (a clock, "Past sessions", how many, a chevron), closed by default
-    and closed again after a reload. Open, it's a search field, then every machine's Claude Code, Codex, Pi and OpenCode
-    sessions not open as agents now, the last written first, under Today, Yesterday, This week and Earlier, 50 at first
-    and "Show 50 more" after. Each is two lines: the harness's logo, the title (set by hand, else the harness's own, else
-    the first typed message) and how long ago; then a chip with the machine (its icon and name) and the folder. Search
-    looks for every word in the title, folder, machine and harness. Sub-agents (agents another one started with `hc run`)
-    fold under the session that started them, or the one that started that: one entry, its title and `N sub-agents`
-    (`, N running` while some still are), a chevron unfolding them, each reopenable on its own, and a click on the entry
-    reopens that session. While that session still runs, its closed sub-agents wait under its name, tagged `running`
-    and `N closed sub-agents`, and a click shows it. A search matching a sub-agent opens its group to the matches. The
-    sidebar writes down which live terminal started which (hc's `parent`), in its localStorage `past.links`, kept 30
-    days, and finds each one's log: the one the chat read for it, else the session that started in its folder soonest
+    and closed again after a reload. Open, it's a search field, then every machine's Claude Code, Codex, Pi, OpenCode,
+    Hermes and Antigravity sessions not open as agents now, the last written first, under Today, Yesterday, This week and
+    Earlier, 50 at first and "Show 50 more" after. Each is two lines: the harness's logo, the session's name and how long
+    ago; then a chip with the machine (its icon and name) and the folder. The name is the one its terminal was given
+    while it ran (hc's `--name`, or a rename from the phone), else the harness's own title (set by hand, else its own),
+    else the first typed message without hc's wrapper and a leading slash command, "Read and follow <path>" shown as the
+    brief's file or folder name. Search looks for every word in the name, title, first message, folder, machine and
+    harness. Sub-agents (agents another one started with `hc run`) fold under the session that started them, or the one
+    that started that: one entry, its name and `N sub-agents` (`, N running` while some still are), a chevron unfolding
+    them, each reopenable on its own, and a click on the entry reopens that session. While that session still runs, its
+    closed sub-agents wait under its name, tagged `running` and `N closed sub-agents`, and a click shows it. A search
+    matching a sub-agent opens its group to the matches. The sidebar writes down which live terminal started which (hc's
+    `parent`) and the names of those given one, in its localStorage `past.links`, kept 30 days (named ones a year), and
+    finds each one's log: the one the chat read for it, else the session of its harness that started in its folder soonest
     after it, within 2 minutes. Sub-agents from before this was written down stand alone. A click reopens it on its machine, in its folder,
     with the harness's resume command (`claude --resume <id>`, `codex resume <id>`, `pi --session <log>`, `opencode
     --session <id>`) after the program as that machine's `knownAgents()` starts it, as Home starts an agent: a tab in a
@@ -87,7 +90,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   - **Activity chart** (shared `harness.activity`, Settings → Sidebar, on by default; not on the rail): under the list,
     above the usage, fresh tokens per day as GitHub draws contributions, an 8 px square per day (radius 2), a column
     per week from Sunday (top) to Saturday, this week's the last: as many weeks as fit 3 px apart inside the sidebar's
-    16 px sides (21 at 268 px, at most 53), spread to both sides; empty days `raised`, the rest in four
+    16 px sides (27 at the default width, at most 53), spread to both sides; empty days `raised`, the rest in four
     steps from `surface` to the accent (25, 50, 75 and 100% over it) by the quartiles of the shown days that had use, so
     each theme colours it. A square's tooltip names its day and tokens ("Mon 8 Dec: 666K tokens"); under the squares,
     "N tokens in W weeks" in `dim` 10 px. Usage readings ask each machine for 371 days (53 weeks), and `machine-sidebar`
@@ -107,7 +110,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     shows, where a new agent session starts, the chat's background) is a row of picture cards, as Herdr's
     settings show layouts: each a small live drawing of what it gives, the chosen one outlined in the accent with a check,
     and what it does under them. Where a new agent session starts is grayed, its cards unclickable, while Open
-    agents as a chat is off. On/off settings are switches. The chat's background is a switch (Animated background)
+    agents as a chat is off. On/off settings are switches. The chat's background is an opt-in switch (Animated background)
     over a card per scene; each card's picture is a real frame of the scene, saved by `scripts/scene-previews.mjs` (`npm
     run previews`) into `harns-settings/scene-previews.js`, and the scenes' names come from
     `src/shared/backdrop-scenes.js`, which agent-chat plays from too. Picking a scene turns the background on.
@@ -120,8 +123,12 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   is minimised, maximised and closed by the system's own keys (Win+Down, Win+Up, Alt+F4) and dragged by the brand bar.
 - **Work area** (12 px padding): the shown tab, as a chat (where a new agent session starts unless its default
   view is Terminal) or as terminal cards (10 px radius, 1 px `border`, a 42 px header with the Chat / Terminal
-  toggle). Stats, Files, Changes and Simulator show in the right sidebar.
-- **Right sidebar** (`right`, a column at the window's right, top to bottom like the sidebar, 340 px, 280 to 900,
+  toggle). Stats, Files, Changes and Simulator show in the right sidebar. When narrowing the window leaves the chat
+  less than 500 px, harns first hides the right sidebar, then folds the left to its logo-button rail if needed.
+  Widening restores each automatically folded sidebar once the chat can keep at least 524 px with it open, including the right sidebar's
+  selected view and the left sidebar's previous width. Sidebar buttons still work at the current window size.
+  Double-click either sidebar's drag divider to restore that sidebar to its 340 px default.
+- **Right sidebar** (`right`, at the window's right, 340 px by default, resizable from 280 to 900 px,
   `surface` with no rules or borders): a 42 px header (`right-header`, a second `harns-tabs` with `role: "right"`,
   drags the window) with +, Stats (a gauge), Files, Changes and Simulator as 14 px icons named in their tooltips, the
   one shown filled, at the left and the window buttons at the right; under it (`right-body`) the view chosen there
@@ -178,7 +185,7 @@ and harns's Settings → General → Colours picks one (shared `harness.colors`,
 - **Lively** (`harness-lively`): green to red, each agent in its own colours. Accent amber `#e9aa35`, selected
   `#2a2113`, working amber, needing you red `#d88179`, done green `#6cc48a`.
 
-In Monochrome, animated orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
+In Monochrome, orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
 listening wave. In the sidebar (Tree) an orb stands in for each agent's bot, and its program's logo moves off it to
 the start of the card's bottom line, before the folder (on the rail, which has no such line, it stays on the orb; a
 sub-agent's row shows it before its name):
@@ -186,22 +193,10 @@ while it works its own orb (one of working, searching, solving, connecting or we
 it needs you a listening orb (the red "Needs you" stays on the right), and while it's idle or done a breathing one (the
 done check stays on the right). Classic keeps its icons and shows the orbs as the right-hand marks. The spark
 before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading.
-The logo hop and the logo-carried marks give way to them. Each orb is a loop of 60 frames a second that
+Each orb is a loop of 60 frames a second that
 `scripts/render-orbs.py` draws from the vendored thinking-orbs engine, with round antialiased dots at twice the size
-they're shown: it runs to where its orb comes back closest to its start (once round, for a motion that repeats), and
-crossfades its last second into its first frame. `orbs.js` shows it one of two ways:
-
-- **Where herdr has `image(src).sprite()`**, as an animated WebP (`orbs/<clip>.webp` in each mod that shows it). herdr
-  plays it on a clock all views share, so copies move together, a redraw doesn't start one over, and a new frame redraws
-  nothing. The animated logo plays the same way.
-- **Elsewhere**, from a sprite sheet of one file per row of frames (`orbs/<clip>/<row>.webp`, laid out as `orb-clips.js`
-  says): the orb's own small view shows the row through a window one frame wide, at the frame one shared clock is on,
-  checked every 8 ms so a new frame lands in the screen refresh it falls in. There herdr starts an animated WebP over
-  whenever its view redraws (a hover). A row is its own file because herdr drew a sheet slid upwards in its window a
-  little narrower than its size, and the orb drifted along each row but the first, then jumped back. Home's large
-  shaping orb is drawn live instead (`live-orb.js`, agent-chat carrying the engine): its 24 dots are round boxes placed
-  where the engine puts them, redrawn every 16 ms, since a large sheet landed a pixel or two off from frame to frame and
-  the orb shook.
+they're shown. On Herdr builds with `image(src).sprite()`, it plays from an animated WebP on the native clock.
+Copies stay in step through redraws. On other builds, each state uses a still WebP, including Home's shaping orb.
 
 What a theme file can't hold comes from `tones.js`, by the family a theme's accent names (the logo's teal is harns, a
 gray is Monochrome, any other is Lively, so a mod outside harns keeps its colours): the range bars blend along from
@@ -231,21 +226,13 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   color and "N% left", and drains in those colors, its tooltip keeping the tokens in use; with the fill, tokens used of
   the window, filling along the theme's range. On the
   rail the mark sits on the row's second line, under the icon.
-  With the Health bar (Tree), the program logo carries the status instead: working, it hops in the working colour from side to side
-  over the bot in a round arc (even pace across, easing up and down), a ripple ring of that colour spreading where it lands
-  (`harns-chrome/ripple.svg`, an oval stretched as it grows). The sidebar drives it, one beat per half hop, each step
-  a native transition and a fresh ring each landing, so ring and landing never drift apart. Each logo counts its hops
-  from the beat it started working on, so logos that started on different beats land on alternate beats and head
-  different ways. Above the logo, on its own
-  halo: the done check (until it's looked at) or a question mark in the needing-you colour (`harns-chrome/question.svg`,
-  blocked; the logo keeps the working colour). So there's no spinner, check or "Needs you" badge; on the rail every agent's second line is its
-  context bar; names and icons are gray but for the agent in front's, white. A working sub-agent's logo hops over its
-  bot too, and its name stays gray; the hop's places scale with the icon (16 px agents, 14 px sub-agents).
+  In Tree with the Health bar, a corner check or question mark accompanies the program logo when an agent finishes
+  or needs you. Working agents and sub-agents keep their program logo and show a ring or an orb for activity.
   Tabs show the same spinner, or a dot for blocked and done. Where herdr has `image(src).sprite()`, the spinner in tabs,
   chat headers and the sidebar, and the pulse of the chat's activity line, are animated WebPs (`working/` in each mod,
   drawn by `scripts/render-working.py`, see `working.js`), which redraw nothing: the spinner in each theme's working
-  colour, and for the pulse a veil of the background that fades over the text. Elsewhere, and in other colours or over a
-  moving backdrop, herdr turns the svg and fades the text itself.
+  colour, and for the pulse a veil of the background that fades over the text. Builds without sprite support use a still spinner and steady text. Other colours use a still spinner, and
+  the text stays steady over a moving backdrop.
 - **Context readings:** each agent's share of its model's window, from its own log, as agent-chat
   reads every session (shared `herdr-chat.context`, by address): the tokens the newest reply read,
   of the window from Claude Code's model catalog, Codex's log, Pi's model store or agy's conversation file; nothing is
@@ -261,7 +248,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 - **Sidebar:** clicking an agent focuses it; its right-click menu pins it (Pin to top), and pinned
   agents sit in a Pinned group on top. Each machine keeps its own order: an agent that finishes, starts needing you or is new
   moves to the top, and dragging a card onto another of the same machine puts it there.
-  A card that changes place slides there (280 ms, ease-out), and the ones it passes slide too.
+  Reordered cards move directly to their new positions.
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
@@ -366,14 +353,17 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 ## Built from
 
 - **Layout** `layouts/harns.json`, cloned from `main`: root `row` (`titlebar:
-  none`, theme `harness`, `terminal_padding [14, 12]`) → `sidebar` column [`brand`
-  block, `sidebar-lists` column with the `agents` block, `sidebar-footer` block], `work` column [`tabs` block,
+  none`, theme `harness`, `terminal_padding [14, 12]`) → `sidebar` row with `sidebar-content` (the `brand`
+  block, `sidebar-lists` column with the `agents` block, and `sidebar-footer` block) and `sidebar-divider`;
+  `work` column [`tabs` block,
   `main-stack` stack of the `work-body` row [`chat-view` stack of `chat-panel` and `terminal-panel`] and the `home`
-  block (agent-chat with props `{ role: "home", backdrop: true }`), `status` block] and `right` column [`right-header`
-  block (harns-tabs with props `{ role: "right" }`), `right-body` stack of `stats`, `files`, `changes` and `simulator`].
+  block (agent-chat with props `{ role: "home", backdrop: true }`), `status` block]; and `right` row with
+  `right-divider` and `right-content` (the `right-header` block and the `right-body` stack of `stats`, `files`,
+  `changes` and `simulator`).
 - **Mods:**
-  - `harns-chrome`: the brand bar, or the footer with props `{footer: true}`. Folds
-    the sidebar with `layout.resize`, shows Home (`open-home.js`) and opens the shipped `machine-add`.
+  - `harns-chrome`: the brand bar, footer (`{ footer: true }`) and drag dividers (`{ divider: "sidebar" }` or
+    `{ divider: "right" }`). The brand watches the window width for automatic folding. The dividers resize and reset
+    the sidebars. The brand opens Home (`open-home.js`), and the footer opens the shipped `machine-add`.
   - `machine-sidebar`: the agents list, its machine cards and context bars. Calls `setAgentOrder`, `pane.focus` and
     `terminal.peek`. Opened as a dialog with props `{ home: true, machine? }` (`open-home.js`) it is the new session
     dialog instead (Home's `home.js` from `src/shared`, which agent-chat's `{ role: "home" }` draws full screen; what
@@ -409,12 +399,10 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     when an agent finished, red when one needs you (`tone.js`: from the title, else the status of the agent it goes
     to, else the level), the theme's colours for the rest.
   - `agent-chat` ([the herdr-chat layout](../herdr-chat/RECIPE.md) too): the chat panel and the pane header with the
-    toggle. The chat block passes it `backdrop: true`: an animated scene plays behind the chat, dimmed (sharks,
-    jellyfish, a night sky, rain), one for every conversation. Over an empty chat (a new session's welcome, or no agent
-    in view, and on Home) it plays at 30 fps; behind a conversation, at 8
-    fps and dimmer. A button at the bottom right of Home and every chat (in a conversation, while the window leaves it
-    150 px beside the reply's column) steps through the scenes, then No background (the animation off, the button
-    staying), then the first again, as Settings offers. The header and the area around the reply box are solid `background`, and the list fades into them
+    toggle. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
+    jellyfish, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
+    still frames if the sprite API is unavailable. The scene is dimmer behind a conversation. Its button is on
+    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The header and the area around the reply box are solid `background`, and the list fades into them
     over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only): at the bottom always, at the top
     while messages are out of sight above. The list's end leaves the fade's 32 px empty, so the newest line clears it.
   - Shipped: the `changes` block; `machine-add`, `menu` and
@@ -432,7 +420,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   read is kept in `~/.cache/harns/token-usage.json` by file size and time, so later runs read only changed logs.
 - **Art:** Monochrome's orbs from thinking-orbs 0.3.2 by Jakub Antalik (MIT; `core/orbs/thinking-orbs`, rendered
   to `src/shared/orbs`, its LICENSE travelling with each mod that shows them); `harness-logo-fade` and `harness-logo-bob` (WebP, SVG sources) in `harns-chrome`; monochrome SVG icons
-  (Lucide, and harns's own: the bots, ripple, question mark, padded spinner) in each mod's `icons/`, from the
+  (Lucide, and harns's own: the bots, question mark, padded spinner) in each mod's `icons/`, from the
   repository's one set in `core/icons`; the stats icons and rings in `machine-sidebar/stats`; system icons in `machine-sidebar/os` (Simple Icons, CC0; see its
   SOURCES.md), a generated spinner, Windows
   window buttons among the icons, program icons in `brand-assets/` and `programs.json`. `brand-assets/pi.svg` is Pi's
