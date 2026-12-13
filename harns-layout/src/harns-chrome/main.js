@@ -28,7 +28,7 @@ export default class WorkspaceChrome extends View {
    * Puts the chosen colours back on at start: an install writes the layout with the Monochrome theme, so the brand bar
    * switches to the colour theme when that's the choice in harns's settings.
    */
-  init(_props, cx) {
+  init(_props, _cx) {
     if (props()?.footer) return;
     const name = themeToApply(shared(COLORS_KEY), layout()?.theme);
     if (name) run("app.theme", { name });
