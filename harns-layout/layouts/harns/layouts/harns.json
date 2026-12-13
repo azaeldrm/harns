@@ -7,66 +7,58 @@
     "type":  "row",
     "children":  [
                      {
-                         "id":  "sidebar",
-                         "type":  "column",
-                         "children":  [
-                                          {
-                                              "id":  "brand",
-                                              "type":  "block",
-                                              "content":  {
-                                                              "mod":  "harns-chrome"
-                                                          },
-                                              "size":  {
-                                                           "px":  46
-                                                       },
-                                              "window_drag":  true
-                                          },
-                                          {
-                                              "id":  "sidebar-lists",
-                                              "type":  "column",
-                                              "children":  [
-                                                               {
-                                                                   "id":  "agents",
-                                                                   "type":  "block",
-                                                                   "content":  {
-                                                                                   "mod":  "machine-sidebar"
-                                                                               },
-                                                                   "size":  {
-                                                                                "weight":  1
-                                                                            },
-                                                                   "min":  90
-                                                               }
-                                                           ],
-                                              "size":  {
-                                                           "weight":  1
-                                                       },
-                                              "min":  90
-                                          },
-                                          {
-                                              "id":  "sidebar-footer",
-                                              "type":  "block",
-                                              "content":  {
-                                                              "mod":  "harns-chrome",
-                                                              "props":  {
-                                                                            "footer":  true
-                                                                        }
-                                                          },
-                                              "size":  {
-                                                           "px":  44
-                                                       }
-                                          }
-                                      ],
-                         "size":  {
-                                      "px":  268
-                                  },
-                         "min":  44,
-                         "max":  480,
-                         "background":  "surface",
-                         "divider":  {
-                                         "width":  0,
-                                         "color":  "#00000000"
+                         "id": "sidebar",
+                         "type": "row",
+                         "size": { "px": 340 },
+                         "min": 44,
+                         "max": 480,
+                         "background": "surface",
+                         "divider": { "width": 0, "color": "#00000000" },
+                         "resizable": false,
+                         "children": [
+                             {
+                                 "id": "sidebar-content",
+                                 "type": "column",
+                                 "divider": { "width": 0, "color": "#00000000" },
+                                 "resizable": false,
+                                 "children": [
+                                     {
+                                         "id": "brand",
+                                         "type": "block",
+                                         "content": { "mod": "harns-chrome" },
+                                         "size": { "px": 46 },
+                                         "window_drag": true
                                      },
-                         "resizable":  false
+                                     {
+                                         "id": "sidebar-lists",
+                                         "type": "column",
+                                         "size": { "weight": 1 },
+                                         "min": 90,
+                                         "children": [
+                                             {
+                                                 "id": "agents",
+                                                 "type": "block",
+                                                 "content": { "mod": "machine-sidebar" },
+                                                 "size": { "weight": 1 },
+                                                 "min": 90
+                                             }
+                                         ]
+                                     },
+                                     {
+                                         "id": "sidebar-footer",
+                                         "type": "block",
+                                         "content": { "mod": "harns-chrome", "props": { "footer": true } },
+                                         "size": { "px": 44 }
+                                     }
+                                 ]
+                             },
+                             {
+                                 "id": "sidebar-divider",
+                                 "type": "block",
+                                 "size": { "px": 6 },
+                                 "content": { "mod": "harns-chrome", "props": { "divider": "sidebar" } }
+                             }
+                         ]
                      },
                      {
                          "id":  "work",
@@ -172,54 +164,68 @@
                      },
                      {
                          "id": "right",
-                         "type": "column",
+                         "type": "row",
+                         "divider": { "width": 0, "color": "#00000000" },
+                         "resizable": false,
                          "children": [
                              {
-                                 "id": "right-header",
+                                 "id": "right-divider",
                                  "type": "block",
-                                 "content": {
-                                     "mod": "harns-tabs",
-                                     "props": {
-                                         "role": "right"
-                                     }
-                                 },
-                                 "size": {
-                                     "px": 42
-                                 },
-                                 "window_drag": true
+                                 "size": { "px": 6 },
+                                 "content": { "mod": "harns-chrome", "props": { "divider": "right" } }
                              },
                              {
-                                 "id": "right-body",
-                                 "type": "stack",
-                                 "active": "stats",
+                                 "id": "right-content",
+                                 "type": "column",
                                  "children": [
                                      {
-                                         "id": "stats",
+                                         "id": "right-header",
                                          "type": "block",
                                          "content": {
-                                             "mod": "harns-stats"
-                                         }
+                                             "mod": "harns-tabs",
+                                             "props": {
+                                                 "role": "right"
+                                             }
+                                         },
+                                         "size": {
+                                             "px": 42
+                                         },
+                                         "window_drag": true
                                      },
                                      {
-                                         "id": "files",
-                                         "type": "block",
-                                         "content": {
-                                             "mod": "markdown-files", "props": { "bare": true }
-                                         }
-                                     },
-                                     {
-                                         "id": "changes",
-                                         "type": "block",
-                                         "content": {
-                                             "mod": "changes", "props": { "bare": true }
-                                         }
-                                     },
-                                     {
-                                         "id": "simulator",
-                                         "type": "block",
-                                         "content": {
-                                             "mod": "emulator", "props": { "bare": true }
-                                         }
+                                         "id": "right-body",
+                                         "type": "stack",
+                                         "active": "stats",
+                                         "children": [
+                                             {
+                                                 "id": "stats",
+                                                 "type": "block",
+                                                 "content": {
+                                                     "mod": "harns-stats"
+                                                 }
+                                             },
+                                             {
+                                                 "id": "files",
+                                                 "type": "block",
+                                                 "content": {
+                                                     "mod": "markdown-files", "props": { "bare": true }
+                                                 }
+                                             },
+                                             {
+                                                 "id": "changes",
+                                                 "type": "block",
+                                                 "content": {
+                                                     "mod": "changes", "props": { "bare": true }
+                                                 }
+                                             },
+                                             {
+                                                 "id": "simulator",
+                                                 "type": "block",
+                                                 "content": {
+                                                     "mod": "emulator", "props": { "bare": true }
+                                                 }
+                                             }
+                                         ]
                                      }
                                  ]
                              }
@@ -232,6 +238,7 @@
                          "background": "surface"
                      }
                  ],
+    "resizable": false,
     "background":  "canvas",
     "theme":  "harness",
     "toast":  "harns-toast",

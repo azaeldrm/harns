@@ -243,7 +243,8 @@ export default class Agents extends View {
    */
   activityRow(t) {
     const today = dayKey(Date.now());
-    const width = (find(layout(), "sidebar")?.size?.px ?? 268) - 32;
+    const root = layout();
+    const width = (find(root, "sidebar")?.size?.px ?? 340) - (find(root, "sidebar-divider")?.size?.px ?? 0) - 32;
     const count = weeksThatFit(width, SQUARE, GAP);
     if (this.activityShown?.today !== today || this.activityShown.count !== count) {
       this.activityShown = { today, count, ...activityWeeks(this.activity, count) };
