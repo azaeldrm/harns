@@ -19,7 +19,7 @@ import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from
 import { find, narrow } from "./layout.js";
 import { namedSession, namedSub } from "./named.js";
 import { folderName } from "./paths.js";
-import { alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
+import { agentMarks, alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
 import { age, uptime } from "./time.js";
 import { orb, orbsOn, workState } from "./orbs.js";
 import { ring } from "./working.js";
@@ -114,12 +114,14 @@ function haloed(src, size, color, ring) {
 }
 
 /**
- * The agent icon (a sub-agent's: the same bot without its antenna), with its program's icon small at its bottom right
- * on a halo of the row's color (badgeOf). An orb takes the bot's place in Monochrome.
+ * The agent icon (a sub-agent's: the same bot without its antenna; a theme's own marks where it has them: agentMarks),
+ * with its program's icon small at its bottom right on a halo of the row's color (badgeOf). An orb takes the bot's
+ * place in Monochrome.
  * The rail keeps the program icon on the orb, and wider rows place it beside the name or folder.
  */
 function agentPic(t, p, size, color, ring, sub = false, tint = null, corner = null, orb = null) {
-  const bot = svg(`mods/machine-sidebar/icons/${sub ? "bot-small" : "bot"}.svg`).size(size).flex_none().text_color(color);
+  const marks = agentMarks(t);
+  const bot = svg(`mods/machine-sidebar/icons/${sub ? marks.sub : marks.agent}.svg`).size(size).flex_none().text_color(color);
   const badge = badgeOf(p, Math.round(size * 0.65), tint ?? color, ring);
   const mark = corner === "ask" ? ["mods/machine-sidebar/icons/question.svg", t.blocked]
     : corner === "done" ? ["mods/machine-sidebar/icons/circle-check.svg", alertColors(t).done] : null;

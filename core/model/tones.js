@@ -117,3 +117,17 @@ export function backdropAccents(t) {
  * only in Lively. Shells, Python and other programs keep one tint, their icons being shapes drawn to be tinted.
  */
 export const brandIcons = (t, p) => FAMILIES[family(t)].brand && Boolean(p?.agent);
+
+/**
+ * The marks of themes we made, in place of the bots: the colours that tell the palette apart (Omarchy's themes all
+ * reach herdr under one name), and the icon its agents and sub-agents wear.
+ */
+const THEME_MARKS = [
+  { background: "#101112", accent: "#ed2928", ansi2: "#2b785f", agent: "vasto-lorde", sub: "hollow" },
+];
+
+/** The icons agents and sub-agents wear in theme `t`: its own marks (Hollowfall's masks), else the bots. */
+export function agentMarks(t) {
+  const own = mark => ["background", "accent", "ansi2"].every(key => String(t?.[key] ?? "").toLowerCase() === mark[key]);
+  return THEME_MARKS.find(own) ?? { agent: "bot", sub: "bot-small" };
+}
