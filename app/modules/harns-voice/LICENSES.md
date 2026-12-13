@@ -779,12 +779,12 @@ https://raw.githubusercontent.com/microsoft/onnxruntime/v1.29.0/ThirdPartyNotice
 ## Qualcomm AI Runtime (QNN) libraries (libQnn*.so, Whisper on the NPU)
 
 Proprietary, from Qualcomm Technologies, Inc., under the **AI Stack License** (the LICENSE.pdf inside
-`com.qualcomm.qti:qnn-runtime:2.50.0` on Maven Central, SHA-256 ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b;
+`com.qualcomm.qti:qnn-runtime:2.52.0` on Maven Central, SHA-256 ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b;
 its Maven listing also names the Qualcomm AI Hub Model License below). In short: a revocable licence to use the libraries to
 develop an application and to distribute them in object code only as part of it, never on their own; no reverse
 engineering; a list of uses Qualcomm forbids or advises against. The notices for the open-source code in these libraries are
 the NOTICE.txt inside the same package (SHA-256 0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924), extracted at
-build time and shipped unaltered in the APK at `assets/notices/qnn-runtime-2.50.0-NOTICE.txt`.
+build time and shipped unaltered in the APK at `assets/notices/qnn-runtime-2.52.0-NOTICE.txt`.
 
 ## Whisper large-v3-turbo, quantized for the Snapdragon 8 Gen 3's NPU (Qualcomm's encoder)
 

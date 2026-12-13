@@ -84,3 +84,20 @@ test("the desktop's hc send passes the message after --", () => {
   assert.deepEqual(found, [], "put \"--\" between hc send's options and its terminal and message");
   for (const f of tracked.filter((x) => /^harns-layout\/src\/.*send\.ps1$/.test(x))) assert.match(read(f), /@\('--', \$Address/, `${f}: put '--' before the address and message`);
 });
+
+test("every file that names the QNN runtime names the one CMakeLists.txt builds", () => {
+  const voice = "app/modules/harns-voice/";
+  const cmake = read(`${voice}android/src/main/cpp/CMakeLists.txt`), gradle = read(`${voice}android/build.gradle`);
+  const url = /https:\S+\/qnn-runtime\/([\d.]+)\/qnn-runtime-\1\.aar/;
+  const [aar, version] = url.exec(cmake);
+  const sha = new RegExp(`qnn-runtime-${version.replaceAll(".", "\\.")}\\.aar\\s+URL_HASH SHA256=([0-9a-f]{64})`).exec(cmake)[1];
+  assert.ok(gradle.includes(`qnnAarUrl.set("${aar}")`) && gradle.includes(`qnnAarSha256.set("${sha}")`), "build.gradle takes its notice from the AAR the libraries come from");
+  const notice = /qnnNoticeSha256\.set\("([0-9a-f]{64})"\)/.exec(gradle)[1], asset = `notices/qnn-runtime-${version}-NOTICE.txt`;
+  assert.ok(gradle.includes(`qnnNoticeAssetPath.set("${asset}")`), "build.gradle names the notice after the version");
+  assert.ok(read("app/scripts/release-check.sh").includes(`assets/${asset}:${notice}`), "release-check.sh checks the notice build.gradle ships");
+  assert.ok(read(`${voice}LICENSES.md`).includes(notice), "LICENSES.md gives the notice's hash");
+  for (const f of [`${voice}NOTICE`, `${voice}LICENSES.md`, "docs/operations.md"]) {
+    const named = [...read(f).matchAll(/qnn-runtime[-: ](\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    assert.ok(named.length && named.every((n) => n === version), `${f} names qnn-runtime ${version}, and no other`);
+  }
+});

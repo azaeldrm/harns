@@ -29,10 +29,11 @@ What the code and the checks can't tell you about devices, builds and the deskto
   operations. `HarnsVoice.transcribeFile(model, path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
 - Whisper on the NPU (Snapdragon 8 Gen 3 only): Qualcomm's compiled encoder through ONNX Runtime's QNN provider
   (`libharnsvoice_npu.so`, loaded only when it's chosen), our decoder on the GPU. ONNX Runtime 1.29.0 was built against QNN
-  2.42 and the encoder needs QNN 2.50, so its version check is off: when a newer ONNX Runtime is on Maven, move both pins
-  together (including the notice pins in `app/modules/harns-voice/android/build.gradle` and `app/scripts/release-check.sh`,
-  which ship `assets/notices/qnn-runtime-2.50.0-NOTICE.txt` and `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt` in
-  the APK) and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
+  2.42, harns packages QNN 2.52 and Qualcomm made the encoder with 2.50, so ONNX Runtime's version check is off: when a newer
+  ONNX Runtime is on Maven, move both pins together (including the notice pins in
+  `app/modules/harns-voice/android/build.gradle` and `app/scripts/release-check.sh`, which ship
+  `assets/notices/qnn-runtime-2.52.0-NOTICE.txt` and `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt` in the APK)
+  and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
   keeps `useLegacyPackaging` (libraries unpacked on install). Its log says `whisperNpu on the NPU` or that it fell back.
 - Long dictations go through `StreamChunker` (`Speech.kt`). Pieces are cut while recording at the first pause of 350
   ms after 12 s (the quiet level follows the room's noise) or at 30 s (with 1 s of overlap that the join removes), and
