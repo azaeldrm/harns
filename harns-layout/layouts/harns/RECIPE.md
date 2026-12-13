@@ -107,7 +107,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     shows, where a new agent session starts, the chat's background) is a row of picture cards, as Herdr's
     settings show layouts: each a small live drawing of what it gives, the chosen one outlined in the accent with a check,
     and what it does under them. Where a new agent session starts is grayed, its cards unclickable, while Open
-    agents as a chat is off. On/off settings are switches. The chat's background is a switch (Animated background)
+    agents as a chat is off. On/off settings are switches. The chat's background is an opt-in switch (Animated background)
     over a card per scene; each card's picture is a real frame of the scene, saved by `scripts/scene-previews.mjs` (`npm
     run previews`) into `harns-settings/scene-previews.js`, and the scenes' names come from
     `src/shared/backdrop-scenes.js`, which agent-chat plays from too. Picking a scene turns the background on.
@@ -178,7 +178,7 @@ and harns's Settings → General → Colours picks one (shared `harness.colors`,
 - **Lively** (`harness-lively`): green to red, each agent in its own colours. Accent amber `#e9aa35`, selected
   `#2a2113`, working amber, needing you red `#d88179`, done green `#6cc48a`.
 
-In Monochrome, animated orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
+In Monochrome, orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
 listening wave. In the sidebar (Tree) an orb stands in for each agent's bot, and its program's logo moves off it to
 the start of the card's bottom line, before the folder (on the rail, which has no such line, it stays on the orb; a
 sub-agent's row shows it before its name):
@@ -186,22 +186,10 @@ while it works its own orb (one of working, searching, solving, connecting or we
 it needs you a listening orb (the red "Needs you" stays on the right), and while it's idle or done a breathing one (the
 done check stays on the right). Classic keeps its icons and shows the orbs as the right-hand marks. The spark
 before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading.
-The logo hop and the logo-carried marks give way to them. Each orb is a loop of 60 frames a second that
+Each orb is a loop of 60 frames a second that
 `scripts/render-orbs.py` draws from the vendored thinking-orbs engine, with round antialiased dots at twice the size
-they're shown: it runs to where its orb comes back closest to its start (once round, for a motion that repeats), and
-crossfades its last second into its first frame. `orbs.js` shows it one of two ways:
-
-- **Where herdr has `image(src).sprite()`**, as an animated WebP (`orbs/<clip>.webp` in each mod that shows it). herdr
-  plays it on a clock all views share, so copies move together, a redraw doesn't start one over, and a new frame redraws
-  nothing. The animated logo plays the same way.
-- **Elsewhere**, from a sprite sheet of one file per row of frames (`orbs/<clip>/<row>.webp`, laid out as `orb-clips.js`
-  says): the orb's own small view shows the row through a window one frame wide, at the frame one shared clock is on,
-  checked every 8 ms so a new frame lands in the screen refresh it falls in. There herdr starts an animated WebP over
-  whenever its view redraws (a hover). A row is its own file because herdr drew a sheet slid upwards in its window a
-  little narrower than its size, and the orb drifted along each row but the first, then jumped back. Home's large
-  shaping orb is drawn live instead (`live-orb.js`, agent-chat carrying the engine): its 24 dots are round boxes placed
-  where the engine puts them, redrawn every 16 ms, since a large sheet landed a pixel or two off from frame to frame and
-  the orb shook.
+they're shown. On Herdr builds with `image(src).sprite()`, it plays from an animated WebP on the native clock.
+Copies stay in step through redraws. On other builds, each state uses a still WebP, including Home's shaping orb.
 
 What a theme file can't hold comes from `tones.js`, by the family a theme's accent names (the logo's teal is harns, a
 gray is Monochrome, any other is Lively, so a mod outside harns keeps its colours): the range bars blend along from
@@ -231,21 +219,13 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   color and "N% left", and drains in those colors, its tooltip keeping the tokens in use; with the fill, tokens used of
   the window, filling along the theme's range. On the
   rail the mark sits on the row's second line, under the icon.
-  With the Health bar (Tree), the program logo carries the status instead: working, it hops in the working colour from side to side
-  over the bot in a round arc (even pace across, easing up and down), a ripple ring of that colour spreading where it lands
-  (`harns-chrome/ripple.svg`, an oval stretched as it grows). The sidebar drives it, one beat per half hop, each step
-  a native transition and a fresh ring each landing, so ring and landing never drift apart. Each logo counts its hops
-  from the beat it started working on, so logos that started on different beats land on alternate beats and head
-  different ways. Above the logo, on its own
-  halo: the done check (until it's looked at) or a question mark in the needing-you colour (`harns-chrome/question.svg`,
-  blocked; the logo keeps the working colour). So there's no spinner, check or "Needs you" badge; on the rail every agent's second line is its
-  context bar; names and icons are gray but for the agent in front's, white. A working sub-agent's logo hops over its
-  bot too, and its name stays gray; the hop's places scale with the icon (16 px agents, 14 px sub-agents).
+  In Tree with the Health bar, a corner check or question mark accompanies the program logo when an agent finishes
+  or needs you. Working agents and sub-agents keep their program logo and show a ring or an orb for activity.
   Tabs show the same spinner, or a dot for blocked and done. Where herdr has `image(src).sprite()`, the spinner in tabs,
   chat headers and the sidebar, and the pulse of the chat's activity line, are animated WebPs (`working/` in each mod,
   drawn by `scripts/render-working.py`, see `working.js`), which redraw nothing: the spinner in each theme's working
-  colour, and for the pulse a veil of the background that fades over the text. Elsewhere, and in other colours or over a
-  moving backdrop, herdr turns the svg and fades the text itself.
+  colour, and for the pulse a veil of the background that fades over the text. Builds without sprite support use a still spinner and steady text. Other colours use a still spinner, and
+  the text stays steady over a moving backdrop.
 - **Context readings:** each agent's share of its model's window, from its own log, as agent-chat
   reads every session (shared `herdr-chat.context`, by address): the tokens the newest reply read,
   of the window from Claude Code's model catalog, Codex's log, Pi's model store or agy's conversation file; nothing is
@@ -261,7 +241,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
 - **Sidebar:** clicking an agent focuses it; its right-click menu pins it (Pin to top), and pinned
   agents sit in a Pinned group on top. Each machine keeps its own order: an agent that finishes, starts needing you or is new
   moves to the top, and dragging a card onto another of the same machine puts it there.
-  A card that changes place slides there (280 ms, ease-out), and the ones it passes slide too.
+  Reordered cards move directly to their new positions.
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
@@ -409,12 +389,10 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     when an agent finished, red when one needs you (`tone.js`: from the title, else the status of the agent it goes
     to, else the level), the theme's colours for the rest.
   - `agent-chat` ([the herdr-chat layout](../herdr-chat/RECIPE.md) too): the chat panel and the pane header with the
-    toggle. The chat block passes it `backdrop: true`: an animated scene plays behind the chat, dimmed (sharks,
-    jellyfish, a night sky, rain), one for every conversation. Over an empty chat (a new session's welcome, or no agent
-    in view, and on Home) it plays at 30 fps; behind a conversation, at 8
-    fps and dimmer. A button at the bottom right of Home and every chat (in a conversation, while the window leaves it
-    150 px beside the reply's column) steps through the scenes, then No background (the animation off, the button
-    staying), then the first again, as Settings offers. The header and the area around the reply box are solid `background`, and the list fades into them
+    toggle. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
+    jellyfish, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
+    still frames if the sprite API is unavailable. The scene is dimmer behind a conversation. Its button is on
+    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The header and the area around the reply box are solid `background`, and the list fades into them
     over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only): at the bottom always, at the top
     while messages are out of sight above. The list's end leaves the fade's 32 px empty, so the newest line clears it.
   - Shipped: the `changes` block; `machine-add`, `menu` and
@@ -432,7 +410,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   read is kept in `~/.cache/harns/token-usage.json` by file size and time, so later runs read only changed logs.
 - **Art:** Monochrome's orbs from thinking-orbs 0.3.2 by Jakub Antalik (MIT; `core/orbs/thinking-orbs`, rendered
   to `src/shared/orbs`, its LICENSE travelling with each mod that shows them); `harness-logo-fade` and `harness-logo-bob` (WebP, SVG sources) in `harns-chrome`; monochrome SVG icons
-  (Lucide, and harns's own: the bots, ripple, question mark, padded spinner) in each mod's `icons/`, from the
+  (Lucide, and harns's own: the bots, question mark, padded spinner) in each mod's `icons/`, from the
   repository's one set in `core/icons`; the stats icons and rings in `machine-sidebar/stats`; system icons in `machine-sidebar/os` (Simple Icons, CC0; see its
   SOURCES.md), a generated spinner, Windows
   window buttons among the icons, program icons in `brand-assets/` and `programs.json`. `brand-assets/pi.svg` is Pi's
