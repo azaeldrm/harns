@@ -15,8 +15,9 @@ app/modules/*/android/build/
 app/modules/*/android/.gradle/
 app/modules/*/android/.cxx/
 
-# ─── Signing ───
+# ─── Signing & local build config ───
 /app/android-keys/
+/app/model-host.local
 *.jks
 *.keystore
 

@@ -39,10 +39,11 @@ describe("settings store", () => {
     s.update({ notifyDone: false }); // turned off again afterwards: that choice stays
     expect(createSettingsStore(b).getState().notifyDone).toBe(false);
   });
-  it("the on-phone engine from before there were multiple models, the removed engine (hex) and unknown values fall back to Whisper; Whisper Small, Cohere Nano and whisperNpu stay as chosen", () => {
+  it("the on-phone engine from before there were multiple models, the removed engine (hex) and unknown values fall back to Whisper; Whisper Small, Cohere Nano, whisperNpu and cohere2bNpu stay as chosen", () => {
     const b = memoryBacking();
     const engine = (voiceEngine?: string) => { b.set("settings", JSON.stringify({ voiceEngine })); return createSettingsStore(b).getState().voiceEngine; };
-    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("whisperSmall"), engine("parrot")]).toEqual(["whisper", "whisper", "whisper", "nano", "whisperNpu", "whisperSmall", "whisper"]);
+    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("whisperSmall"), engine("cohere2bNpu"), engine("parrot")])
+      .toEqual(["whisper", "whisper", "whisper", "nano", "whisperNpu", "whisperSmall", "cohere2bNpu", "whisper"]);
   });
   it("runs a one-time voice engine upgrade only for the removed engine (hex), and cancels it if the user picks manually first", () => {
     for (const old of ["hex"]) {
@@ -90,11 +91,13 @@ describe("settings store", () => {
     const read = (terminalFontSize: unknown) => { b.set("settings", JSON.stringify({ terminalFontSize })); return createSettingsStore(b).getState().terminalFontSize; };
     expect([read(2), read(99), read(12.6), read("13"), read(null)]).toEqual([8, 24, 13, 12, 12]);
   });
-  it("ignores unknown keys", () => {
+  it("ignores unknown keys, including a persisted devVoiceModels from an earlier build", () => {
     const b = memoryBacking();
-    b.set("settings", JSON.stringify({ colors: "harns", jellyfish: true, animatedBackground: true, scene: "shark" }));
+    b.set("settings", JSON.stringify({ colors: "harns", voiceEngine: "cohere2bNpu", devVoiceModels: true, jellyfish: true, animatedBackground: true, scene: "shark" }));
     const s = createSettingsStore(b).getState() as unknown as Record<string, unknown>;
     expect(s.colors).toBe("harns");
+    expect(s.voiceEngine).toBe("cohere2bNpu");
+    expect(s.devVoiceModels).toBeUndefined();
     expect(s.jellyfish).toBeUndefined();
     expect(s.scene).toBeUndefined(); // the animated backgrounds were removed; kept settings from before drop them
   });

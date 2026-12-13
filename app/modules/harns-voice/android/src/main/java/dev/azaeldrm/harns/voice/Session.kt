@@ -12,7 +12,7 @@ internal interface SpeechLib {
   fun load(file: String, threads: Int): Long
   fun outOfMemory(): Boolean
   fun free(handle: Long)
-  /** UTF-8 text, or null when it failed or [abort] stopped it. [hints] go in Whisper's prompt. */
+  /** UTF-8 text, or null when it failed or [abort] stopped it. [hints] go in Whisper's prompt or Cohere's vocabulary boost. */
   fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long): ByteArray?
   /** Same as [transcribe], with an optional BCP-47 short [language] code carried from an earlier streaming piece. */
   fun transcribe(handle: Long, pcm: FloatArray, count: Int, hints: String?, job: Long, language: String?): ByteArray? =
@@ -27,22 +27,23 @@ internal interface SpeechLib {
   /** Decoder time (ms) from the last transcription, for harns-voice piece logging. */
   fun lastDecMs(): Double = 0.0
   /**
-   * Whisper with its encoder on the phone's NPU: the decoder from [file] (Whisper's own encoder weights left unloaded
-   * where the engine can), the encoder from [encoderDir] (Qualcomm's encoder.onnx and encoder.bin) through ONNX
-   * Runtime's QNN provider, whose libraries are in [libDir] (the app's native-library folder). Every transcription on
-   * the session it gives encodes on the NPU, never on this library's own encoder. A session, or 0 when it failed;
-   * [npuFailed] then says whether the NPU was why. Only the GPU library has it.
+   * Model with its encoder on the phone's NPU: the decoder from [file] (its own encoder weights left unloaded where
+   * the engine can), the encoder from [encoderDir] through ONNX Runtime's QNN provider, whose libraries are in
+   * [libDir] (the app's native-library folder), and optional [cacheDir] for on-device compiled QNN context binaries
+   * (Cohere 2B). Every transcription on the session it gives encodes on the NPU, never on this library's own encoder.
+   * A session, or 0 when it failed; [npuFailed] then says whether the NPU was why.
    */
-  fun loadNpu(file: String, threads: Int, encoderDir: String, libDir: String): Long = 0L
-  /** Whether the last [loadNpu] failed because the NPU encoder wouldn't open (rather than the decoder's file). */
+  fun loadNpu(file: String, threads: Int, encoderDir: String, libDir: String, cacheDir: String? = null): Long = 0L
+  /** Whether the last [loadNpu] failed because the NPU encoder wouldn't compile/open (rather than the decoder's file). */
   fun npuFailed(): Boolean = false
 }
 
 /** Why a transcription gave no text. */
 internal class EngineError(val code: String, message: String) : Exception(message)
 
-/** Where Whisper on the NPU's encoder is ([encoderDir], checked) and the folder of the app's native libraries ([libDir]). */
-internal class NpuFiles(val encoderDir: String, val libDir: String)
+/** Where an NPU model's encoder is ([encoderDir], checked), the app's native-library folder ([libDir]), and optional
+ * cache folder for on-device compiled QNN context binaries ([cacheDir], Cohere 2B). */
+internal class NpuFiles(val encoderDir: String, val libDir: String, val cacheDir: String? = null)
 
 /** One transcribed piece with engine timings, optional detected language (never logged as words), and where it ran. */
 internal class PieceResult(val text: String, val encMs: Double, val decMs: Double, val language: String?, val processor: String)
@@ -53,16 +54,20 @@ internal class PieceResult(val text: String, val encMs: Double, val decMs: Doubl
  * the next dictation loads it afresh instead of failing the same way until harns restarts (an engine left in a bad
  * state, such as the GPU after a driver or memory error).
  *
- * Whisper on the NPU ([ModelPin.encoder]) loads Whisper's file for the decoder with the encoder on the NPU
- * ([SpeechLib.loadNpu], encoder from [npuFiles]). When the NPU won't open it loads as plain Whisper instead, for the rest
- * of this run of harns; when a transcription on the NPU fails, that recording is transcribed again by plain Whisper and
- * the next dictation tries the NPU again. Either way [fellBack] says so, and the recording is never lost.
- * Used from one thread (Engine's worker), apart from [abort], [loadMs] and [loaded].
+ * An NPU model ([ModelPin.encoder]) loads its decoder GGUF with the encoder on the NPU ([SpeechLib.loadNpu], encoder
+ * from [npuFiles]). When the NPU won't compile or open, or a transcription fails on the NPU:
+ *  - If the decoder GGUF is a full model ([ModelPin.decoderOnly] == false, e.g. Whisper on NPU): falls back to plain
+ *    GPU/CPU of the same model so the recording is never lost.
+ *  - If the decoder GGUF is stripped ([ModelPin.decoderOnly] == true, Cohere 2B on NPU): falls back to another
+ *    installed model (returned by [fallback]), setting [fallbackModel], or throws `EngineError("npu", ...)` when there
+ *    is none so the caller can keep the recording.
+ * Used from one thread (Engine's worker), apart from [abort], [loadMs], [loaded], [fellBack] and [fallbackModel].
  */
 internal class Session(
   private val engines: (ModelPin) -> List<SpeechLib>,
   private val threads: () -> Int,
-  private val npuFiles: () -> NpuFiles? = { null },
+  private val npuFiles: (ModelPin) -> NpuFiles? = { null },
+  private val fallback: (ModelPin) -> Pair<ModelPin, File>? = { null },
   private val log: (String) -> Unit,
 ) {
   private var handle = 0L
@@ -75,57 +80,81 @@ internal class Session(
     private set
   /** Whether the model in memory encodes on the NPU. */
   private var onNpu = false
-  /** The NPU wouldn't open in this run: Whisper on the NPU loads as plain Whisper until harns restarts. */
-  private var npuBroken = false
-  /** Whether the last transcription of Whisper on the NPU ran as plain Whisper instead. */
+  /** NPU models whose encoder wouldn't compile/open in this run: each falls back until harns restarts. */
+  private val npuBroken = mutableSetOf<String>()
+  /** Whether the last transcription of an NPU model fell back instead of using the NPU. */
   @Volatile var fellBack = false
+    private set
+  /** When a [ModelPin.decoderOnly] NPU model fell back to another installed model, that model's [ModelPin.id]. */
+  @Volatile var fallbackModel: String? = null
     private set
 
   /** Where the model in memory runs: "NPU", "GPU" or "CPU" ("CPU" before any model loads). */
   val processor: String get() = if (onNpu) "NPU" else lib?.processor ?: "CPU"
 
-  /** Loads [pin]'s model from [file] when it isn't the one loaded. Whisper on the NPU that fell back after a failed
+  /** Loads [pin]'s model from [file] when it isn't the one loaded. An NPU model that fell back after a failed
    * transcription loads on the NPU again unless [allowNpu] is false (staying on fallback for the rest of one streaming
-   * dictation). */
-  fun ensure(pin: ModelPin, file: () -> File?, allowNpu: Boolean = true): SpeechLib {
-    lib?.let {
-      if (handle != 0L && loaded == pin && (pin.encoder == null || onNpu || npuBroken || !allowNpu)) return it
+   * dictation). Returns the loaded engine and effective model pin (may differ when falling back from a
+   * [ModelPin.decoderOnly] NPU model to another installed model). */
+  fun ensure(pin: ModelPin, file: () -> File?, allowNpu: Boolean = true): SpeechLib = ensureModel(pin, file, allowNpu).first
+
+  private fun ensureModel(pin: ModelPin, file: () -> File?, allowNpu: Boolean = true): Pair<SpeechLib, ModelPin> {
+    lib?.let { cur ->
+      val active = loaded
+      if (handle != 0L && active != null) {
+        if (active == pin && (pin.encoder == null || onNpu || pin.id in npuBroken || !allowNpu)) return cur to active
+        // the model already rescuing it stays loaded; an NPU model's session never stands in for another
+        if (pin.decoderOnly && (pin.id in npuBroken || !allowNpu) && active.encoder == null) return cur to active
+      }
     }
     val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
-    val npu = if (pin.encoder != null && allowNpu) npuFiles() ?: throw EngineError("noModel", "The speech model isn't on this phone") else null
+    val npu = if (pin.encoder != null && allowNpu) npuFiles(pin) ?: throw EngineError("noModel", "The speech model isn't on this phone") else null
     free()
     val started = System.nanoTime()
-    if (npu != null && !npuBroken) {
+    if (npu != null && pin.id !in npuBroken) {
       for (engine in engines(pin)) {
-        handle = engine.loadNpu(model.path, threads(), npu.encoderDir, npu.libDir)
-        if (handle != 0L) return loadedOn(engine, pin, started, true)
+        handle = engine.loadNpu(model.path, threads(), npu.encoderDir, npu.libDir, npu.cacheDir)
+        if (handle != 0L) return loadedOn(engine, pin, started, true) to pin
         if (engine.npuFailed()) {
-          npuBroken = true
-          log("${pin.id}: the NPU wouldn't open; Whisper on the ${engine.processor} until harns restarts")
+          npuBroken += pin.id
+          log("${pin.id}: the NPU wouldn't open; falling back until harns restarts")
           break
         }
       }
     }
-    return loadPlain(pin, model, started)
+    if (pin.decoderOnly) {
+      val rescue = fallback(pin) ?: throw EngineError("npu", "Cohere 2B on NPU failed and no other model is installed")
+      val (fbPin, fbFile) = rescue
+      val fbEngine = loadPlain(fbPin, fbFile, started, rescuedFrom = pin)
+      return fbEngine to fbPin
+    }
+    return loadPlain(pin, model, started) to pin
   }
 
-  private fun loadPlain(pin: ModelPin, model: File, started: Long): SpeechLib {
+  private fun loadPlain(pin: ModelPin, model: File, started: Long, rescuedFrom: ModelPin? = null): SpeechLib {
     var tried: SpeechLib? = null
     for (engine in engines(pin)) {
       tried = engine
       handle = engine.load(model.path, threads())
-      if (handle != 0L) return loadedOn(engine, pin, started, false)
+      if (handle != 0L) return loadedOn(engine, pin, started, false, rescuedFrom)
     }
     val oom = tried?.outOfMemory() == true
     throw EngineError(if (oom) "memory" else "load", if (oom) "Not enough memory for the speech model" else "The speech model couldn't load")
   }
 
-  private fun loadedOn(engine: SpeechLib, pin: ModelPin, started: Long, npu: Boolean): SpeechLib {
+  private fun loadedOn(engine: SpeechLib, pin: ModelPin, started: Long, npu: Boolean, rescuedFrom: ModelPin? = null): SpeechLib {
     lib = engine
     loaded = pin
     onNpu = npu
     loadMs = (System.nanoTime() - started) / 1_000_000
-    log(if (npu) "${pin.id} on the NPU and the ${engine.processor}" else if (pin.encoder != null) "${pin.id} fell back to the ${engine.processor}" else "${pin.id} on the ${engine.processor}")
+    log(
+      when {
+        npu -> "${pin.id} on the NPU and the ${engine.processor}"
+        rescuedFrom != null -> "${rescuedFrom.id} fell back to ${pin.id} on the ${engine.processor}"
+        pin.encoder != null -> "${pin.id} fell back to the ${engine.processor}"
+        else -> "${pin.id} on the ${engine.processor}"
+      }
+    )
     return engine
   }
 
@@ -141,21 +170,31 @@ internal class Session(
     allowNpu: Boolean = true,
   ): PieceResult? {
     fellBack = false
-    var engine = ensure(pin, file, allowNpu)
+    fallbackModel = null
+    var (engine, activePin) = ensureModel(pin, file, allowNpu)
     if (current() != job) return null // cancelled while the model loaded
-    var bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job, language)
+    var bytes = engine.transcribe(handle, pcm, pcm.size, if (activePin.prompt) hints else null, job, language)
     if (current() != job) return null
     if (bytes == null && onNpu) {
-      // the same piece once more by plain Whisper; subsequent pieces in this dictation stay on plain Whisper, and the next dictation tries the NPU again
-      log("${pin.id}: transcription failed on the NPU (${engine.lastStatus()}); this one runs as plain Whisper")
+      // the same piece once more via fallback; subsequent pieces in this dictation stay on fallback, and the next dictation tries the NPU again
+      log("${pin.id}: transcription failed on the NPU (${engine.lastStatus()}); falling back for this recording")
       free()
-      val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
-      engine = loadPlain(pin, model, System.nanoTime())
+      if (pin.decoderOnly) {
+        val rescue = fallback(pin) ?: throw EngineError("npu", "Cohere 2B on NPU failed and no other model is installed")
+        val (fbPin, fbFile) = rescue
+        engine = loadPlain(fbPin, fbFile, System.nanoTime(), rescuedFrom = pin)
+        activePin = fbPin
+      } else {
+        val model = file() ?: throw EngineError("noModel", "The speech model isn't on this phone")
+        engine = loadPlain(pin, model, System.nanoTime())
+        activePin = pin
+      }
       if (current() != job) return null
-      bytes = engine.transcribe(handle, pcm, pcm.size, if (pin.prompt) hints else null, job, language)
+      bytes = engine.transcribe(handle, pcm, pcm.size, if (activePin.prompt) hints else null, job, language)
       if (current() != job) return null
     }
     fellBack = pin.encoder != null && !onNpu
+    fallbackModel = if (fellBack && activePin != pin) activePin.id else null
     if (bytes != null) {
       return PieceResult(bytes.toString(Charsets.UTF_8), engine.lastEncMs(), engine.lastDecMs(), engine.lastDetectedLanguage(), processor)
     }
@@ -191,6 +230,7 @@ internal class StreamSummary(
   val pieces: Int,
   val totalMs: Long,
   val fellBack: Boolean,
+  val fallbackModel: String? = null,
 )
 
 /**
@@ -215,6 +255,7 @@ internal class StreamRunner(
   private var pieces = 0
   private var totalComputeMs = 0L
   private var fellBackInRun = false
+  private var fallbackModelInRun: String? = null
   private var failed: Throwable? = null
 
   /** Transcribes one piece; returns false when cancelled or after a prior failure. */
@@ -240,7 +281,10 @@ internal class StreamRunner(
       return false
     }
     val wallMs = clockMs() - t0
-    if (session.fellBack) fellBackInRun = true
+    if (session.fellBack) {
+      fellBackInRun = true
+      if (session.fallbackModel != null) fallbackModelInRun = session.fallbackModel
+    }
     if (lockedLanguage == null && !result.language.isNullOrBlank()) {
       lockedLanguage = result.language
     }
@@ -284,7 +328,8 @@ internal class StreamRunner(
     if (current() != job) return null
     val waitMs = waitAfterStopMs()
     val audioS = String.format(Locale.US, "%.2f", audioMs / 1000.0)
-    log("dictation: model=${pin.id} path=$pathLabel audio=${audioS}s pieces=$pieces wait_after_stop_ms=$waitMs total_ms=$totalComputeMs load_wait_ms=$loadWaitMs fell_back=$fellBackInRun")
-    return StreamSummary(assembled, pieces, totalComputeMs, fellBackInRun)
+    val fbPart = fallbackModelInRun?.let { " fallback_model=$it" } ?: ""
+    log("dictation: model=${pin.id} path=$pathLabel audio=${audioS}s pieces=$pieces wait_after_stop_ms=$waitMs total_ms=$totalComputeMs load_wait_ms=$loadWaitMs fell_back=$fellBackInRun$fbPart")
+    return StreamSummary(assembled, pieces, totalComputeMs, fellBackInRun, fallbackModelInRun)
   }
 }
