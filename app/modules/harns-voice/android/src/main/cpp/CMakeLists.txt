@@ -181,8 +181,8 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         list(APPEND QNN_BYPRODUCTS <BINARY_DIR>/jni/arm64-v8a/${lib})
     endforeach()
     ExternalProject_Add(qnn_runtime
-        URL https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.50.0/qnn-runtime-2.50.0.aar
-        URL_HASH SHA256=b507656e4031d8aa6a7ab0fecf725b941096737ad7440ad7ea288f7c9cc9d743
+        URL https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.52.0/qnn-runtime-2.52.0.aar
+        URL_HASH SHA256=02fb79bc70368e86a27c4d26f54cb030f51575f18ee1cc9bd5f2fdf195b30f6c
         TLS_VERIFY ON
         DOWNLOAD_NO_EXTRACT 1
         CONFIGURE_COMMAND ${CMAKE_COMMAND} -E make_directory <BINARY_DIR>
