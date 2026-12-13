@@ -160,11 +160,21 @@ export class TurnClock {
 const REMOTE_TAIL_MB = 6;
 const REMOTE_ENTRIES = 150;
 
+/**
+ * The ids of the sessions a harness reports in hc's terminal `term`, as readerArgs' `recorded`: only for one whose status
+ * records are keyed by session (`recordsSessions`); others key theirs by job, as background shells.
+ */
+export function recordedSessions(term, harness) {
+  if (!harness?.recordsSessions) return [];
+  return Object.entries(term?.records ?? {}).filter(([, r]) => r?.app === harness.id).map(([id]) => id);
+}
+
 /** The reader's arguments for a terminal, from where its session was last read. */
 export function readerArgs(t, at) {
   const args = ["--app", t.harness.reader, "--label", t.label, "--pid", String(t.pid), "--created", String(t.created), "--offset", String(at.offset || 0)];
   if (at.screen != null) args.push("--screen", at.screen);
   if (at.peers) args.push("--peers", String(at.peers));
+  if (t.recorded?.length) args.push("--recorded", t.recorded.join(","));
   if (t.cwd) args.push("--cwd", t.cwd);
   if (at.path) args.push("--known", at.path);
   if (at.hint) args.push("--hint", at.hint);
@@ -214,13 +224,13 @@ export function readerFromFolder(folderBase64) {
 }
 
 /**
- * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. Docstrings and comments
- * are left out of what travels (with Python 3.9+; else, or if the result doesn't compile, it sends all of it): a
- * quarter of the Windows command-line budget back.
+ * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. With Python 3.9+ it
+ * strips docstrings and comments and reduces block indentation, leaving multiline tokens intact. If the result
+ * doesn't compile it sends the original source.
  */
 export function compressProgram(folderBase64) {
   return [
-    "import ast,base64,zlib",
+    "import ast,base64,io,tokenize,zlib",
     `s=${folderSource(folderBase64)}`,
     "try:",
     " t=ast.parse(s)",
@@ -229,7 +239,17 @@ export function compressProgram(folderBase64) {
     "  if isinstance(b,list) and b and isinstance(b[0],ast.Expr) and isinstance(getattr(b[0].value,'value',None),str):",
     "   if len(b)>1: b.pop(0)",
     "   else: b[0]=ast.Pass()",
-    " u=ast.unparse(t);compile(u,'read_session.py','exec');s=u",
+    " u=ast.unparse(t)",
+    " inside=set()",
+    " for token in tokenize.generate_tokens(io.StringIO(u).readline):",
+    "  if token.type not in (tokenize.INDENT,tokenize.DEDENT,tokenize.NEWLINE,tokenize.NL):",
+    "   inside.update(range(token.start[0]+1,token.end[0]+1))",
+    " lines=[]",
+    " for i,line in enumerate(u.split('\\n'),1):",
+    "  body=line.lstrip(' ')",
+    "  indent=len(line)-len(body)",
+    "  lines.append(line if i in inside else ' '*(indent//4)+body)",
+    " u='\\n'.join(lines);compile(u,'read_session.py','exec');s=u",
     "except Exception: pass",
     "print(base64.b64encode(zlib.compress(s.encode('utf-8'),9)).decode())",
   ].join("\n");

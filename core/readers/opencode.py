@@ -25,8 +25,16 @@ def opencode_call(name, inp):
     if name == "task": return {"k": "agent", "d": short(inp.get("description"), 200)}
     return {"k": "other", "d": name}
 
+def opencode_recorded(con):
+    """The session OpenCode itself reports for this terminal (hc's status records, keyed by session id: --recorded), or
+    None when it reports none this database has, or several."""
+    found = [sid for sid in dict.fromkeys(A.recorded.split(",")) if sid
+             and con.execute("select 1 from session_v2 where id = ? and parent_id is null", (sid,)).fetchone()]
+    return found[0] if len(found) == 1 else None
+
 def find_opencode():
-    """The terminal's folders' sessions updated since it started, else (one resumed from elsewhere) any the screen confirms;
+    """The session OpenCode reports for the terminal (opencode_recorded), whatever the chat knew. Without one, the
+    terminal's folders' sessions updated since it started, else (one resumed from elsewhere) any the screen confirms;
     a known one followed (follow_known), or kept while it's there."""
     db = opencode_db()
     if not os.path.exists(db): return None
@@ -34,6 +42,8 @@ def find_opencode():
     if con is None:
         state["waiting"] = "This OpenCode keeps sessions in a format the chat doesn't read yet."
         return None
+    recorded = opencode_recorded(con)
+    if recorded: return db + "#" + recorded
     since = A.created - 10000 if A.created else 0
     query = "select time_updated, id from session_v2 where parent_id is null and time_updated >= ?"
     rows = []
