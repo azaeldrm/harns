@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import claudeCode from "../model/harnesses/claude-code.js";
 import codex from "../model/harnesses/codex.js";
-import { applyRead, batchRuns, blankSession, contextShares, parseReader, readerArgs } from "../model/chat/session.js";
+import opencode from "../model/harnesses/opencode.js";
+import { applyRead, batchRuns, blankSession, contextShares, parseReader, readerArgs, recordedSessions } from "../model/chat/session.js";
 import { runsWith } from "../model/chat/runs-with.js";
 
 const meta = (m) => `PATH|x\nMETA|${encodeURIComponent(JSON.stringify(m))}\n`;
@@ -28,6 +29,17 @@ test("a brief read asks the reader for what the session runs with only", () => {
   const t = { harness: { reader: "codex" }, label: "Codex", pid: 7, created: 1000, cwd: "/w", remote: true };
   assert.equal(readerArgs(t, { offset: 0, brief: true }).at(-1), "--brief");
   assert.ok(!readerArgs(t, { offset: 0 }).includes("--brief"));
+});
+
+test("the sessions OpenCode reports reach the reader; Claude Code's job records don't", () => {
+  const records = { ses_1: { app: "opencode", state: "working" }, job: { app: "claude-code", state: "working" } };
+  assert.deepEqual(recordedSessions({ records }, opencode), ["ses_1"]);
+  assert.deepEqual(recordedSessions({ records }, claudeCode), []);
+  assert.deepEqual(recordedSessions(undefined, opencode), []);
+  const t = { harness: { reader: "opencode" }, label: "OpenCode", pid: 7, created: 1000, cwd: "/w" };
+  const args = readerArgs({ ...t, recorded: ["ses_1"] }, { offset: 0 });
+  assert.equal(args[args.indexOf("--recorded") + 1], "ses_1");
+  assert.ok(!readerArgs({ ...t, recorded: [] }, { offset: 0 }).includes("--recorded"));
 });
 
 test("a model named by its alias (Claude Code's settings: \"opus\") is the harness's model of that alias", () => {

@@ -29,6 +29,7 @@ const SHAPE = {
     && (v.nextMode === undefined || (Array.isArray(v.nextMode) && v.nextMode.length > 0))),
   daemon: v => v === undefined || Boolean(v && ["thread", "choices", "reply"].every(k => typeof v[k] === "function")),
   folder: v => v === undefined || v === false,
+  recordsSessions: v => v === undefined || v === true,
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);

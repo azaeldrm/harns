@@ -9,7 +9,7 @@ import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 import { background } from "@/services/background";
 
-export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number };
+export type ReadTarget = { machineId: string; address: string; program: string; pid: number; createdMs: number; cwd: string; peers: number; recorded?: string[] };
 
 /** Programs whose sessions harns reads (the readers in core/readers); the rest show their terminal only. */
 export const READ = new Set(Object.keys(PROGRAMS));
@@ -31,7 +31,7 @@ export const READER_PROGRAM = readerProgram(compressedReader(READER_ZLIB_B64));
 
 /** The reader's arguments for `t`, from where its session was last read. */
 export function readerArgsFor(t: ReadTarget, at: { offset: number; path?: string; hint?: string; leaf?: string; screen?: string; brief?: boolean }): string[] {
-  const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, remote: true };
+  const term = { harness: { reader: t.program }, label: PROGRAMS[t.program as keyof typeof PROGRAMS]?.name ?? t.program, pid: t.pid, created: t.createdMs, cwd: t.cwd, recorded: t.recorded, remote: true };
   return readerArgs(term, { ...at, peers: t.peers });
 }
 
@@ -66,6 +66,9 @@ export class SessionReader {
     background(this.read());
     this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
   }
+
+  /** The sessions the agent reports for its terminal now (recordedSessions): they change with a /new. */
+  setRecorded(ids: string[]) { this.t.recorded = ids; }
 
   /** hc reported a change in this terminal (status, turn, title): read now. */
   poke() { this.screenAskedAt = 0; background(this.read()); }

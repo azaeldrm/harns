@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { READER_ZLIB_B64 } from "@harns/core/bundles/reader.generated.js";
-import { batchProgram, batchRuns, compressedReader, contextShares, parseReader, splitBatch } from "@harns/core/model/chat/session.js";
+import { batchProgram, batchRuns, compressedReader, contextShares, parseReader, recordedSessions, splitBatch } from "@harns/core/model/chat/session.js";
 import { programOf } from "@harns/core/model/agents.js";
 import { links } from "@/services/links";
 import { READ, readerArgsFor } from "@/services/reading";
@@ -48,7 +48,7 @@ export function contextTargets(machineId: string, terminals: Record<string, any>
     const program = programs[i];
     if (!program || !READ.has(program)) return [];
     const peers = programs.filter((p) => p === program).length - 1;
-    const at = { machineId, address: t.address, program, pid: t.pid, createdMs: t.created_ms, cwd: t.foreground?.cwd ?? t.cwd, peers };
+    const at = { machineId, address: t.address, program, pid: t.pid, createdMs: t.created_ms, cwd: t.foreground?.cwd ?? t.cwd, peers, recorded: recordedSessions(t, HARNESSES[program]) };
     return [{ address: t.address, createdMs: t.created_ms, harness: HARNESSES[program],
       read: (more) => readerArgsFor(at, { ...known.get(keyOf(machineId, at)), ...more, offset: 0, brief: true }) }];
   });
