@@ -6,7 +6,7 @@ import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
-import { MODELS, MODEL_NAMES, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, npuSupported, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
+import { MODEL_NAMES, cohereHosted, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, npuSupported, offeredModels, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
 import { Group, PictureCard, Toggle } from "@/ui/components";
@@ -93,11 +93,18 @@ export function modelLine(m: ModelState, includesWhisper = false): string {
   switch (m.status) {
     case "ready": return `Ready · ${sizeLabel(m.bytes)}`;
     case "needs": return `Not downloaded · ${sizeLabel(m.size)}`;
+    case "update": return `New version · needs ${sizeLabel(m.size)}, then about 8 minutes to prepare`;
     case "downloading": return dep ? `Downloading ${dep} ${m.percent}% · ${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}` : `Downloading ${m.percent}% · ${of}`;
+    case "preparing": return m.detail ? `Preparing · ${m.detail}` : "Preparing for this phone";
     case "waiting": return `Waiting for Wi-Fi${m.bytes ? ` · ${of}` : ""}`;
-    case "paused": return `Paused at ${m.percent}% · ${of}`;
+    case "paused": return m.detail ? `${m.detail} · ${sizeLabel(m.bytes)}` : `Paused at ${m.percent}% · ${of}`;
     case "failed":
-      if (m.problem === "unavailable") return m.model === "whisperNpu" ? "Unavailable: Qualcomm moved or changed the file" : `Unavailable${m.bytes ? ` · ${of}` : ""}`;
+      if (m.problem === "compile") return m.detail ? `Couldn't prepare for this phone: ${m.detail}` : "Couldn't prepare for this phone";
+      if (m.problem === "unavailable") {
+        if (m.model === "whisperNpu") return "Unavailable: Qualcomm moved or changed the file";
+        if (m.model === "cohere2bNpu") return "Unavailable: encoder files aren't hosted yet or changed";
+        return `Unavailable${m.bytes ? ` · ${of}` : ""}`;
+      }
       return `Download stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
     default: return `Not downloaded · ${sizeLabel(m.size)}${note}`;
   }
@@ -138,13 +145,14 @@ export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelI
     return "Whisper isn't downloaded yet. Download it below.";
   }
   const name = MODEL_NAMES[eff];
+  if (m.status === "update") return `${name} needs an update (${sizeLabel(m.size)}). Tap Update below.`;
   if (m.status === "downloading") return `${name} is downloading.`;
+  if (m.status === "preparing") return `${name} is preparing for this phone.`;
   if (m.status === "waiting") return `${name} is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.`;
-  if (m.status === "paused") return `${name} download is paused. Resume it below.`;
-  if (m.status === "failed") return `${name} can't run. Try again below.`;
+  if (m.status === "paused") return m.detail ? `${name} isn't prepared for this phone yet. Tap Prepare below.` : `${name} download is paused. Resume it below.`;
+  if (m.status === "failed") return m.problem === "compile" ? `${name} couldn't prepare for this phone. Try again below.` : `${name} can't run. Try again below.`;
   return `${name} isn't downloaded yet. Download it below.`;
 }
-
 /** The Whisper row names the exact model harns downloads (ModelPin.whisper: whisper-large-v3-turbo). */
 const WHISPER_ROW_NAME = "Whisper Large v3 Turbo";
 
@@ -402,8 +410,10 @@ function WhisperRow({
   );
 }
 
-/** One CPU speech model row: radio, state, download/delete controls, and its CPU tag. */
-function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
+/** A speech model's row when it runs one way here: radio, state, download/delete controls, and where it runs. Whisper
+ * Small and Cohere Nano run on the CPU. Cohere Transcribe 2.0 runs on the NPU (there is no GPU path for it), is a large
+ * download that is then prepared for the phone, and so says more about where it stands. */
+function ModelRow({ model, active, off, onSelect, onDeleted }: {
   model: ModelState;
   active: VoiceEngine;
   off: boolean;
@@ -412,9 +422,17 @@ function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
 }) {
   const t = useTheme();
   const name = MODEL_NAMES[model.model];
+  const npuRow = model.model === "cohere2bNpu";
+  const title = npuRow ? "Cohere Transcribe 2.0" : name;
+  const runsOn = npuRow ? "NPU" : "CPU";
   const ready = model.status === "ready";
   const selected = active === model.model;
-  const transferring = model.status === "downloading" || model.status === "waiting" || model.status === "paused" || (model.status === "failed" && model.bytes > 0);
+  const preparing = model.status === "preparing";
+  // downloaded but not usable: not prepared for this phone, or a newer version to fetch
+  const unprepared = model.status === "paused" && Boolean(model.detail);
+  const compileFailed = model.status === "failed" && model.problem === "compile";
+  const stored = ready || unprepared || compileFailed || model.status === "update";
+  const transferring = model.status === "downloading" || model.status === "waiting" || (model.status === "paused" && !unprepared) || (model.status === "failed" && !compileFailed && model.bytes > 0);
   const [want, setWant] = useState(false);
 
   useEffect(() => {
@@ -426,11 +444,12 @@ function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
 
   const download = (mobileData = false) => { setWant(true); downloadModel(model.model, mobileData); };
   const remove = () => Alert.alert(
-    ready ? `Delete ${name}?` : `Stop downloading ${name}?`,
-    ready ? `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.` : `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`,
+    stored ? `Delete ${name}?` : preparing ? `Stop preparing ${name}?` : `Stop downloading ${name}?`,
+    stored ? `Frees ${sizeLabel(model.bytes)}${npuRow ? " (including cached NPU binaries)" : ""}. To use it again, download it again.`
+      : preparing ? `This also deletes the downloaded files (${sizeLabel(model.bytes)}).` : `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`,
     [
-      { text: "Cancel", style: "cancel" },
-      { text: ready ? "Delete" : "Stop", style: "destructive", onPress: () => background((async () => {
+      { text: preparing ? "Keep preparing" : "Cancel", style: "cancel" },
+      { text: stored ? "Delete" : preparing ? "Stop and delete" : "Stop", style: "destructive", onPress: () => background((async () => {
         await deleteModel(model.model);
         onDeleted([model.model]);
       })()) },
@@ -447,11 +466,20 @@ function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
   const state = () => {
     if (ready) return <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} ready`}>{modelLine(model)}</Text>;
     if (model.status === "downloading") return <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model)}</Text>;
+    if (preparing) return <Text style={{ color: t.c.accent, fontSize: 12 }} accessibilityLabel={`${name} prepare badge`}>Preparing</Text>;
+    if (model.status === "update") return pill(`Update · ${sizeLabel(model.size)}`, `Update ${name}`, () => download(false), selected);
     if (model.status === "waiting") return pill("Mobile data", `Use mobile data ${name}`, () => download(true), selected);
-    if (model.status === "paused") return pill("Resume", `Resume ${name}`, () => download(false), selected);
+    if (model.status === "paused") return pill(unprepared ? "Prepare" : "Resume", `${unprepared ? "Prepare" : "Resume"} ${name}`, () => download(false), selected);
     if (model.status === "failed") return pill(model.problem === "unavailable" ? "Check again" : "Try again", `${model.problem === "unavailable" ? "Check again" : "Try again"} ${name}`, () => download(false), selected);
     return pill(`Download · ${sizeLabel(model.size)}`, `Download ${name}`, () => download(false), selected);
   };
+
+  // why it isn't ready: said for the chosen model, and for the NPU's whenever its pill alone doesn't say it
+  const line = preparing && model.percent > 0 ? `${modelLine(model)} · ${model.percent}%` : modelLine(model);
+  const why = ready ? null
+    : selected && model.status !== "update" ? `Can't run · ${line}`
+      : npuRow && model.status !== "absent" && model.status !== "downloading" ? line : null;
+  const bar = npuRow && (model.status === "downloading" || preparing || (model.status === "paused" && !unprepared) || (model.status === "waiting" && model.bytes > 0));
 
   return (
     <View style={[styles.modelRow, selected && ready && { backgroundColor: t.c.selected }]} accessibilityLabel={`${name} model`}>
@@ -459,11 +487,11 @@ function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
         <Pressable style={styles.modelSelect} disabled={off || !ready} onPress={() => onSelect(model.model)} onLongPress={ready ? remove : undefined}
           accessibilityRole="radio" accessibilityState={{ selected: selected && ready, disabled: off || !ready }} accessibilityLabel={`Speech to text ${name}`}>
           <Radio selected={selected} canRun={ready} />
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && ready ? t.font.uiMedium : t.font.ui }}>{name}</Text>
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && ready ? t.font.uiMedium : t.font.ui }}>{title}</Text>
         </Pressable>
         <View style={styles.modelRight}>
-          {ready || transferring ? (
-            <Pressable onPress={remove} disabled={off} accessibilityRole="button" accessibilityLabel={ready ? `Delete ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
+          {stored || preparing || transferring ? (
+            <Pressable onPress={remove} disabled={off} accessibilityRole="button" accessibilityLabel={stored ? `Delete ${name}` : preparing ? `Cancel ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
               <Icon name="x" size={14} color={t.c.idle} />
             </Pressable>
           ) : null}
@@ -472,13 +500,18 @@ function CpuModelRow({ model, active, off, onSelect, onDeleted }: {
       <View style={styles.modelBody}>
         <View style={styles.stateSlot}>{state()}</View>
         <View style={styles.modeRow} accessibilityLabel={`${name} run mode`}>
-          <View accessible accessibilityLabel={`${name} on CPU`} style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
-            <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>CPU</Text>
+          <View accessible accessibilityLabel={`${title} on ${runsOn}`} style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
+            <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>{runsOn}</Text>
           </View>
         </View>
-        {selected && !ready ? (
+        {why || bar ? (
           <View style={styles.modelFooter}>
-            <Text style={{ color: t.c.blocked, fontSize: 12 }} accessibilityLabel={`${name} state`}>{`Can't run · ${modelLine(model)}`}</Text>
+            {why ? <Text style={{ color: selected || model.status === "failed" ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{why}</Text> : null}
+            {bar ? (
+              <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
+                <View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
+              </View>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -493,8 +526,9 @@ function VoiceSettings() {
   const models = useModelStates();
   const npu = npuSupported();
   const gpu = gpuSupported();
-  const availableModels = MODELS.filter((m) => npu || m !== "whisperNpu");
-  const cpuModels = availableModels.filter((m) => m === "whisperSmall" || m === "nano");
+  const availableModels = offeredModels(npu);
+  // the rows under Whisper's: the NPU's model, then the CPU's
+  const rows = (["cohere2bNpu", "whisperSmall", "nano"] as const).filter((m) => availableModels.includes(m));
   const last = useDictation((d) => d.last);
   const off = !s.voiceInput;
   const active = effectiveEngine(s.voiceEngine, npu);
@@ -526,7 +560,7 @@ function VoiceSettings() {
           ) : null}
           below={
             <View style={styles.footnote}>
-              {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
+              {last && (last.model !== "cohere2bNpu" || cohereHosted()) ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
               <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
                 What you say stays on this phone. Models download on Wi-Fi unless mobile data is on.
               </Text>
@@ -543,8 +577,8 @@ function VoiceSettings() {
             onSelectEngine={onSelectWhisper}
             onDeleted={onDeleted}
           />
-          {cpuModels.map((m) => (
-            <CpuModelRow
+          {rows.map((m) => (
+            <ModelRow
               key={m}
               model={models[m]}
               active={active}

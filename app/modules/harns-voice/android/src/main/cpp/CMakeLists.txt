@@ -13,6 +13,10 @@ project(harnsvoice LANGUAGES C CXX)
 #                                header): whole-tensor uploads, F16 embedding and conv stem, decoder attention on the GPU
 #   transcribe-whisper-npu.patch adds per-session external encoder hook and skip_encoder weight loading for Whisper on the
 #                                NPU (language detection and decoding read the NPU's cross-attention K/V)
+#   transcribe-cohere-npu.patch  adds per-session external encoder hook and skip_encoder weight loading for Cohere
+#                                Transcribe 2 (2B) on the NPU (CPU decoder reads the NPU's projected encoder output)
+#   transcribe-cohere-hints.patch adds decoder phrase boost (vocabulary hints, boost 5.0, first-token 0.0) for Cohere
+#                                Transcribe 2 (no context-text prompt)
 include(ExternalProject)
 find_program(PATCH_EXECUTABLE patch REQUIRED)
 
@@ -38,6 +42,8 @@ ExternalProject_Add(transcribe_src
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-model-families.patch
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-opencl.patch
         COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-whisper-npu.patch
+        COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-cohere-npu.patch
+        COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/transcribe-cohere-hints.patch
     CONFIGURE_COMMAND "" BUILD_COMMAND "" INSTALL_COMMAND "")
 ExternalProject_Get_Property(transcribe_src SOURCE_DIR)
 set(TRANSCRIBE_SOURCE ${SOURCE_DIR})
@@ -152,11 +158,12 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     # harnsvoice.cpp's load() puts the model on this library's GPU device
     target_compile_definitions(harnsvoice_opencl PRIVATE HARNS_GPU=1)
 
-    # ─── Whisper encoder on the NPU (libharnsvoice_npu.so, arm64) ───
+    # ─── Encoders on the NPU (libharnsvoice_npu.so, arm64) ───
     # Separate library so plain Whisper never loads ONNX Runtime. Fetches pinned Maven Central AARs and
     # unpacks only the arm64 native libraries and ONNX Runtime headers (never a Gradle dependency: ONNX Runtime's AAR
-    # adds the INTERNET permission and a telemetry provider). When moving these pins, also update the notice pins in
-    # android/build.gradle, LICENSES.md, NOTICE and app/scripts/release-check.sh.
+    # adds the INTERNET permission and a telemetry provider). Includes libQnnHtpPrepare.so for on-device QNN context
+    # compilation of Cohere 2B ONNX parts. When moving these pins, also update the notice pins in android/build.gradle,
+    # LICENSES.md, NOTICE and app/scripts/release-check.sh.
     ExternalProject_Add(ort_qnn
         URL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/1.29.0/onnxruntime-android-qnn-1.29.0.aar
         URL_HASH SHA256=cc4cfd72a47703aee65d8e6ce7448fa7488e3fff6556f9d6d354ec1687347cfd
@@ -173,7 +180,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(ORT_LIB_DIR ${BINARY_DIR}/jni/arm64-v8a)
     set(ORT_LIB ${ORT_LIB_DIR}/libonnxruntime.so)
 
-    set(QNN_LIBS libQnnHtp.so libQnnHtpV75Stub.so libQnnHtpV75Skel.so libQnnSystem.so)
+    set(QNN_LIBS libQnnHtp.so libQnnHtpPrepare.so libQnnHtpV75Stub.so libQnnHtpV75Skel.so libQnnSystem.so)
     set(QNN_ARCHIVE_PATHS)
     set(QNN_BYPRODUCTS)
     foreach(lib IN LISTS QNN_LIBS)
@@ -208,6 +215,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${ORT_LIB}
             ${QNN_LIB_DIR}/libQnnHtp.so
+            ${QNN_LIB_DIR}/libQnnHtpPrepare.so
             ${QNN_LIB_DIR}/libQnnHtpV75Stub.so
             ${QNN_LIB_DIR}/libQnnHtpV75Skel.so
             ${QNN_LIB_DIR}/libQnnSystem.so

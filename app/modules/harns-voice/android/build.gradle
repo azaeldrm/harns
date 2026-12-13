@@ -146,13 +146,29 @@ abstract class FetchVoiceNoticesTask extends DefaultTask {
   }
 }
 
+// Optional local model host (gitignored app/model-host.local): first non-blank, non-# line is the HTTPS base URL for
+// Cohere 2B downloads. When absent, COHERE_HOST is empty and Cohere 2B stays unconfigured (.invalid placeholder).
+def modelHostFile = file("../../../model-host.local")
+def cohereHost = ""
+if (modelHostFile.isFile()) {
+  def line = modelHostFile.readLines("UTF-8")
+    .collect { it.trim() }
+    .find { it && !it.startsWith("#") }
+  if (line) cohereHost = line
+}
+def escapedCohereHost = cohereHost.replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
   namespace "dev.azaeldrm.harns.voice"
+  buildFeatures {
+    buildConfig true
+  }
   // the app's NDK (React Native's pin); the native engine needs NDK 27 and CMake 3.22.1 from the Android SDK
   if (rootProject.hasProperty("ndkVersion")) ndkVersion rootProject.ext.ndkVersion
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
+    buildConfigField "String", "COHERE_HOST", "\"${escapedCohereHost}\""
     // keep the JNI class's name in any app that shrinks with R8 (see consumer-rules.pro)
     consumerProguardFiles 'consumer-rules.pro'
     // the app's ABIs (gradle.properties' reactNativeArchitectures, or -PreactNativeArchitectures=…); the engine builds

@@ -175,6 +175,14 @@ The weights, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-
 2.0, whose full text is under "LLVM libc++" below (without the LLVM Exceptions, which are LLVM's alone). handy-computer
 converted them to GGUF for transcribe.cpp and stored them at reduced precision (Q8_0); neither repository has a NOTICE file.
 
+## Cohere Transcribe 2.0 (2B) (the model)
+
+The weights, by Cohere (https://huggingface.co/CohereLabs/cohere-transcribe-2.0), are under the Apache License, Version
+2.0, whose full text is under "LLVM libc++" below (without the LLVM Exceptions, which are LLVM's alone). handy-computer
+converted them to GGUF for transcribe.cpp and stored them at reduced precision (Q8_0); harns's experimental Cohere 2B
+W8A16 ONNX encoder parts are derived from the same Apache-2.0 weights (quantized with ONNX Runtime, weights not
+retrained).
+
 ## SCOWL (the list of ordinary words)
 
 ```
@@ -745,7 +753,7 @@ THE SOFTWARE.
 ```
 
 
-## ONNX Runtime (libonnxruntime.so, Whisper on the NPU)
+## ONNX Runtime (libonnxruntime.so, the models on the NPU)
 
 ```
 MIT License
@@ -776,8 +784,9 @@ https://raw.githubusercontent.com/microsoft/onnxruntime/v1.29.0/ThirdPartyNotice
 53d3fa5821ac016ac24dd35775c996efec86e2ae0841e9a3a5e146c0ae916845), fetched at build time and shipped unaltered in the APK at
 `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt`.
 
-## Qualcomm AI Runtime (QNN) libraries (libQnn*.so, Whisper on the NPU)
+## Qualcomm AI Runtime (QNN) libraries (libQnn*.so, the models on the NPU)
 
+libQnnHtp.so, libQnnHtpPrepare.so, libQnnHtpV75Stub.so, libQnnHtpV75Skel.so and libQnnSystem.so.
 Proprietary, from Qualcomm Technologies, Inc., under the **AI Stack License** (the LICENSE.pdf inside
 `com.qualcomm.qti:qnn-runtime:2.52.0` on Maven Central, SHA-256 ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b;
 its Maven listing also names the Qualcomm AI Hub Model License below). In short: a revocable licence to use the libraries to

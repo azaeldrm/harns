@@ -169,9 +169,13 @@ export function AgentScreen() {
   const voiceFailed = (line: string, code?: VoiceErrorCode) => {
     setError(line);
     if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
-    else if (code === "noModel") setFixes({ for: line, actions: [
-      { label: `Download (${sizeLabel(modelState(chatModel)?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`Downloading ${MODEL_NAMES[chatModel]}. Settings › Speech to text shows how far.`); } },
-    ] });
+    else if (code === "noModel") {
+      const st = modelState(chatModel);
+      const upd = st?.status === "update";
+      setFixes({ for: line, actions: [
+        { label: `${upd ? "Update" : "Download"} (${sizeLabel(st?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`${upd ? "Updating" : "Downloading"} ${MODEL_NAMES[chatModel]}. Settings › Speech to text shows how far.`); } },
+      ] });
+    }
     else setFixes(null);
   };
   const v = agentView(term);

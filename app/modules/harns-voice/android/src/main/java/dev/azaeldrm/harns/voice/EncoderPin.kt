@@ -11,21 +11,36 @@ internal data class ZipFilePin(val entry: String, val file: String, val compress
   fun matches(length: Long, digest: ByteArray) = length == size && ModelPin.hex(digest) == sha256
 }
 
+/** Common shape of an NPU encoder download: either entries extracted from a zip ([EncoderPin]) or individual pinned
+ * files under a base URL ([DirectEncoderPin]). Pure, unit-tested. */
+internal sealed interface EncoderSpec {
+  val name: String
+  /** Bytes kept on the phone once installed. */
+  val size: Long
+  /** Short key derived from every file's SHA-256, in the folder name, so a new pin never reads an old folder. */
+  val key: String
+  val folderName: String
+  val partName: String
+  /** Whether the hosting URL is configured (false while a placeholder host is in place). */
+  val configured: Boolean
+}
+
 /**
  * Files downloaded out of a zip archive at [url] (exactly [zipSize] bytes) with HTTP Range requests, without the rest of
  * it, pinned by the archive's release in the address, its size, and each file's entry and SHA-256. Pure, unit-tested.
  * Anything that doesn't match (the archive moved, grew, or holds other files) makes the download unavailable rather than
  * reading something else.
  */
-internal class EncoderPin(val name: String, val url: String, val zipSize: Long, val files: List<ZipFilePin>) {
+internal class EncoderPin(override val name: String, val url: String, val zipSize: Long, val files: List<ZipFilePin>) : EncoderSpec {
   /** Bytes kept on the phone once unpacked. */
-  val size get() = files.sumOf { it.size }
+  override val size get() = files.sumOf { it.size }
   /** Bytes the download fetches. */
   val download get() = files.sumOf { it.compressedSize }
   /** A short key from every file's SHA-256, in the folder's name, so a new pin never reads an old folder. */
-  val key get() = files.joinToString("") { it.sha256.take(8) }
-  val folderName get() = "$name-$key"
-  val partName get() = "$name-$key.part"
+  override val key get() = files.joinToString("") { it.sha256.take(8) }
+  override val folderName get() = "$name-$key"
+  override val partName get() = "$name-$key.part"
+  override val configured get() = true
 
   /** The pinned files' places in the archive, from its directory, or null when it doesn't hold exactly them. */
   fun locate(entries: List<Zip.Entry>): List<Pair<ZipFilePin, Zip.Entry>>? = files.map { pin ->

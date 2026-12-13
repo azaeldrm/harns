@@ -8,6 +8,9 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - `app/android/` is generated: `npx expo prebuild -p android --clean --no-install` in `app/`, then write `sdk.dir` to
   `android/local.properties`.
 - Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
+- Optional Cohere 2B model host: put a single-line HTTPS base URL (e.g. `https://models.example.test/cohere-2b`) in
+  `app/model-host.local` (gitignored; blank lines and `#` comments are ignored). Without it, builds still succeed and
+  don't offer Cohere 2B: no row, no download.
 - Set `EXPO_PUBLIC_COMMIT=<sha>` for a release. Stop the Gradle daemon first and `--rerun`
   `createBundleReleaseJsAndAssets`, or the old value is kept. Then run `app/scripts/release-check.sh`.
 
@@ -15,8 +18,8 @@ What the code and the checks can't tell you about devices, builds and the deskto
 
 - `HC_TEST_HOST=<host> npm run test:integration` in `app/`: real hc.
 - `HARNS_TEST_SSHD=1 HC_TEST_HOST=<host> ./gradlew test` in `app/modules/harns-ssh/jvm`: real SSH, with `dev/test-sshd` up.
-- harns-voice's pure code (`ModelPin`, `Session`, `Wav`, `Speech`, `Threads`) is tested without the Android SDK by
-  `app/modules/harns-voice/jvm`, which `npm run check` runs: keep code that needs Android out of those files.
+- harns-voice's pure code (`ModelPin`, `EncoderPin`, `CohereNpu`, `ModelTls`, `Session`, `Wav`, `Speech`, `Threads`) is tested without
+  the Android SDK by `app/modules/harns-voice/jvm`, which `npm run check` runs: keep code that needs Android out of those files.
 - `hc send` from an agent wraps its text in an `<hc>` note, so a slash command doesn't run: use `hc keys`. `/effort` and
   `/model` also change Claude Code's default for new sessions.
 
@@ -52,6 +55,17 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - The encoder is downloaded out of Qualcomm's zip by HTTP Range requests (`EncoderPin.kt`, `Zip.kt`). If Qualcomm moves or
   changes it, the download says "not available": take the new release from `release_assets.json` in
   huggingface.co/qualcomm/Whisper-Large-V3-Turbo-Quantized and pin its entries' sizes, CRC and SHA-256 again.
+- Cohere Transcribe 2.0 (2B) on the NPU (experimental, Snapdragon 8 Gen 3 only) is offered only in a build made with a
+  model host (above). Its 2.3 GB download is then compiled on the phone into QNN context binaries by
+  `libQnnHtpPrepare.so`, which adds ~37 MB to every APK (~90 MB installed). On an S24 Ultra that takes about 8 minutes
+  (498 s), writes 2.8 GB and needs up to 4.1 GB of memory, so Android may close background apps meanwhile; it won't start
+  with less than 2.9 GB free. The graphs are compiled with finalization optimization mode 3: with mode 2, QNN 2.51 and
+  later make contexts about 1.7x bigger and the four no longer load together. The binaries are cached under
+  `noBackupFilesDir/cohere-npu-ctx-*`, keyed by pin, QNN and ONNX Runtime versions, that mode and `Build.FINGERPRINT`, so a
+  change in any of them compiles again. Hints go to the decoder's phrase boost (`transcribe-cohere-hints.patch`), and `spelling.ts`
+  runs on its text too. If the NPU fails, the first of `ModelPin.fallbackOrder` on the phone transcribes; with none, the
+  recording is kept in `cacheDir/last-failed-recording.wav`. Its downloads are HTTPS only and pinned by SHA-256, and
+  their client alone (`ModelTls.kt`) also trusts CA certificates the person installed on the phone.
 
 ## Cloud emulator
 
