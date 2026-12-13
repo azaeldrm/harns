@@ -13,6 +13,7 @@ ap.add_argument("--hint", default="")
 ap.add_argument("--offset", type=int, default=0)
 ap.add_argument("--screen", default="")
 ap.add_argument("--peers", type=int, default=0)
+ap.add_argument("--recorded", default="")
 ap.add_argument("--leaf", default="")
 ap.add_argument("--tail", type=int, default=24)
 ap.add_argument("--entries", type=int, default=400)
@@ -308,8 +309,17 @@ def pick_session(candidates, texts_of, confirm=False):
     if not A.screen:
         state["need"] = "screen"
         return None
+    return shown_session(candidates, texts_of)
+
+def shown_session(candidates, texts_of, known=None):
+    """The first of `candidates` with a message on the screen that none of the others, nor `known`, has among its last:
+    one note sent to several sessions shows on each one's screen, so it tells none of them apart."""
     screen = words_of(A.screen)
-    return next((c for c in candidates if any_shown(texts_of(c), screen)), None)
+    said = {c: {words_of(split_hc(t)[1]): t for t in texts_of(c)} for c in [*candidates, *([known] if known else [])]}
+    counts = {}
+    for texts in said.values():
+        for words in texts: counts[words] = counts.get(words, 0) + 1
+    return next((c for c in candidates if any_shown([t for words, t in said[c].items() if counts[words] == 1], screen)), None)
 
 def follow_known(paths, texts_of):
     """The known session (A.known, among `paths`, newest first) while it's the newest. With a newer one (often another
@@ -320,7 +330,7 @@ def follow_known(paths, texts_of):
     if not A.screen:
         state["need"] = "screen"
         return A.known
-    return pick_session(newer, texts_of, True) or A.known
+    return shown_session(newer, texts_of, A.known) or A.known
 
 def log_texts(text_of):
     """texts_of for pick_session over log files: their last messages, `text_of(line)` giving a line's text."""

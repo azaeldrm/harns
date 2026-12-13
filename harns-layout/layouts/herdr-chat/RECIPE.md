@@ -114,7 +114,8 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   Enter or Tab insert, Esc closes.
 - **One draft:** on Linux and macOS, the reply box and the agent's own input box share one draft,
   images included, as you switch between Chat and Terminal.
-- **Reading:** each session log is found once and remembered. The first read takes its last 24 MB
+- **Reading:** each session log is found once and remembered; OpenCode's is the one it reports to hc.
+  The first read takes its last 24 MB
   (up to 400 entries), and later reads take what was added. Agents are read again whenever herdr
   reports a change in them, and the working agent on screen every 1.5 s. The 32 most recent
   conversations stay in memory, so switching back is instant.
