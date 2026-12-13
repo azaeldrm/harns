@@ -1,5 +1,7 @@
 """Lists the agent sessions kept on this machine, newest first, as one JSON array on stdout: Claude Code's, Codex's, Pi's,
-OpenCode's and Hermes's, each { a: harness, id, title, cwd, start, at: last written, path }, times in ms. The sidebar's Past
+OpenCode's, Hermes's and Antigravity's, each { a: harness, id, title, prompt, cwd, start, at: last written, path }, times
+in ms: `title` is the harness's own name for the session ("" when it gave none) and `prompt` its first typed message,
+as written; the sidebar model names the row from them (pastTitle). The sidebar's Past
 sessions runs it on every machine through `python3 -c`, so it stays one file with the standard library only, and reads only the start and
 end of each log: a long session's log runs to tens of megabytes. Its arguments are the most to list and `since`, the
 newest time the sidebar already has from this machine: a log last written before then comes as { path, at } alone, for
@@ -14,10 +16,16 @@ HEAD_LINES = 400
 TAIL_BYTES = 262144
 
 
-def clean(text):
-    """A message as a one-line title: whitespace folded, at most 140 characters."""
+def clean(text, most=140):
+    """A message as one line: whitespace folded, at most `most` characters."""
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    return text[:139] + "…" if len(text) > 140 else text
+    return text[:most - 1] + "…" if len(text) > most else text
+
+
+def named(title, first):
+    """A session's `title` and `prompt`, or None when it has neither, so nothing to show."""
+    got = {"title": clean(title), "prompt": clean(first, 300)}
+    return got if any(got.values()) else None
 
 
 def text_of(content):
@@ -41,7 +49,7 @@ def iso_ms(text):
 def typed(text):
     """Whether a user message is something the person typed, not a command echo, a reminder or an attached context."""
     t = text.strip()
-    return bool(t) and not t.startswith("<") and not t.startswith("Caveat:") and not t.startswith("[Request interrupted")
+    return bool(t) and (not t.startswith("<") or t.startswith("<hc ")) and not t.startswith("Caveat:") and not t.startswith("[Request interrupted")
 
 
 def head(path):
@@ -74,8 +82,8 @@ def tail(path):
 
 
 def claude(path):
-    """A Claude Code session: its title (the one set by hand, else Claude's own, else the first message), folder and
-    start."""
+    """A Claude Code session: its title (the one set by hand, else Claude's own, else its summary), first message,
+    folder and start."""
     cwd, first, start = None, None, None
     for o in head(path):
         if not isinstance(o, dict): continue
@@ -85,17 +93,17 @@ def claude(path):
             text = text_of((o.get("message") or {}).get("content"))
             if typed(text): first = text
         if cwd and first: break
-    named = {}
+    titles = {}
     for o in tail(path):
         if isinstance(o, dict) and o.get("type") in ("custom-title", "ai-title", "summary"):
-            named[o["type"]] = o.get("customTitle") or o.get("aiTitle") or o.get("summary")
-    title = named.get("custom-title") or named.get("ai-title") or first or named.get("summary")
-    if not title or not cwd: return None
-    return {"a": "claude", "id": os.path.basename(path)[:-6], "title": clean(title), "cwd": cwd, "start": start}
+            titles[o["type"]] = o.get("customTitle") or o.get("aiTitle") or o.get("summary")
+    shown = named(titles.get("custom-title") or titles.get("ai-title") or titles.get("summary"), first)
+    if not shown or not cwd: return None
+    return {"a": "claude", "id": os.path.basename(path)[:-6], **shown, "cwd": cwd, "start": start}
 
 
 def codex(path, names):
-    """A Codex session started by the person: its name from Codex's index, else its first message, and folder."""
+    """A Codex session started by the person: its name from Codex's index, its first message and folder."""
     lines = head(path)
     meta = lines[0].get("payload", {}) if lines and isinstance(lines[0], dict) and lines[0].get("type") == "session_meta" else None
     if not meta or meta.get("thread_source") not in (None, "user"): return None
@@ -106,13 +114,13 @@ def codex(path, names):
             first = p["message"]
             break
     sid = meta.get("id") or meta.get("session_id")
-    title = names.get(sid) or first
-    if not sid or not title: return None
-    return {"a": "codex", "id": sid, "title": clean(title), "cwd": meta.get("cwd"), "start": iso_ms(meta.get("timestamp"))}
+    shown = named(names.get(sid), first)
+    if not sid or not shown: return None
+    return {"a": "codex", "id": sid, **shown, "cwd": meta.get("cwd"), "start": iso_ms(meta.get("timestamp"))}
 
 
 def pi(path):
-    """A Pi session: its name when given one, else its first message, and folder."""
+    """A Pi session: its name when given one, its first message and folder."""
     lines = head(path)
     if not lines or not isinstance(lines[0], dict) or lines[0].get("type") != "session": return None
     first, name = None, None
@@ -122,13 +130,14 @@ def pi(path):
         m = o.get("message") if o.get("type") == "message" else None
         if first is None and isinstance(m, dict) and m.get("role") == "user" and typed(text_of(m.get("content"))):
             first = text_of(m.get("content"))
-    title = name or first
-    if not title: return None
-    return {"a": "pi", "id": lines[0].get("id"), "title": clean(title), "cwd": lines[0].get("cwd"), "start": iso_ms(lines[0].get("timestamp"))}
+    shown = named(name, first)
+    if not shown: return None
+    return {"a": "pi", "id": lines[0].get("id"), **shown, "cwd": lines[0].get("cwd"), "start": iso_ms(lines[0].get("timestamp"))}
 
 
 def opencode(limit):
-    """OpenCode's sessions from its database, opened read-only: the top-level ones, newest first."""
+    """OpenCode's sessions from its database, opened read-only: the top-level ones, newest first. Its placeholder name
+    and a title model's leaked reasoning aren't titles."""
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
     db = os.path.join(base, "opencode", "opencode.db")
     if not os.path.exists(db): return []
@@ -139,11 +148,12 @@ def opencode(limit):
                            % ("title" if "title" in cols else "''"), (limit,)).fetchall()
         out = []
         for sid, title, cwd, start, at in rows:
-            if not title:
-                r = con.execute("select data from session_message where session_id = ? and type = 'user' order by seq limit 1", (sid,)).fetchone()
-                try: title = json.loads(r[0]).get("text") if r else None
-                except (ValueError, AttributeError): title = None
-            if title: out.append({"a": "opencode", "id": sid, "title": clean(title), "cwd": cwd, "start": int(start), "at": int(at), "path": db + "#" + sid})
+            r = con.execute("select data from session_message where session_id = ? and type = 'user' order by seq limit 1", (sid,)).fetchone()
+            try: first = json.loads(r[0]).get("text") if r else None
+            except (ValueError, AttributeError): first = None
+            if str(title or "").startswith(("New session - ", "<think>")): title = None
+            shown = named(title, first)
+            if shown: out.append({"a": "opencode", "id": sid, **shown, "cwd": cwd, "start": int(start), "at": int(at), "path": db + "#" + sid})
         return out
     except sqlite3.Error:
         return []
@@ -183,10 +193,9 @@ def hermes(limit):
             rows = con.execute("select id, title, started_at, coalesce(last_activity_at, ended_at, started_at) from sessions where parent_session_id is null"
                                " and source in ('local', 'tui', 'cli') and message_count > 0 order by 4 desc limit ?", (limit,)).fetchall()
             for sid, title, start, at in rows:
-                if not title:
-                    r = con.execute("select content from messages where session_id = ? and role = 'user' order by id limit 1", (sid,)).fetchone()
-                    title = re.sub(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', r"\1", r[0]) if r and r[0] else None
-                if title: out.append({"a": "hermes", "id": sid, "title": clean(title), "cwd": "~", "start": int(start * 1000), "at": int(at * 1000), "path": db + "#" + sid})
+                r = con.execute("select content from messages where session_id = ? and role = 'user' order by id limit 1", (sid,)).fetchone()
+                shown = named(title, r[0] if r else None)
+                if shown: out.append({"a": "hermes", "id": sid, **shown, "cwd": "~", "start": int(start * 1000), "at": int(at * 1000), "path": db + "#" + sid})
         except sqlite3.Error:
             continue
     return out
@@ -194,7 +203,7 @@ def hermes(limit):
 
 def agy(limit):
     """agy's (Antigravity CLI's) conversations from its summaries, newest first, without sub-conversations: the folder
-    from the summary or its prompt history, the title from the summary or its first prompt. The path is its log, as the
+    from the summary or its prompt history, the title from the summary, and its first prompt. The path is its log, as the
     session reader gives it. A file URI becomes a path for this system (file:///C:/x as C:/x on Windows)."""
     root = os.path.join(HOME, ".gemini", "antigravity-cli")
     where, out = {}, []
@@ -220,14 +229,16 @@ def agy(limit):
         if not isinstance(first, dict): continue
         try: uri = next((u for u in json.loads(uris) if isinstance(u, str)), "")
         except (ValueError, TypeError): uri = ""
-        if not title and first.get("type") == "USER_INPUT":
+        said = None
+        if first.get("type") == "USER_INPUT":
             m = re.search(r"(?s)<USER_REQUEST>\s*(.*)\s*</USER_REQUEST>", str(first.get("content") or ""))
-            title = re.sub(r'(?s)^\s*<hc from="[^"]*"[^>]*>(.*?)</hc>\s*$', r"\1", m.group(1).strip()) if m else None
+            said = m.group(1) if m else None
         try: at, start = stamp(changed), stamp(str(first.get("created_at") or changed).replace("Z", "+00:00"))
         except ValueError: continue
         cwd = unquote(uri[7:]) if uri.startswith("file://") else where.get(cid, "~")
         if re.match(r"^/[A-Za-z]:", cwd): cwd = cwd[1:]
-        if title: out.append({"a": "agy", "id": cid, "title": clean(title), "cwd": cwd, "start": int(start * 1000), "at": int(at * 1000), "path": log})
+        shown = named(title, said)
+        if shown: out.append({"a": "agy", "id": cid, **shown, "cwd": cwd, "start": int(start * 1000), "at": int(at * 1000), "path": log})
     return out
 
 def codex_names(root):
