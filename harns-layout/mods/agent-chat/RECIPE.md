@@ -20,7 +20,7 @@ names:
 ] }
 ```
 
-Add `"backdrop": true` to the chat's props for the dimmed animation behind it. Each machine with agents needs Python 3:
+Add `"backdrop": true` to the chat's props to offer animated backgrounds through the scene button. Each machine with agents needs Python 3:
 `python3`, or `py -3` / `python` on Windows. For a whole layout built around it, see
 [the herdr-chat layout](https://github.com/azaeldrm/harns-layout/tree/main/layouts/herdr-chat).
 
@@ -55,9 +55,9 @@ The chat and the terminal share the stack's place in your layout.
     the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.
 - **Empty chat:** herdr's logo with "Opening this … conversation…", "Waiting for this …
-  conversation to start." or "No messages in this session yet." With the block's `backdrop` prop, a dimmed
-  animation (sharks, jellyfish, a night sky or rain) plays behind the chat, here and slower and dimmer behind a
-  conversation, unless shared `herdr-chat.animation` is false (harns's Settings sets it).
+  conversation to start." or "No messages in this session yet." The `backdrop` prop enables the scene picker when Animated background is turned on. Sharks, jellyfish,
+  night sky, and rain play as native sprites where Herdr supports them, with still images elsewhere.
+  The scene is dimmer behind a conversation.
 
 Colours come from the active theme; icons are the mod's own SVGs in the theme's text colour.
 
