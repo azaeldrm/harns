@@ -1,5 +1,5 @@
-import { readFileSync } from 'fs';
-import { family, monochrome, alertColors, rangeColor, rangeCalm, brightest, seriesColor, backdropAccents, brandIcons } from '../layouts/harns/mods/machine-sidebar/tones.js';
+import { existsSync, readFileSync } from 'fs';
+import { family, monochrome, alertColors, rangeColor, rangeCalm, brightest, seriesColor, backdropAccents, brandIcons, agentMarks } from '../layouts/harns/mods/machine-sidebar/tones.js';
 import { COLOR_THEMES } from '../layouts/harns/mods/harns-chrome/harns-colors.js';
 
 let failed = 0;
@@ -40,5 +40,12 @@ const claude = { agent: true }, shell = { agent: false };
 check('only Lively shows agent icons in their own colours', [brandIcons(harns, claude), brandIcons(mono, claude), brandIcons(lively, claude)], [false, false, true]);
 check('shells and other programs stay tinted even in Lively', [brandIcons(lively, shell), brandIcons(lively, undefined)], [false, false]);
 check('done is the theme\'s own', [alertColors(harns).done, alertColors(lively).done], [harns.done, lively.done]);
+
+const bots = { agent: 'bot', sub: 'bot-small' };
+const hollowfall = { background: '#101112', accent: '#ED2928', ansi2: '#2b785f' };
+const { agent, sub } = agentMarks(hollowfall);
+check('Hollowfall\'s agents wear the Vasto Lorde, its sub-agents the Hollow', [agent, sub], ['vasto-lorde', 'hollow']);
+check('both are packaged with the sidebar', [agent, sub].map(n => existsSync(new URL(`../layouts/harns/mods/machine-sidebar/icons/${n}.svg`, import.meta.url))), [true, true]);
+check('every other theme keeps the bots', [harns, mono, lively, { ...hollowfall, accent: '#b8a06a' }, { ...hollowfall, ansi2: '#8a9a6a' }, undefined].map(agentMarks), Array(6).fill(bots));
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
