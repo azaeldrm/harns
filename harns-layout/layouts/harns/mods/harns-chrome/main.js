@@ -4,8 +4,8 @@ import { theme, run, props, window, shared, setShared, updates, layout, agents, 
 import { find, narrow } from "./layout.js";
 import { showHome } from "./open-home.js";
 import { COLORS_KEY, themeToApply } from "./harns-colors.js";
-import { OrbPool, orbsOn } from "./orbs.js";
-import { played } from "./sprites.js";
+import { orb, orbsOn } from "./orbs.js";
+import { SPRITES, played } from "./sprites.js";
 import { usageDays, usagePlace } from "./token-usage.js";
 import { usageDetails, usageSpark } from "./usage-card.js";
 
@@ -32,15 +32,15 @@ export default class WorkspaceChrome extends View {
     if (props()?.footer) return;
     const name = themeToApply(shared(COLORS_KEY), layout()?.theme);
     if (name) run("app.theme", { name });
-    this.orbs = new OrbPool(cx, "harns-chrome", 1);
   }
 
   /**
    * The harns logo, animated while agents work; in Monochrome an orb instead, a listening wave.
    */
   logo(t) {
-    const orb = orbsOn(t) && this.orbs?.begin().orb("listening");
-    return orb ? h_flex().size(28).items_center().justify_center().child(orb) : played(image(logoSrc())).size(28).rounded(5);
+    if (orbsOn(t)) return h_flex().size(28).items_center().justify_center().child(orb("harns-chrome", "listening"));
+    if (!SPRITES) return svg("mods/harns-chrome/harness-logo.svg").size(28);
+    return played(image(logoSrc())).size(28).rounded(5);
   }
 
   button(id, label, action, size = 26, tip = null) {

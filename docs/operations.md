@@ -65,11 +65,11 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - `herdr-app shot` returns the last drawn frame, which is stale while the window is covered.
 - A dialog opens only once other overlays close; `herdr-app status` lists them.
 - Two animated elements with the same id in one view take each other's position: make ids unique to their owner.
-- Play an animated WebP with `image(src).sprite()` where herdr has it: its frames redraw nothing. Without it, one starts
-  over whenever its mod redraws, so use a sprite sheet stepped by the clock, one row per file; a large one shakes, so draw
-  it live. `src/shared/orbs.js` chooses (`SPRITES` in `sprites.js`).
-- `.spin()` redraws the window 10 times a second and `.loop()` its view 30 times: for one that stays up while an agent
-  works, play a sprite instead (`src/shared/working.js`).
+- Play recurring status animations with `image(src).sprite()`. The [sprite-present branch](https://github.com/azaeldrm/herdr-app/tree/sprite-present)
+  implements the native player. On versions without it, use a still image. Harns chooses at runtime in
+  `src/shared/orbs.js` and `src/shared/working.js`.
+- Chat backdrops run as pre-rendered WebP sprites, with still images on stock Herdr. Regenerate them with
+  `python harns-layout/scripts/render-backdrops.py` (Pillow, Fontconfig and JetBrains Mono).
 - `fs.writeFile` saves binary data as an empty file: write base64 text and let the system decode it.
 - Sizes from `on_size_change` are zoomed pixels: convert them with `designPx`.
 - A reload starts views over: keep what the person made or chose in shared state (agent-chat's `Kept`).
