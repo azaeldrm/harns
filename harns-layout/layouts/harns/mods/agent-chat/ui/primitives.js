@@ -1,8 +1,9 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { settings, run, theme } from "herdr";
+import { settings, run } from "herdr";
+import { theme } from "../desktop-theme.js";
 import { ICONS } from "../common.js";
-import { brandIcons } from "../tones.js";
+import { brandIcons, isOpenCodeIcon } from "../tones.js";
 import { ring } from "../working.js";
 
 export const COLUMN = 740;
@@ -13,7 +14,10 @@ export function mono() { return settings().font_family || settings().font || "Je
 /** A program's icon, as herdr's program table says to draw it, in its own colours under a theme that shows them. */
 export function programIcon(p, size, color) {
   if (!p?.icon) return null;
-  return p.tint && !brandIcons(theme(), p) ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).size(size).flex_none();
+  const t = theme();
+  if (isOpenCodeIcon(p.icon)) return svg(p.icon).size(size).flex_none().text_color(t.foreground);
+  const tint = !brandIcons(t, p) && (p.tint || (t.omarchyColors && p.icon.endsWith(".svg")));
+  return tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).size(size).flex_none();
 }
 
 /** A pane's split right, split down, zoom and close buttons, for a header shown while it's hovered. */

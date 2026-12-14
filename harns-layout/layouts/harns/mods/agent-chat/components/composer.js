@@ -1,47 +1,29 @@
-import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Textarea, TextareaState } from "gpui-base";
-import { shared, hc, exec } from "herdr";
+import { div, svg } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { shared, hc } from "herdr";
 import { ICONS, sessionOf, chatKey } from "../common.js";
-import { onWindows, modFile, removeFiles, pruneOld } from "../platform.js";
+import { pruneOld } from "../platform.js";
 import { target, agentTargets, sendMessage, pressKeys, inputBox } from "../terminal.js";
 import { MessageQueue } from "../model/queue.js";
 import { imageStyle, canMirror, withImages, draftPastes, textOfBox, readBack, viaDaemon } from "../harnesses/index.js";
 import { savedDraft, storeDraft, keptImages, keptImage, queueStore } from "../draft.js";
-import { IMAGE_FILE, attachDir, attachName, ATTACH_DIR, keepSent, sentNames, fetchSent, previewName, previewFile, staleSent, dropSent } from "../images.js";
-import { caretOf, lineMove } from "../model/caret.js";
+import { attachDir, placeAll, keepSent, sentNames, fetchSent, previewName, previewFile, staleSent, dropSent } from "../images.js";
 import { COLUMN, icon } from "../ui/primitives.js";
-import { SkillMenu } from "./skill-menu.js";
+import { MessageBox } from "./message-box.js";
 import { askDaemon } from "./session-reader.js";
-import { passKey, bindComposerKeys } from "../keys.js";
 import { skillToken } from "../model/skills.js";
 
-const DRAFT_PAUSE = 400;
 const SENT_PRUNE_EVERY = 3600000;
 
-export class Composer {
+export class Composer extends MessageBox {
   /**
    * The reply box: one draft per session (text and images), mirrored into the agent's own box, and sending it. `host`
    * is the view: its `sending` lock, `note`, `key`, `list`, `card`, `stop()`, `stopping`, `showPending()` /
    * `dropPending()` for the message just sent, and `backdropShown` (whether the backdrop is behind the box now).
    */
   constructor(host, cx) {
+    super(cx, { placeholder: "Reply…", rows: 1, most: 4 });
     this.host = host;
-    this.input = TextareaState.new({ placeholder: "Reply…", rows: 1 });
-    this.input.set_soft_wrap(true);
-    this.input.set_auto_grow(1, 4);
-    this.input.on("submit", (e, cx) => { if (!e?.shift && Date.now() - (this.queuedAt ?? 0) > 400) this.enter(cx); });
-    this.input.on("change", (_e, cx) => {
-      if (Date.now() - (this.enterAt ?? 0) < 400) {
-        const v = this.input.value(), s = v.replace(/\r?\n$/, "");
-        if (s !== v) this.input.set_value(s);
-      }
-      this.keepDraft(cx);
-      cx.notify();
-    });
-    this.input.on("paste_other", (_e, cx) => { if (Date.now() - (this.imagePasteAt ?? 0) > 800) this.pasteImage(cx); });
-    bindComposerKeys(cx);
-    this.menu = new SkillMenu(this);
-    this.attachments = []; this.drafts = new Map();
     this.mirror = null; this.mirrorChain = Promise.resolve();
     this.lastMode = shared("herdr-chat.mode"); this.lastModeSession = "";
     this.pruneCache();
@@ -52,10 +34,12 @@ export class Composer {
     cx.timer.every(500, cx => this.drainQueue(cx));
   }
 
-  /** Whether the box holds nothing to send. */
-  blank() {
-    return !this.input.value().trim() && !this.attachments.length;
-  }
+  get key() { return this.host.key; }
+  get note() { return this.host.note; }
+  set note(text) { this.host.note = text; }
+
+  menuAgent() { return target(); }
+  escape(cx) { this.host.stop(cx); }
 
   /** The chat box and the agent's own input box hold the same draft. */
   mirrorOnSwitch(cx) {
@@ -118,21 +102,6 @@ export class Composer {
     });
   }
 
-  /** Saves the reply box's draft (text and images) once typing pauses, so a reload of the chat keeps it. */
-  keepDraft(cx) {
-    const key = this.host.key, token = this.draftToken = (this.draftToken ?? 0) + 1;
-    if (!key) return;
-    cx.spawn(async cx => {
-      await cx.sleep(DRAFT_PAUSE);
-      if (token === this.draftToken && key === this.host.key) this.saveDraft();
-    });
-  }
-
-  /** Saves the shown session's draft now: when typing pauses, and when the chat closes. */
-  saveDraft() {
-    if (this.host.key) storeDraft(this.host.key, { text: this.input.value(), attachments: this.attachments });
-  }
-
   /** The reply box's draft kept for session `from` (default: the one shown), and `key`'s put in it. */
   swapDraft(key, from = this.host.key) {
     if (from) {
@@ -147,54 +116,14 @@ export class Composer {
   }
 
   /** `hc put` each image beside the agent's terminal (this computer or another) and return where they landed. */
-  async placeImages(t, attached) {
-    const placed = [];
-    const where = sessionOf(t);
-    for (const a of attached) {
-      if (a.placed?.[where]) { placed.push(a.placed[where]); continue; }
-      const r = await hc(["put", "--json", t.address, a.file]);
+  placeImages(t, attached) {
+    return placeAll(attached, sessionOf(t), t.machine, async file => {
+      const r = await hc(["put", "--json", t.address, file]);
       let path = null;
       try { path = r.code === 0 ? JSON.parse(r.stdout).path : null; } catch {}
-      if (!path) throw new Error(`Couldn't send ${a.name}${t.machine ? ` to ${t.machine}` : ""}: ${(r.stderr || r.stdout || "hc put failed").trim()}`);
-      (a.placed ??= {})[where] = path;
-      placed.push(path);
-    }
-    return placed;
-  }
-
-  /** Runs a prepare script; resolves with the preview copy's path, or null with the reason in the note. */
-  async prepare(args, label) {
-    const r = onWindows()
-      ? await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", modFile("prepare-image.ps1"), ...args.windows]).catch(e => ({ code: 1, stderr: String(e) }))
-      : await exec("sh", args.unix).catch(e => ({ code: 1, stderr: String(e) }));
-    const file = (r.stdout ?? "").trim().split(/\r?\n/).pop();
-    if ((r.code === 0 || r.code === 5) && file) {
-      if (r.code === 5) this.host.note = `${label} is over 250 KB and nothing here can shrink it (install ImageMagick), so the agent may not attach it.`;
-      return file;
-    }
-    if (r.code === 3) return null;
-    this.host.note = r.code === 4
-      ? "Pasting images needs wl-paste (Wayland), xclip (X11) or pngpaste (macOS). Drop the file instead."
-      : `Couldn't attach ${label}: ${(r.stderr || "it couldn't be read").trim()}`;
-    return null;
-  }
-
-  /** Adds an image to the draft of `owner`, the session it was added in, even if another one shows now. */
-  attach(file, name, cx, owner = this.host.key) {
-    const a = { name, file, rel: `${ATTACH_DIR}/${file.split(/[\\/]/).pop()}` };
-    if (owner === this.host.key) { this.attachments.push(a); this.keepDraft(cx); }
-    else {
-      const d = this.drafts.get(owner) ?? savedDraft(owner) ?? { text: "", attachments: [] };
-      const next = { ...d, attachments: [...d.attachments, a] };
-      this.drafts.set(owner, next);
-      storeDraft(owner, next);
-    }
-    cx.notify();
-  }
-
-  /** Deletes preview copies: after a send, or when one is removed from the box. */
-  forget(files) {
-    removeFiles(files);
+      if (!path) throw new Error((r.stderr || r.stdout || "hc put failed").trim());
+      return path;
+    });
   }
 
   /** Sent images keep their previews in sent/, so the message's bubble can show them. */
@@ -227,71 +156,6 @@ export class Composer {
   /** Preview copies left by a copy that closed before sending them: anything older than a day. */
   pruneCache() {
     pruneOld(attachDir(), keptImages().map(f => f.split(/[\\/]/).pop()), ["sent"]);
-  }
-
-  /** Dropped files: images get a preview copy (shrunk when big) and are attached; anything else is ignored. */
-  dropFiles(paths, cx) {
-    const images = paths.filter(p => IMAGE_FILE.test(p));
-    if (!images.length) { this.host.note = "Only images can be attached (png, jpg, gif, webp)."; cx.notify(); return; }
-    const owner = this.host.key;
-    cx.spawn(async cx => {
-      for (const source of images) {
-        const label = source.split(/[\\/]/).pop(), name = attachName(source);
-        const file = await this.prepare({
-          unix: [modFile("prepare-image.sh"), source, attachDir(), name],
-          windows: ["-Source", source, "-Folder", attachDir(), "-Name", name],
-        }, label);
-        if (file) this.attach(file, label, cx, owner);
-        else cx.notify();
-      }
-    });
-  }
-
-  /** Ctrl+V with an image (and no text) on the clipboard: attached like a dropped file. */
-  pasteImage(cx) {
-    const owner = this.host.key;
-    cx.spawn(async cx => {
-      const name = attachName("pasted");
-      const file = await this.prepare({
-        unix: [modFile("prepare-image.sh"), "--clipboard", attachDir(), name],
-        windows: ["-Clipboard", "-Folder", attachDir(), "-Name", name],
-      }, "the pasted image");
-      if (file) this.attach(file, "Pasted image", cx, owner);
-      else cx.notify();
-    });
-  }
-
-  attachmentStrip(t) {
-    return h_flex().w_full().flex_wrap().gap(8).pt(2).pb(4)
-      .children(this.attachments.map((a, i) => div().id(`attachment-${i}`).relative().size(64).flex_none().rounded(10).overflow_hidden()
-        .border_1().border_color(t.border).bg(t.raised)
-        .tooltip(a.name)
-        .child(image(a.rel).size_full())
-        .child(div().id(`attachment-remove-${i}`).absolute().top(3).right(3).size(18).flex().items_center().justify_center()
-          .rounded(9).bg(t.background).border_1().border_color(t.border).text_color(t.muted).cursor_pointer()
-          .hover(s => s.text_color(t.foreground))
-          .on_click((_e, cx) => { cx.stop_propagation(); this.forget(this.attachments.splice(i, 1).map(x => x.file)); this.keepDraft(cx); cx.notify(); })
-          .child(icon("close", 10, t.muted)))));
-  }
-
-  /** ↑ (dir -1) or ↓ (+1) in the reply box: the skill menu's selection while it's open. */
-  lineKey(dir, cx) {
-    if (this.menu.move(target(), dir, cx)) return;
-    const { start, end } = caretOf(this.input);
-    const from = dir < 0 ? start : end;
-    const goal = this.lineGoal && this.lineGoal.at === from ? this.lineGoal.column : null;
-    const { at, column } = lineMove(this.input.value(), from, dir, goal);
-    this.input.set_selected_range({ start: at, end: at });
-    this.lineGoal = { at, column };
-  }
-
-  /** Enter (without Shift): sends, and never leaves a new line in the box. */
-  enter(cx) {
-    this.enterAt = Date.now();
-    const v = this.input.value(), s = v.replace(/\r?\n$/, "");
-    if (s !== v) this.input.set_value(s);
-    if (this.menu.accept(target(), cx)) return;
-    this.send(cx);
   }
 
   /** Takes the box's text and images out of it, for sending or queueing: null when it holds nothing. */
@@ -470,21 +334,7 @@ export class Composer {
         .bg(this.host.backdropShown ? `${t.surface.slice(0, 7)}a6` : t.surface)
         .child(v_flex().flex_1().min_w(0)
           .when(this.attachments.length > 0, el => el.child(this.attachmentStrip(t)))
-          .child(div().id("composer-input").w_full().min_w(0).py(4).key_context("HerdrChatReply")
-          .on_action("herdr_chat::LineUp", (_e, cx) => this.lineKey(-1, cx))
-          .on_action("herdr_chat::LineDown", (_e, cx) => this.lineKey(1, cx))
-          .on_action("herdr_chat::PassAltShiftUp", () => passKey("alt-shift-up"))
-          .on_action("herdr_chat::PassAltShiftDown", () => passKey("alt-shift-down"))
-          .on_action("herdr_chat::Stop", (_e, cx) => { if (!this.menu.dismiss(target(), cx)) this.host.stop(cx); })
-          .on_key_down((e, cx) => {
-            const paste = e.key === "v" && (e.modifiers.control || e.modifiers.platform) && !e.modifiers.alt;
-            if (paste && cx.read_from_clipboard() === undefined) { cx.stop_propagation(); this.imagePasteAt = Date.now(); this.pasteImage(cx); return; }
-            if (e.key === "tab" && !e.modifiers.shift && this.menu.accept(target(), cx)) { cx.stop_propagation(); return; }
-            if (e.key !== "enter" || e.modifiers.shift) return;
-            cx.stop_propagation();
-            if (e.modifiers.alt) this.queue(cx); else this.enter(cx);
-          })
-          .child(Textarea.new(this.input).w_full().text_size(15).text_color(t.foreground)))))
+          .child(this.field(t, 15))))
       .child(h_flex().w_full().gap(8).items_center()
         .child(div().flex_1().min_w(0).child(footer ?? h_flex().w_full().h(24).px(4).items_center().justify_center().text_size(11.5).text_color(t.dim)
           .child(active ? `Sends to the live ${active.label} terminal · drop or paste an image to attach it` : "")))

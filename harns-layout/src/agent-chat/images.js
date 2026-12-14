@@ -1,6 +1,6 @@
 import { appHome, exec } from "herdr";
 import { mkdir, readdir, readFile, writeFile, unlink } from "fs/promises";
-import { onWindows, python, modFile } from "./platform.js";
+import { onWindows, python, runsWindows, modFile } from "./platform.js";
 
 export const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 export const ATTACH_DIR = "cache/agent-chat";
@@ -17,6 +17,32 @@ function cleanPart(s) { return String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "-"); 
 export function previewName(path, machine) {
   const parts = path.split(/[\\/]/);
   return `${cleanPart(machine) || "local"}~${cleanPart(parts.at(-2))}~${parts.at(-1)}`;
+}
+
+/**
+ * Where `attached` images landed on the machine an agent runs on (its name, null for this computer), in order: `place`
+ * puts one file there and resolves with its path. Each keeps its path under `where`, so one that got there isn't sent
+ * again when a later one fails and the message is sent once more.
+ */
+export async function placeAll(attached, where, machine, place) {
+  const placed = [];
+  for (const a of attached) {
+    if (!a.placed?.[where]) {
+      const path = await place(a.file).catch(e => { throw new Error(`Couldn't send ${a.name}${machine ? ` to ${machine}` : ""}: ${e?.message ?? e}`); });
+      (a.placed ??= {})[where] = path;
+    }
+    placed.push(a.placed[where]);
+  }
+  return placed;
+}
+
+/** Puts an image on `machine` (null: this computer) for an agent that hasn't started yet (place-image.py); its path there. */
+export async function placeForStart(file, machine) {
+  const r = await python(["-I", modFile("place-image.py"), file, machine ?? "", await runsWindows(machine) ? "1" : "0"], { timeout: 330000 });
+  if (!r) throw new Error("attaching images to a new session needs Python 3 on this computer");
+  const path = (r.stdout ?? "").trim().split(/\r?\n/).pop();
+  if (r.code !== 0 || !path) throw new Error((r.stderr || "it couldn't be copied there").trim().split("\n").pop());
+  return path;
 }
 
 /** Moves sent images' previews into sent/, under the names their placed paths give; returns the names kept. */
@@ -95,11 +121,15 @@ export async function sentNames() {
   return readdir(sentDir()).catch(() => []);
 }
 
+/** The folder a first message's images are put in (place-image.py), in the place of a terminal's, and how long they stay. */
+const NEW_CHAT = "new-chat", NEW_CHAT_KEPT = 30 * 86400000;
+
 /**
  * The previews whose terminal is gone, from `hc ls --all --json`; a machine that isn't connected keeps its own, since
- * its terminals only look gone.
+ * its terminals only look gone. A first message's images have no terminal: their previews go when the images do, by the
+ * time their name starts with (attachName).
  */
-export function staleSent(names, listing) {
+export function staleSent(names, listing, now = Date.now()) {
   if (!Array.isArray(listing?.machines) || !Array.isArray(listing?.terminals)) return [];
   const down = new Set(listing.machines.filter(m => m.state !== "connected").map(m => cleanPart(m.name)));
   const live = new Set(listing.terminals.map(t => {
@@ -107,7 +137,8 @@ export function staleSent(names, listing) {
     return at < 0 ? `local~${cleanPart(t.address)}` : `${cleanPart(t.address.slice(0, at))}~${cleanPart(t.address.slice(at + 1))}`;
   }));
   return names.filter(n => {
-    const [machine, terminal] = n.split("~");
+    const [machine, terminal, file = ""] = n.split("~");
+    if (terminal === NEW_CHAT) return now - parseInt(file.slice(0, 8), 36) > NEW_CHAT_KEPT;
     return !down.has(machine) && !live.has(`${machine}~${terminal}`);
   });
 }

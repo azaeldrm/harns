@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative, sep } from "path";
 import { stage, MOD } from "./stage.mjs";
-const { HARNESSES, harnessFor, supportedNames, draftPastes, textOfBox, readBack, viaDaemon } = await stage().load("harnesses/index.js");
+const s = stage();
+const { HARNESSES, harnessFor, harnessToStart, beforeStart, supportedNames, draftPastes, textOfBox, readBack, viaDaemon } = await s.load("harnesses/index.js");
+const { firstMessage } = await s.load("harnesses/routing.js");
+const { menuItems, menuArgs } = await s.load("model/skills.js");
 let failed = 0;
 const check = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -30,6 +33,8 @@ const SHAPE = {
   daemon: v => v === undefined || Boolean(v && ["thread", "choices", "reply"].every(k => typeof v[k] === "function")),
   folder: v => v === undefined || v === false,
   recordsSessions: v => v === undefined || v === true,
+  first: v => v === undefined || Boolean(v && typeof v === "object" && Object.keys(v).every(k => ["image", "message", "builtin", "commands"].includes(k))
+    && ["image", "message"].every(k => v[k] === undefined || /^--[a-z-]+$/.test(v[k]))),
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);
@@ -52,6 +57,23 @@ check("an answer to a waiting prompt is typed", viaDaemon(cx, "blocked", "no, us
 check("a command or shell line is typed", [viaDaemon(cx, "idle", "/model"), viaDaemon(cx, "idle", "!ls")], [false, false]);
 check("a message naming a skill is typed, so the terminal attaches it", [viaDaemon(cx, "idle", "use $review on this"), viaDaemon(cx, "idle", "costs $ 5")], [false, true]);
 check("an agent without a daemon types every message", viaDaemon(HARNESSES["claude-code"], "idle", "hello"), false);
+
+const starts = (key, text, paths) => firstMessage(harnessToStart(key), [key], text, paths);
+check("Claude Code's first message names its images with @", starts("claude", "fix it", ["/f/a.png", "/f/b c.png"]), { run: ["claude"], task: '@/f/a.png @"/f/b c.png" fix it' });
+check("Codex gets its images in its own option, so the text goes alone", starts("codex", "fix it", ["/f/a.png", "/f/b.png"]), { run: ["codex", "--image=/f/a.png", "--image=/f/b.png"], task: "fix it" });
+check("and only images start it without a message", starts("codex", "", ["/f/a.png"]), { run: ["codex", "--image=/f/a.png"], task: "" });
+check("Pi gets the images' paths", starts("pi", "fix it", ["/f/a.png"]), { run: ["pi"], task: "/f/a.png fix it" });
+check("OpenCode, which reads a plain argument as a folder, gets its message in an option", starts("opencode", "fix a=b", ["/f/a.png"]), { run: ["opencode", "--prompt=/f/a.png fix a=b"], task: "" });
+check("so does Antigravity", starts("antigravity", "fix it", []), { run: ["antigravity", "--prompt-interactive=fix it"], task: "" });
+check("an agent without an adapter gets the paths", starts("goose", "fix it", ["/f/a.png"]), { run: ["goose"], task: "/f/a.png fix it" });
+check("nothing typed starts an agent plainly", [starts("claude", "", []), starts("opencode", "", [])], [{ run: ["claude"], task: "" }, { run: ["opencode"], task: "" }]);
+const offered = key => {
+  const h = beforeStart(harnessToStart(key)), reads = menuArgs(h);
+  return menuItems(h, [{ name: "tidy", description: "", kind: "skill" }, ...(reads.includes("--commands") ? [{ name: "ours", description: "", kind: "command" }] : [])]);
+};
+check("Claude Code's menu has its own commands before it starts", offered("claude").length > 10, true);
+check("Codex's has only skills: a command would be sent as text", offered("codex").map(i => i.text), ["$tidy"]);
+check("another's has skills and the commands added to it", offered("pi").map(i => i.text), ["/ours", "/skill:tidy"]);
 
 const ids = Object.keys(HARNESSES);
 const literal = new RegExp(`["'](${ids.map(i => i.replace(/[-]/g, "\\-")).join("|")})["']`);

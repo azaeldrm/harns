@@ -1,7 +1,15 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { stage } from "./stage.mjs";
 const s = stage();
+const element = join(s.dir, "element.js");
+writeFileSync(element, readFileSync(element, "utf8").replace("k === \"then\"", `
+  k === "on_action" ? (action, callback) => { globalThis.actions.set(action, callback); return el(); } : k === "then"`));
+globalThis.actions = new Map();
 const { MessageQueue, TURN_START } = await s.load("model/queue.js");
 const { Kept, memory } = await s.load("kept.js");
+const { bindComposerKeys } = await s.load("keys.js");
+const { Composer } = await s.load("components/composer.js");
 let failed = 0;
 const check = (got, want, what) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -30,4 +38,18 @@ const store = new Kept("queue", 50, memory());
 new MessageQueue(store).add("d", msg("survives"));
 check(new MessageQueue(store).list("d").map(m => m.text), ["survives"], "a queue on a store outlives the queue that wrote it");
 check(new MessageQueue(store).take("d", "idle", 0)?.text === "survives" && store.all(), {}, "and taking the last one empties the store");
+
+let keys;
+bindComposerKeys({ bind_keys: bindings => { keys = bindings; }, timer: { every: () => {} } });
+const queueKey = keys.find(k => k.keystroke === "alt-enter");
+check(queueKey?.context, "HerdrChatReply > Input", "Alt+Enter takes priority only in the reply box");
+const reply = { __proto__: Composer.prototype, host: { key: "a" }, input: { value: () => "draft reply" }, attachments: [],
+  menu: { render: () => null }, queuedStrip: () => null, blank: () => false,
+  takeBox: () => msg("draft reply"), queue: Composer.prototype.queue, queued: q };
+Composer.prototype.render.call(reply, {}, null);
+let consumed = false;
+globalThis.actions.get(queueKey?.action)?.({}, { stop_propagation: () => { consumed = true; }, notify: () => {} });
+check([consumed, q.list("a").map(m => m.text)], [true, ["draft reply"]],
+  "the focused action consumes Alt+Enter and queues the draft for the working agent");
+s.cleanup();
 process.exit(failed ? 1 : 0);

@@ -1,6 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, ScrollHandle, Textarea, TextareaState } from "gpui-base";
-import { machines, agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome } from "herdr";
+import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
 
 import { machineMetrics } from "./machine-metrics.js";
@@ -13,13 +14,13 @@ import { lead, lookups } from "./lookups.js";
 import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, keepListing, sinceFor, pastSessions, pastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
-import { Home } from "./home.js";
 import { showHome, showWork, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
 import { namedSession, namedSub } from "./named.js";
 import { folderName } from "./paths.js";
-import { agentMarks, alertColors, rangeColor, brandIcons, monochrome, overlay } from "./tones.js";
+import { alertColors, calmColor, rangeColor, brandIcons, isOpenCodeIcon, monochrome, overlay } from "./tones.js";
+import { themeArt, readThemeArt } from "./theme-art.js";
 import { age, uptime } from "./time.js";
 import { orb, orbsOn, workState } from "./orbs.js";
 import { ring } from "./working.js";
@@ -89,7 +90,10 @@ const duration = age;
 /** The agent's icon from the app's program table: a one-color glyph or a picture. */
 function icon(p, size, color) {
   if (!p?.icon) return null;
-  return p.icon.endsWith('.svg') && !brandIcons(theme(), p) ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+  const t = theme();
+  return p.icon.endsWith('.svg') && !brandIcons(t, p)
+    ? svg(p.icon).size(size).flex_none().text_color(!t.omarchyColors && isOpenCodeIcon(p.icon) ? t.foreground : color)
+    : image(p.icon).w(size).h(size).flex_none();
 }
 
 const HALO = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
@@ -99,10 +103,10 @@ const HALO = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 
  * every way), which hides the bot behind it and fills the glyph's small gaps, shaped like the logo; a picture, which
  * can't be recolored, sits on a disc of that color. Its box is the logo plus 1 px all round.
  */
-function badgeOf(p, size, color, ring) {
+function badgeOf(t, p, size, color, ring) {
   if (!p?.icon) return null;
-  if (!p.icon.endsWith('.svg') || brandIcons(theme(), p)) return div().p(1).rounded_full().bg(ring).child(image(p.icon).w(size).h(size).flex_none());
-  return haloed(p.icon, size, color, ring);
+  if (!p.icon.endsWith('.svg') || brandIcons(t, p)) return div().p(1).rounded_full().bg(ring).child(image(p.icon).w(size).h(size).flex_none());
+  return haloed(p.icon, size, !t.omarchyColors && isOpenCodeIcon(p.icon) ? t.foreground : color, ring);
 }
 
 /** A one-color glyph on a halo of itself in the row's color: copies nudged 1 px every way, under it. */
@@ -114,15 +118,15 @@ function haloed(src, size, color, ring) {
 }
 
 /**
- * The agent icon (a sub-agent's: the same bot without its antenna; a theme's own marks where it has them: agentMarks),
- * with its program's icon small at its bottom right on a halo of the row's color (badgeOf). An orb takes the bot's
- * place in Monochrome.
- * The rail keeps the program icon on the orb, and wider rows place it beside the name or folder.
+ * The agent icon: the theme's own glyph for agents or sub-agents where it has one (theme-art.js), else the
+ * bot pair. The program's icon sits small at its bottom right on a halo of
+ * the row's color (badgeOf). An orb takes the bot's place in Monochrome.
  */
 function agentPic(t, p, size, color, ring, sub = false, tint = null, corner = null, orb = null) {
-  const marks = agentMarks(t);
-  const bot = svg(`mods/machine-sidebar/icons/${sub ? marks.sub : marks.agent}.svg`).size(size).flex_none().text_color(color);
-  const badge = badgeOf(p, Math.round(size * 0.65), tint ?? color, ring);
+  const glyph = path => svg(path).size(size).flex_none().text_color(color);
+  const bot = themeArt(t, sub ? "sub" : "agent", ".svg", size, glyph,
+    () => glyph(`mods/machine-sidebar/icons/${sub ? "bot-small" : "bot"}.svg`));
+  const badge = badgeOf(t, p, Math.round(size * 0.65), t.omarchyColors ? color : tint ?? color, ring);
   const mark = corner === "ask" ? ["mods/machine-sidebar/icons/question.svg", t.blocked]
     : corner === "done" ? ["mods/machine-sidebar/icons/circle-check.svg", alertColors(t).done] : null;
   const cornerMark = () => haloed(mark[0], Math.round(size * 0.6), mark[1], ring).absolute().right(-5).top(-3);
@@ -142,11 +146,7 @@ export default class Agents extends View {
     if (props()?.loginBar) return;
     if (props()?.agentMenu || props()?.machineMenu) return;
     if (props()?.agentMessage) { this.initMessage(); return; }
-    if (props()?.home) {
-      this.menu = new Home();
-      this.menu.init(cx, { form: "space", icons: "mods/machine-sidebar/icons", onStart: () => closeOverlay(props().overlay) });
-      return;
-    }
+    readThemeArt(cx);
     this.folded = new Set();
     this.past = { open: false, shown: PAST_SHOWN, read: 0, busy: new Set(), unfolded: new Set() };
     try { this.pastLinks = JSON.parse(localStorage.getItem(LINKS_STORE) ?? "{}"); } catch { this.pastLinks = {}; }
@@ -447,14 +447,14 @@ export default class Agents extends View {
     const GB = 1024 ** 3;
     const gb = b => b == null ? "?" : (b / GB >= 100 ? Math.round(b / GB) : (b / GB).toFixed(1));
     const ok = v => Number.isFinite(v);
-    const { warn: WARN, crit: CRIT } = alertColors(t);
-    const level = (v, warn, crit) => v >= crit ? CRIT : v >= warn ? WARN : t.accent;
+    const { warn: WARN, crit: CRIT } = alertColors(t), CALM = calmColor(t);
+    const level = (v, warn, crit) => v >= crit ? CRIT : v >= warn ? WARN : CALM;
     const BAR = 148, LABEL = 44, VALUE = 90;
     const row = (label, fill, color, value) => h_flex().w_full().pl(18).gap(8).items_center().h(18)
       .child(div().w(LABEL).flex_none().text_size(11).text_color(t.dim).child(label))
       .child(div().w(BAR).h(4).flex_none().rounded_full().bg(t.border)
         .child(div().h_full().rounded_full().w(ok(fill) ? Math.max(2, Math.round(BAR * Math.max(0, Math.min(100, fill)) / 100)) : 0).bg(color)))
-      .child(h_flex().w(VALUE).flex_none().justify_end().text_size(11).text_color(color === t.accent ? t.muted : color).child(value));
+      .child(h_flex().w(VALUE).flex_none().justify_end().text_size(11).text_color(color === CALM ? t.muted : color).child(value));
     const pct = v => ok(v) ? `${Math.round(v)}%` : "\u2013";
     const usage = (label, v, size) => row(label, v, ok(v) ? level(v, 80, 95) : t.dim, size ?? pct(v));
     const temp = c => ok(c) ? row("Temp", c, level(c, 70, 85), `${Math.round(c)}\u00b0C`) : null;
@@ -1029,7 +1029,6 @@ export default class Agents extends View {
     if (props()?.machineMenu) return this.machineMenu(t, props().machineMenu === "@local" ? null : props().machineMenu);
     if (props()?.agentMessage) return this.agentMessage(t, props().agentMessage);
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
-    if (this.menu) return v_flex().size_full().bg(theme().background).px(24).pt(20).pb(16).child(this.menu.render());
     this.rememberFolders();
     const home = atHome(layout);
     if (!spaces().length && !home) showHome(run, layout, setShared);
