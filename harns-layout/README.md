@@ -72,7 +72,7 @@ The status bar shows where you are (machine, folder, branch, and the branch's op
 Claude Code, Codex and Antigravity quota left.
 
 **Settings of its own.** The harns logo in the sidebar's footer opens harns's Settings: its colours (harns's teal,
-Monochrome, whose agents wear animated orbs, or Lively), this computer's name, the
+Monochrome, whose agents wear animated orbs, or Lively, or on Omarchy the desktop's, which it starts with), this computer's name, the
 sidebar's style (Tree, agents hanging from their machine on lines, or Classic, each machine boxed with its agents and
 stats), where token usage shows (a strip of daily columns under the agents, or a small one in the footer; rest on it for
 two weeks by day and harness, across every machine), whether agents open as a chat, where a new agent session starts
@@ -86,7 +86,7 @@ Needs the Herdr app, and Python 3 on each machine. Ask your agent to add the har
 `./install.sh` (on Windows, `python scripts/install.py` in PowerShell).
 
 The installer copies harns into `~/.config/herdr-app` (or `HERDR_APP_HOME`), adds its program icons and keys to yours
-without replacing any you set, checks every mod and switches to `harns`; `ctrl-shift-l` switches back. A `harns`
+without replacing any you set, keeps the theme you wear, checks every mod and switches to `harns`; `ctrl-shift-l` switches back. A `harns`
 layout you changed is kept beside the new one as `harns.json.before-install-<time>`. Options: `--no-switch`, and
 `--no-chat` to leave an installed agent-chat as it is. Nothing is installed on your other machines: harns reads what
 the agents themselves write there.
