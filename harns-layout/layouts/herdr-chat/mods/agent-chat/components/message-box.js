@@ -7,7 +7,7 @@ import { IMAGE_FILE, attachDir, attachName, ATTACH_DIR } from "../images.js";
 import { caretOf, lineMove } from "../model/caret.js";
 import { icon } from "../ui/primitives.js";
 import { SkillMenu } from "./skill-menu.js";
-import { passKey, bindComposerKeys } from "../keys.js";
+import { LAYOUT_KEYS, passKey, bindComposerKeys } from "../keys.js";
 
 const DRAFT_PAUSE = 400;
 
@@ -40,6 +40,12 @@ export class MessageBox {
 
   /** Runs after each change to the text. */
   typed(_cx) {}
+
+  /** Puts `text` in the box with the cursor after it, ready to go on typing. */
+  setText(text) {
+    this.input.set_value(text);
+    this.input.set_selected_range({ start: text.length, end: text.length });
+  }
 
   /** Whether the box holds nothing to send. */
   blank() {
@@ -159,18 +165,18 @@ export class MessageBox {
     this.enterAt = Date.now();
     const v = this.input.value(), s = v.replace(/\r?\n$/, "");
     if (s !== v) this.input.set_value(s);
-    if (this.menu.accept(this.menuAgent(), cx)) return;
+    if (this.menu.enter(this.menuAgent(), cx)) return;
     this.send(cx);
   }
 
   /** The box's text area with its keys, in text of `size`; what surrounds it is its owner's. */
   field(t, size) {
-    return div().id("composer-input").w_full().min_w(0).py(4).key_context("HerdrChatReply")
+    const passing = Object.entries(LAYOUT_KEYS).reduce((el, [keystroke, action]) => el.on_action(action, () => passKey(keystroke)),
+      div().id("composer-input").w_full().min_w(0).py(4).key_context("HerdrChatReply"));
+    return passing
       .on_action("herdr_chat::LineUp", (_e, cx) => this.lineKey(-1, cx))
       .on_action("herdr_chat::LineDown", (_e, cx) => this.lineKey(1, cx))
       .on_action("herdr_chat::Queue", (_e, cx) => { cx.stop_propagation(); this.queue(cx); })
-      .on_action("herdr_chat::PassAltShiftUp", () => passKey("alt-shift-up"))
-      .on_action("herdr_chat::PassAltShiftDown", () => passKey("alt-shift-down"))
       .on_action("herdr_chat::Stop", (_e, cx) => { if (!this.menu.dismiss(this.menuAgent(), cx)) this.escape(cx); })
       .on_key_down((e, cx) => {
         const paste = e.key === "v" && (e.modifiers.control || e.modifiers.platform) && !e.modifiers.alt;

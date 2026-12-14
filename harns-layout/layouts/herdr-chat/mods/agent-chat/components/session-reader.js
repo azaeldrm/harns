@@ -20,6 +20,8 @@ const QUIET_EVERY = 1500;
 const SUBS_EVERY = 30000;
 const WAIT_EVERY = 3000;
 const RETRY_AFTER = 5000;
+/** When a first read that never answered is given up for another, in ms: past exec's own 30 s. */
+const LOST_AFTER = 40000;
 const STALE_AFTER = 3000, CHECK_AFTER = 300, SILENT_AFTER = 5000;
 const paths = new Kept("paths", 200);
 
@@ -203,7 +205,7 @@ export class SessionReader {
   /** Reads what changed in herdr's agent list since the last look: the session on screen, others in the background. */
   noticeAgents(cx) {
     this.noticeSubAgents(cx);
-    const all = agentTargets();
+    const front = target(), all = [...agentTargets(), ...(front?.parentPane ? [front] : [])];
     const now = new Map(all.map(t => [chatKey(t), `${t.status}|${t.activity}|${t.turn}|${t.statusMs}`]));
     const first = !this.facts;
     const at = Date.now();
@@ -220,6 +222,7 @@ export class SessionReader {
     }
     this.facts = now;
     if (first) { this.warm(cx); return; }
+    if (this.reading === this.key && this.key && !this.session.messages.length && at - this.lastRead >= LOST_AFTER) this.retry(cx);
     const shown = all.find(t => chatKey(t) === this.key);
     if ((shown?.status === "working" || shown?.status === "blocked") && at - Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) >= QUIET_EVERY) {
       this.quietReadAt = at;
@@ -333,6 +336,11 @@ export class SessionReader {
         if (changed) cx.notify();
       }
     });
+  }
+
+  /** Whether a read of the session on screen started at `from` or later has ended. */
+  readSince(from) {
+    return this.lastRead >= from && !this.readStartedAt;
   }
 
   /** An update is on the session on screen: its log remembered for agent `t`, and the list kept at a new message. */

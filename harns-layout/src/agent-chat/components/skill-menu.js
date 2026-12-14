@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { sessionOf } from "../common.js";
-import { menuItems, menuFor, withItem, parseSkills, parseWhere } from "../model/skills.js";
+import { menuItems, menuFor, typedInFull, withItem, parseSkills, parseWhere } from "../model/skills.js";
 import { readSkills } from "./session-reader.js";
 import { mono } from "../ui/primitives.js";
 
@@ -65,13 +65,18 @@ export class SkillMenu {
     return true;
   }
 
+  /** Enter: as accept, but a command already typed in full is left to be sent. */
+  enter(t, cx) {
+    const v = this.view(t);
+    return v && typedInFull(this.host.input.value(), v.items[this.index]) ? false : this.accept(t, cx);
+  }
+
   /** Puts the skill or command in the box; false when the menu is closed. */
   accept(t, cx, index = this.index) {
     const v = this.view(t);
     if (!v) return false;
     const text = withItem(this.host.input.value(), v.token, v.items[index]);
-    this.host.input.set_value(text);
-    this.host.input.set_selected_range({ start: text.length, end: text.length });
+    this.host.setText(text);
     this.host.input.focus();
     this.host.keepDraft(cx);
     cx.notify();

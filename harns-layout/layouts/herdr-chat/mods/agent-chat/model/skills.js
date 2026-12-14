@@ -85,6 +85,16 @@ export function menuFor(h, items, text) {
   return matches.length ? { token, items: matches } : null;
 }
 
+/** Whether `text` is already item `item` of a `/` menu typed in full, so Enter can send it rather than insert it. */
+export function typedInFull(text, item) {
+  return text.startsWith("/") && text.trim() === item?.text;
+}
+
+/** Whether a message is a command that asks which past session to open, in a harness whose screen can't be judged. */
+export function picksSession(text) {
+  return /^\/(resume|sessions)\s*$/.test(text);
+}
+
 /** The text with the token replaced by the chosen item, ready for the rest of the message. */
 export function withItem(text, token, item) {
   return `${text.slice(0, token.start)}${item.text} `;

@@ -4,7 +4,7 @@ import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, clo
 import { theme } from "./desktop-theme.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
-import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
+import { target, agentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
@@ -17,6 +17,7 @@ import { canMirror } from "./harnesses/index.js";
 import { isHeader, terminalHeader } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
 import { chatRows } from "./chat-rows.js";
+import { GLIDE_KEYS } from "./keys.js";
 import { ChatList } from "./components/chat-list.js";
 import { QuestionCard } from "./components/question-card.js";
 import { Composer } from "./components/composer.js";
@@ -78,12 +79,14 @@ export default class HerdrChat extends View {
     this.card = new QuestionCard(this);
     this.composer = new Composer(this, cx);
     this.width = 900; this.zoom = 1; this.rootPx = 0;
+    this.keys = cx.focus_handle();
     this.hasBackdrop = Boolean(props()?.backdrop);
     this.visit = shared("herdr-chat.visit");
     this.refresh(cx);
     cx.timer.every(1500, cx => inputHighlight(cx));
     cx.timer.every(100, cx => {
       noticeTerminals();
+      this.leaveSub();
       this.applyView();
       this.noticeStack();
       this.composer.mirrorOnSwitch(cx);
@@ -144,6 +147,16 @@ export default class HerdrChat extends View {
     this.card.clear();
   }
 
+  /**
+   * A sub-agent shown in its parent's pane gives the pane back once another tab is shown, so coming back to that tab
+   * finds the parent.
+   */
+  leaveSub() {
+    const was = this.subShown, tab = focused()?.tab, pane = target()?.parentPane;
+    this.subShown = pane ? { tab, pane } : null;
+    if (was && was.tab !== tab) run("terminal.show", { pane: was.pane });
+  }
+
   applyView() {
     const f = focused(), t = target();
     const focus = `${f?.space ?? ""}:${f?.tab ?? ""}:${t ? sessionOf(t) : "-"}`;
@@ -174,6 +187,13 @@ export default class HerdrChat extends View {
     if (visit === this.visit) return;
     this.visit = visit;
     this.list.revisit();
+  }
+
+  /** Reads the shown session again, resolving once it's read, or after `most` ms. */
+  async reread(cx, most) {
+    const from = Date.now();
+    this.reader.read(cx);
+    while (Date.now() - from < most && !this.reader.readSince(from)) await cx.sleep(40);
   }
 
   /** Stops the working agent (its own stop key, through hc interrupt). */
@@ -308,13 +328,38 @@ export default class HerdrChat extends View {
       .child(on ? backdropScene(shared(BACKDROP_SCENE)).label : NO_BACKDROP.label);
   }
 
+  /** A character typed after a click in the conversation, which holds the keyboard then, goes on in the reply box. */
+  typeInBox(e) {
+    const { control, alt, platform } = e.modifiers;
+    if (control || alt || platform || !e.key_char || e.key_char < " ") return;
+    this.composer.input.focus();
+    this.composer.input.replace(e.key_char);
+  }
+
+  /** An agent's name as the sidebar has it, or "". */
+  titleOf(a) {
+    return shared("agents.titles")?.[a?.address] ?? "";
+  }
+
+  /** Ahead of a sub-agent's title, the name of the agent in `pane` that it's under: a click goes back to it. */
+  parentLink(t, pane) {
+    const parent = agentTargets().find(a => a.pane === pane);
+    return h_flex().id("chat-parent").h(24).px(6).gap(4).flex_none().max_w(260).items_center().rounded(6).cursor_pointer()
+      .text_size(13).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+      .tooltip("Back to the agent that started it")
+      .on_click(() => run("terminal.show", { pane }))
+      .child(div().min_w(0).truncate().child(this.titleOf(parent) || parent?.title || "Back"))
+      .child(icon("chevron-right", 12, t.dim));
+  }
+
   header(t, active) {
     const glyph = programIcon(active?.program, 15, t.muted), badge = statusBadge(t, active?.status);
     const pane = active?.pane, zoomed = Boolean(pane && panes().find(p => p.pane === pane)?.zoomed);
     return h_flex().id("chat-header").h(42).px(14).gap(9).items_center().flex_none()
       .on_hover((hovered, cx) => { if (this.headerHovered !== hovered) { this.headerHovered = hovered; cx.notify(); } })
+      .when(Boolean(active?.parentPane), el => el.child(this.parentLink(t, active.parentPane)))
       .when(Boolean(glyph), el => el.child(glyph))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(active?.title || this.reader.session.meta?.title || active?.label || ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child((active?.parentPane && this.titleOf(active)) || active?.title || this.reader.session.meta?.title || active?.label || ""))
       .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
       .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));
@@ -636,12 +681,18 @@ export default class HerdrChat extends View {
     });
     const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
     this.meta(active, cx);
-    return inChatFont(v_flex()).id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
+    return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
       .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= 200 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
+      .on_action("herdr_chat::PageUp", (_e, cx) => this.list.page(-1, cx))
+      .on_action("herdr_chat::PageDown", (_e, cx) => this.list.page(1, cx))
+      .on_action("herdr_chat::GlideUp", (_e, cx) => this.list.glide(-1, cx))
+      .on_action("herdr_chat::GlideDown", (_e, cx) => this.list.glide(1, cx))
+      .on_key_up(e => { if (GLIDE_KEYS.includes(e.key)) this.list.endGlide(); })
+      .on_modifiers_changed(e => { if (!e.modifiers.control) this.list.endGlide(); })
       .child(this.header(t, active).when(this.backdropShown && !empty, el => el.bg(t.background).rounded_t(10)))
       .when(empty && /^Opening/.test(this.note || ""), el => el.child(this.placeholder(t)))
       .when(empty && this.fresh(active), el => el.child(this.welcome(t, active)))
@@ -649,7 +700,7 @@ export default class HerdrChat extends View {
         .child(image("frame/welcome/herdr.png").size(64).rounded(14).flex_none())
         .when(/^Finding/.test(this.note || ""), el => el.child(ring("agent-chat", t.working, 16, () => svg("mods/agent-chat/icons/spinner-tight.svg"))))
         .child(div().max_w(420).text_center().text_size(14).text_color(t.muted).child(this.note))))
-      .when(!empty, el => el.child(body))
+      .when(!empty, el => el.child(body.on_key_down(e => this.typeInBox(e))))
       .when(Boolean(measure), el => el.child(measure))
       .child(v_flex().w_full().flex_none().items_center().px(24).pt(12).pb(14).gap(6)
         .when(this.backdropShown && !empty, el => el.bg(t.background).rounded_b(10))

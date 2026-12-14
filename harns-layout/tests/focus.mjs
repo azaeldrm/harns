@@ -5,6 +5,7 @@ const s = stage();
 const herdr = join(s.dir, "node_modules", "herdr", "index.js");
 writeFileSync(herdr, readFileSync(herdr, "utf8")
   .replace("shared = () => null, setShared = () => {}", "shared = k => globalThis.store[k] ?? null, setShared = (k, v) => { globalThis.store[k] = v; }")
+  .replace("layout = () => null", "layout = () => globalThis.tree ?? null")
   .replace("terminals = () => []", "terminals = () => globalThis.terms")
   .replace(/export const focused = .*\n/, "export const focused = () => globalThis.focus;\n")
   .replace(/export const agents = .*\n/, "export const agents = () => globalThis.agentList;\n"));
@@ -27,7 +28,8 @@ const self = { lastMode: undefined, lastModeSession: undefined, host: { sending:
   input: { focus: () => { focusedTimes++; } }, pushDraft: () => {}, pullDraft: () => {} };
 const tick = () => Composer.prototype.mirrorOnSwitch.call(self, {});
 const show = (tab, mode) => { globalThis.focus = { space: "sp", tab, terminal: tab === "tb1" ? "t1" : "t2" }; globalThis.store["herdr-chat.mode"] = mode; };
-const focusesOn = (tab, mode) => { show(tab, mode); const before = focusedTimes; tick(); return focusedTimes > before; };
+const focusesOn = (tab, mode) => { show(tab, mode); const before = focusedTimes; tick(); const early = focusedTimes > before; tick(); return early ? "at once" : focusedTimes > before; };
+const onScreen = active => { globalThis.tree = { id: "chat-view", active }; };
 
 focusesOn("tb1", "chat");
 check("staying on the same agent in Chat leaves the keyboard where it is", focusesOn("tb1", "chat"), false);
@@ -35,6 +37,10 @@ check("another tab's agent, still in Chat, takes the box", focusesOn("tb2", "cha
 check("switching to Terminal doesn't", focusesOn("tb2", "terminal"), false);
 check("another tab's agent while in Terminal doesn't", focusesOn("tb1", "terminal"), false);
 check("Terminal to Chat takes the box", focusesOn("tb1", "chat"), true);
+onScreen("terminal-panel");
+check("not while the terminal is still the one on screen", focusesOn("tb2", "chat"), false);
+onScreen("chat-panel");
+check("then as soon as Chat is", focusesOn("tb2", "chat"), "at once");
 
 s.cleanup();
 process.exit(failed ? 1 : 0);
