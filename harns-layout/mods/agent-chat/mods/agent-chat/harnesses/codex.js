@@ -6,6 +6,7 @@ export default {
   label: "Codex",
   images: "paste",
   mirror: true,
+  first: { image: "--image", commands: false },
   prompt: { columns: true, notes: true },
   modes: { default: "Default mode", plan: "Plan mode" },
   switching: {

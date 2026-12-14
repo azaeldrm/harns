@@ -1,4 +1,4 @@
-/** The shared state key holding the chat's own font: a font's name, or nothing for herdr's. */
+/** The shared state key holding the font of the chat, Home and the new session dialog: a font's name, or nothing for herdr's. */
 export const CHAT_FONT_KEY = "herdr-chat.font";
 
 /** The fonts herdr ships, offered everywhere. */

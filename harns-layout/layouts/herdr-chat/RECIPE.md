@@ -84,7 +84,7 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   does in its terminal, and the terminal shows them as if typed. Answers to a waiting prompt,
   `/commands`, `!shell` lines and messages naming a `$skill` are still typed, since only the
   terminal understands them, as is everything in a conversation the daemon has closed.
-- **Queueing:** Alt+Enter while the agent works holds the message (and its images) above the reply box instead of
+- **Queueing:** Alt+Enter in the focused reply box while the agent works holds the message (and its images) above the reply box instead of
   sending it into the running turn. When the agent is idle or done (not while it asks something), the oldest goes
   through the same send as Enter, one per turn, whichever chat is shown; one that can't be delivered goes back to its
   session's box. With the agent idle, Alt+Enter sends at once. The queue is kept in shared state
@@ -137,7 +137,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 | `main.js` | the chat view: sessions, timers, header, list, card and composer, Stop |
 | `header.js` | the terminal pane header with the toggle |
 | `common.js` | session keys, each session's view, `layout.select` |
-| `components/` | `chat-list.js` (rows, measuring, following), `question-card.js`, `composer.js` (reply box, drafts, images, sending), `session-reader.js` (reading and keeping conversations), `skill-menu.js` |
+| `components/` | `chat-list.js` (rows, measuring, following), `question-card.js`, `message-box.js` (the box itself: text, images, keys, skill menu, draft), `composer.js` (the reply box: mirroring, queueing, sending), `session-reader.js` (reading and keeping conversations), `skill-menu.js` |
 | `model/` | pure data, free of gpui and herdr imports: transcript folding, session state, prompt parsing, caret, hash, the queue of Alt+Enter messages |
 | `ui/` | `primitives.js` (icons, buttons, badges, toggle) and `rows.js` (each conversation row) |
 | `harnesses/` | one adapter per agent: label, image style, drafts, prompt options, input box, skills, reader. All agent-specific behaviour lives here |
@@ -147,6 +147,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 | `kept.js`, `draft.js` | what the person made or chose, kept per session in shared state so a reload keeps it: drafts, queued messages, typed answers, opened tool groups, views, log paths |
 | `terminal.js`, `platform.js` | the target agent and its screen; Windows and Unix differences |
 | `images.js`, `prepare-image.sh` / `.ps1` | image previews: where they go, shrinking, the clipboard |
+| `home.js`, `place-image.py` | a new session's box, shown by the harns layout, and putting its images on the machine it starts on |
 | `input-box.py`, `send.ps1` | the agent's own input box through `hc attach` (Linux and macOS); sending on Windows |
 | `diagrams.js`, `diagram-copy.js`, `vendor/pele/` | mermaid through [Pele](https://github.com/obsidianmd/pele), pinned in `package.json` and copied into `vendor/`: the engine (shared with harns's Files panel, drawing into `cache/diagrams`), and the chat's splitting of a message around its diagrams and copying one as a picture |
 | `icons/` | the mod's SVG icons (from the repository's one set, `core/icons`) |
@@ -170,6 +171,8 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 - types into terminals and stops a working agent with its own stop key;
 - writes image copies under `cache/agent-chat/` and drawn diagrams under `cache/diagrams/` in the Herdr home, and deletes
   its own files there after a day (delete that folder along with the mod to remove everything);
+- copies a new session's images to `harns/files/new-chat` in the state folder of the machine it starts on, where they
+  are deleted after 30 days;
 - sets the app's `accent` and `selection` colours to a dimmed accent while it runs, so selected
   text stays visible in herdr's text boxes. Theme files stay as they are;
 - works entirely offline.

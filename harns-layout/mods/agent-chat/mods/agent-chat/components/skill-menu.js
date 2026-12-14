@@ -86,12 +86,15 @@ export class SkillMenu {
     return true;
   }
 
-  /** The menu, floating above the reply box so the conversation doesn't move; null when it's closed. */
-  render(t, active) {
+  /**
+   * The menu, floating above the box so the conversation doesn't move; null when it's closed. Not `floating`, it takes
+   * its own room where it's put: a dialog as tall as its content would cut it off.
+   */
+  render(t, active, floating = true) {
     const v = this.view(active);
     if (!v) return null;
     const first = Math.max(0, Math.min(this.index - Math.floor(ROWS / 2), v.items.length - ROWS));
-    return v_flex().id("skill-menu").absolute().bottom_full().left(0).right(0).mb(6).p(4).rounded(14).border_1().border_color(t.border).bg(t.surface)
+    return v_flex().id("skill-menu").when(floating, el => el.absolute().bottom_full().left(0).right(0).mb(6)).when(!floating, el => el.w_full().mt(8)).p(4).rounded(14).border_1().border_color(t.border).bg(t.surface)
       .children(v.items.slice(first, first + ROWS).map((s, i) => {
         const at = first + i, chosen = at === this.index;
         return h_flex().id(`skill-${s.name}`).w_full().h(32).px(10).gap(12).items_center().rounded(9).cursor_pointer().border_1().border_color(chosen ? t.accent : "#00000000")

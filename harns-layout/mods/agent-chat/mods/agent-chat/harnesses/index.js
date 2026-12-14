@@ -15,6 +15,24 @@ export function harnessFor(app) {
   return HARNESSES[app] ?? null;
 }
 
+/** herdr's program keys (knownAgents) that aren't the id the agent reports. */
+const PROGRAMS = { claude: claudeCode };
+
+/** The adapter for an agent that can be started (a knownAgents() entry's `key`), or null when there's none. */
+export function harnessToStart(key) {
+  return PROGRAMS[key] ?? HARNESSES[key] ?? null;
+}
+
+/**
+ * A harness as its skill menu sees it before it runs, offering only what works in a first message: its own commands
+ * where it runs them from its command line (`first.builtin`), and no commands at all where it takes them as plain text
+ * (`first.commands: false`).
+ */
+export function beforeStart(h) {
+  const commands = h.first?.commands === false || !h.commands ? undefined : { ...h.commands, builtin: h.first?.builtin ? h.commands.builtin : [] };
+  return { ...h, commands };
+}
+
 /** The supported harnesses' names as one phrase: "A, B or C". */
 export function supportedNames() {
   const names = Object.values(HARNESSES).map(h => h.label);

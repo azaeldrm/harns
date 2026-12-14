@@ -10,7 +10,7 @@ process.env.TSESTREE_SINGLE_RUN = "false";
 const eslint = new ESLint({ cwd: fileURLToPath(new URL("..", import.meta.url)) });
 const lint = async (filePath, code) => (await eslint.lintText(code, { filePath }))[0].messages;
 const rules = async (file, code) => [...new Set((await lint(file, code)).map((m) => m.ruleId))];
-const [service, model, mod] = ["app/src/services/launch.ts", "core/model/agents.js", "harns-layout/src/shared/home.js"];
+const [service, model, mod] = ["app/src/services/launch.ts", "core/model/agents.js", "harns-layout/src/agent-chat/home.js"];
 
 test("starting a program needs startIn", async () => {
   for (const params of ['{ argv: ["claude"] }', '{ ...startIn("~", []), cwd: "~" }'])

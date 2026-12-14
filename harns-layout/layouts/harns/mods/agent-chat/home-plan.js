@@ -79,6 +79,9 @@ export function startCommand({ machine, folder, agent, task }, spaces, panes) {
   return space ? ["tab.new", { space: space.id, ...args }] : ["space.new", { machine: machine ?? "", ...args }];
 }
 
+/** The ids of the tabs open on `machine` (null for this computer), from herdr's spaces(). */
+export const tabsOn = (machine, spaces) => spaces.filter(s => (s.machine ?? null) === machine).flatMap(s => (s.tabs ?? []).map(t => t.id));
+
 /**
  * Where Home starts when shown at `stamp`: the place `where` (HOME_WHERE) asked for then, or null for the active
  * space.

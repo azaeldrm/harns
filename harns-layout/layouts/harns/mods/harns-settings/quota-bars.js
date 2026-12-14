@@ -1,13 +1,13 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { rangeColor } from "./tones.js";
+import { remainingColor } from "./tones.js";
 import { current } from "./usage.js";
 
 const MARKS = { Claude: "icons/claude.svg", Codex: "brand-assets/chatgpt-knot.svg", Antigravity: "icons/antigravity.svg" };
 
-/** Other limits of the same account in `windowName`, for a meter's tooltip (" · Claude and GPT models 12% used"). */
-function alsoUsed(reading, windowName) {
-  return (reading?.also ?? []).map(g => [g.name, current(g[windowName])]).filter(([, w]) => w).map(([name, w]) => ` · ${name} ${Math.round(w.used)}% used`).join('');
+/** Other limits of the same account in `windowName`, for a meter's tooltip (" · Claude and GPT models 88% left"). */
+function alsoLeft(reading, windowName) {
+  return (reading?.also ?? []).map(g => [g.name, current(g[windowName])]).filter(([, w]) => w).map(([name, w]) => ` · ${name} ${Math.round(100 - w.used)}% left`).join('');
 }
 
 /**
@@ -29,19 +29,20 @@ function shownServices(usage, shared) {
   return ["Claude", "Codex", Boolean(usage.Antigravity) && usage.Antigravity.error !== "Not installed" && "Antigravity"].filter(Boolean);
 }
 
-/** One service's limit in `windowName`, and what its tooltip says: how much is used, or why it's unknown, and the reset. */
+/** One service's limit in `windowName`, and what its tooltip says: how much is left, or why it's unknown, and the reset. */
 function meter(usage, name, label, windowName) {
   const limit = current(usage[name]?.[windowName]);
   const known = Number.isFinite(limit?.used);
+  const left = known ? Math.max(0, Math.min(100, 100 - limit.used)) : 0;
   const clock = epoch => new Date(epoch * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const tip = `${name} ${label}: ${known ? `${Math.round(limit.used)}% used` : `unavailable${usage[name]?.error ? ` · ${usage[name].error.toLowerCase()}` : ""}`}${limit?.resetsAt ? ` · resets ${clock(limit.resetsAt)}` : ""}${alsoUsed(usage[name], windowName)}`;
-  return { known, percent: known ? limit.used : 0, tip };
+  const tip = `${name} ${label}: ${known ? `${Math.round(left)}% left` : `unavailable${usage[name]?.error ? ` · ${usage[name].error.toLowerCase()}` : ""}`}${limit?.resetsAt ? ` · resets ${clock(limit.resetsAt)}` : ""}${alsoLeft(usage[name], windowName)}`;
+  return { known, percent: left, tip };
 }
 
-/** A bar `width` px wide, filled to `percent` in the theme's range colour, and solid past 90%. */
+/** A bar `width` px wide, filled to the share left in the theme's range colour, and solid under 10%. */
 function bar(t, { known, percent }, width, opacity) {
   return div().w(width).h(4).rounded(2).bg(t.border)
-    .when(known, el => el.child(div().w(`${percent}%`).h(4).rounded(2).bg(rangeColor(t, percent / 100)).opacity(percent > 90 ? 1 : opacity)));
+    .when(known, el => el.child(div().w(`${percent}%`).h(4).rounded(2).bg(remainingColor(t, percent)).opacity(percent < 10 ? 1 : opacity)));
 }
 
 /**

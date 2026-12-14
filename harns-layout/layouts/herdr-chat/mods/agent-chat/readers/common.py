@@ -84,7 +84,7 @@ def iso_time(text):
 def set_output(cid, text):
     if cid: entries.append({"kind": "out", "id": cid, "text": clip(text)})
 
-PLACED = r'herdr-core[\\/][^\\/"\s]+[\\/]files[\\/]'
+PLACED = r'(?:herdr-core[\\/][^\\/"\s]+[\\/]files|files[\\/]new-chat)[\\/]'
 PLACED_PATH = r'[^"\s]*' + PLACED + r'[^"\s]*\.(?:png|jpe?g|gif|webp)'
 PLACED_QUOTED = r'[^"]*' + PLACED + r'[^"]*\.(?:png|jpe?g|gif|webp)'
 PLACED_IMAGE = re.compile(r'<image\s+name=(\[Image #\d+\])\s+path="(%s)">(?:\s*</image>)?|@?"(%s)"|@?(%s)' % (PLACED_QUOTED, PLACED_QUOTED, PLACED_PATH), re.I)
@@ -96,7 +96,7 @@ def split_hc(text):
     return (m.group(1), m.group(2), m.group(3)) if m else ("", text, "")
 
 def placed_images(text):
-    """The images herdr placed beside the terminal (`hc put`), however the harness wrote their paths, taken out of the text (inside hc's wrapper, which stays): (text, paths)."""
+    """The images put here for the agent (`hc put`, place-image.py), however the harness wrote their paths, taken out of the text (inside hc's wrapper, which stays): (text, paths)."""
     paths, refs = [], []
     def take(m):
         paths.append(m.group(2) or m.group(3) or m.group(4))

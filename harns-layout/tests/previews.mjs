@@ -44,6 +44,9 @@ const names = ["local~t1~a.png", "local~gone~a.png", "local~t1~b.png.jpg", "box~
 const listing = { machines: [{ name: "box", state: "connected" }, { name: "down", state: "needs_login" }], terminals: [{ address: "t1" }, { address: "box/t2" }] };
 check("only previews of terminals that are gone go; a machine that isn't connected keeps its own",
   staleSent(names, listing), ["local~gone~a.png", "box~gone~a.png", "removed~t1~a.png"]);
+const day = 86400000, at = Date.UTC(2026, 0, 31), first = days => `local~new-chat~${(at - days * day).toString(36)}abc-shot.png`;
+check("a first message's images, which have no terminal, keep their previews as long as the images stay",
+  staleSent([first(1), first(29), first(31)], listing, at), [first(31)]);
 check("a failed listing deletes nothing", [staleSent(names, null), staleSent(names, { path: "/x" })], [[], []]);
 check("a machine name with odd characters still matches", staleSent(["my-box-1~t1~a.png"], { machines: [{ name: "my box/1", state: "connected" }], terminals: [{ address: "my box/1/t1" }] }), []);
 await dropSent(["local~t4k~same.png", "not-there.png"]);

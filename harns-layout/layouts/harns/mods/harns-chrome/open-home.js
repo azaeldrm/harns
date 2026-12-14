@@ -30,8 +30,8 @@ export function showWork(run, layout) {
 
 /**
  * Opens the tab bar's + dialog, Home's quick form, through herdr's `openOverlay`: a new session where the active space
- * is.
+ * is. Without a height, the dialog grows with its content (images, the skill menu).
  */
 export function openNew(openOverlay) {
-  openOverlay({ mod: "machine-sidebar", kind: "dialog", width: 640, height: 250, props: { home: true } });
+  openOverlay({ mod: "agent-chat", kind: "dialog", width: 640, props: { role: "new" } });
 }

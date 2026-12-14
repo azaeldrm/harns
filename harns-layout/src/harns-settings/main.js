@@ -1,12 +1,13 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { theme, shared, setShared, window, props, closeOverlay, layout, run } from "herdr";
+import { themes, shared, setShared, window, props, closeOverlay, layout, run, settings } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { find } from "./layout.js";
 import { SCENE_NAMES } from "./backdrop-scenes.js";
 import { SCENE_PREVIEWS } from "./scene-previews.js";
 import { usagePlace } from "./token-usage.js";
 import { quotaShown } from "./quota-bars.js";
-import { COLORS_KEY, COLOR_THEMES, colorChoice } from "./harns-colors.js";
+import { COLORS_KEY, COLOR_THEMES, OMARCHY_THEME, applyColorTheme, colorChoice } from "./harns-colors.js";
 import { rangeColor, rangeCalm } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont, chatFonts } from "./chat-font.js";
 import { FOLDED_RIGHT } from "./responsive-sidebars.js";
@@ -25,6 +26,7 @@ const COLORS = [
   { id: "mono", name: "Monochrome", about: "Grays throughout, agents at work near white. Only signals keep colour: red for a question or a bar near full, green for done." },
   { id: "lively", name: "Lively", about: "Each agent in its own colours, amber for what you pick, and green through orange to red as bars fill and agents need you." },
 ];
+const OMARCHY_COLORS = { id: OMARCHY_THEME, name: "Omarchy", about: "Follows the active Omarchy theme as it changes." };
 
 /** The colours each choice's preview draws: its theme's accent, selected and working, as in `themes/`. */
 const COLOR_SWATCHES = {
@@ -115,11 +117,17 @@ export default class HarnessSettings extends View {
    * the sidebar and the status bar.
    */
   general(t) {
+    const omarchy = themes().find(palette => palette.name === OMARCHY_THEME);
+    const options = omarchy ? [...COLORS, OMARCHY_COLORS] : COLORS;
+    const saved = colorChoice(shared(COLORS_KEY));
+    const chosen = omarchy && settings().theme === OMARCHY_THEME ? OMARCHY_THEME
+      : !omarchy && saved === OMARCHY_THEME ? "mono" : saved;
     return v_flex().w_full()
       .child(this.heading(t, "Colours"))
-      .child(this.cards(t, COLORS, colorChoice(shared(COLORS_KEY)), id => this.colorPreview(t, id), id => {
+      .child(this.cards(t, options, chosen, id => id === OMARCHY_THEME
+        ? this.omarchyPreview(omarchy.colors) : this.colorPreview(t, id), id => {
         setShared(COLORS_KEY, id);
-        run("app.theme", { name: COLOR_THEMES[id] });
+        applyColorTheme(run, layout(), COLOR_THEMES[id]);
       }))
       .child(div().h(18))
       .child(this.heading(t, "Tab bar"))
@@ -130,6 +138,12 @@ export default class HarnessSettings extends View {
         div().id("local-name").w(200).h(30).px(10).flex().items_center().rounded(7).border_1()
           .border_color(this.typing ? t.accent : t.border).bg(t.background).cursor_text()
           .child(Input.new(this.name).h_full().text_size(13).text_color(t.foreground))));
+  }
+
+  /** Shows swatches from Herdr's current Omarchy palette in the Omarchy card. */
+  omarchyPreview(c) {
+    return h_flex().gap(5).p(8).rounded(5).bg(c.background)
+      .children([c.accent, c.foreground, c.selection ?? c.selected].map(color => div().flex_1().h(32).rounded(4).bg(color)));
   }
 
   /**
@@ -364,7 +378,7 @@ export default class HarnessSettings extends View {
       .child(div().h(18))
       .child(this.heading(t, "Parts"))
       .child(this.flag(t, "harness.stats.today", "Today", "Tokens so far, how many agents work and need you, and the last 14 days as columns with their average."))
-      .child(this.flag(t, "harness.stats.limits", "Limits", "Each service's 5-hour and 7-day use; when it resets is in the tooltip."))
+      .child(this.flag(t, "harness.stats.limits", "Limits", "Each service's 5-hour and 7-day tokens left; when it resets is in the tooltip."))
       .child(this.flag(t, "harness.stats.activity", "Activity", "Tokens per day as squares over the weeks that fit, with the year's total."))
       .child(this.flag(t, "harness.stats.models", "Models", "Which models the last 14 days' tokens went to, local ones included, every harness and machine together."))
       .child(this.cards(t, MODEL_STYLES, modelStyle(shared("harness.stats.models-style")), id => this.modelPreview(t, id),
