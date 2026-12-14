@@ -24,7 +24,7 @@ describe("an agent's long-press menu (the desktop's, from core)", () => {
     expect(view.queryByLabelText("Peek")).toBeNull();
     expect(view.queryByLabelText("Send a message")).toBeNull();
   });
-  it("a sub-agent gets talking and closing only, as on the desktop", async () => {
+  it("a sub-agent gets talking and closing only", async () => {
     mockAddress = "t2";
     const view = await render(<AgentActionsSheet />);
     expect(view.getByLabelText("Interrupt")).toBeTruthy();

@@ -89,7 +89,7 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   through the same send as Enter, one per turn, whichever chat is shown; one that can't be delivered goes back to its
   session's box. With the agent idle, Alt+Enter sends at once. The queue is kept in shared state
   (`herdr-chat.queue`), so a reload of the chat or a restart keeps it (`model/queue.js`).
-- **Layout keys:** Alt+Shift+Up and Alt+Shift+Down, which the reply box's text input would otherwise take,
+- **Layout keys:** Alt+Shift+Up and Down and Ctrl+Alt+Up and Down, which the reply box's text input would otherwise take,
   run what `keys.json` binds them to for the shown layout, else globally (`keys.js`).
 - **Stop:** while the agent works, the send button stops it (also Esc). A message the agent hands
   back on Stop returns to the reply box.
@@ -110,8 +110,20 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   instead of the screen, with the choices Codex offers, and a click answers them there; the
   terminal's dialog closes with it. The chat joins only a conversation the daemon already has
   open, and leaves its settings as they are.
+- **Commands that open something:** a `/command` whose screen takes the agent's input box away (`/resume`, `/model`,
+  `/config`) shows the Terminal view with the keyboard on it, and Chat again once the box is back (chosen or
+  cancelled) and the conversation read. Where the box can't be read (OpenCode, Hermes, Antigravity, and any agent on Windows) only `/resume` and
+  `/sessions` show the terminal, and the way back is the toggle.
+- **Sub-agents:** a sub-agent shown in its parent's pane (herdr's `terminal.show`) is the one the chat reads and
+  writes to, with its parent's name ahead of its own in the header, a click on which goes back. Showing another tab
+  gives the pane back to the parent.
+- **Keyboard:** Page Up and Page Down scroll the conversation smoothly by a screen, and Ctrl+Up and Ctrl+Down by a few
+  lines, or for as long as they're held, wherever the keyboard is in the chat; a character typed after a click in the
+  conversation goes on in the reply box. herdr scrolls a list only to a row's edge or middle, so for that frame
+  `paging.js` cuts the row at the middle of the screen in two around an empty one, which the list is centered on. What is on
+  screen stays put while the rows above it are measured.
 - **Skills:** typing `/` (also `$` on Codex, `@` on OpenCode) opens the agent's skills: ↑↓ choose,
-  Enter or Tab insert, Esc closes.
+  Enter or Tab insert, Esc closes. Enter sends a command already typed in full.
 - **One draft:** on Linux and macOS, the reply box and the agent's own input box share one draft,
   images included, as you switch between Chat and Terminal.
 - **Reading:** each session log is found once and remembered; OpenCode's is the one it reports to hc.

@@ -4,10 +4,10 @@ export const machineOf = address => address.includes("/") ? address.split("/")[0
 /**
  * The right-click menu of an agent in the sidebar, as groups of items ({ id, label, glyph, keys?, danger? }): getting to
  * it, talking to it, organising it and closing it. A sub-agent (`sub`), which has no tab of its own, gets only
- * peeking, talking and closing. `pinned`, `tab` (its tab's id) and `folder` (its working folder) decide the rest;
- * `canRename` (default: it has a tab) whether it can be renamed (the phone renames by label, tab or not), and `without`
- * the items a client can't offer (the phone has no peek, and messages from its chat). Shared by the desktop's sidebar
- * and the phone's long-press sheet.
+ * its chat, peeking, talking and closing. `pinned`, `tab` (its tab's id) and `folder` (its working folder) decide the
+ * rest; `canRename` (default: it has a tab) whether it can be renamed (the phone renames by label, tab or not), and
+ * `without` the items a client can't offer (the phone has no peek, and messages from its chat). Shared by the desktop's
+ * sidebar and the phone's long-press sheet.
  * @param {{ sub?: boolean, shell?: boolean, pinned?: boolean, tab?: string | null, folder?: string | null, canRename?: boolean, without?: string[] }} [opts]
  */
 export function menuItems({ sub = false, shell = false, pinned = false, tab = null, folder = null, canRename = Boolean(tab), without = [] } = {}) {
@@ -33,7 +33,7 @@ function allItems({ sub, pinned, folder, canRename }) {
     { id: "interrupt", label: "Interrupt", glyph: "stop", keys: "Esc" },
   ];
   const close = { id: "close", label: "Close session…", glyph: "x", danger: true };
-  if (sub) return [[{ id: "peek", label: "Peek", glyph: "zoom" }], talk, [close]];
+  if (sub) return [[{ id: "chat", label: "Open chat", glyph: "message" }, { id: "peek", label: "Peek", glyph: "zoom" }], talk, [close]];
   return [
     [
       { id: "chat", label: "Open chat", glyph: "message" },
@@ -59,7 +59,7 @@ function allItems({ sub, pinned, folder, canRename }) {
  * has to itself closes the tab, which asks first; an agent sharing its tab, or a sub-agent, ends after the question.
  */
 export function actionOf(id, agent, { pinned = false, tabPanes = 0, folder = null } = {}) {
-  const terminal = agent.address, focus = ["agent.focus", { terminal }];
+  const terminal = agent.address, focus = ["pane.focus", { terminal }];
   switch (id) {
     case "chat": return { run: [focus], view: "chat-panel" };
     case "terminal": return { run: [focus], view: "terminal-panel" };

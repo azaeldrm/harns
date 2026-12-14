@@ -1,19 +1,27 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { shared, hc } from "herdr";
-import { ICONS, sessionOf, chatKey } from "../common.js";
+import { ICONS, sessionOf, chatKey, showView, shownView } from "../common.js";
 import { pruneOld } from "../platform.js";
-import { target, agentTargets, sendMessage, pressKeys, inputBox } from "../terminal.js";
+import { target, agentTargets, subAgentTargets, sendMessage, pressKeys, inputBox } from "../terminal.js";
 import { MessageQueue } from "../model/queue.js";
 import { imageStyle, canMirror, withImages, draftPastes, textOfBox, readBack, viaDaemon } from "../harnesses/index.js";
 import { savedDraft, storeDraft, keptImages, keptImage, queueStore } from "../draft.js";
 import { attachDir, placeAll, keepSent, sentNames, fetchSent, previewName, previewFile, staleSent, dropSent } from "../images.js";
 import { COLUMN, icon } from "../ui/primitives.js";
+import { CHAT_KEYS } from "../open-home.js";
 import { MessageBox } from "./message-box.js";
 import { askDaemon } from "./session-reader.js";
-import { skillToken } from "../model/skills.js";
+import { picksSession, skillToken } from "../model/skills.js";
 
 const SENT_PRUNE_EVERY = 3600000;
+
+/** When a command's effect on the agent's screen is looked at, in ms after the last look, until one opened something. */
+const LOOKS = [500, 700, 1200];
+/** How often the agent's screen is looked at while what a command opened there is up, in ms. */
+const LOOK_AGAIN = 400;
+/** How long Chat waits to be shown for the conversation a command may have changed to be read, at most, in ms. */
+const READ_WAIT = 4000;
 
 export class Composer extends MessageBox {
   /**
@@ -41,13 +49,20 @@ export class Composer extends MessageBox {
   menuAgent() { return target(); }
   escape(cx) { this.host.stop(cx); }
 
-  /** The chat box and the agent's own input box hold the same draft. */
+  /**
+   * On a switch to Chat or between its sessions, or when asked (CHAT_KEYS), the keyboard goes to the box, once Chat is
+   * on screen: one asked for sooner is lost, and leaves the keyboard nowhere. The chat box and the agent's own input box
+   * hold the same draft.
+   */
   mirrorOnSwitch(cx) {
     const mode = shared("herdr-chat.mode"), t = target();
     const session = t ? sessionOf(t) : "";
-    const was = this.lastMode, wasSession = this.lastModeSession;
+    const was = this.lastMode, wasSession = this.lastModeSession, asked = shared(CHAT_KEYS);
     this.lastMode = mode; this.lastModeSession = session;
-    if (mode === "chat" && (was !== "chat" || session !== wasSession)) this.input.focus();
+    if (mode !== "chat") this.wantsKeys = false;
+    else if (was !== "chat" || session !== wasSession || asked !== this.keysAsked) this.wantsKeys = true;
+    else if (this.wantsKeys && shownView() !== "terminal") { this.wantsKeys = false; this.input.focus(); }
+    this.keysAsked = asked;
     if (mode === was || !t || session !== wasSession || !canMirror(t.harness) || this.host.sending || this.host.card.choices) return;
     if (was === "chat" && mode === "terminal") this.pushDraft(t, session, cx);
     else if (was === "terminal" && mode === "chat") this.pullDraft(t, session, cx);
@@ -94,7 +109,7 @@ export class Composer extends MessageBox {
       const dropped = this.attachments.filter(a => m?.images.includes(a) && !kept.includes(a));
       this.forget(dropped.map(a => a.file));
       this.attachments = [...new Set([...kept, ...this.attachments.filter(a => !m?.images.includes(a))])];
-      if (text !== this.input.value()) this.input.set_value(text);
+      if (text !== this.input.value()) this.setText(text);
       const sig = `${text}\u0000${this.attachments.map(a => a.file).join("|")}`;
       this.mirror = { ...(m ?? { session, images: [], paths: [], pasted: "", textBox: "" }), session, sig, box, foreign: false };
       this.keepDraft(cx);
@@ -110,7 +125,7 @@ export class Composer extends MessageBox {
       else this.drafts.delete(from);
     }
     const draft = key ? this.drafts.get(key) ?? savedDraft(key) : null;
-    this.input.set_value(draft?.text ?? "");
+    this.setText(draft?.text ?? "");
     this.attachments = draft?.attachments ?? [];
     this.mirror = null;
   }
@@ -197,7 +212,7 @@ export class Composer extends MessageBox {
    */
   drainQueue(cx) {
     if (this.host.sending) return;
-    const targets = agentTargets();
+    const targets = [...agentTargets(), ...subAgentTargets()];
     for (const owner of this.queued.owners()) {
       const t = targets.find(a => chatKey(a) === owner);
       if (!t) continue;
@@ -224,7 +239,7 @@ export class Composer extends MessageBox {
         storeDraft(owner, this.drafts.get(owner));
         return;
       }
-      if (!this.input.value().trim()) this.input.set_value(typed);
+      if (!this.input.value().trim()) this.setText(typed);
       this.attachments = [...attached.filter(a => !this.attachments.includes(a)), ...this.attachments];
       storeDraft(owner, { text: this.input.value(), attachments: this.attachments });
     };
@@ -257,7 +272,8 @@ export class Composer extends MessageBox {
             return;
           }
         }
-        const r = await sendMessage(t, withImages(t.harness, placed, typed), t.status === "blocked");
+        const sent = sendMessage(t, withImages(t.harness, placed, typed), t.status === "blocked");
+        const r = await (typed.startsWith("/") && !attached.length ? Promise.race([sent, this.followCommand(t, typed, cx)]) : sent);
         if (r.code !== 0) throw new Error(r.stderr || "Send failed");
         if (t.harness.skills?.enterTwice && skillToken(typed, [t.harness.skills.invoke[0]])) { await cx.sleep(400); await pressKeys(t, ["enter"]); }
         this.delivered(t, attached, placed, cx);
@@ -275,6 +291,36 @@ export class Composer extends MessageBox {
     if (!this.shown(t)) return;
     this.mirror = { session: sessionOf(t), sig: "\u0000", images: [], paths: [], pasted: "", textBox: "", box: "", foreign: false };
     this.host.list.follow();
+  }
+
+  /**
+   * A command that opens something in the agent's terminal (a list of sessions, settings) takes its input box away: the
+   * Terminal view is shown for it, with the keyboard, and Chat again once the box is back and the conversation read,
+   * unless the person went elsewhere meanwhile. A harness whose box can't be read gets this for picking a session only,
+   * and no way back. Resolves as a send that worked once it opened something: hc's own waits seconds for a turn it never
+   * starts.
+   */
+  followCommand(t, typed, cx) {
+    const here = mode => this.shown(target()) && this.shown(t) && shared("herdr-chat.mode") === mode;
+    if (!canMirror(t.harness)) { if (picksSession(typed) && here("chat")) showView("terminal"); return new Promise(() => {}); }
+    const boxGone = async () => { const r = await inputBox("read", t); return r.ok ? r.box == null : null; };
+    return new Promise(done => cx.spawn(async cx => {
+      let opened = false;
+      for (const wait of LOOKS) {
+        await cx.sleep(wait);
+        if (!here("chat") || target().status === "blocked") return;
+        if ((opened = await boxGone())) break;
+      }
+      if (!opened || !here("chat") || target().status === "blocked") return;
+      showView("terminal");
+      done({ code: 0 });
+      do {
+        await cx.sleep(LOOK_AGAIN);
+        if (!here("terminal")) return;
+      } while (await boxGone() !== false);
+      await this.host.reread(cx, READ_WAIT);
+      if (here("terminal")) showView("chat");
+    }));
   }
 
   /** Whether the agent `t` is the one whose chat is shown. */

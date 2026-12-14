@@ -1,6 +1,6 @@
 import { stage } from "./stage.mjs";
 
-const { skillToken, matchSkills, withSkill, parseSkills, menuItems, menuFor, menuTriggers, withItem, menuArgs, parseWhere } = await stage().load("model/skills.js");
+const { skillToken, matchSkills, withSkill, parseSkills, menuItems, menuFor, menuTriggers, withItem, menuArgs, parseWhere, typedInFull, picksSession } = await stage().load("model/skills.js");
 const { HARNESSES } = await stage().load("harnesses/index.js");
 let failed = 0;
 const check = (name, got, want) => {
@@ -79,5 +79,8 @@ check("a Hermes in a container offers no voice, wake, paste or update",
 check("its other commands stay", ["copy", "browser", "new"].every(n => commandsOf(menuItems(hermes, [], where)).includes(n)), true);
 check("a Hermes of this machine's own offers them all", ["voice", "wake", "paste", "update"].every(n => commandsOf(menuItems(hermes, [])).includes(n)), true);
 check("the reader isn't asked about them", JSON.parse(menuArgs(hermes)[3]).notIn, undefined);
+
+check("Enter sends a command typed in full, and inserts any other", ["/resume", "/resume ", "/res", "$omarchy"].map(x => typedInFull(x, { text: x[0] === "$" ? "$omarchy" : "/resume" })), [true, true, false, false]);
+check("picking a past session is told from resuming a named one", ["/resume", "/sessions ", "/resume fix-chat", "/model"].map(picksSession), [true, true, false, false]);
 
 process.exit(failed ? 1 : 0);
