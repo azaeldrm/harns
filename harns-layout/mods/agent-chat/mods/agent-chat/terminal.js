@@ -3,10 +3,15 @@ import { onWindows, modFile, base64Utf8 } from "./platform.js";
 import { harnessFor } from "./harnesses/index.js";
 import { recordedSessions } from "./model/session.js";
 
-/** The agent the chat shows: the focused tab's agent, the focused one when there are several. */
+/**
+ * The agent the chat shows: the focused tab's agent, the focused one when there are several, or the sub-agent shown in
+ * its pane (herdr's terminal.show): then `parentPane` is that pane, as a sub-agent has none of its own.
+ */
 export function target() {
   const f = focused();
   if (!f) return null;
+  const sub = f.shown && subAgentTargets().find(t => t.address === f.shown);
+  if (sub) return { ...sub, parentPane: f.pane };
   const mine = agents().filter(x => x.tab === f.tab && x.space === f.space && harnessFor(x.app));
   const a = mine.find(x => x.address === f.terminal) ?? mine[0];
   return a ? agentTarget(a, terminals()) : null;

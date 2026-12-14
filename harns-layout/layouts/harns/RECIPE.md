@@ -274,7 +274,11 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   Reordered cards move directly to their new positions.
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
   each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
-  agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Alt+Left and Alt+Right show
+  agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Ctrl+Alt+Down and
+  Ctrl+Alt+Up walk the shown agent and its sub-agents, as the list nests them and coming round at the ends
+  (`machine-sidebar.next-sub-agent`, `.prev-sub-agent`), each shown in the agent's own pane (herdr's `terminal.show`),
+  as a click on a sub-agent's row does; one the chat can't read is peeked at instead. They take the place of herdr's
+  `pane.go` up and down, which Alt+K and Alt+J still do. Alt+Left and Alt+Right show
   the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
   (`layout.toggle` on `right`, herdr's own) closes the right sidebar, its header and window buttons with it (the tab
   bar shows them while its tabs are on), and opens it again on the view it had, as Ctrl+Shift+B folds the sidebar. The
@@ -295,7 +299,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   its terminal, and you stay where you are) and Interrupt (`hc interrupt`); Pin to top, Rename… (its tab), Copy folder
   path and New session here (Home, on its machine with its folder chosen); and Close
   session…, which closes a tab the agent has to itself (herdr
-  asks) or else asks, then ends it and its sub-agents. A sub-agent's menu has Peek, the two to talk to it, and Close.
+  asks) or else asks, then ends it and its sub-agents. A sub-agent's menu has Open chat, Peek, the two to talk to it, and Close.
   Opening it closes the row's details card, which stays shut until the pointer leaves the row.
 - **Agent card:** resting on an agent's card opens a 340 px card beside the
   sidebar, level with it: the agent's name, program and machine; its status, for how long

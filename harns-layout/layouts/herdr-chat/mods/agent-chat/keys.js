@@ -3,39 +3,57 @@ import { readFile } from "fs/promises";
 import { onWindows } from "./platform.js";
 
 const CONTEXT = "HerdrChatReply > Input";
-const LAYOUT_KEYS = { "alt-shift-up": "herdr_chat::PassAltShiftUp", "alt-shift-down": "herdr_chat::PassAltShiftDown" };
+export const LAYOUT_KEYS = {
+  "alt-shift-up": "herdr_chat::PassAltShiftUp", "alt-shift-down": "herdr_chat::PassAltShiftDown",
+  "ctrl-alt-up": "herdr_chat::PassCtrlAltUp", "ctrl-alt-down": "herdr_chat::PassCtrlAltDown",
+};
+/** The keys that scroll the chat until they're let go; where Fn makes the page ones, it may be let go first. */
+export const GLIDE_KEYS = ["up", "down", "pageup", "pagedown"];
+/** The chat's scrolling keys, wherever the keyboard is in it: its boxes' text inputs would otherwise take them. */
+const SCROLL_KEYS = ["HerdrChat", "HerdrChat > Input", CONTEXT].flatMap(context => [
+  { keystroke: "pageup", action: "herdr_chat::PageUp", context },
+  { keystroke: "pagedown", action: "herdr_chat::PageDown", context },
+  { keystroke: "ctrl-up", action: "herdr_chat::GlideUp", context },
+  { keystroke: "ctrl-down", action: "herdr_chat::GlideDown", context },
+]);
 const COMPOSER_KEYS = [
   { keystroke: "up", action: "herdr_chat::LineUp" },
   { keystroke: "down", action: "herdr_chat::LineDown" },
   { keystroke: "alt-enter", action: "herdr_chat::Queue" },
   { keystroke: "escape", action: "herdr_chat::Stop" },
   ...Object.entries(LAYOUT_KEYS).map(([keystroke, action]) => ({ keystroke, action })),
-].map(key => ({ ...key, context: CONTEXT }));
+].map(key => ({ ...key, context: CONTEXT })).concat(SCROLL_KEYS);
 
-let keymap = {}, keymapText = null, keymapChanged = false, composerKeysBound = false;
+/**
+ * When the keys are bound again after the chat starts and after keys.json changes, in ms. Herdr drops every mod's keys as
+ * it takes in a changed keys.json, at a moment it doesn't tell: an install, which changes both, would leave the chat
+ * without them if they were bound once.
+ */
+const BIND_AGAIN = [0, 1000, 3000, 8000];
 
-/** Reads keys.json into the keymap, noting when its text changed since the last read. */
+let keymap = {}, keymapText = null, readAt = 0;
+let dueBinds = BIND_AGAIN.map(ms => Date.now() + ms);
+
+/** Reads keys.json into the keymap; when its text changed since the last read, the keys are due to be bound again. */
 async function readKeymap() {
+  readAt = Date.now();
   let text;
   try { text = await readFile(onWindows() ? `${appHome()}\\keys.json` : `${appHome()}/keys.json`, "utf8"); }
   catch { text = ""; }
-  if (keymapText !== null && text !== keymapText) keymapChanged = true;
+  if (keymapText !== null && text !== keymapText) dueBinds = BIND_AGAIN.map(ms => Date.now() + ms);
   keymapText = text;
   try { keymap = JSON.parse(text) ?? {}; } catch { keymap = {}; }
 }
 readKeymap();
 
-/**
- * Binds the composer's keys, and binds them again each time keys.json changes, as Herdr then installs its keymap anew.
- */
+/** Binds the composer's keys when they're due (BIND_AGAIN), from any view with a box, so one closing ends nothing. */
 export function bindComposerKeys(cx) {
-  if (composerKeysBound) return;
-  composerKeysBound = true;
-  cx.bind_keys(COMPOSER_KEYS);
-  cx.timer.every(1000, cx => {
-    if (keymapChanged) { keymapChanged = false; cx.bind_keys(COMPOSER_KEYS); }
-    readKeymap();
-  });
+  const bind = cx => {
+    const now = Date.now();
+    if (dueBinds.some(at => at <= now)) { dueBinds = dueBinds.filter(at => at > now); cx.bind_keys(COMPOSER_KEYS); }
+  };
+  bind(cx);
+  cx.timer.every(500, cx => { bind(cx); if (Date.now() - readAt >= 1000) readKeymap(); });
 }
 
 /** What keys.json binds this chord to for the shown layout, else globally. */

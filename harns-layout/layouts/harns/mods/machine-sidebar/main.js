@@ -13,8 +13,9 @@ import { agentFolder, sessionOf } from "./sessions.js";
 import { lead, lookups } from "./lookups.js";
 import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, keepListing, sinceFor, pastSessions, pastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
+import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
-import { showHome, showWork, atHome } from "./open-home.js";
+import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
 import { namedSession, namedSub } from "./named.js";
@@ -186,6 +187,8 @@ export default class Agents extends View {
         const c = await nextCommand();
         if (c === "next-machine") this.jumpMachine(1);
         else if (c === "prev-machine") this.jumpMachine(-1);
+        else if (c === "next-sub-agent") this.stepSub(1);
+        else if (c === "prev-sub-agent") this.stepSub(-1);
       }
     });
   }
@@ -711,6 +714,39 @@ export default class Agents extends View {
     run("terminal.peek", { terminal: addr });
   }
 
+  /**
+   * Shows the next (dir 1) or previous (-1) of the shown agent and its sub-agents, in the list's order, in the agent's
+   * pane: its chat, or its terminal where that's the view it was left in.
+   */
+  stepSub(dir) {
+    const f = focused(), list = agents();
+    const mine = list.filter(a => a.tab === f?.tab && a.space === f?.space);
+    const agent = mine.find(a => a.address === f.terminal) ?? mine[0];
+    if (!agent || atHome(layout)) return;
+    const members = family(terminals(), agent.address, new Set(list.map(a => a.address)));
+    if (members.length < 2) return;
+    const next = stepIn(members, f.shown ?? agent.address, dir);
+    run("terminal.show", next === agent.address ? { pane: agent.pane } : { pane: agent.pane, terminal: next });
+  }
+
+  /** Shows a sub-agent's chat in the pane of the agent it's under; one the chat can't read is peeked at instead. */
+  openSub(addr) {
+    const all = terminals(), list = agents();
+    const parent = parentIn(all, addr, new Set(list.map(a => a.address)));
+    const pane = list.find(a => a.address === parent)?.pane;
+    if (!pane || !readable(all.find(x => x.address === addr))) { this.peek(addr); return; }
+    run("terminal.show", { pane, terminal: addr });
+    showWork(run, layout);
+    setShared(CHAT_KEYS, Date.now());
+  }
+
+  /** Shows an agent in its pane, in place of a sub-agent shown there (herdr's pane.focus puts it back). */
+  openAgent(pane) {
+    run("pane.focus", { pane });
+    showWork(run, layout);
+    setShared(CHAT_KEYS, Date.now());
+  }
+
   /** Live sub-agents of `addr`, depth first, each with the tree lines in front of it. */
   tree(all, addr, lead = []) {
     const kids = all.filter((k) => k.parent === addr && k.state === "live");
@@ -740,7 +776,7 @@ export default class Agents extends View {
         if (over) this.hoveredSub = k.address; else if (this.hoveredSub === k.address) this.hoveredSub = null;
         cx.notify();
       })
-      .on_click(() => this.peek(k.address))
+      .on_click(() => this.openSub(k.address))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(k.address, true, cx); });
     if (compact) return box.justify_center().tooltip(name).child(pic ?? this.status(t, { status: st }, true));
     return box
@@ -922,6 +958,12 @@ export default class Agents extends View {
     return { agent: { address, name, tab: tab?.id ?? null }, folder, pinned, tabPanes: tab ? panes().filter(p => p.tab === tab.id).length : 0 };
   }
 
+  /** An agent's right-click menu items: a sub-agent the chat can't read has no chat to open. */
+  agentItems(target, sub) {
+    const chat = !sub || readable(terminals().find(x => x.address === target.agent.address));
+    return menuItems({ sub, pinned: target.pinned, tab: target.agent.tab, folder: target.folder, without: chat ? [] : ["chat"] });
+  }
+
   /**
    * Opens an agent's right-click menu at the pointer, sized to its items, closing the row's details card and keeping it
    * shut until the pointer leaves the row, so the two never overlap.
@@ -933,7 +975,7 @@ export default class Agents extends View {
     cx.notify();
     const target = this.menuTarget(address);
     if (!target) return;
-    const groups = menuItems({ sub, pinned: target.pinned, tab: target.agent.tab, folder: target.folder });
+    const groups = this.agentItems(target, sub);
     const height = groups.reduce((sum, g) => sum + g.length * 28, 0) + (groups.length - 1) * 9 + 12;
     openOverlay({ mod: "machine-sidebar", kind: "popup", at: "pointer", width: 250, height, props: { agentMenu: address, sub } });
   }
@@ -942,7 +984,7 @@ export default class Agents extends View {
   agentMenu(t, address, sub) {
     const target = this.menuTarget(address);
     if (!target) return div();
-    const groups = menuItems({ sub, pinned: target.pinned, tab: target.agent.tab, folder: target.folder });
+    const groups = this.agentItems(target, sub);
     const item = it => h_flex().id(`menu-${it.id}`).h(28).flex_none().px(8).gap(9).items_center().rounded(6).cursor_pointer()
       .hover(s => s.bg(t.hover)).text_size(12.5).text_color(it.danger ? t.blocked : t.foreground)
       .on_click((_e, cx) => this.carryOut(it.id, target, cx))
@@ -957,6 +999,7 @@ export default class Agents extends View {
   carryOut(id, target, cx) {
     const plan = actionOf(id, target.agent, target);
     closeOverlay(props().overlay);
+    if (id === "chat" && props()?.sub) { this.openSub(target.agent.address); return; }
     if (!plan) return;
     for (const [command, args] of plan.run ?? []) run(command, args);
     if (plan.view) {
@@ -1036,7 +1079,7 @@ export default class Agents extends View {
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
-    const shown = home ? null : focused()?.agent;
+    const front = home ? null : focused(), shown = front?.shown ?? front?.agent;
     const now = Date.now();
     this.track(list, now);
     const at = new Map(this.order.map((x, i) => [x, i]));
@@ -1159,8 +1202,7 @@ export default class Agents extends View {
           }))
         .on_click(() => {
           if (this.dragged) { this.dragged = false; return; }
-          run("pane.focus", { pane: a.pane });
-          showWork(run, layout);
+          this.openAgent(a.pane);
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(a.address, false, cx); })
         .when(dropHere, el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent).when(this.drop.after, d => d.bottom(-1)).when(!this.drop.after, d => d.top(-1))));
