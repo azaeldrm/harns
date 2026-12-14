@@ -5,9 +5,10 @@ import { base64Utf8, onWindows, python, runsWindows } from "../platform.js";
 import { target, agentTargets, subAgentTargets, readScreen } from "../terminal.js";
 import { supportedNames } from "../harnesses/index.js";
 import { justOpened } from "../opened.js";
+import { preparedRead } from "../chat-rows.js";
 import { Kept } from "../kept.js";
 import { openedStore } from "../draft.js";
-import { blankSession, parseReaderInSlices, applyRead, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
+import { blankSession, parseReaderInSlices, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
 import { menuArgs } from "../model/skills.js";
 import { runsWith } from "../model/runs-with.js";
 
@@ -304,7 +305,11 @@ export class SessionReader {
         if (r.code !== 0) throw new Error(r.stderr || `Reader exited ${r.code}`);
         const update = await parseReaderInSlices(r.stdout, () => cx.sleep(0));
         if (!mine()) return;
-        changed = this.merge(update, t) || Boolean(this.readError);
+        const read = await preparedRead(this.session, update, t.status === "working", () => cx.sleep(0));
+        if (!mine()) return;
+        read.commit();
+        this.merged(t);
+        changed = read.changed || Boolean(this.readError);
         this.shareFacts(t, this.session);
         this.readError = "";
         if (!t.remote) this.watch(cx, this.session.path);
@@ -330,18 +335,13 @@ export class SessionReader {
     });
   }
 
-  /**
-   * Applies the reader's update to the session on screen and remembers its log, for the agent it was read from. Whether
-   * anything shown changed.
-   */
-  merge(update, t) {
-    const changed = applyRead(this.session, update);
+  /** An update is on the session on screen: its log remembered for agent `t`, and the list kept at a new message. */
+  merged(t) {
     this.session.readAt = Date.now();
     this.rememberPath(sessionOf(t), this.session.path, this.session.hint, this.session.meta?.cwd);
     const last = this.session.messages[this.session.messages.length - 1];
     const id = last ? `${this.session.messages.length}:${last.kind}:${last.text ?? last.calls.length}:${last.calls?.at(-1)?.o?.length ?? 0}` : "";
     if (id !== this.lastId) { this.lastId = id; if (this.host.list.following) this.host.list.follow(); }
-    return changed;
   }
 
   /** Reads again whenever the log's folder changes (agents on this computer). */
@@ -403,7 +403,9 @@ export class SessionReader {
             if (!r.path && r.need) r = await this.readByScreen(x, cx) ?? r;
             if (!r.path || x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
             const s = x.s ?? { ...blankSession(x.at.path, x.at.hint), open: this.opened(x.key) };
-            applyRead(s, r);
+            const read = await preparedRead(s, r, x.t.status === "working", () => cx.sleep(0));
+            if (x.key === this.key || this.sessions.get(x.key) !== x.s) continue;
+            read.commit();
             this.shareFacts(x.t, s);
             s.readAt = Date.now();
             if (!x.s) this.sessions.set(x.key, s);
