@@ -3,7 +3,7 @@ import { family } from "./tones.js";
 /** The states a working agent can wear: the light ones (9 to 54 dots at 20 px), so many can run at once. */
 export const WORK_STATES = ["working", "searching", "solving", "connecting", "weaving"];
 
-/** Whether theme `t` draws orbs where it would otherwise draw logos and spinners: Monochrome only. */
+/** Whether theme `t` draws orbs where it would otherwise draw logos and spinners: where its accent is gray, as Monochrome's. */
 export const orbsOn = t => family(t) === "mono";
 
 /**

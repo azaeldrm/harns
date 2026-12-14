@@ -7,15 +7,16 @@ export const OMARCHY_THEME = "omarchy";
 /** Each colour choice and the theme file (`themes/<name>.json`) that gives it. */
 export const COLOR_THEMES = { harns: "harness-color", mono: "harness", lively: "harness-lively", omarchy: OMARCHY_THEME };
 
-/** The colour choice kept in shared state, `stored`; Monochrome until one is made. */
-export const colorChoice = stored => (Object.hasOwn(COLOR_THEMES, stored) ? stored : "mono");
+/** The colour choice kept in shared state, `stored`; until one is made, Omarchy where Herdr has its palette, else Monochrome. */
+export const colorChoice = (stored, omarchyAvailable = false) =>
+  Object.hasOwn(COLOR_THEMES, stored) ? stored : omarchyAvailable ? OMARCHY_THEME : "mono";
 
 /**
- * Restores the saved choice over a bundled harns theme, leaving a theme picked in Herdr alone.
+ * Restores the choice (colorChoice) over a bundled harns theme, leaving a theme picked in Herdr alone.
  * Omarchy is restored only when Herdr can load the generated palette.
  */
 export function themeToApply(stored, current, omarchyAvailable = false) {
-  const wanted = COLOR_THEMES[colorChoice(stored)];
+  const wanted = COLOR_THEMES[colorChoice(stored, omarchyAvailable)];
   if (wanted === OMARCHY_THEME && !omarchyAvailable) return null;
   return current !== OMARCHY_THEME && Object.values(COLOR_THEMES).includes(current) && current !== wanted ? wanted : null;
 }

@@ -107,6 +107,21 @@ def back_up_if_changed(target, new, backup):
     return True
 
 
+def write_layout(new, target):
+    """Writes the layout `new` as `target`, keeping the theme the installed one wears: harns puts the chosen colours on as
+    it starts, which an install beside an open Herdr doesn't make it do."""
+    shutil.copy2(new, target.with_suffix('.json.tmp'))
+    try:
+        theme = json.loads(target.read_text(encoding='utf-8-sig')).get('theme')
+    except (OSError, ValueError, AttributeError):
+        theme = None
+    if theme:
+        layout = json.loads(new.read_text(encoding='utf-8-sig'))
+        if layout.get('theme') != theme:
+            target.with_suffix('.json.tmp').write_text(json.dumps({**layout, 'theme': theme}, indent=2) + '\n', encoding='utf-8')
+    target.with_suffix('.json.tmp').replace(target)
+
+
 def used_elsewhere(home, name):
     """Whether another installed layout still uses the mod (its own herdr-chat layout, say): that one keeps it."""
     pattern = re.compile(r'"mod":\s*"' + re.escape(name) + '"')
@@ -200,7 +215,7 @@ def main():
                            layouts / f'{LAYOUT}.json.before-install-{stamp}')
         shutil.copy2(share / 'layouts' / f'{LAYOUT}.svg', layouts / f'{LAYOUT}.svg')
         (layouts / f'{LAYOUT}.png').unlink(missing_ok=True)
-        shutil.copy2(share / 'layouts' / f'{LAYOUT}.json', layout_target)
+        write_layout(share / 'layouts' / f'{LAYOUT}.json', layout_target)
 
         merge_programs(share / 'programs.json', home / 'programs.json')
 

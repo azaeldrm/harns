@@ -110,6 +110,27 @@ class MergeKeysTests(unittest.TestCase):
             self.assertFalse((root / 'keys.json').exists())
 
 
+class WriteLayoutTests(unittest.TestCase):
+    def test_the_theme_worn_is_kept_and_the_rest_replaced(self):
+        for worn in ('omarchy', {'light': 'paper', 'dark': 'harness'}):
+            with tempfile.TemporaryDirectory() as directory:
+                new, target = Path(directory, 'new.json'), Path(directory, 'harns.json')
+                new.write_text('{"id": "root", "theme": "harness", "children": [1]}')
+                target.write_text(json.dumps({'id': 'old', 'theme': worn}))
+                install.write_layout(new, target)
+                self.assertEqual(json.loads(target.read_text()), {'id': 'root', 'theme': worn, 'children': [1]})
+
+    def test_without_one_the_layouts_own_is_written(self):
+        for before in (None, '{"id": "old"}', 'not json', '[]'):
+            with tempfile.TemporaryDirectory() as directory:
+                new, target = Path(directory, 'new.json'), Path(directory, 'harns.json')
+                new.write_text('{"id": "root", "theme": "harness"}')
+                if before: target.write_text(before)
+                install.write_layout(new, target)
+                self.assertEqual(target.read_bytes(), new.read_bytes())
+                self.assertEqual([p.name for p in sorted(Path(directory).iterdir())], ['harns.json', 'new.json'])
+
+
 class BackupTests(unittest.TestCase):
     def test_the_same_layout_with_other_line_endings_is_not_backed_up(self):
         with tempfile.TemporaryDirectory() as directory:

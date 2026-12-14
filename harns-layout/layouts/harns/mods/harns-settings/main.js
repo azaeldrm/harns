@@ -119,7 +119,7 @@ export default class HarnessSettings extends View {
   general(t) {
     const omarchy = themes().find(palette => palette.name === OMARCHY_THEME);
     const options = omarchy ? [...COLORS, OMARCHY_COLORS] : COLORS;
-    const saved = colorChoice(shared(COLORS_KEY));
+    const saved = colorChoice(shared(COLORS_KEY), Boolean(omarchy));
     const chosen = omarchy && settings().theme === OMARCHY_THEME ? OMARCHY_THEME
       : !omarchy && saved === OMARCHY_THEME ? "mono" : saved;
     return v_flex().w_full()

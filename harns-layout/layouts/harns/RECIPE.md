@@ -178,10 +178,11 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   hidden).
 
 Three themes share background `#080a0b`, canvas `#060708`, text `#dededb`, idle `#80868b` and borders `#25282b`,
-and harns's Settings → General → Colours picks one (shared `harness.colors`):
+and harns's Settings → General → Colours picks one (shared `harness.colors`); until one is picked, harns follows Omarchy
+where Herdr has its palette, else wears Monochrome:
 - **harns** (`harness-color`): the logo, teal to orange. Accent teal `#5ccfcb`, selected `#10292a`, working yellow
   `#f8c55e`, needing you orange `#ffa422`, done mint `#72cabf`.
-- **Monochrome** (`harness`, the default): grays throughout, accent `#c4c8ca`, selected `#24282b`, working near white
+- **Monochrome** (`harness`): grays throughout, accent `#c4c8ca`, selected `#24282b`, working near white
   `#eceeef`. Only signals keep colour: needing you (a question) red `#d88179`, done (a check, a finish) green `#6cc48a`.
 - **Lively** (`harness-lively`): green to red, each agent in its own colours. Accent amber `#e9aa35`, selected
   `#2a2113`, working amber, needing you red `#d88179`, done green `#6cc48a`.
@@ -197,8 +198,8 @@ and harns's Settings → General → Colours picks one (shared `harness.colors`)
   `svg().animate()`, so a new theme needs nothing made for it. On a Herdr without it the logo is still.
   The sidebar's SVG agent badges take the same tint as their parent icon: muted for ordinary rows, highlighted for focus.
 
-In Monochrome, orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
-listening wave. In the sidebar (Tree) an orb stands in for each agent's bot, and its program's logo moves off it to
+In Monochrome, and in an Omarchy theme whose accent is gray (harns-monochrome), orbs take the place of the logo, the
+agents' bots and the spinners: the brand bar's logo is a listening wave. In the sidebar (Tree) an orb stands in for each agent's bot, and its program's logo moves off it to
 the start of the card's bottom line, before the folder (on the rail, which has no such line, it stays on the orb; a
 sub-agent's row shows it before its name):
 while it works its own orb (one of working, searching, solving, connecting or weaving, picked from its address), while
@@ -206,7 +207,7 @@ it needs you a listening orb (the red "Needs you" stays on the right), and while
 done check stays on the right). Classic keeps its icons and shows the orbs as the right-hand marks. The spark
 before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading,
 where every other theme has its logo large (`logo.js`): the five panels in its colors, always fading
-in and out there. Omarchy's harns-monochrome has Monochrome's orbs for a logo, in the sidebar and on Home alike.
+in and out there.
 
 A theme `THEME_MARKS` in `tones.js` lists can have art of its own, in files named for the theme's id (`theme-art.js`):
 `agent-<id>.svg` and `sub-<id>.svg` replace the bots of agents and sub-agents, and `logo-<id>.webp` (28 px) and
