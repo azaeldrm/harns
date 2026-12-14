@@ -1,6 +1,6 @@
 /**
  * harns-chrome's logo animations as functions of time, so the UI thread can evaluate them each frame (worklets).
- * Taken from harness-logo-bob.svg and harness-logo-fade.svg: panels l4 (teal, back) … l0 (orange, front).
+ * The desktop logo moves the same way (harns-layout/src/shared/live-logo.js). Panels l4 (teal, back) … l0 (orange, front).
  */
 
 export type Pose = { dx: number; dy: number; opacity: number };

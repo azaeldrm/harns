@@ -42,20 +42,25 @@ else {
 }
 const home = mkdtempSync(join(tmpdir(), 'harness-probe-'));
 
+/**
+ * What the probe `script` prints, with the stand-in codex and agy first on the PATH (`standIns`) or not. `system` false
+ * leaves the system's own folders out too, as a real codex or agy may be installed there.
+ */
 let run;
 if (windows) {
   const root = process.env.SystemRoot || 'C:\\Windows';
   const system = [`${root}\\System32`, root, `${root}\\System32\\WindowsPowerShell\\v1.0`];
-  run = (script, withCodex) => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    env: { SystemRoot: root, USERPROFILE: home, PATHEXT: '.COM;.EXE;.BAT;.CMD', PATH: [withCodex ? bin : null, ...system].filter(Boolean).join(';') },
+  run = (script, standIns) => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { SystemRoot: root, USERPROFILE: home, PATHEXT: '.COM;.EXE;.BAT;.CMD', PATH: [standIns ? bin : null, ...system].filter(Boolean).join(';') },
     stdio: ['ignore', 'pipe', 'ignore'] }).toString());
 } else {
   const python = [['python3'], ['python'], ['py', '-3']].find(([exe, ...args]) =>
     spawnSync(exe, [...args, '-c', 'import sys; sys.exit(sys.version_info[0] != 3)']).status === 0);
   if (!python) { console.log('FAIL Python 3 is needed for these probes (python3, python or py -3)'); process.exit(1); }
   const [exe, ...args] = python;
-  run = (script, withCodex) => JSON.parse(execFileSync(exe, [...args, '-c', script], {
-    env: { HOME: home, PATH: [withCodex ? bin : null, '/usr/bin', '/bin'].filter(Boolean).join(':'), SHELL: '/bin/false' } }).toString());
+  const program = spawnSync(exe, [...args, '-c', 'import sys; print(sys.executable)']).stdout.toString().trim();
+  run = (script, standIns, system = true) => JSON.parse(execFileSync(program, ['-c', script], {
+    env: { HOME: home, PATH: [standIns && bin, system && '/usr/bin', system && '/bin'].filter(Boolean).join(':') || home, SHELL: '/bin/false' } }).toString());
 }
 const accountProbe = windows ? windowsAccountProbe : pythonAccountProbe;
 
@@ -64,12 +69,12 @@ check('Codex: the account limits app-server reports, by window length',
   JSON.stringify(out.Codex) === JSON.stringify({ fiveHour: { used: 10, resetsAt: 100 }, sevenDay: { used: 3, resetsAt: 900 } }), JSON.stringify(out.Codex));
 check('Claude with no login here: signed out, and no request made', out.Claude?.error === 'Signed out', JSON.stringify(out.Claude));
 
-const none = run(accountProbe(['Codex']), false);
+const none = run(accountProbe(['Codex']), false, false);
 check('no codex anywhere: not installed', JSON.stringify(none) === JSON.stringify({ Codex: { error: 'Not installed' } }), JSON.stringify(none));
 const one = run(accountProbe(['Codex']), true);
 check('only the services asked for', Object.keys(one).join() === 'Codex', JSON.stringify(one));
 
-const agy = withIt => run(accountProbe(['Antigravity']), withIt).Antigravity;
+const agy = withIt => run(accountProbe(['Antigravity']), withIt, withIt).Antigravity;
 const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
 same('no agy anywhere: not installed', agy(false), { error: 'Not installed' });
 same('agy signed out: says so', agy(true), { error: 'Signed out' });

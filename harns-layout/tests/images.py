@@ -41,6 +41,9 @@ check("anywhere in the text", placed(f"compare it with {PLACED} please"), ("comp
 check("a Windows path", placed(f"{WIN} and this"), ("and this", [WIN]))
 check("paths herdr didn't place, and placed files that aren't images, stay text",
       placed("/home/a/logo.png should be blue, see /x/herdr-core/default/files/t7/notes.txt"), ("/home/a/logo.png should be blue, see /x/herdr-core/default/files/t7/notes.txt", []))
+NEW = "/home/a/.local/state/harns/files/new-chat/mw7ort-green.png"
+check("a first message's image, put there before its terminal existed", placed(f"@{NEW} what is this?"), ("what is this?", [NEW]))
+check("a project's own files folder isn't that", placed("/home/a/harns/files/logo.png is ours"), ("/home/a/harns/files/logo.png is ours", []))
 check("only images: no text left", placed(PLACED), ("", [PLACED]))
 
 U = {k: "00000000-0000-4000-8000-%012d" % i for i, k in enumerate(["u1", "t1", "a1", "u2", "u3"])}

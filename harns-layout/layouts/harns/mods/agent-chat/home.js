@@ -1,31 +1,120 @@
-import { div, svg, image } from "gpui-kit";
-import { h_flex, v_flex, Textarea, TextareaState, Popover } from "gpui-base";
-import { theme, spaces, machines, panes, knownAgents, pickFolder, run, openOverlay, shared, setShared } from "herdr";
-import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex, Popover } from "gpui-base";
+import { spaces, machines, panes, knownAgents, pickFolder, run, openOverlay, shared, setShared } from "herdr";
+import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand, tabsOn } from "./home-plan.js";
+import { theme } from "./desktop-theme.js";
 import { folderName } from "./paths.js";
+import { programIcon } from "./ui/primitives.js";
+import { MessageBox } from "./components/message-box.js";
+import { harnessToStart, beforeStart } from "./harnesses/index.js";
+import { firstMessage } from "./harnesses/routing.js";
+import { placeAll, placeForStart } from "./images.js";
+import { savedDraft, storeDraft, keptImage } from "./draft.js";
+import { skillToken, menuTriggers } from "./model/skills.js";
+import { ICONS } from "./common.js";
 
 const TERMINAL = "Terminal";
 
+/** The keys the new session's draft is kept under, and the last message started with, for ↑ to bring back. */
+const DRAFT = "new-chat", LAST = "new-chat:last";
+
+/** How long herdr gets to open the new tab before the message is given back, in ms. */
+const OPEN_WAIT = 20000;
+
 /**
- * Starting work: a box for the first message, then where and with what it starts. Sending runs one herdr `tab.new` or
- * `space.new` with the agent as `argv` and the message as `task`, so herdr hands the agent its first message and the
- * agent names its own tab. `form` is "full" (Home's screen: machine, folder and agent to choose), "space" (the tab
- * bar's +: the active space's machine and folder, only the agent to choose). `icons` is the folder of the host mod's
- * icons; `onStart` runs after sending, for the host to close or leave.
+ * Starting work: a box for the first message, then where and with what it starts. The box is the reply box's
+ * (MessageBox), so images, the skill menu and the keys work as in a chat. Sending puts the images on the machine, then
+ * runs one herdr `tab.new` or `space.new` with the agent as `argv` and the message as `task` (firstMessage), and the
+ * agent names its own tab. The text and images stay in the box until that tab is open. `form` is "full" (Home's
+ * screen: machine, folder and agent to choose), "space" (the tab bar's +: the active space's machine and folder, only
+ * the agent to choose). `onStart` runs once it has started and `onEscape` on Esc, for the host to close or leave.
  */
-export class Home {
-  init(cx, { form, icons, onStart }) {
+export class Home extends MessageBox {
+  constructor(cx, { form, onStart, onEscape }) {
+    super(cx, { placeholder: "Describe a task or ask a question", rows: 2, most: form === "full" ? 10 : 6 });
     this.form = form;
-    this.icons = icons;
     this.onStart = onStart;
+    this.onEscape = onEscape;
+    this.note = "";
     this.picked = [];
     this.agents = [];
-    this.input = TextareaState.new({ placeholder: "Describe a task or ask a question", rows: 2 });
-    this.input.set_auto_grow(2, 6);
-    this.input.set_soft_wrap(true);
-    this.input.on("change", (_e, cx) => cx.notify());
-    this.input.on("submit", (_e, cx) => this.start(cx));
+    this.loadDraft();
     this.reset(cx, spaces().find(s => s.active)?.machine ?? null);
+  }
+
+  get key() { return DRAFT; }
+
+  /** Puts the kept draft in the box. */
+  loadDraft() {
+    const draft = savedDraft(DRAFT);
+    this.input.set_value(draft?.text ?? "");
+    this.attachments = draft?.attachments ?? [];
+    this.known = JSON.stringify(draft);
+  }
+
+  /** Leaves alone what loadDraft just put there, which another copy may have moved on from by the time it's saved. */
+  keepDraft(cx) {
+    const now = this.blank() && !this.input.value() ? null : { text: this.input.value(), attachments: this.attachments.map(keptImage) };
+    if (JSON.stringify(now) !== this.known) super.keepDraft(cx);
+  }
+
+  saveDraft() {
+    super.saveDraft();
+    this.known = JSON.stringify(savedDraft(DRAFT));
+  }
+
+  /** Follows the draft when Home's other copy changed it (the + dialog and Home's screen share one). */
+  followDraft(cx) {
+    if (this.unsaved || this.starting || this.following || JSON.stringify(savedDraft(DRAFT)) === this.known) return;
+    this.following = true;
+    cx.timer.after(0, cx => {
+      this.following = false;
+      if (this.unsaved || this.starting) return;
+      this.loadDraft();
+      cx.notify();
+    });
+  }
+
+  /** Keeps what's typed when the box closes before the pause it would wait for. */
+  close() {
+    if (this.unsaved) this.saveDraft();
+  }
+
+  /** The chosen agent as the skill menu takes one: not running yet, so known by its machine, folder and harness. */
+  menuAgent() {
+    const entry = this.agents.find(a => a.name === this.agent), harness = harnessToStart(entry?.key);
+    if (!harness) return null;
+    const cwd = this.folder ?? this.folders()[0] ?? "";
+    return { address: `new/${this.machine ?? ""}/${harness.id}/${cwd}`, created: 0, pid: 0, machine: this.machine, cwd, harness: beforeStart(harness) };
+  }
+
+  /** Reads the chosen agent's skills once one is being typed, rather than on every machine Home is pointed at. */
+  typed(cx) {
+    this.note = "";
+    const agent = this.menuAgent();
+    if (agent && skillToken(this.input.value(), menuTriggers(agent.harness))) this.menu.warm(agent, "", cx);
+  }
+
+  send(cx) { this.start(cx); }
+  queue(cx) { this.start(cx); }
+  escape(_cx) { if (!this.starting) this.onEscape?.(); }
+
+  /** ↑ in an empty box brings back the message last started with, for one whose agent failed to run. */
+  lineKey(dir, cx) {
+    const last = dir < 0 && this.blank() ? savedDraft(LAST) : null;
+    if (!last) { super.lineKey(dir, cx); return; }
+    this.input.set_value(last.text);
+    this.input.set_selected_range({ start: last.text.length, end: last.text.length });
+    this.attachments = last.attachments;
+    this.keepDraft(cx);
+    cx.notify();
+  }
+
+  /** Files dropped on Home's screen or dialog: attached, unless a plain terminal is chosen. */
+  dropFiles(paths, cx) {
+    if (this.agent !== TERMINAL) { super.dropFiles(paths, cx); return; }
+    this.note = "A plain terminal takes no message: choose an agent to attach images.";
+    cx.notify();
   }
 
   /**
@@ -66,21 +155,54 @@ export class Home {
     return [...picked, ...folderChoices(this.machine, spaces(), panes(), shared(KEPT_FOLDERS)).filter(f => !picked.includes(f))];
   }
 
-  /** Starts the chosen agent with the box's text where it was chosen, and remembers the folder. */
+  /**
+   * Starts the chosen agent with the box's text and images where it was chosen, and remembers the folder. The box is
+   * emptied only once herdr has opened the tab; until then a failure leaves it as it was, with the reason in `note`.
+   */
   start(cx) {
-    const machine = machines().find(m => m.name === this.machine);
-    if (machine?.layout === "unavailable" || this.loading) return;
+    const on = this.machine, machine = machines().find(m => m.name === on);
+    if (machine?.layout === "unavailable" || this.loading || this.starting) return;
     const agent = this.agents.find(a => a.name === this.agent) ?? null;
     const folder = this.folder ?? this.folders()[0] ?? null;
-    const task = (this.input.value() ?? "").trim();
-    const [command, args] = startCommand({ machine: this.machine, folder, agent, task }, spaces(), panes());
-    this.onStart?.();
-    run(command, args);
-    const kept = folder && remember(shared(KEPT_FOLDERS), this.machine, [folder], true);
-    if (kept) setShared(KEPT_FOLDERS, kept);
-    this.input.set_value("");
-    this.folder = null;
-    if (cx) cx.notify();
+    const typed = agent ? this.input.value() : "", attached = agent ? this.attachments.slice() : [];
+    this.starting = true;
+    this.note = "";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const placed = await placeAll(attached, `new/${on ?? ""}`, on, file => placeForStart(file, on));
+        const first = agent ? firstMessage(harnessToStart(agent.key), agent.run, typed.trim(), placed) : null;
+        const [command, args] = startCommand({ machine: on, folder, agent: first, task: first?.task }, spaces(), panes());
+        const before = new Set(tabsOn(on, spaces()));
+        run(command, args);
+        await this.opened(cx, on, before);
+        const kept = folder && remember(shared(KEPT_FOLDERS), on, [folder], true);
+        if (kept) setShared(KEPT_FOLDERS, kept);
+        if (agent) this.started(typed, attached);
+        this.folder = null;
+        this.starting = false;
+        this.onStart?.();
+      } catch (e) {
+        this.starting = false;
+        this.note = String(e?.message ?? e);
+      }
+      cx.notify();
+    });
+  }
+
+  /** Resolves once a tab that isn't in `before` is open on `machine`: herdr's `run` says nothing of a start that fails. */
+  async opened(cx, machine, before) {
+    for (const until = Date.now() + OPEN_WAIT; Date.now() < until; await cx.sleep(100))
+      if (tabsOn(machine, spaces()).some(id => !before.has(id))) return;
+    throw new Error("The session hasn't opened. Your message is still here: check it didn't open late before starting it again.");
+  }
+
+  /** Empties the box of the message that started, keeping it as the last one and leaving anything typed since. */
+  started(typed, attached) {
+    if (typed.trim() || attached.length) storeDraft(LAST, { text: typed.trim(), attachments: attached });
+    if (this.input.value() === typed) this.input.set_value("");
+    this.attachments = this.attachments.filter(a => !attached.includes(a));
+    this.saveDraft();
   }
 
   /** The name a machine goes by here: its own, or this computer's label. */
@@ -102,7 +224,7 @@ export class Home {
       .when(enabled, el => el.cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)))
       .when(Boolean(tip), el => el.tooltip(tip))
       .children(face)
-      .when(enabled && !square, el => el.child(svg(`${this.icons}/chevron-down.svg`).size(11).flex_none().text_color(t.dim)));
+      .when(enabled && !square, el => el.child(svg(`${ICONS}/chevron-down.svg`).size(11).flex_none().text_color(t.dim)));
     if (!enabled) return trigger;
     const row = item => h_flex().id(`home-${id}-${item.id}`).h(30).px(8).gap(9).items_center().rounded(6)
       .text_size(12.5).text_color(item.enabled === false ? t.dim : t.foreground)
@@ -111,7 +233,7 @@ export class Home {
       .when(Boolean(item.tip), el => el.tooltip(item.tip))
       .child(item.glyph ?? div().w(13).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(item.label))
-      .when(Boolean(item.on), el => el.child(svg(`${this.icons}/check.svg`).size(12).flex_none().text_color(t.accent)));
+      .when(Boolean(item.on), el => el.child(svg(`${ICONS}/check.svg`).size(12).flex_none().text_color(t.accent)));
     return Popover.new(`home-${id}-menu`).open(open)
       .on_open_change((now, cx) => { this.open = now ? id : this.open === id ? null : this.open; cx.notify(); })
       .trigger(trigger)
@@ -120,24 +242,23 @@ export class Home {
   }
 
   /** The card and the chips under it, without a background: the host lays them out. */
-  render() {
+  render(cx) {
+    this.followDraft(cx);
     const t = theme();
     const full = this.form === "full";
-    const icon = (name, color = t.dim) => svg(`${this.icons}/${name}.svg`).size(13).flex_none().text_color(color);
-    const agentIcon = a => a?.icon
-      ? image(a.icon).size(13).flex_none()
-      : svg("icons/shell.svg").size(13).flex_none().text_color(t.dim);
+    const icon = (name, color = t.dim) => svg(`${ICONS}/${name}.svg`).size(13).flex_none().text_color(color);
+    const agentIcon = a => programIcon(a, 13, t.muted) ?? svg("icons/shell.svg").size(13).flex_none().text_color(t.dim);
     const folders = this.folders();
     const folder = this.folder ?? folders[0] ?? null;
     const target = machines().find(m => m.name === this.machine);
     const reachable = target?.layout !== "unavailable";
-    const ready = reachable && !this.loading;
+    const ready = reachable && !this.loading && !this.starting;
     const local = this.machine === null;
     const agent = this.agents.find(a => a.name === this.agent) ?? null;
 
     const agentItems = [
       ...this.agents.map(a => ({ id: a.key ?? a.name, glyph: agentIcon(a), label: a.name, on: a.name === this.agent,
-        action: () => { if (this.agent === TERMINAL) this.input.focus(); this.agent = a.name; } })),
+        action: (_e, cx) => { if (this.agent === TERMINAL) this.input.focus(); this.agent = a.name; this.typed(cx); } })),
       { id: "terminal", glyph: svg("icons/shell.svg").size(13).flex_none().text_color(t.dim), label: TERMINAL, on: this.agent === TERMINAL,
         tip: "A plain terminal: no agent, and the text isn't sent", action: () => { this.agent = TERMINAL; } },
     ];
@@ -187,23 +308,31 @@ export class Home {
     const send = div().id("home-send").size(30).flex_none().flex().items_center().justify_center().rounded_full()
       .bg(ready ? t.accent : t.raised)
       .when(ready, el => el.cursor_pointer().hover(s => s.opacity(0.88)).on_click((_e, cx) => this.start(cx)))
-      .tooltip(!reachable ? "This machine isn't connected" : this.agent === TERMINAL ? "Open a terminal (Enter)" : "Start the session (Enter)")
-      .child(svg(`${this.icons}/arrow-up.svg`).size(15).text_color(ready ? t.accent_foreground : t.dim));
+      .tooltip(!reachable ? "This machine isn't connected" : this.starting ? "Starting…" : this.agent === TERMINAL ? "Open a terminal (Enter)" : "Start the session (Enter)")
+      .child(svg(`${ICONS}/arrow-up.svg`).size(15).text_color(ready ? t.accent_foreground : t.dim));
 
+    const menu = this.agent === TERMINAL ? null : this.menu.render(t, this.menuAgent(), full);
     return v_flex().w_full().items_center()
       .child(div().w_full().text_center().text_size(full ? 34 : 17).text_color(t.foreground)
         .when(full, el => el.font_normal()).when(!full, el => el.font_semibold()).child(heading))
-      .child(v_flex().id("home-card").w_full().max_w(680).mt(full ? 30 : 16).rounded(10).border_1().border_color(t.border)
+      .child(v_flex().id("home-card").relative().w_full().max_w(680).mt(full ? 30 : 16).rounded(10).border_1().border_color(t.border)
         .bg(`${t.surface.slice(0, 7)}f2`).shadow_lg()
         .child(this.agent === TERMINAL
           ? div().w_full().h(74).px(16).pt(15).text_size(13).text_color(t.dim)
             .child("A plain terminal opens: there's no agent to send a message to")
-          : Textarea.new(this.input).w_full().h(74).px(16).pt(15).text_size(13).text_color(t.foreground))
+          : v_flex().w_full().min_h(74).px(16).pt(11)
+            .when(this.attachments.length > 0, el => el.child(this.attachmentStrip(t)))
+            .child(this.field(t, 13)))
         .child(h_flex().w_full().px(12).pt(4).pb(12).gap(8).items_center()
           .child(plus)
           .child(agentPill)
           .child(div().flex_1())
-          .child(send)))
+          .child(send))
+        .when(Boolean(menu) && full, el => el.child(menu)))
+      .when(Boolean(menu) && !full, el => el.child(menu))
+      .when(Boolean(this.starting || this.note), el => el.child(div().w_full().max_w(680).mt(10).px(4).text_size(12)
+        .text_color(this.starting ? t.muted : t.blocked)
+        .child(this.starting ? "Starting the session…" : this.note)))
       .child(h_flex().mt(14).gap(8).items_center().justify_center()
         .child(machinePill)
         .child(folderPill));
