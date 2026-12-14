@@ -42,18 +42,16 @@ function toggleSidebar() {
 
 export default class WorkspaceChrome extends View {
   /**
-   * Puts the chosen colours back on at start: an install writes the layout with the Monochrome theme, so the brand bar
-   * switches to the colour theme when that's the choice in harns's settings. The brand also watches the window width
-   * while the tab bar or chat is hidden.
+   * Puts the chosen colours on at start: a first install writes the layout with the Monochrome theme, so the brand bar
+   * switches to the one chosen in harns's settings, or to Omarchy's until one is. The brand also watches the window
+   * width while the tab bar or chat is hidden.
    */
   init(_props, cx) {
     if (props()?.footer || props()?.divider) return;
     readThemeArt(cx);
     updateSidebarDefault(layout());
-    const choice = shared(COLORS_KEY);
-    const omarchyAvailable = choice === OMARCHY_THEME && themes().some(t => t.name === OMARCHY_THEME);
     const root = layout();
-    const name = themeToApply(choice, root?.theme, omarchyAvailable);
+    const name = themeToApply(shared(COLORS_KEY), root?.theme, themes().some(t => t.name === OMARCHY_THEME));
     if (name) applyColorTheme(run, root, name);
     cx.timer.every(200, () => {
       const root = layout();
