@@ -30,7 +30,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
   const run = (fn?: () => Promise<unknown>) => () => background((async () => { try { await fn?.(); } catch {} o.done(); })());
   const folder = v.cwd || null;
   const shell = !v.program; // a plain terminal: its own short menu
-  const without = o.inChat ? [...PHONE_WITHOUT, "chat", "terminal"] : PHONE_WITHOUT;
+  const without = o.inChat ? [...PHONE_WITHOUT, "chat", "terminal"] : term.parent ? [...PHONE_WITHOUT, "chat"] : PHONE_WITHOUT; // a tap on a sub-agent opens it
   const groups = menuItems({ sub: Boolean(term.parent), shell, pinned: v.pinned, folder, canRename: true, without });
   const open = (view: "chat" | "terminal") => () => {
     views.set(sessionKey(machine, address, term.created_ms), view);

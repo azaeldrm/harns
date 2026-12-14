@@ -3,6 +3,7 @@ import { v_flex, h_flex, VirtualListScrollHandle, v_virtual_list } from "gpui-ba
 import { ICONS } from "../common.js";
 import { COLUMN } from "../ui/primitives.js";
 import { designPx, designHeight } from "../measure.js";
+import { endOf, LINES, markedAt, moveGlide, pageOf, pressGlide, shiftAt } from "../paging.js";
 
 const FADE = 32;
 const TAIL = FADE;
@@ -12,6 +13,8 @@ const MEASURE_AT_ONCE = 12;
 const SETTLE = 500;
 /** How many rows the measurer draws in one render, those on screen aside: all of a long chat's is past herdr's limit. */
 const MEASURED_ROWS = 48;
+/** How long a frame of a glide stays, in ms. */
+const FRAME = 16;
 
 /**
  * A fade as tall as FADE from clear to the page's `color`, towards the bottom edge (`down`) or the top one: a step per
@@ -34,12 +37,66 @@ export class ChatList {
     this.pendingCount = -1; this.settling = true; this.isEmpty = true;
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = "";
     this.listH = 0; this.sig = ""; this.settledSig = "";
+    this.sizes = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
+  }
+
+  /** Page Up (dir -1) or Page Down (+1), pressed or repeating: a glide of a screen. */
+  page(dir, cx) {
+    this.glide(dir, cx, pageOf(this.viewHeight()));
+  }
+
+  /**
+   * A glide's key is pressed, or repeats: the conversation goes up (dir -1) or down (+1) smoothly by its `kind`, and on
+   * until it's let go.
+   */
+  glide(dir, cx, kind = LINES) {
+    if (this.settling || this.isEmpty) return;
+    const going = this.gliding, at = going?.at ?? this.scroll.offset().y;
+    const glide = pressGlide(going, at, endOf(this.sizes, this.viewHeight()), kind, dir, Date.now());
+    if (!going && Math.abs(glide.target - at) < 1) return;
+    this.gliding = glide; this.following = false; this.needsScroll = false;
+    if (!going) { this.shownAt = at; cx.timer.after(FRAME, cx => this.glideOn(cx)); }
+  }
+
+  /** The glide's key is let go. */
+  endGlide() {
+    if (this.gliding) this.gliding.pressedAt = null;
+  }
+
+  /**
+   * The glide's next frame, until it arrives or the list is scrolled some other way (once the last one is drawn). The
+   * list is next drawn with a marker row (markedAt) to scroll to, and once more without it when the glide is over.
+   */
+  glideOn(cx) {
+    if (!this.gliding) return;
+    const moved = this.markAt === null && Math.abs(this.scroll.offset().y - this.shownAt) > 2;
+    this.gliding = moved || this.settling ? null : moveGlide(this.gliding, endOf(this.sizes, this.viewHeight()), Date.now());
+    if (!this.gliding) { cx.notify(); return; }
+    this.shownAt = this.markAt = Math.round(this.gliding.at);
+    cx.notify();
+    cx.timer.after(FRAME, cx => this.glideOn(cx));
+  }
+
+  /** Scrolls along with what's on screen when the rows above it, `was` before, turn out taller or shorter. */
+  keepPlace(was, cx) {
+    if (this.following || this.settling || !was.keys.length) return;
+    const from = this.markAt ?? this.scroll.offset().y, by = shiftAt(was, this, from);
+    if (Math.abs(by) < 1) return;
+    this.markAt = from + by; this.shownAt += by;
+    if (this.gliding) { this.gliding.at += by; this.gliding.target += by; }
+    cx.timer.after(FRAME, cx => cx.notify());
+  }
+
+  /** How much of the conversation is on screen, in px. */
+  viewHeight() {
+    return this.scroll.viewport_size().height;
   }
 
   /** Keeps the chat at its newest message. */
   follow(restart = false) {
     this.following = true;
     this.lastAsk = Date.now();
+    this.gliding = null; this.markAt = null;
     if (!this.needsScroll || restart) { this.needsScroll = true; this.scrollAskedAt = Date.now(); }
   }
 
@@ -58,7 +115,8 @@ export class ChatList {
 
   /**
    * The scrolling part of the view's timer: lands a pending scroll, then keeps `following` (at the newest message) and
-   * `above` (messages out of sight above) true to what's on screen.
+   * `above` (messages out of sight above) true to what's on screen. Herdr draws a row past the screen's end, so the last
+   * one being drawn isn't enough to follow again.
    */
   tick(cx) {
     if (this.following && this.needsScroll) {
@@ -73,7 +131,9 @@ export class ChatList {
       return;
     }
     if (this.settling) { if (!this.isEmpty) this.follow(); return; }
-    const atBottom = this.isEmpty || this.rowCount === 0 || this.visibleEnd >= this.rowCount;
+    if (this.gliding) return;
+    const back = () => endOf(this.sizes, this.viewHeight()) - this.scroll.offset().y <= TAIL;
+    const atBottom = this.isEmpty || this.rowCount === 0 || (this.visibleEnd >= this.rowCount && (this.following || back()));
     const above = !this.isEmpty && this.visibleStart > 0;
     if (atBottom !== this.following || above !== this.above) { this.following = atBottom; this.above = above; cx.notify(); }
   }
@@ -91,6 +151,9 @@ export class ChatList {
     const others = unmeasured.filter(x => !x.seen).slice(-MEASURE_AT_ONCE);
     const pending = [...settling, ...onScreen.map(x => x.m), ...(room > onScreen.length ? others.slice(onScreen.length - room) : []).map(x => x.m)];
     const sizes = rows.map(m => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? 40) + gapBefore(m));
+    const was = { keys: this.keys, sizes: this.sizes };
+    this.sizes = [...sizes, TAIL]; this.keys = rows.map(m => m.key);
+    this.keepPlace(was, cx);
     let bottom = rows.length;
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
     const near = rows.slice(bottom);
@@ -111,17 +174,25 @@ export class ChatList {
       }
     }
     this.rowCount = rows.length + 1;
+    const mark = this.markAt === null ? null : markedAt(this.sizes, this.markAt, this.viewHeight());
+    if (mark) { this.scroll.scroll_to_item(mark.row + 1, "center"); this.markAt = null; }
+    const drawn = mark?.sizes ?? this.sizes;
+    /** The row drawn at `i`, null at the marker and what follows it of the row it cuts. */
+    const rowAt = i => !mark || i <= mark.row ? i : i <= mark.row + 2 ? null : i - 2;
+    const keyAt = i => rowAt(i) === null ? `mark-${i - mark.row}` : rows[rowAt(i)]?.key ?? "end-of-chat";
     const body = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
       .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); })
-      .child(v_virtual_list("herdr-chat-messages", rows.length + 1, [...sizes, TAIL], i => i < rows.length ? rows[i].key : "end-of-chat", range => {
-        this.visibleStart = range.start; this.visibleEnd = range.end;
+      .child(v_virtual_list("herdr-chat-messages", drawn.length, drawn, keyAt, range => {
+        this.visibleStart = rowAt(range.start) ?? mark.row; this.visibleEnd = (rowAt(range.end - 1) ?? mark.row) + 1;
         this.laidOut = Date.now();
         const out = [];
-        for (let i = range.start; i < range.end; i++)
-          out.push(i < rows.length
+        for (let at = range.start; at < range.end; at++) {
+          const i = rowAt(at);
+          out.push(i === null ? div() : i < rows.length
             ? h_flex().w_full().justify_center().px(24).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
             : div().w_full().h(TAIL));
+        }
         return out;
       }).track_scroll(this.scroll).on_item_click(onItemClick).size_full())
       .when(this.above, el => el.child(fade(t.background, false)))

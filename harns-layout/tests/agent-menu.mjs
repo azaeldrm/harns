@@ -10,13 +10,13 @@ const ids = groups => groups.map(g => g.map(i => i.id));
 
 check('an agent in its own tab gets the whole menu', ids(menuItems({ tab: 'tb1', folder: '/srv/work/ripple' })),
   [['chat', 'terminal', 'peek'], ['message', 'interrupt'], ['pin', 'rename', 'copy', 'new'], ['close']]);
-check('a sub-agent gets peeking, talking and closing', ids(menuItems({ sub: true })), [['peek'], ['message', 'interrupt'], ['close']]);
+check('a sub-agent gets its chat, peeking, talking and closing', ids(menuItems({ sub: true })), [['chat', 'peek'], ['message', 'interrupt'], ['close']]);
 check('without a tab or a folder those items go', ids(menuItems({})), [['chat', 'terminal', 'peek'], ['message', 'interrupt'], ['pin', 'new'], ['close']]);
 check('a pinned agent offers to unpin', menuItems({ pinned: true })[2][0].label, 'Unpin');
 check('closing is marked as dangerous', menuItems({}).at(-1).at(-1).danger, true);
 
 const agent = { address: 'hilltop-compute/t8d', name: 'Ripple orchestrator planning', tab: 'tb9' };
-check('opening the chat focuses the agent and shows its chat', actionOf('chat', agent), { run: [['agent.focus', { terminal: 'hilltop-compute/t8d' }]], view: 'chat-panel' });
+check('opening the chat focuses the agent and shows its chat', actionOf('chat', agent), { run: [['pane.focus', { terminal: 'hilltop-compute/t8d' }]], view: 'chat-panel' });
 check('opening the terminal shows its terminal', actionOf('terminal', agent).view, 'terminal-panel');
 check('interrupting goes through hc', actionOf('interrupt', agent), { hc: ['interrupt', 'hilltop-compute/t8d'] });
 check('pinning flips the pin', [actionOf('pin', agent, { pinned: false }).pin, actionOf('pin', agent, { pinned: true }).pin], [true, false]);

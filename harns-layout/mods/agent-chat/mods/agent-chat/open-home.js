@@ -23,6 +23,9 @@ export function showHome(run, layout, setShared, where = null) {
 }
 
 
+/** The shared state key holding when the keyboard was last asked to go to the chat's box: a click elsewhere takes it. */
+export const CHAT_KEYS = "herdr-chat.keys";
+
 /** Leaves Home's screen for the work area (the shown tab), if Home is shown. `run` and `layout` are herdr's. */
 export function showWork(run, layout) {
   if (atHome(layout)) run("layout.select", { stack: "main-stack", child: "work-body" });

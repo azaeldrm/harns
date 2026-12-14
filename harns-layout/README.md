@@ -26,9 +26,10 @@ machine connections.
 its plain terminals, hanging from it on lines; the Classic style boxes each machine with its system (Windows, macOS or
 the Linux distribution) and its CPU, RAM and GPU load, which the machine's card shows in either. Right-click a
 machine to start an agent or a terminal there, or an agent to message, interrupt, pin, rename or close it without
-leaving where you are. Alt+Up and Alt+Down
-walk the agents; Alt+Shift+Up and Alt+Shift+Down jump to the next machine's. Alt+Left and Alt+Right
-switch an agent's tab between Chat and Terminal; Ctrl+Alt+B opens or closes the right sidebar (Stats, Files, Changes and the Simulator).
+leaving where you are. Alt+Up and Alt+Down walk the agents; Alt+Shift+Up and Alt+Shift+Down jump to the next machine's;
+Ctrl+Alt+Up and Ctrl+Alt+Down walk an agent's sub-agents. Page Up and Page Down scroll a chat by a screen, Ctrl+Up and
+Ctrl+Down by a few lines. Alt+Left and Alt+Right switch an agent's tab between Chat and Terminal; Ctrl+Alt+B opens or
+closes the right sidebar (Stats, Files, Changes and the Simulator).
 
 ![Starting an agent on a machine](docs/new-agent.png)
 
