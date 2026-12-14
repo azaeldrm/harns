@@ -74,6 +74,7 @@ check("and reads the same as carrying the reader", execFileSync("python3", ["-c"
 const compressed = compressedReader(execFileSync("python3", ["-c", compressProgram(Buffer.from(join(MOD, "readers")).toString("base64"))], { env }).toString().trim());
 check("compressed for another machine, it fits Windows' command line with room for a screen's text", readerProgram(compressed).length + 3000 < WINDOWS_COMMAND_LIMIT && batchProgram(compressed).length + 3000 < WINDOWS_COMMAND_LIMIT);
 check("and reads the same too", execFileSync("python3", ["-c", readerProgram(compressed), ...readerArgs(terms[0], { offset: 0 })], { env }).toString() === single[0]);
+check("the mark quoted in a message doesn't split it", JSON.stringify(splitBatch("--herdr-chat-session--\nM|user||--herdr-chat-session--\nM|user||b\n--herdr-chat-session--\nPATH|b\n")) === JSON.stringify(["M|user||--herdr-chat-session--\nM|user||b\n", "PATH|b\n"]));
 const bad = splitBatch(execFileSync("python3", ["-c", batchProgram(embeddedReader(reader.toString("base64"))), Buffer.from(JSON.stringify([["--app", "pi", "--pid", "x"], readerArgs(terms[0], { offset: 0 })])).toString("base64")], { env }).toString());
 check("a run that fails doesn't stop the others", bad.length === 2 && bad[1] === single[0]);
 const long = ["PATH|" + enc("/l.jsonl"), "OFFSET|9", ...Array.from({ length: 300 }, (_, i) => `M|assistant|final|${enc("line " + i + "\r")}`)].join("\r\n");

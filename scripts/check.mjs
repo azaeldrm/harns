@@ -3,6 +3,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { guard } from "./guard.mjs";
+
+await guard();
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const windows = process.platform === "win32";

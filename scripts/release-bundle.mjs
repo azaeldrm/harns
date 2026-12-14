@@ -7,6 +7,9 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guard, workers } from "./guard.mjs";
+
+await guard();
 
 const app = fileURLToPath(new URL("../app/", import.meta.url));
 const sources = readdirSync(`${app}src`, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !f.startsWith("testing"));
@@ -25,7 +28,7 @@ let failed = true;
 try {
   const { EXPO_PUBLIC_HARNS_DEV: _dev, ...env } = process.env;
   mkdirSync(join(work, "tmp")); // Metro's cache: its own, so no other project's is touched and no stale flag is read
-  const built = spawnSync("npx", ["expo", "export", "--platform", "android", "--no-bytecode", "--output-dir", join(work, "out")],
+  const built = spawnSync("npx", ["expo", "export", "--platform", "android", "--no-bytecode", "--max-workers", String(workers()), "--output-dir", join(work, "out")],
     { cwd: app, encoding: "utf8", maxBuffer: 1 << 26, shell: process.platform === "win32", env: { ...env, CI: "1", EXPO_NO_TELEMETRY: "1", EXPO_OFFLINE: "1", TMPDIR: join(work, "tmp"), TEMP: join(work, "tmp") } });
   const files = built.status === 0 ? readdirSync(join(work, "out"), { recursive: true }).map(String).filter((f) => f.endsWith(".js")) : [];
   const bundle = files.map((f) => readFileSync(join(work, "out", f), "utf8")).join("\n");

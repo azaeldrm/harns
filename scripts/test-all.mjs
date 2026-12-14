@@ -4,6 +4,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { guard } from "./guard.mjs";
+
+await guard();
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // npm is npm.cmd on Windows, which spawnSync only finds through a shell
