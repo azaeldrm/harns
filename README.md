@@ -9,4 +9,5 @@ One repository for everything harns:
 | [`core/`](core/) | What both share: the session readers (run on each machine through `hc`), probes, pure model code, icons, the orb engine and the theme tokens |
 
 `npm install` at the root installs every workspace; `npm test` runs every workspace's tests and
-`npm run check` everything CI does.
+`npm run check` everything CI does. On your own computer both take turns with any other check running and keep to the
+memory that is free (`scripts/guard.mjs`).
