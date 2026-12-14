@@ -1,6 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, exec, layout, machines, run, setShared, shared, terminals, theme } from "herdr";
+import { agents, exec, layout, machines, run, setShared, shared, terminals } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { find } from "./layout.js";
 import { HARNESSES, dailyUsage, dayKey, formatTokens } from "./token-usage.js";
 import { activityWeeks, weeksThatFit, yearTotal } from "./activity.js";
@@ -8,7 +9,7 @@ import { activityChart } from "./activity-chart.js";
 import { MODEL_SPANS, SHOWN_DAYS, agentCounts, machineRows, modelMix, partForms, partHeights, readContainers, resetIn, spanDays, todayStats, weekByHarness } from "./stats.js";
 import { gpuLoad } from "./gpus.js";
 import { current } from "./usage.js";
-import { brightest, overlay, rangeColor, seriesColor } from "./tones.js";
+import { brightest, calmColor, overlay, rangeColor, remainingColor, seriesColor } from "./tones.js";
 
 const PAD = 16;
 const SQUARE = { regular: 12, compact: 8 };
@@ -85,9 +86,9 @@ export default class Stats extends View {
   }
 
   /**
-   * Limits: two lines per service a machine has (shared `machine.usage`, read by the status bar), one in the compact
-   * form: its mark and name, then its 5-hour and 7-day windows side by side, each a small 5h or 7d, a bar in the theme's range
-   * colours and the share used, with which window and when it resets in its tooltip.
+   * Limits left: two lines per service a machine has (shared `machine.usage`, read by the status bar), one in the compact
+   * form: its mark and name, then its 5-hour and 7-day windows side by side, each a small 5h or 7d, a bar draining to
+   * the share left in the theme's range colours and that share, with which window and when it resets in its tooltip.
    */
   limits(t, form) {
     const usage = shared("machine.usage") ?? {};
@@ -96,18 +97,19 @@ export default class Stats extends View {
     const window = (id, windowName, label) => {
       const limit = current(usage[id]?.[windowName]);
       const used = Number.isFinite(limit?.used) ? limit.used : null;
+      const left = used == null ? null : Math.max(0, Math.min(100, 100 - used));
       const reset = resetIn(limit?.resetsAt);
       return h_flex().id(`limit-${id}-${label}`).flex_1().min_w(0).gap(5).items_center()
-        .tooltip(`${id} ${label}: ${used == null ? "unavailable" : `${Math.round(used)}% used`}${reset ? ` · resets ${reset}` : ""}`)
+        .tooltip(`${id} ${label}: ${left == null ? "unavailable" : `${Math.round(left)}% left`}${reset ? ` · resets ${reset}` : ""}`)
         .child(div().flex_none().text_size(9.5).text_color(t.dim).child(label))
         .child(div().flex_1().min_w(0).h(5).rounded(3).bg(t.border)
-          .when(used != null, el => el.child(div().w(`${used}%`).h(5).rounded(3).bg(rangeColor(t, used / 100)))))
-        .child(div().w(28).flex_none().text_size(10.5).text_color(t.muted).child(used == null ? "–" : `${Math.round(used)}%`));
+          .when(left != null, el => el.child(div().w(`${left}%`).h(5).rounded(3).bg(remainingColor(t, left)))))
+        .child(div().w(28).flex_none().text_size(10.5).text_color(t.muted).child(left == null ? "–" : `${Math.round(left)}%`));
     };
     const label = (name, mark) => h_flex().gap(6).items_center().child(svg(mark).size(12).flex_none().text_color(t.muted))
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.foreground).child(name));
     const windows = id => [window(id, "fiveHour", "5h"), window(id, "sevenDay", "7d")];
-    return this.section(t, "Limits", null, form === "compact"
+    return this.section(t, "Limits left", null, form === "compact"
       ? v_flex().w_full().gap(9).children(shown.map(([id, name, mark]) => h_flex().w_full().gap(10).items_center()
         .child(label(name, mark).w(96).flex_none()).children(windows(id))))
       : v_flex().w_full().gap(12).children(shown.map(([id, name, mark]) => v_flex().w_full().gap(6)
@@ -274,7 +276,7 @@ export default class Stats extends View {
     const head = m => h_flex().id(`containers-${m.name ?? "local"}`).w_full().gap(6).items_center().when(Boolean(m.error), el => el.tooltip(m.error))
       .child(icon(m)).child(div().min_w(0).truncate().text_size(11.5).text_color(t.foreground).child(host(m))).child(div().flex_1())
       .child(div().flex_none().text_size(10.5).text_color(m.error || m.list.some(c => c.health === "unhealthy") ? t.blocked : t.dim).child(summary(m)));
-    const dot = c => (c.health === "unhealthy" ? t.blocked : c.health === "starting" ? t.working ?? t.accent : t.accent);
+    const dot = c => (c.health === "unhealthy" ? t.blocked : c.health === "starting" ? t.working ?? t.accent : calmColor(t));
     const row = (m, c) => h_flex().id(`container-${m.name ?? "local"}-${c.name}`).w_full().pl(18).gap(8).items_center().tooltip(c.image)
       .child(div().size(6).flex_none().rounded(3).bg(dot(c)))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(c.name))
@@ -346,7 +348,9 @@ export default class Stats extends View {
   render() {
     const t = theme();
     const hours = shared("usage.tokens")?.hours ?? null;
-    const designWidth = find(layout(), "right")?.size?.px ?? 340, width = designWidth - 2 * PAD;
+    const root = layout();
+    const designWidth = (find(root, "right")?.size?.px ?? 340) - (find(root, "right-divider")?.size?.px ?? 0);
+    const width = designWidth - 2 * PAD;
     const on = (key, optIn = false) => (optIn ? shared(key) === true : shared(key) !== false);
     const usage = shared("machine.usage") ?? {};
     const services = SERVICES.filter(([id]) => usage[id] && usage[id].error !== "Not installed").length;

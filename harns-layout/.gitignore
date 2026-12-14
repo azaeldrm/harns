@@ -28,3 +28,6 @@ __pycache__/
 node_modules/
 .env
 *.log
+
+# Themes' own art, kept on this computer (src/shared/theme-art.js), its built copies and the scripts that draw it.
+local/
