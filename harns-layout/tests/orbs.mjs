@@ -3,6 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { orbsOn, workState, WORK_STATES } from '../layouts/harns/mods/machine-sidebar/orb-states.js';
+import { withOmarchyColors } from '../layouts/harns/mods/machine-sidebar/tones.js';
+import { OMARCHY_PALETTES } from './omarchy-palettes.mjs';
 import { resolvePreset, MODE_FRAMES } from '../../core/orbs/thinking-orbs/engine.es.js';
 
 let failed = 0;
@@ -17,7 +19,8 @@ const dots = (state, size) => {
   return Math.max(...[0, 0.7, 1.9, 3.3].map(t => MODE_FRAMES[mode](size, t * speed, opts).dots.length));
 };
 
-check('orbs show in Monochrome only', [orbsOn(theme('harness')), orbsOn(theme('harness-color')), orbsOn(theme('harness-lively'))], [true, false, false]);
+check('of harns\'s own themes, orbs show in Monochrome only', [orbsOn(theme('harness')), orbsOn(theme('harness-color')), orbsOn(theme('harness-lively'))], [true, false, false]);
+check('and in the Omarchy themes with a gray accent, harns-monochrome among them', Object.keys(OMARCHY_PALETTES).filter(name => orbsOn(withOmarchyColors(OMARCHY_PALETTES[name]))), ['harns-monochrome', 'vantablack', 'white']);
 check('an agent keeps the same orb', workState('hilltop/t8d'), workState('hilltop/t8d'));
 check('every agent gets a working orb state', ['t1', 'hilltop/t2', 'x/y/z', '', undefined].every(a => WORK_STATES.includes(workState(a))), true);
 check('agents use all working orb states', new Set(Array.from({ length: 60 }, (_, i) => workState(`m/t${i}`))).size, WORK_STATES.length);

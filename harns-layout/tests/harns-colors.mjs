@@ -8,6 +8,8 @@ const check = (name, got, want) => {
 };
 
 check('Monochrome until a choice is made', colorChoice(undefined), 'mono');
+check('until then, Omarchy where it is available', [colorChoice(undefined, true), themeToApply(undefined, 'harness', true)].join(), 'omarchy,omarchy');
+check('a choice made is kept where Omarchy is available', [colorChoice('mono', true), themeToApply('mono', 'harness', true)].join(), 'mono,');
 check('an unknown choice is Monochrome', colorChoice('purple'), 'mono');
 check('harns colours over the monochrome theme: switch', themeToApply('harns', 'harness'), 'harness-color');
 check('Monochrome over the colour theme: switch back', themeToApply('mono', 'harness-color'), 'harness');
