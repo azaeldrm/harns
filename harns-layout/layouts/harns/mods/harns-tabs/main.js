@@ -1,9 +1,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, props } from "herdr";
+import { spaces, panes, run, openOverlay, window, shared, setShared, layout, settings, props } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { find } from "./layout.js";
 import { namedSession } from "./named.js";
-import { brandIcons } from "./tones.js";
+import { brandIcons, isOpenCodeIcon } from "./tones.js";
 import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
 import { FOLDED_LEFT, FOLDED_RIGHT, rightFits, workspaceWidth } from "./responsive-sidebars.js";
@@ -119,7 +120,9 @@ export default class Tabs extends View {
           else { run("tab.select", { id: c.id }); showWork(run, layout); }
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(Boolean(program?.icon), el => el.child(program.icon.endsWith('.svg') && !brandIcons(t, program) ? svg(program.icon).size(14).text_color(on ? t.foreground : t.muted) : image(program.icon).size(14)))
+        .when(Boolean(program?.icon), el => el.child(program.icon.endsWith('.svg') && !brandIcons(t, program)
+          ? svg(program.icon).size(14).text_color(on || isOpenCodeIcon(program.icon) ? t.foreground : t.muted)
+          : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(ring("harns-tabs", t.working, 15, () => svg("mods/harns-tabs/icons/spinner.svg"))))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))

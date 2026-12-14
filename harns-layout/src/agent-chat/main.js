@@ -1,6 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
-import { panes, focused, props, hc, theme, shared, setShared, appHome, openOverlay, run, layout, spaces, window as appWindow } from "herdr";
+import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, closeOverlay, run, layout, spaces, window as appWindow } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
@@ -32,6 +33,8 @@ import { homeStart } from "./home-plan.js";
 import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
 import { orb, orbsOn, workState } from "./orbs.js";
+import { readThemeArt } from "./theme-art.js";
+import { homeLogo, orbLogo } from "./logo.js";
 import { pulsed, ring } from "./working.js";
 
 function inputHighlight(cx) {
@@ -53,6 +56,12 @@ const START_READ = 3000;
 /** The tab shown now, the active space's active tab, or null with no space open. */
 const shownTab = () => spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id ?? null;
 
+/** `el` in the chat's own font when one is chosen (chat-font.js): the conversation, Home and the + dialog. */
+function inChatFont(el) {
+  const font = chatFont(shared(CHAT_FONT_KEY));
+  return font ? el.font_family(font) : el;
+}
+
 export default class HerdrChat extends View {
   init(_props, cx) {
     try { this.initInner(cx); }
@@ -63,6 +72,7 @@ export default class HerdrChat extends View {
     if (isHeader(props())) { this.asHeader = true; this.hovered = false; return; }
     if (isDiagramViewer(props())) { this.diagram = new DiagramViewer(cx); return; }
     if (props()?.role === "home") { this.initHome(cx); return; }
+    if (props()?.role === "new") { this.initNew(cx); return; }
     this.list = new ChatList();
     this.reader = new SessionReader(this);
     this.card = new QuestionCard(this);
@@ -228,18 +238,33 @@ export default class HerdrChat extends View {
 
   /** Home's screen (props `{ role: "home" }`): starting work over the backdrop, which the sidebar and tabs leave. */
   initHome(cx) {
-    this.home = new Home();
-    this.home.init(cx, { form: "full", icons: "mods/agent-chat/icons", onStart: () => showWork(run, layout) });
+    this.home = new Home(cx, { form: "full", onStart: () => showWork(run, layout) });
     this.hasBackdrop = Boolean(props()?.backdrop);
     this.homeStamp = shared(HOME_SHOWN);
     this.homeTab = shownTab();
+    readThemeArt(cx);
+  }
+
+  /** The tab bar's + dialog (props `{ role: "new" }`, openNew): Home's quick form, on the active space's machine. */
+  initNew(cx) {
+    const close = () => closeOverlay(props().overlay);
+    this.home = new Home(cx, { form: "space", onStart: close, onEscape: close });
+    this.asDialog = true;
+  }
+
+  /** The + dialog, as tall as what it holds. */
+  newDialog(cx) {
+    const t = theme();
+    return v_flex().id("new-session").w_full().bg(t.background).text_color(t.foreground).px(24).pt(20).pb(16)
+      .on_drop((e, cx) => this.home.dropFiles(e.paths ?? [], cx))
+      .child(this.home.render(cx));
   }
 
   /**
    * Home's screen: the box and its choices centred over the backdrop. Asked for again (HOME_SHOWN), it starts over where
    * it was asked to (HOME_WHERE: a machine's or an agent's menu, its folder chosen), else on the active space's
    * machine; when another tab is shown meanwhile (a key, a toast, a session it started), it gives the work area back.
-   * In Monochrome a large shaping orb sits above the heading.
+   * Above the heading is the theme's logo, large (homeLogo), or a shaping orb where that is an orb.
    */
   homeScreen(cx) {
     const t = theme();
@@ -254,10 +279,11 @@ export default class HerdrChat extends View {
     const backdrop = this.hasBackdrop && shared("herdr-chat.animation") === true;
     return v_flex().id("home-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border).overflow_hidden()
       .bg(t.background).text_color(t.foreground)
+      .on_drop((e, cx) => this.home.dropFiles(e.paths ?? [], cx))
       .when(backdrop, el => el.child(backdropImage(shared(BACKDROP_SCENE))))
       .child(v_flex().size_full().items_center().justify_center().px(32).pb(32)
-        .when(orbsOn(t), el => el.child(div().size(64).flex_none().mb(18).child(orb("agent-chat", "shaping", 64))))
-        .child(div().w_full().max_w(760).child(this.home.render())))
+        .child(div().flex_none().mb(18).child(orbLogo(t) ? orb("agent-chat", "shaping", 64) : homeLogo(t)))
+        .child(div().w_full().max_w(760).child(this.home.render(cx))))
       .when(this.hasBackdrop, el => el.child(this.backdropButton(t)));
   }
 
@@ -567,7 +593,7 @@ export default class HerdrChat extends View {
   renderInner(cx) {
     if (this.asHeader) return terminalHeader(this);
     if (this.diagram) return this.diagram.render(cx);
-    if (this.home) return this.homeScreen(cx);
+    if (this.home) return inChatFont(this.asDialog ? this.newDialog(cx) : this.homeScreen(cx));
     const t = theme();
     const active = target();
     if (chatKey(active) !== this.key) this.switchSession(active, chatKey(active));
@@ -610,10 +636,8 @@ export default class HerdrChat extends View {
     });
     const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
     this.meta(active, cx);
-    const font = chatFont(shared(CHAT_FONT_KEY));
-    return v_flex().id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
+    return inChatFont(v_flex()).id("herdr-chat-root").relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
-      .when(Boolean(font), el => el.font_family(font))
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
       .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= 200 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
@@ -637,6 +661,7 @@ export default class HerdrChat extends View {
 
   /** Keeps what's typed in the reply box and the question card when the chat goes, past the pause they'd wait for. */
   close() {
+    this.home?.close();
     this.composer?.saveDraft();
     this.card?.saveRows();
   }

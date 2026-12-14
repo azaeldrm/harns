@@ -25,7 +25,7 @@ export default defineConfig([
     // built from harns-layout/src and core by harns-layout/scripts/package.py
     "harns-layout/layouts/*/mods/", "harns-layout/mods/*/mods/",
     // third-party code: Pele (scripts/vendor-pele.mjs), thinking-orbs (scripts/vendor-orbs.mjs), ascii-sharks
-    "harns-layout/src/*/vendor/", "harns-layout/src/agent-chat/backdrop/vendor/", "core/orbs/thinking-orbs/",
+    "harns-layout/src/*/vendor/", "harns-layout/scripts/backdrop/vendor/", "core/orbs/thinking-orbs/",
     // written by core/scripts/bundle-readers.mjs and core/scripts/gen-hc-types.mjs
     "core/bundles/*.generated.js", "core/hc/*.generated.d.ts",
   ]),

@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, panes, focused, theme, run, window, shared } from "herdr";
+import { spaces, agents, panes, focused, run, window, shared } from "herdr";
+import { theme } from "./desktop-theme.js";
 
 import MachineData from "./machine-data.js";
 import { quotaBars } from "./quota-bars.js";

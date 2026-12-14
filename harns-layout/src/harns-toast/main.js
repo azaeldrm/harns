@@ -1,7 +1,8 @@
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, run, theme, agents } from "herdr";
-import { alertColors } from "./tones.js";
+import { props, closeOverlay, run, agents } from "herdr";
+import { theme } from "./desktop-theme.js";
+import { alertColors, isOpenCodeIcon } from "./tones.js";
 import { toastTone } from "./tone.js";
 
 /** The dot's colour by a notification's level, for those that aren't an agent's alert. */
@@ -20,6 +21,8 @@ export default class Toast extends View {
     const dot = tone === "done" ? alertColors(t).done : tone === "blocked" ? t.blocked : t[DOT[p.level] ?? "accent"];
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
+    const glyph = isOpenCodeIcon(p.icon) ? svg(p.icon).size(18).flex_none().text_color(t.foreground)
+      : p.icon ? image(p.icon).size(18).flex_none() : div().size(8).rounded(4).flex_none().bg(dot);
     return h_flex()
       .id("toast")
       .size_full()
@@ -33,7 +36,7 @@ export default class Toast extends View {
         if (p.action?.name) run(p.action.name, p.action.args ?? {});
         closeOverlay(p.overlay);
       })
-      .child(p.icon ? image(p.icon).w(18).h(18).flex_none() : div().size(8).rounded(4).flex_none().bg(dot))
+      .child(glyph)
       .child(
         v_flex()
           .flex_1()
