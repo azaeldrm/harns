@@ -44,9 +44,8 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     footer) fade, as 32 px of 12 bands of `surface`. The position is followed from the wheel (a mod can't read it).
     That's the Classic style (shared `harness.sidebar` `classic`); the Tree style (the default) drops the band's box,
     system icon, rings and counts and hangs each machine's agents and terminals from its icon (a laptop or a server) on
-    1 px lines, each agent's bot icon with its program's icon small at its corner (while Herdr follows Omarchy and its
-    theme is Hollowfall, a Vasto Lorde mask for agents and a Hollow's for sub-agents: `agentMarks` in `tones.js`, told
-    by the palette's background, accent and green). The machine's icon sits in a 22 px
+    1 px lines, each agent's bot icon with its program's icon small at its corner (or the theme's own
+    glyphs where it has them, `theme-art.js`: Hollowfall's masks). The machine's icon sits in a 22 px
     disc the colour of the band's hover, open and on the rail; the line starts under the disc and runs out of the band,
     drawn before it, so a hovered band covers both and only the icon stays. The icon's centre is where the rail centres
     it, so it doesn't move as the sidebar folds. In both, machines can be dragged into an order by their bands (kept in
@@ -142,9 +141,9 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   each is a small-capital title in `dim` with a note at its right, its content just under it and the spare room below:
   **Today** (four 20 px figures: the fresh tokens so far ("so far"), the average of the 14 days the columns show (today's included) in `muted`, agents and sub-agents working, in the working
   colour, and needing you, in `blocked` when any; under them the last 14 days' totals as 80 px columns, today's in the theme's
-  brightest, the rest `muted`, each day's total in its tooltip, captioned with the first day and "today"); **Limits** (two lines per service a machine has, from the status bar's reading: its mark and name, 11.5 px,
-  then its 5-hour and 7-day windows side by side across the panel, each a small `dim` 5h or 7d and a 5 px bar in the range colours and the
-  share used, the reset ("in 4h 48m", "in 3d 11h") in its tooltip); **Activity** (the sidebar's chart drawn with 12 px
+  brightest, the rest `muted`, each day's total in its tooltip, captioned with the first day and "today"); **Limits left** (two lines per service a machine has, from the status bar's reading: its mark and name, 11.5 px,
+  then its 5-hour and 7-day windows side by side across the panel, each a small `dim` 5h or 7d, a 5 px bar draining to the
+  share left in the range colours (calm until half left, its alarm by 10% left) and that share, the reset ("in 4h 48m", "in 3d 11h") in its tooltip); **Activity** (the sidebar's chart drawn with 12 px
   squares 3 px apart, as many weeks as fit, from shared `usage.activity`, which `machine-sidebar`
   keeps whether or not it shows its own; its note is the token icon and the year's total since 1 January, "764M this year"); **Models** (in its heading a button stepping through 14 days, 30 days and This year, shared
   `harness.stats.models-span`; the probe splits each slot by the model each reply names, `[fresh, cached,
@@ -179,13 +178,24 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   hidden).
 
 Three themes share background `#080a0b`, canvas `#060708`, text `#dededb`, idle `#80868b` and borders `#25282b`,
-and harns's Settings → General → Colours picks one (shared `harness.colors`, applied with `app.theme`):
+and harns's Settings → General → Colours picks one (shared `harness.colors`):
 - **harns** (`harness-color`): the logo, teal to orange. Accent teal `#5ccfcb`, selected `#10292a`, working yellow
   `#f8c55e`, needing you orange `#ffa422`, done mint `#72cabf`.
 - **Monochrome** (`harness`, the default): grays throughout, accent `#c4c8ca`, selected `#24282b`, working near white
   `#eceeef`. Only signals keep colour: needing you (a question) red `#d88179`, done (a check, a finish) green `#6cc48a`.
 - **Lively** (`harness-lively`): green to red, each agent in its own colours. Accent amber `#e9aa35`, selected
   `#2a2113`, working amber, needing you red `#d88179`, done green `#6cc48a`.
+- **Omarchy** (`omarchy`): shown when Herdr has Omarchy's generated palette. Herdr reloads that palette as Omarchy
+  changes the desktop theme, including its terminal colors. The layout uses it in both light and dark appearances.
+  Quota and context bars run from its accent through its yellow to its red, and machine warnings and "needs you" use
+  the same warning and alarm colors. Where a palette's accent, yellow and red look too alike, or its red isn't a red,
+  another of its own colors stands in, so healthy, warning and critical always tell apart. Charts use its accent and
+  ANSI colors without the green, which only marks "done". Selected rows use the palette's selection tint.
+  The sidebar logo's five panels go from the accent sunk towards the palette's background, at the back right, to the
+  accent itself at the front left (`logoEnds` in `tones.js`); Hollowfall keeps its own scarlet and green.
+  `live-logo.js` draws the panels from the small SVGs in `harns-chrome/logo` and moves them with Herdr's
+  `svg().animate()`, so a new theme needs nothing made for it. On a Herdr without it the logo is still.
+  The sidebar's SVG agent badges take the same tint as their parent icon: muted for ordinary rows, highlighted for focus.
 
 In Monochrome, orbs take the place of the logo, the agents' bots and the spinners: the brand bar's logo is a
 listening wave. In the sidebar (Tree) an orb stands in for each agent's bot, and its program's logo moves off it to
@@ -194,7 +204,16 @@ sub-agent's row shows it before its name):
 while it works its own orb (one of working, searching, solving, connecting or weaving, picked from its address), while
 it needs you a listening orb (the red "Needs you" stays on the right), and while it's idle or done a breathing one (the
 done check stays on the right). Classic keeps its icons and shows the orbs as the right-hand marks. The spark
-before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading.
+before a working agent's activity in the chat is that agent's orb, and Home shows a large shaping orb above its heading,
+where every other theme has its logo large (`logo.js`): the five panels in its colors, always fading
+in and out there. Omarchy's harns-monochrome has Monochrome's orbs for a logo, in the sidebar and on Home alike.
+
+A theme `THEME_MARKS` in `tones.js` lists can have art of its own, in files named for the theme's id (`theme-art.js`):
+`agent-<id>.svg` and `sub-<id>.svg` replace the bots of agents and sub-agents, and `logo-<id>.webp` (28 px) and
+`home-<id>.webp` (112 px), each with a `.still.webp`, the logo in the sidebar and on Home. Each is looked for in
+`harns-chrome`'s `local/`, art kept on one computer that git ignores, then in its `theme-art/`, which harns ships, and is
+harns's own when neither has it. Hollowfall ships with masks for its agents.
+
 Each orb is a loop of 60 frames a second that
 `scripts/render-orbs.py` draws from the vendored thinking-orbs engine, with round antialiased dots at twice the size
 they're shown. On Herdr builds with `image(src).sprite()`, it plays from an animated WebP on the native clock.
@@ -207,12 +226,13 @@ Monochrome gray climbing to its whitest white `#eceeef` at 85% and only then tur
 orange → red), the machine card's warn and full marks, the token-usage series (the logo's panels, grays, or each
 agent's own) and today's column in the usage sparkline (Monochrome's whitest, else the accent), the chat backdrop's
 highlights, and whether program icons show their own colours (Lively) or one tint. Settings' Monochrome card previews
-only its grays, the red being an alarm rather than part of its scale. Terminal contents and code syntax keep the terminal palette.
+only its grays, the red being an alarm rather than part of its scale. The stock OpenCode glyph uses the theme's text
+color even in Lively, so it stays legible on both light and dark backgrounds. Terminal contents and code syntax keep the terminal palette.
 
 herdr keeps the pick in `layouts/.state/`, across restarts and installs; at start the brand bar also swaps one harns
 theme for the other when it doesn't match the choice (`harns-colors.js`), leaving a theme from herdr's own menu alone.
-Fonts are herdr's, set in its Settings; the conversation alone can take another in harns's Settings → Chat →
-Font (shared `herdr-chat.font`, `chat-font.js`): Default (herdr's), the three fonts herdr ships, a few readable ones the
+Fonts are herdr's, set in its Settings; the conversation, Home and the new session dialog can
+take another in harns's Settings → Chat → Font (shared `herdr-chat.font`, `chat-font.js`): Default (herdr's), the three fonts herdr ships, a few readable ones the
 system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typed by name.
 
 ## How it behaves
@@ -292,7 +312,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   administrator rights, so the card leaves it out).
 - **Rings:** CPU, RAM and GPU refresh every second; hover one for its percentage. A ring
   stays empty until its first reading arrives.
-- **Usage meters:** Claude's, Codex's and Antigravity's limits belong to the account, so the bar shows one
+- **Usage meters:** Claude's, Codex's and Antigravity's limits belong to the account, so the bars show one
   reading per service on every machine, from the service itself: Anthropic's OAuth usage
   endpoint with Claude Code's login, `codex app-server`'s `account/rateLimits/read`, and `agy usage --json`
   (the limits of its Gemini models; those for the Claude and GPT models it offers are in the tooltip). Each
@@ -300,12 +320,14 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   shows at once. They're read when herdr starts, 2 s after a turn ends (seen in herdr's agent
   list: Claude Code's turn reads Claude, Codex's Codex, agy's Antigravity, Pi's the first two) and every 15 minutes, for
   use outside herdr. They're asked on this computer, or on the first ready machine where the
-  service is installed and signed in. A window past its reset reads 0%; a service signed out
+  service is installed and signed in. A window past its reset reads 100% left, draining nothing until it is used; a service signed out
   everywhere says so in the tooltip. A machine that's away keeps its service's last reading;
   Antigravity's bar isn't shown where no machine has agy.
 - **Tab bar:** click selects, double-click renames, drag reorders, right-click opens the
   tab menu, the scroll wheel moves between tabs. Stats, Files, Changes and Simulator pick what the right sidebar shows
   (clicking the one shown goes back to Stats, or closes it from Stats), remembered per space. + opens the new session dialog. Clicking a tab, or a row in the sidebar, leaves Home.
+- **Queue a chat reply:** with focus in the reply box, Alt+Enter queues the message and its images while the agent is
+  working, or sends immediately if the agent is idle. Away from the reply box, Herdr uses its usual Alt+Enter binding.
 - **Home** (the work area's `home` screen, from the brand bar's home button, and shown by itself while no space is
   open): the chat's backdrop scene with its scene button, and centred over it "What should we work on?" (34 px),
   then a 680 px card (radius 10, 1 px `border`, `surface` at 95%): the box (13 px, "Describe a task or ask a
@@ -315,11 +337,17 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   keeping what was typed for the next agent) and a round send button in the accent. Under the card, two bordered chips open
   menus: the machine (`machines()`; one not connected is disabled) and the folder (where that machine's terminals are,
   the focused one first, then its spaces' folders, then the ones remembered there; Choose… opens the system picker on
-  this computer only). Each showing starts over on the active space's machine. Enter or the send button runs
-  one `tab.new` (in the space on that machine that holds the folder) or `space.new` with the agent as `argv` and the
-  message as `task`: herdr hands the agent its first message, the tab stays unnamed so the agent titles it, and the
-  work area comes back. So does any other tab being shown.
-- **New session dialog** (the tab bar's +): Home's quick form, the same card and command in a dialog.
+  this computer only). Each showing starts over on the active space's machine. The box is the
+  chat's reply box (agent-chat's `message-box.js`): paste or drop images, see and remove them, and type `/` (or the
+  agent's own trigger) for its skills and the commands that work in a first message. Enter or the send button first
+  puts the images on that machine (`place-image.py`, in `harns/files/new-chat` under its state folder, kept 30 days),
+  then runs one `tab.new` (in the space on that machine that holds the folder) or `space.new` with the agent as `argv`
+  and the message as `task`, or in the agent's own option where it has one (Codex's `--image`, OpenCode's `--prompt`,
+  Antigravity's `--prompt-interactive`). The text and images stay in the box until the tab is open, so a failed upload
+  or start loses nothing; ↑ in the empty box brings the last message back. What's typed is kept as a draft, shared with
+  the + dialog. The tab stays unnamed so the agent titles it, and the work area comes back. So does any other tab being shown.
+- **New session dialog** (the tab bar's +): Home's quick form, the same card and box in a dialog that grows with its images and
+  skill menu; Esc closes the menu, then the dialog.
   The tab bar's starts in the active space's machine and focused folder, with only the agent to choose; a machine's
   starts on that machine, with its folders and agent to choose.
 - **Remembered folders:** shared `harness.home.folders`, up to 8 per machine (`@local` for this computer). The sidebar
@@ -367,11 +395,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     `{ divider: "right" }`). The brand watches the window width for automatic folding. The dividers resize and reset
     the sidebars. The brand opens Home (`open-home.js`), and the footer opens the shipped `machine-add`.
   - `machine-sidebar`: the agents list, its machine cards and context bars. Calls `setAgentOrder`, `pane.focus` and
-    `terminal.peek`. Opened as a dialog with props `{ home: true, machine? }` (`open-home.js`) it is the new session
-    dialog instead (Home's `home.js` from `src/shared`, which agent-chat's `{ role: "home" }` draws full screen; what
-    it offers and runs is `home-plan.js`), trusting `knownAgents({on})`'s `installed`, which herdr
-    checks in the shell agents start in, so tools on an interactive-only `PATH` count; and with `{ loginBar }` the
-    bar for logging in to a machine. Its ring
+    `terminal.peek`. With `{ loginBar }` it is the bar for logging in to a machine. Its ring
     row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared` and `core/`.
   - `harns-tabs`: the tab bar, and with `role: "right"` the stats sidebar's header; opens the new session dialog and
     uses the shipped `menu`.
@@ -398,10 +422,12 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   - `harns-status`: the status bar. It also collects the stats: a built copy of the shared machine code
     (`machine-data.js`) publishes shared `machine.stats`, `machine.usage` and `machine.local-label`.
   - `harns-toast`: the notifications (the layout's `toast`), herdr's own toast with its dot in the alert's colour: green
-    when an agent finished, red when one needs you (`tone.js`: from the title, else the status of the agent it goes
+    when an agent finished, the alarm colour when one needs you (`tone.js`: from the title, else the status of the agent it goes
     to, else the level), the theme's colours for the rest.
   - `agent-chat` ([the herdr-chat layout](../herdr-chat/RECIPE.md) too): the chat panel and the pane header with the
-    toggle. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
+    toggle. With `{ role: "home" }` it draws Home and with `{ role: "new" }` the new session dialog (`home.js`; what it
+    offers and runs is `home-plan.js`), trusting `knownAgents({on})`'s `installed`, which herdr checks in the shell
+    agents start in, so tools on an interactive-only `PATH` count. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
     jellyfish, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
     still frames if the sprite API is unavailable. The scene is dimmer behind a conversation. Its button is on
     Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The header and the area around the reply box are solid `background`, and the list fades into them
@@ -421,7 +447,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   `~/.pi/agent/sessions`, over the last 15 days, into quarter-hour UTC slots the app splits into local days. What it
   read is kept in `~/.cache/harns/token-usage.json` by file size and time, so later runs read only changed logs.
 - **Art:** Monochrome's orbs from thinking-orbs 0.3.2 by Jakub Antalik (MIT; `core/orbs/thinking-orbs`, rendered
-  to `src/shared/orbs`, its LICENSE travelling with each mod that shows them); `harness-logo-fade` and `harness-logo-bob` (WebP, SVG sources) in `harns-chrome`; monochrome SVG icons
+  to `src/shared/orbs`, its LICENSE travelling with each mod that shows them); the logo's panels in `harns-chrome/logo`, tinted and moved by `live-logo.js`; monochrome SVG icons
   (Lucide, and harns's own: the bots, question mark, padded spinner) in each mod's `icons/`, from the
   repository's one set in `core/icons`; the stats icons and rings in `machine-sidebar/stats`; system icons in `machine-sidebar/os` (Simple Icons, CC0; see its
   SOURCES.md), a generated spinner, Windows
@@ -475,7 +501,8 @@ connection).
   `https://api.anthropic.com/api/oauth/usage`. That request, `codex app-server` and `agy usage` are its only
   network use beyond herdr's own machine connections;
 - reads the agents' own session logs, settings and model catalogs (for the chat, the context bars and the line
-  under the reply box), and files and Markdown
+  under the reply box). OpenCode's replies, reasoning and tool results come from its ordered SQLite message parts,
+  or from inline content in older sessions. Harns also reads files and Markdown
   shown in the Files panel (images beside a Markdown file are read from its machine; web images
   show as links and are never fetched);
 - reads `harness.json` in the Herdr home for an optional nickname, and keeps its readings in

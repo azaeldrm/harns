@@ -1,18 +1,18 @@
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popup, Popover } from "gpui-base";
-import { theme, run, props, window, shared, setShared, updates, layout, agents, openOverlay, settings } from "herdr";
+import { themes, run, props, window, shared, setShared, updates, layout, agents, openOverlay, settings } from "herdr";
+import { theme } from "./desktop-theme.js";
 import { find, narrow } from "./layout.js";
 import { showHome } from "./open-home.js";
-import { COLORS_KEY, themeToApply } from "./harns-colors.js";
-import { orb, orbsOn } from "./orbs.js";
-import { SPRITES, played } from "./sprites.js";
+import { COLORS_KEY, OMARCHY_THEME, applyColorTheme, themeToApply } from "./harns-colors.js";
+import { orb } from "./orbs.js";
 import { usageDays, usagePlace } from "./token-usage.js";
 import { usageDetails, usageSpark } from "./usage-card.js";
+import { readThemeArt } from "./theme-art.js";
+import { logo, orbLogo } from "./logo.js";
 import { FOLDED_LEFT, SIDEBAR_WIDTH, draggedWidth, fitSidebars, workspaceWidth } from "./responsive-sidebars.js";
 
-const logoSrc = () => agents().some(a => a.status === "working")
-  ? "mods/harns-chrome/harness-logo-fade.webp"
-  : "mods/harns-chrome/harness-logo-bob.webp";
+const agentsWorking = () => agents().some(a => a.status === "working");
 
 const railWidth = () => window()?.platform === "macos" ? 76 : 52;
 const SIDEBAR_DEFAULT_KEY = "harns.sidebar.default-width";
@@ -48,9 +48,13 @@ export default class WorkspaceChrome extends View {
    */
   init(_props, cx) {
     if (props()?.footer || props()?.divider) return;
+    readThemeArt(cx);
     updateSidebarDefault(layout());
-    const name = themeToApply(shared(COLORS_KEY), layout()?.theme);
-    if (name) run("app.theme", { name });
+    const choice = shared(COLORS_KEY);
+    const omarchyAvailable = choice === OMARCHY_THEME && themes().some(t => t.name === OMARCHY_THEME);
+    const root = layout();
+    const name = themeToApply(choice, root?.theme, omarchyAvailable);
+    if (name) applyColorTheme(run, root, name);
     cx.timer.every(200, () => {
       const root = layout();
       const width = workspaceWidth(settings);
@@ -94,13 +98,10 @@ export default class WorkspaceChrome extends View {
       .on_window_mouse_up("left", () => { this.drag = null; });
   }
 
-  /**
-   * The harns logo, animated while agents work; in Monochrome an orb instead, a listening wave.
-   */
+  /** The theme's logo (logo.js), or a listening orb where that is an orb. */
   logo(t) {
-    if (orbsOn(t)) return h_flex().size(28).items_center().justify_center().child(orb("harns-chrome", "listening"));
-    if (!SPRITES) return svg("mods/harns-chrome/harness-logo.svg").size(28);
-    return played(image(logoSrc())).size(28).rounded(5);
+    if (orbLogo(t)) return h_flex().size(28).items_center().justify_center().child(orb("harns-chrome", "listening"));
+    return logo(t, agentsWorking()).rounded(5);
   }
 
   button(id, label, action, size = 26, tip = null) {

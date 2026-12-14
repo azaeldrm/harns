@@ -79,14 +79,17 @@ class MergeKeysTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             keys = root / 'keys.json'
-            keys.write_text(json.dumps({'global': {'alt-left': 'pane.go:left'}, 'layout:harns': {'alt-left': 'mine'}}))
+            global_keys = {'alt-left': 'pane.go:left', 'alt-down': 'space.next', 'alt-up': 'space.prev'}
+            keys.write_text(json.dumps({'global': global_keys, 'layout:harns': {'alt-left': 'mine'}}))
             added = install.merge_keys(self.OURS, keys, root / 'backup.json')
             data = json.loads(keys.read_text())
             self.assertNotIn('alt-left', added)
             self.assertEqual(data['layout:harns']['alt-left'], 'mine')
             self.assertEqual(data['layout:harns']['alt-right']['args']['child'], 'terminal-panel')
+            self.assertEqual(data['layout:harns']['alt-down'], 'agent.next')
+            self.assertEqual(data['layout:harns']['alt-up'], 'agent.prev')
             self.assertEqual(data['layout:harns']['alt-shift-down'], 'machine-sidebar.next-machine')
-            self.assertEqual(data['global'], {'alt-left': 'pane.go:left'})
+            self.assertEqual(data['global'], global_keys)
             self.assertTrue((root / 'backup.json').exists())
 
     def test_a_second_run_changes_nothing(self):

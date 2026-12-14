@@ -26,3 +26,16 @@ export function withImages(h, paths, text, style = h?.images ?? "path") {
   const refs = paths.map(p => style === "mention" ? mention(p) : p);
   return [refs.join(" "), text].filter(Boolean).join(" ");
 }
+
+/**
+ * How an agent starts with its first message: { run, task }, `run` being its command and `task` what herdr adds as its
+ * last argument. Images are named in the text as in any message, or given to the harness's own option (`first.image`:
+ * nothing can be pasted before it runs); the message goes in an option too (`first.message`) for a harness that reads a
+ * plain argument as something else. `h` is null for an agent without an adapter, which gets the images' paths.
+ */
+export function firstMessage(h, run, text, paths) {
+  const { image, message } = h?.first ?? {};
+  const command = image ? [...run, ...paths.map(p => `${image}=${p}`)] : run;
+  const said = image ? text : withImages(h, paths, text, h?.images === "mention" ? "mention" : "path");
+  return said && message ? { run: [...command, `${message}=${said}`], task: "" } : { run: command, task: said };
+}

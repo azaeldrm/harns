@@ -42,7 +42,7 @@ check('a day without use is level 0', chart.weeks[0][0].level === 0 && chart.wee
 check('the total counts only the days shown', chart.total === 1000, String(chart.total));
 check('nothing kept draws empty weeks', activityWeeks(null, 21, now).total === 0);
 
-check('the default sidebar (236 px inside its sides) fits 21 weeks of 8 px squares 3 px apart', weeksThatFit(236, 8, 3) === 21, String(weeksThatFit(236, 8, 3)));
+check('the default sidebar (302 px inside its sides and divider) fits 27 weeks of 8 px squares 3 px apart', weeksThatFit(302, 8, 3) === 27, String(weeksThatFit(302, 8, 3)));
 check('a wide sidebar stops at a year', weeksThatFit(2000, 8, 3) === MOST_WEEKS);
 check('a narrow one still shows four weeks', weeksThatFit(20, 8, 3) === 4);
 check('the year total counts from 1 January only', yearTotal({ '2025-12-31': 9, '2026-01-01': 5, '2026-06-30': 7 }, now) === 12);

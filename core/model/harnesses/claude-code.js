@@ -5,6 +5,7 @@ export default {
   label: "Claude Code",
   images: "mention",
   mirror: true,
+  first: { builtin: true },
   prompt: {},
   modes: { default: "Ask before edits", acceptEdits: "Accept edits", plan: "Plan mode", auto: "Auto mode", bypassPermissions: "Bypass permissions", dontAsk: "Don't ask" },
   models: [

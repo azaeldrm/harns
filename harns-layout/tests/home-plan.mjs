@@ -1,4 +1,4 @@
-import { folderChoices, startCommand, remember, KEPT_PER_MACHINE, homeStart } from '../layouts/harns/mods/machine-sidebar/home-plan.js';
+import { folderChoices, startCommand, remember, KEPT_PER_MACHINE, homeStart, tabsOn } from '../layouts/harns/mods/machine-sidebar/home-plan.js';
 
 let failed = 0;
 const check = (name, got, want) => {
@@ -39,6 +39,8 @@ check('a plain terminal gets no task',
   ['tab.new', { space: 's1', folder: 'C:\\Users\\me' }]);
 check('this computer is machine "" for a new space',
   startCommand({ machine: null, folder: 'D:\\other', agent: claude, task: '' }, spaces, panes)[1].machine, '');
+
+check("a machine's open tabs, to tell when a new one is there", [tabsOn(null, spaces), tabsOn('homelab', spaces)], [['tb1', 'tb2'], ['homelab/tb1']]);
 
 const kept = { 'homelab-media': ['/srv/media', '/srv/jellyfin'], homelab: ['/srv/old', '/srv/docker/'] };
 check('a machine with nothing open offers what it remembers',

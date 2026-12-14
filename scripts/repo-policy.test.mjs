@@ -47,7 +47,7 @@ test("herdr.dev's listings are the ones package.py builds, each with what a list
 
 test("every layout test file is run", () => {
   const runner = read("harns-layout/scripts/test.mjs");
-  const helpers = ["stage.mjs", "reader_bundle.py"];
+  const helpers = ["stage.mjs", "reader_bundle.py", "omarchy-palettes.mjs"];
   const files = readdirSync(join(root, "harns-layout/tests")).filter((f) => /\.(mjs|py)$/.test(f) && !f.startsWith("test_") && !helpers.includes(f));
   const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(runner)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual([...list("node").map((n) => `${n}.mjs`), ...list("scripts").map((n) => `${n}.py`)].sort(), files.sort(), "name the file in harns-layout/scripts/test.mjs, or it never runs");
@@ -78,7 +78,7 @@ test("the app is left out of Android backups and phone-to-phone transfers", () =
 
 test("the desktop's hc send passes the message after --", () => {
   // hc parses a message that starts with "-" ("- fix lint", "--help") as its own option unless -- comes first
-  const sources = tracked.filter((f) => /^harns-layout\/src\/.*\.js$/.test(f) && !f.includes("/vendor/"));
+  const sources = tracked.filter((f) => /^harns-layout\/src\/.*\.js$/.test(f) && !f.includes("/vendor/") && existsSync(join(root, f)));
   const found = sources.flatMap((f) => read(f).split("\n").map((line, i) => [f, i + 1, line]))
     .filter(([, , line]) => /["']send["']/.test(line) && /\bhc\b/.test(line) && !/["']--["']/.test(line))
     .map(([f, n, line]) => `${f}:${n}: ${line.trim()}`);
