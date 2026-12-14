@@ -77,9 +77,9 @@ export function stepText(c, open) {
   return { text: shown.slice(0, OUTPUT_CHARS).replace(/\s+$/, "") + "\n\u2026", more: true, hidden: lines.length - Math.min(lines.length, OUTPUT_LINES) };
 }
 
-/** An opened group's steps, as rows of their own below its title. */
-export function stepRows(group) {
-  return group.calls.map((c, j) => ({ kind: "step", call: c, last: j === group.calls.length - 1, key: `${group.key}/${j}.${callDigest(c)}` }));
+/** An opened group's steps, as rows of their own below its title (`digests` as keyRows has it). */
+export function stepRows(group, digests) {
+  return group.calls.map((c, j) => ({ kind: "step", call: c, last: j === group.calls.length - 1, key: `${group.key}/${j}.${callDigest(c, digests)}` }));
 }
 
 const DIGESTS = new WeakMap();
@@ -87,8 +87,16 @@ const CALL_DIGESTS = new WeakMap();
 export const CALL_SOURCE = new WeakMap();
 const sample = s => s.length > 512 ? `${s.length}:${s.slice(0, 256)}:${s.slice(-256)}` : s;
 
+/** hash(text), kept in `digests` (text: digest) when given: a Map finds a text far faster than JavaScript hashes it. */
+function hashed(text, digests) {
+  if (!digests) return hash(text);
+  let d = digests.get(text);
+  if (d === undefined) digests.set(text, d = hash(text));
+  return d;
+}
+
 /** A tool call's digest: its input once per call, plus its output's size and end, which arrive later. */
-function callDigest(c) {
+function callDigest(c, digests) {
   const source = CALL_SOURCE.get(c) ?? c;
   let base = CALL_DIGESTS.get(source);
   if (base === undefined) {
@@ -96,23 +104,47 @@ function callDigest(c) {
     CALL_DIGESTS.set(source, base);
   }
   const o = typeof c.o === "string" ? c.o : "";
-  return `${base}.${o.length}.${hash(o.slice(-64))}`;
+  return `${base}.${o.length}.${hashed(o.slice(-64), digests)}`;
 }
 
 /** A row's content digest, computed once per row object. */
-function digest(m) {
+function digest(m, digests) {
   let d = DIGESTS.get(m);
   if (d === undefined) {
-    d = m.text != null ? hash(sample(m.text) + (m.images ?? []).join("|") + (m.stats ? JSON.stringify(m.stats) : "")) : hash((m.calls ?? []).map(callDigest).join("|"));
+    d = hashed(m.text != null ? sample(m.text) + (m.images ?? []).join("|") + (m.stats ? JSON.stringify(m.stats) : "")
+      : (m.calls ?? []).map(c => callDigest(c, digests)).join("|"), digests);
     DIGESTS.set(m, d);
   }
   return d;
 }
 
-export function keyRows(rows) {
+/**
+ * Digests `rows` ahead of keyRows, which is then quick, waiting for `rest()` after each row and tool call (it pauses
+ * when the slice has run long enough). `before` is the digests of an earlier call; returns those these rows use.
+ */
+export async function digestRows(rows, before, rest) {
+  const digests = new Map();
+  const keep = {
+    get: text => {
+      const d = digests.get(text) ?? before?.get(text);
+      if (d !== undefined) digests.set(text, d);
+      return d;
+    },
+    set: (text, d) => digests.set(text, d),
+  };
+  for (const m of rows) {
+    if (m.text == null) for (const c of m.calls ?? []) { callDigest(c, keep); await rest(); }
+    digest(m, keep);
+    await rest();
+  }
+  return digests;
+}
+
+/** Gives each row its `key`, from its content, and whether a turn starts at it; `digests` keeps the texts' digests. */
+export function keyRows(rows, digests) {
   const seen = {};
   for (const m of rows) {
-    const base = `${m.kind}-${m.role ?? ""}-${digest(m)}`;
+    const base = `${m.kind}-${m.role ?? ""}-${digest(m, digests)}`;
     seen[base] = (seen[base] ?? 0) + 1;
     m.key = `${base}-${seen[base]}`;
   }
