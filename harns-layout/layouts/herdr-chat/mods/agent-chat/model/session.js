@@ -298,7 +298,20 @@ export function batchProgram(code) {
   ].join("\n");
 }
 
-/** A batch run's output, split into each session's own (in the order they were asked for). */
+/**
+ * A batch run's output, split into each session's own (in the order they were asked for). Found with indexOf: herdr
+ * stops a script that runs long, which a regular expression over every session's text does.
+ */
 export function splitBatch(stdout) {
-  return stdout.split(new RegExp(SPLIT + "\\r?\\n")).slice(1);
+  const outs = [], text = `\n${stdout}`, mark = `\n${SPLIT}`;
+  let from = -1;
+  for (let at = text.indexOf(mark); at >= 0; at = text.indexOf(mark, at + 1)) {
+    let end = at + mark.length;
+    if (text[end] === "\r") end++;
+    if (text[end] !== "\n") continue;
+    if (from >= 0) outs.push(text.slice(from, at + 1));
+    from = end + 1;
+  }
+  if (from >= 0) outs.push(text.slice(from));
+  return outs;
 }

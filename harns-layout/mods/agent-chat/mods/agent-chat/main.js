@@ -4,17 +4,18 @@ import { panes, focused, props, hc, theme, shared, setShared, appHome, openOverl
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
-import { keyRows, splitCode, withCopyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
+import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
-import { splitDiagrams, copyDiagramImage } from "./diagram-copy.js";
+import { copyDiagramImage } from "./diagram-copy.js";
 import { canMirror } from "./harnesses/index.js";
 import { isHeader, terminalHeader } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
+import { chatRows } from "./chat-rows.js";
 import { ChatList } from "./components/chat-list.js";
 import { QuestionCard } from "./components/question-card.js";
 import { Composer } from "./components/composer.js";
@@ -24,7 +25,7 @@ import { backdropImage } from "./backdrop-image.js";
 import { NO_BACKDROP, nextBackdrop, backdropScene } from "./backdrop-scenes.js";
 import { noticeTerminals } from "./opened.js";
 import { contextText, healthFill } from "./context-bar.js";
-import { fileLink, fileLinks } from "./model/links.js";
+import { fileLink } from "./model/links.js";
 import { Home } from "./home.js";
 import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";
@@ -404,30 +405,6 @@ export default class HerdrChat extends View {
     return rows;
   }
 
-  /**
-   * The messages as rows (copy rows added, diagrams and code blocks split out, a response's file links on its copy row),
-   * rebuilt only when the messages change: a read with nothing new keeps the same array, so most redraws reuse the last
-   * rows and their row objects.
-   */
-  splitRows(messages, working) {
-    const c = this.rowCache;
-    if (c && c.messages === messages && c.working === working) return c.rows;
-    const rows = withCopyRows(messages, working).flatMap(m => {
-      if (m.kind === "copy" && !m.prompt) {
-        const files = fileLinks(m.text);
-        return [files.length ? { ...m, files } : m];
-      }
-      const parts = m.kind === "message" && m.role !== "user" && m.text?.includes("```mermaid") ? splitDiagrams(m.text) : null;
-      const pieces = parts ? parts.flatMap(p => p.kind === "diagram" ? [{ kind: "diagram", text: p.text }, { kind: "diagram-tools", text: p.text }] : [{ ...m, text: p.text }]) : [m];
-      return pieces.flatMap(r => {
-        const code = r.kind === "message" && r.role !== "user" && r.text?.includes("```") ? splitCode(r.text) : null;
-        return code ? code.map(c => c.kind === "code" ? c : { ...r, text: c.text }) : [r];
-      });
-    });
-    this.rowCache = { messages, working, rows };
-    return rows;
-  }
-
   /** Where the reply's column starts (design px across the list), for placing a click on a row's buttons. */
   columnLeft() {
     return (this.width - Math.min(COLUMN, Math.max(280, Math.floor(this.width) - 48))) / 2;
@@ -594,13 +571,15 @@ export default class HerdrChat extends View {
     const t = theme();
     const active = target();
     if (chatKey(active) !== this.key) this.switchSession(active, chatKey(active));
+    const session = this.reader.session;
+    session.digests ??= new Map();
     const shown = withoutRetracted(this.reader.session.messages, this.retracted?.key === this.key ? this.retracted.text : null);
     if (!shown.retracted && this.retracted?.key === this.key) this.retracted = null;
-    const rows = [...this.splitRows(this.withPending(shown.rows), active?.status === "working")];
+    const rows = [...chatRows(session, this.withPending(shown.rows), active?.status === "working")];
     if (this.note) rows.push({ kind: "note", text: this.note });
     const empty = rows.length === 0 || (rows.length === 1 && rows[0].kind === "note" && !this.reader.session.messages.length);
-    keyRows(rows);
-    rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "tools" && this.reader.session.open[r.key] ? [r, ...stepRows(r)] : [r]));
+    keyRows(rows, session.digests);
+    rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "tools" && this.reader.session.open[r.key] ? [r, ...stepRows(r, session.digests)] : [r]));
     const inner = Math.min(COLUMN, Math.max(280, Math.floor(this.width) - 50));
     this.backdropShown = this.hasBackdrop && shared("herdr-chat.animation") === true;
     const { body, measure } = this.list.render(cx, {

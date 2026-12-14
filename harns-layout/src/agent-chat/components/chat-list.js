@@ -8,6 +8,11 @@ const FADE = 32;
 const TAIL = FADE;
 const MEASURE_AT_ONCE = 12;
 
+/** How long a row stays in the measurer after its height last changed, in ms: herdr lays markdown out once it's parsed. */
+const SETTLE = 500;
+/** How many rows the measurer draws in one render, those on screen aside: all of a long chat's is past herdr's limit. */
+const MEASURED_ROWS = 48;
+
 /**
  * A fade as tall as FADE from clear to the page's `color`, towards the bottom edge (`down`) or the top one: a step per
  * pixel, so it reads as smooth over the backdrop (herdr's `bg` takes flat colors only, no gradient).
@@ -41,6 +46,7 @@ export class ChatList {
   /** Another conversation is shown: hidden until its newest messages are measured and in view. */
   reset() {
     this.needsScroll = false; this.settling = true; this.pendingCount = -1;
+    this.visibleStart = 0; this.visibleEnd = 0;
     this.follow();
   }
 
@@ -77,10 +83,13 @@ export class ChatList {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
     if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
-    const unmeasured = rows.filter(m => !(heightKey(m) in this.heights)).slice(-MEASURE_AT_ONCE);
     const now = Date.now();
-    const settling = rows.filter(m => { const k = heightKey(m); return k in this.heights && now - (this.changedAt[k] ?? 0) < 2000; });
-    const pending = [...settling, ...unmeasured];
+    const settling = rows.filter(m => { const k = heightKey(m); return k in this.heights && now - (this.changedAt[k] ?? 0) < SETTLE; });
+    const room = Math.min(MEASURE_AT_ONCE, Math.max(0, MEASURED_ROWS - settling.length));
+    const unmeasured = rows.map((m, i) => ({ m, seen: i >= this.visibleStart && i < this.visibleEnd })).filter(x => !(heightKey(x.m) in this.heights));
+    const onScreen = unmeasured.filter(x => x.seen).slice(-MEASURE_AT_ONCE);
+    const others = unmeasured.filter(x => !x.seen).slice(-MEASURE_AT_ONCE);
+    const pending = [...settling, ...onScreen.map(x => x.m), ...(room > onScreen.length ? others.slice(onScreen.length - room) : []).map(x => x.m)];
     const sizes = rows.map(m => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? 40) + gapBefore(m));
     let bottom = rows.length;
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
@@ -133,7 +142,7 @@ export class ChatList {
               this.heights[k] = height; this.lastHeight[m.key] = height; this.changedAt[k] = Date.now();
               if (this.following) this.follow();
               cx.notify();
-              cx.timer.after(2100, cx => cx.notify());
+              cx.timer.after(SETTLE + 100, cx => cx.notify());
             }
           })
           .child(row(m));
