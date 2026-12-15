@@ -10,7 +10,8 @@ import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
 import { COMPACTING_TEXT, compactingActive, reconcileCompacting, screenCompactEnded, screenCompacting, startCompacting } from "./model/compact.js";
-import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
+import { row, TOOL_BUTTON, TOOL_GAP } from "./ui/rows.js";
+import { packCopyRow, fileChipInLines } from "./copy-row.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { copyDiagramImage } from "./diagram-copy.js";
@@ -558,18 +559,12 @@ export default class HerdrChat extends View {
   }
 
   /**
-   * Which of a response's file chips is at `x` (design px across the list): they follow its copy button at the left of
-   * the reply's column, each as wide as chipWidth says.
+   * Which of a response's file chips is at `(x, y)` (design px: x across the list, y inside the copy row), accounting
+   * for lines wrapped to `inner`.
    */
-  fileChipAt(x, files) {
-    if (!Number.isFinite(x) || !files?.length) return null;
-    let left = this.columnLeft() + COPY_BUTTON + COPY_GAP;
-    for (const f of files) {
-      const w = chipWidth(f.name);
-      if (x >= left && x <= left + w) return f;
-      left += w + CHIP_GAP;
-    }
-    return null;
+  fileChipAt(x, y, row, inner) {
+    if (!Number.isFinite(x) || !row?.files?.length) return null;
+    return fileChipInLines(packCopyRow(row, inner), x - this.columnLeft(), y);
   }
 
   /** Copy code: the diagram's mermaid source. Copy image: the drawn diagram as a PNG, on the theme's background. */
@@ -722,10 +717,11 @@ export default class HerdrChat extends View {
       rows, empty, t, inner, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${diagramFor(m.text, t).state}` : ""}`,
       waitsFor: m => m.kind === "diagram" && diagramFor(m.text, t).state === "queued",
-      row: m => row(m, { t, open: this.reader.session.open, width: this.width, sent: this.composer.sent, machine: target()?.machine, copied: this.copied }),
+      row: m => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: target()?.machine, copied: this.copied }),
       onItemClick: (key, cx) => {
-        const row = rows.find(r => r.key === key);
-        const file = row?.kind === "copy" ? this.fileChipAt(this.list.pointerX, row.files) : null;
+        const index = rows.findIndex(r => r.key === key);
+        const row = index >= 0 ? rows[index] : null;
+        const file = row?.kind === "copy" ? this.fileChipAt(this.list.pointerX, this.list.rowY(index), row, inner) : null;
         if (file) { this.openLink(file.url); return; }
         if (row?.kind === "code" || row?.kind === "copy") {
           cx.write_to_clipboard(row.text);
