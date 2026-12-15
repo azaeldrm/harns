@@ -74,6 +74,23 @@ describe("sending from the chat", () => {
     await act(async () => { mockFinish(); });
     expect(v.getByText("Waiting for the agent to take it")).toBeTruthy();
   });
+
+  it("shows Compacting conversation… when /compact is sent and clears once the compaction row arrives", async () => {
+    useAttachments.setState({ bySession: {}, paste: {} } as any);
+    const v = await render(<ThemeProvider name="mono"><AgentScreen /></ThemeProvider>);
+    await fireEvent.changeText(v.getByLabelText("Message"), "/compact");
+    await fireEvent.press(v.getByLabelText("Send"));
+    expect(v.getByText("Compacting conversation…")).toBeTruthy();
+    await act(async () => { mockFinish(); });
+    expect(v.getByText("Compacting conversation…")).toBeTruthy();
+    mockSession = {
+      ...mockSession,
+      view: { messages: [{ kind: "compact", text: "Conversation compacted · 131k → 15k" }], meta: {} },
+    };
+    await v.rerender(<ThemeProvider name="mono"><AgentScreen /></ThemeProvider>);
+    expect(v.queryByText("Compacting conversation…")).toBeNull();
+    expect(v.getByText("Conversation compacted · 131k → 15k")).toBeTruthy();
+  });
 });
 
 describe("the chat under E Ink", () => {

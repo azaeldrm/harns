@@ -169,4 +169,9 @@ describe("chat rows", () => {
     await fireEvent.press(view.getByLabelText("hc: t1pm exited (signal 1)"));
     expect(router.push).toHaveBeenCalledWith({ pathname: "/agent/[machine]/[address]", params: { machine: "m1", address: "t1pm" } });
   });
+  it("a compaction boundary renders centred with its label", async () => {
+    const view = await render(<Row row={{ kind: "compact", text: "Conversation compacted · 131k → 15k", key: "c1" }} />);
+    expect(view.getByText("Conversation compacted · 131k → 15k")).toBeTruthy();
+    expect(view.getByLabelText("Conversation compacted · 131k → 15k")).toBeTruthy();
+  });
 });

@@ -116,10 +116,17 @@ def find_claude():
 CLAUDE_KEPT = 50
 
 def claude_records(lines):
-    """The log's tree nodes in file order: {u: uuid, p: parent, o: the entry if user/assistant, v: shows text}."""
+    """The log's tree nodes in file order: {u: uuid, p: parent, o: the entry if user/assistant/compaction, v: shows text}."""
     recs = []
     for line in lines:
-        if len(line) < 20 or not line.startswith('{"parentUuid":') or '"isSidechain":true' in line[:300]: continue
+        if len(line) < 20 or '"isSidechain":true' in line[:300]: continue
+        if '"subtype":"compact_boundary"' in line:
+            o = loads(line)
+            if isinstance(o, dict) and o.get("type") == "system" and o.get("subtype") == "compact_boundary" and o.get("uuid") and not o.get("isSidechain"):
+                parent = o.get("parentUuid") or o.get("logicalParentUuid") or (recs[-1]["u"] if recs else None)
+                recs.append({"u": o["uuid"], "p": parent, "o": o, "v": True})
+                continue
+        if not line.startswith('{"parentUuid":'): continue
         if re.search(r'"type":"(user|assistant)"', line):
             o = loads(line)
             if isinstance(o, dict) and o.get("type") in ("user", "assistant") and o.get("uuid"):
@@ -152,6 +159,7 @@ def claude_branch(recs, known):
     if state["fresh"]: return path, []
     ids = [k[0] for k in known]
     joint = path[0]["p"]
+    if joint is None and path[0]["o"] and path[0]["o"].get("subtype") == "compact_boundary": return path, known
     if joint not in ids: return path, None
     at = ids.index(joint)
     if any(flag == "v" for _, flag in known[at + 1:]): return path, None
@@ -172,10 +180,25 @@ def parse_claude(path):
     on = {id(r) for r in branch}
     mids = {(r["o"].get("message") or {}).get("id") for r in branch if r["o"] and r["o"].get("type") == "assistant"}
     mids.discard(None)
+    just_compacted = False
     for r in recs:
         o = r["o"]
         if o is None: continue
-        if id(r) in on or (o.get("type") == "assistant" and (o.get("message") or {}).get("id") in mids): claude_entry(o)
+        if id(r) in on or (o.get("type") == "assistant" and (o.get("message") or {}).get("id") in mids):
+            if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+                claude_entry(o)
+                just_compacted = True
+            elif just_compacted and o.get("type") == "user":
+                if o.get("isCompactSummary") or o.get("isMeta"): continue
+                content = (o.get("message") or {}).get("content")
+                if isinstance(content, str) and re.search(r"<command-name>\s*/compact\s*</command-name>", content):
+                    just_compacted = False
+                    continue
+                just_compacted = False
+                claude_entry(o)
+            else:
+                just_compacted = False
+                claude_entry(o)
         elif o.get("type") == "user":
             for c in (o.get("message") or {}).get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "tool_result": set_output(str(c.get("tool_use_id", "")), content_text(c.get("content")))
@@ -222,6 +245,10 @@ def claude_window(model, log):
 
 def claude_entry(o):
         if o.get("isSidechain") or o.get("isMeta") or o.get("isCompactSummary"): return
+        if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+            cm = o.get("compactMetadata") or {}
+            add_compact(str(cm.get("trigger") or ""), cm.get("preTokens"), cm.get("postTokens"))
+            return
         content = (o.get("message") or {}).get("content")
         at = iso_time(o.get("timestamp"))
         if o["type"] == "user":
