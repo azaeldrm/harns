@@ -1,12 +1,8 @@
 # harns
 
-A dark, gray-accented herdr window organized by machine. The sidebar lists every
-connected machine (hover it for a card of all its details; the Classic style adds live CPU, RAM
-and per-GPU load rings) and the agents running on it, each a two-line card with its session title, status,
-folder and branch, and context used. Agent tabs open as a
-chat (from agent-chat, [the herdr-chat layout](../herdr-chat/RECIPE.md) too) or their live terminal.
-A status bar shows where you are and how much Claude Code, Codex and Antigravity quota is left.
-On the right, a Stats panel shows today's tokens, the limits left, a year of activity and the models used.
+A herdr window for keeping up with the coding agents on all your machines. The sidebar lists each machine's
+agents with their status, folder, branch and context used, and each agent opens as a chat or its live terminal. The
+status bar and a Stats panel on the right show the Claude Code, Codex and Antigravity quota left and the tokens spent.
 
 ![harns](preview.png)
 
