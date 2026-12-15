@@ -13,6 +13,9 @@ What the code and the checks can't tell you about devices, builds and the deskto
   don't offer Cohere 2B: no row, no download.
 - Set `EXPO_PUBLIC_COMMIT=<sha>` for a release. Stop the Gradle daemon first and `--rerun`
   `createBundleReleaseJsAndAssets`, or the old value is kept. Then run `app/scripts/release-check.sh`.
+- `app/android/` keeps the settings of its last prebuild: after `app.json` or a plugin changes, or when unsure, prebuild
+  again with `--clean`. A stale one still builds, but stores native libraries uncompressed (248 MB instead of ~90) and the
+  NPU can't load; `release-check.sh` fails such an APK, and one over 150 MB. Good builds: 86-96 MB arm64, 121 MB universal.
 
 ## Tests that need a machine
 
