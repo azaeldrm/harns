@@ -4,6 +4,7 @@
  */
 import { tokens } from "./model/runs-with.js";
 import { turnDuration } from "./time.js";
+import { packLines } from "./column.js";
 
 export const COPY_BUTTON = 24;
 export const COPY_GAP = 12;
@@ -54,22 +55,7 @@ export function copyItems(m) {
  * next line. Each returned item carries its `x` offset from the column's left edge and leading `gap`.
  */
 export function packCopyRow(m, maxWidth) {
-  const limit = Number.isFinite(maxWidth) && maxWidth > 0 ? maxWidth : Infinity;
-  const lines = [];
-  let line = [], x = 0;
-  for (const item of copyItems(m)) {
-    let gap = line.length ? item.gap : 0;
-    if (line.length && x + gap + item.w > limit) {
-      lines.push(line);
-      line = [];
-      x = 0;
-      gap = 0;
-    }
-    line.push({ ...item, x: x + gap, gap });
-    x += gap + item.w;
-  }
-  if (line.length) lines.push(line);
-  return lines;
+  return packLines(copyItems(m), maxWidth);
 }
 
 /** Which file chip lies at `(x, y)` (design px from the column's left edge and the copy row's top), or null. */
