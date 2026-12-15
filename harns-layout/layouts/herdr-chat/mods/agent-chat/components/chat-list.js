@@ -147,7 +147,7 @@ export class ChatList {
   }
 
   /** The list's body and its off-screen measurer (null when nothing needs measuring). */
-  render(cx, { rows, empty, t, inner, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll }) {
+  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll }) {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
     if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
@@ -199,7 +199,7 @@ export class ChatList {
         for (let at = range.start; at < range.end; at++) {
           const i = rowAt(at);
           out.push(i === null ? div() : i < rows.length
-            ? h_flex().w_full().justify_center().px(24).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
+            ? h_flex().w_full().justify_center().px(pad).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
             : div().w_full().h(TAIL));
         }
         return out;

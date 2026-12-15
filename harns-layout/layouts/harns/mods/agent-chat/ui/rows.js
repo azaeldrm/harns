@@ -125,9 +125,10 @@ function sentImage(t, id, path, sent, machine) {
 }
 
 /** A message: the person's in a bubble (its images above it), the agent's as plain markdown across the column. */
-function messageRow(m, { t, width, sent, machine }) {
+function messageRow(m, { t, width, inner, sent, machine }) {
   if (m.role === "user") {
-    const room = Math.min(620, Math.round(Math.min(COLUMN, width - 48) * 0.85));
+    const col = inner ?? Math.min(COLUMN, Math.max(80, width - 48));
+    const room = Math.max(80, Math.min(620, Math.round(col * 0.85)));
     if (m.from) return fromRow(m, t, room, machine);
     const text = m.text ? bubble(t, room, markdown(`body-${m.key}`, m.text, t)) : null;
     if (!m.images?.length) return text;

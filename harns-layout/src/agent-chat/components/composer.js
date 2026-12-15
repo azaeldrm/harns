@@ -392,8 +392,8 @@ export class Composer extends MessageBox {
         .child(v_flex().flex_1().min_w(0)
           .when(this.attachments.length > 0, el => el.child(this.attachmentStrip(t)))
           .child(this.field(t, 15))))
-      .child(h_flex().w_full().gap(8).items_center()
-        .child(div().flex_1().min_w(0).child(footer ?? h_flex().w_full().h(24).px(4).items_center().justify_center().text_size(11.5).text_color(t.dim)
+      .child(h_flex().w_full().gap(8).items_end()
+        .child(div().flex_1().min_w(0).child(footer ?? h_flex().w_full().min_h(24).px(4).items_center().justify_center().text_size(11.5).text_color(t.dim)
           .child(active ? `Sends to the live ${active.label} terminal · drop or paste an image to attach it` : "")))
         .child(button));
   }

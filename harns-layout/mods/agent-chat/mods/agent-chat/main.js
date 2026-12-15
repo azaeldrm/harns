@@ -18,6 +18,7 @@ import { copyDiagramImage } from "./diagram-copy.js";
 import { canMirror } from "./harnesses/index.js";
 import { isHeader, terminalHeader } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
+import { columnMetrics, packLines, pillWidth, MIN_PANE_WIDTH, WIDTH_SETTLE_PX } from "./column.js";
 import { chatRows } from "./chat-rows.js";
 import { GLIDE_KEYS } from "./keys.js";
 import { ChatList } from "./components/chat-list.js";
@@ -544,7 +545,7 @@ export default class HerdrChat extends View {
 
   /** Where the reply's column starts (design px across the list), for placing a click on a row's buttons. */
   columnLeft() {
-    return (this.width - Math.min(COLUMN, Math.max(280, Math.floor(this.width) - 48))) / 2;
+    return columnMetrics(this.width, COLUMN).left;
   }
 
   /**
@@ -658,11 +659,11 @@ export default class HerdrChat extends View {
    * harns's health bar chosen, a pie of the share left in the bar's color, that share in words ("62% left") and a bar
    * draining as the sidebar's does. The pie is drawn in steps of 5% (pies/, written by scripts/package.py).
    */
-  sessionLine(t, active, chip = null) {
+  sessionLine(t, active, chip = null, maxWidth = COLUMN) {
     const meta = this.meta(active);
     const look = active ? runsWith(meta, active.harness) : null;
     if (!look || (!chip && !look.effort && !look.mode && !look.context)) return null;
-    const item = (id, glyph, text, tip) => h_flex().id(id).h(22).px(6).gap(5).items_center().rounded(6).text_size(11.5).text_color(t.muted)
+    const item = (id, glyph, text, tip) => h_flex().id(id).h(22).px(6).gap(5).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.muted)
       .tooltip(tip).child(icon(glyph, 12, t.dim)).child(text);
     const sw = active.harness?.switching ?? {};
     const line = sessionLine(meta, active.harness, this.seen());
@@ -678,21 +679,32 @@ export default class HerdrChat extends View {
     const c = look.context;
     const health = c?.share == null ? null : healthFill(t, c.share);
     const bar = c?.share == null ? null : health ?? { share: c.share, color: rangeColor(t, c.share / 100) };
-    const gauge = c ? h_flex().id("session-context").gap(6).items_center().text_size(11.5).text_color(t.muted)
+    const gaugeText = c ? (health ? contextText(c.share) : c.window ? `${tokens(c.used)} / ${tokens(c.window)}` : tokens(c.used)) : "";
+    const gauge = c ? h_flex().id("session-context").h(22).flex_none().gap(6).items_center().text_size(11.5).text_color(t.muted)
       .tooltip(c.window ? `${c.used.toLocaleString()} of ${c.window.toLocaleString()} tokens of context in use` : `${c.used.toLocaleString()} tokens of context in use`)
       .child(health ? svg(`mods/agent-chat/pies/pie-${Math.round(bar.share / 5) * 5}.svg`).size(13).flex_none().text_color(bar.color)
         : icon("gauge", 12, t.dim))
-      .child(health ? contextText(c.share) : c.window ? `${tokens(c.used)} / ${tokens(c.window)}` : tokens(c.used))
+      .child(gaugeText)
       .when(Boolean(bar), el => el.child(div().w(96).h(4).flex_none().rounded_full().bg(t.border)
         .when(bar.share > 0, b => b.child(div().h_full().rounded_full().w(Math.max(2, Math.round(96 * bar.share / 100))).bg(bar.color))))) : null;
-    return h_flex().w_full().h(24).px(4).items_center()
-      .child(h_flex().flex_1().min_w(0).gap(2).items_center()
-        .when(Boolean(chip), el => el.child(chip))
-        .when(Boolean(effort), el => el.child(switchEffort && !sw.nextEffort
-          ? this.menuButton(t, "effort", this.menu === "effort", effort, line.effort.choices, (picked, cx) => this.switchTo(active, picked.line, cx), 140)
-          : effort))
-        .when(Boolean(mode), el => el.child(mode)))
-      .when(Boolean(gauge), el => el.child(gauge));
+    const effortEl = effort && switchEffort && !sw.nextEffort
+      ? this.menuButton(t, "effort", this.menu === "effort", effort, line.effort.choices, (picked, cx) => this.switchTo(active, picked.line, cx), 140)
+      : effort;
+    const entries = [];
+    if (chip) entries.push({ el: chip, w: pillWidth(look.model?.name ?? "", line.model?.choices.length ? 46 : 30), gap: 2 });
+    if (effortEl) entries.push({ el: effortEl, w: pillWidth(effortText, 30), gap: 2 });
+    if (mode) entries.push({ el: mode, w: pillWidth(modeText, 30), gap: 2 });
+    if (gauge) entries.push({ el: gauge, w: pillWidth(gaugeText, bar ? 124 : 22), gap: 10, right: true });
+    const packed = packLines(entries, Math.max(MIN_PANE_WIDTH, maxWidth - 8));
+    if (packed.length === 1) {
+      const left = packed[0].filter(e => !e.right), right = packed[0].find(e => e.right);
+      return h_flex().w_full().h(24).px(4).items_center()
+        .child(h_flex().flex_1().min_w(0).gap(2).items_center().children(left.map(e => e.el)))
+        .when(Boolean(right), el => el.child(right.el));
+    }
+    return v_flex().w_full().px(4).gap(4)
+      .children(packed.map((row, ri) => h_flex().id(`session-line-${ri}`).w_full().h(22).items_center()
+        .children(row.map(e => (e.gap ? div().flex_none().ml(e.gap).child(e.el) : e.el)))));
   }
 
   renderInner(cx) {
@@ -711,10 +723,10 @@ export default class HerdrChat extends View {
     const empty = rows.length === 0 || (rows.length === 1 && rows[0].kind === "note" && !this.reader.session.messages.length);
     keyRows(rows, session.digests);
     rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "tools" && this.reader.session.open[r.key] ? [r, ...stepRows(r, session.digests)] : [r]));
-    const inner = Math.min(COLUMN, Math.max(280, Math.floor(this.width) - 50));
+    const { pad, inner } = columnMetrics(this.width, COLUMN);
     this.backdropShown = this.hasBackdrop && shared("herdr-chat.animation") === true;
     const { body, measure } = this.list.render(cx, {
-      rows, empty, t, inner, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
+      rows, empty, t, inner, pad, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${diagramFor(m.text, t).state}` : ""}`,
       waitsFor: m => m.kind === "diagram" && diagramFor(m.text, t).state === "queued",
       row: m => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: target()?.machine, copied: this.copied }),
@@ -745,7 +757,7 @@ export default class HerdrChat extends View {
     return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
-      .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= 200 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
+      .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= MIN_PANE_WIDTH && Math.abs(w - this.width) > WIDTH_SETTLE_PX) { this.width = w; cx.notify(); } })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
       .on_action("herdr_chat::PageUp", (_e, cx) => this.list.page(-1, cx))
@@ -763,11 +775,11 @@ export default class HerdrChat extends View {
         .child(div().max_w(420).text_center().text_size(14).text_color(t.muted).child(this.note))))
       .when(!empty, el => el.child(body.on_key_down(e => this.typeInBox(e))))
       .when(Boolean(measure), el => el.child(measure))
-      .child(v_flex().w_full().flex_none().items_center().px(24).pt(12).pb(14).gap(6)
+      .child(v_flex().w_full().flex_none().items_center().px(pad).pt(12).pb(14).gap(6)
         .when(this.backdropShown && !empty, el => el.bg(t.background).rounded_b(10))
         .when(Boolean(status), el => el.child(status))
         .when(!status, el => el.child(div().w_full().h(24).flex_none()))
-        .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active)))))
+        .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active), inner - 40))))
       .when(this.hasBackdrop && (empty || this.columnLeft() >= BUTTON_ROOM), el => el.child(this.backdropButton(t)));
   }
 
