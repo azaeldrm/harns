@@ -120,7 +120,7 @@ def hermes_runs_with(con, sid):
     row = con.execute("select model from sessions where id = ?", (sid,)).fetchone()
     if row and row[0]: state["meta"]["model"] = row[0]
 
-HERMES_ROWS = "session_id = ? and role in ('user', 'assistant', 'tool')"
+HERMES_ROWS = "session_id = ? and (role in ('user', 'assistant', 'tool') or (role = 'system' and content like '[CONTEXT COMPACTION%'))"
 HERMES_COLS = "id, role, content, tool_call_id, tool_calls, timestamp, token_count, reasoning, reasoning_content"
 
 def hermes_marks(con, sid, a, b):
@@ -139,9 +139,21 @@ def parse_hermes(path):
     con.execute("begin")
     newest = con.execute("select coalesce(max(id), 0) from messages where " + HERMES_ROWS, (sid,)).fetchone()[0]
     after = read_rows(path, newest, lambda a, b: hermes_marks(con, sid, a, b))
-    rows = con.execute("select " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id > ? and id <= ? order by id desc limit ?",
+    has_active = any(c[1] == "active" for c in con.execute("pragma table_info(messages)"))
+    active_col = "coalesce(active, 1)" if has_active else "1"
+    rows = con.execute("select " + active_col + ", " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id > ? and id <= ? order by id desc limit ?",
                        (sid, after, newest, -1 if after else MAX_ENTRIES)).fetchall()[::-1]
-    for rid, role, content, call_id, calls, at, tokens, reasoning, reasoning_content in rows:
+    prev_active, saw_compact = None, False
+    for active, rid, role, content, call_id, calls, at, tokens, reasoning, reasoning_content in rows:
+        if role in ("user", "system") and str(content or "").lstrip().startswith("[CONTEXT COMPACTION"):
+            add_compact()
+            saw_compact, prev_active = True, active
+            continue
+        if prev_active == 0 and active == 1 and not saw_compact:
+            add_compact()
+            saw_compact = True
+        if active == 0: saw_compact = False
+        prev_active = active
         if role == "user":
             add_message("user", "", *placed_images(content or ""))
             add_tick(at, prompt=True)

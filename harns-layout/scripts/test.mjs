@@ -12,7 +12,7 @@ const node = ['usage', 'token-usage', 'activity', 'stats', 'turns', 'probes', 'm
   'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'working', 'agent-menu', 'toast-tone', 'past-sessions',
   'python-on-machines', 'responsive-sidebars', 'new-chat', 'paging', 'sub-agents'];
 const scripts = ['steering', 'codex-logs', 'opencode', 'hermes', 'antigravity', 'session-pick', 'images', 'reader_names', 'process-tree',
-  'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions', 'runs-before-start', 'place-image'];
+  'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions', 'runs-before-start', 'place-image', 'compact'];
 
 const unixOnly = new Set(['steering.py', 'hermes.py', 'antigravity.py', 'images.py', 'codex-daemon.py', 'skills.py', 'step-row.py', 'sessions.mjs', 'place-image.py']);
 const here = name => process.platform !== 'win32' || !unixOnly.has(name);

@@ -13,9 +13,9 @@ const walk = dir => readdirSync(dir).flatMap(f => f === "vendor" ? [] : statSync
 const HOST = {
   "components/chat-list.js": [],
   "components/question-card.js": ["sending", "note", "key", "sessionPath", "list.following", "list.follow", "width", "zoom"],
-  "components/composer.js": ["sending", "note", "key", "sessionPath", "list.following", "list.follow", "card.choices", "card.stillCurrent", "stop", "stopping", "reread", "showPending", "dropPending", "backdropShown"],
+  "components/composer.js": ["sending", "note", "key", "sessionPath", "list.following", "list.follow", "card.choices", "card.stillCurrent", "stop", "stopping", "reread", "showPending", "dropPending", "startCompacting", "dropCompacting", "checkScreenCompact", "backdropShown"],
   "components/message-box.js": [],
-  "components/session-reader.js": ["card.read", "list.following", "list.follow"],
+  "components/session-reader.js": ["card.read", "list.following", "list.follow", "isCompacting", "checkScreenCompact"],
   "components/skill-menu.js": ["input", "setText", "keepDraft"],
   "components/diagram-viewer.js": [],
 };

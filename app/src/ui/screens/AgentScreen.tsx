@@ -4,6 +4,7 @@ import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleShe
 import { Text, TextInput } from "@/ui/Text";
 import { agentView, seenLabels } from "@harns/core/model/agents.js";
 import { lastUserMessage, startPending, withPending } from "@harns/core/model/chat/pending.js";
+import { COMPACT_MS, compactingActive, isCompactCommand, reconcileCompacting, screenCompactEnded, screenCompacting, startCompacting } from "@harns/core/model/chat/compact.js";
 import { useLink } from "@/services/use-link";
 import { HARNESSES, send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
@@ -14,7 +15,7 @@ import { mmkvBacking } from "@/storage/mmkv";
 import { Kept } from "@/storage/kept";
 import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
-import { PENDING_ON_PHONE_MS, activityLine, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
+import { PENDING_ON_PHONE_MS, chatActivity, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
 import { AWAY_PX, listRows, replyRows } from "@/ui/chat/list-rows";
 import { ChatMachine, Row, StatusLine } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
@@ -89,16 +90,53 @@ export function AgentScreen() {
   textRef.current = text;
   // the message just sent, shown at once until the log has it (core/model/chat/pending.js, as the desktop)
   const [pending, setPending] = useState<any>(null);
+  // an in-flight /compact (or /compress) sent from here, or spotted on the terminal screen when returning to chat
+  const [compacting, setCompacting] = useState<any>(null);
+  const [screenCompact, setScreenCompact] = useState(false);
   const working = term ? agentView(term).state === "working" : false;
   // the turn being written shows no numbers yet; one sent to an idle agent is a new turn, so the last one keeps its own
   const writing = working && !(pending && !pending.midTurn);
-  const activity = working ? activityLine(term) : undefined;
+  const compactPending = compacting?.key === key && compactingActive(compacting, view?.messages ?? []);
+  const compactingNow = Boolean(view?.meta?.compacting) || compactPending || screenCompact;
+  const activity = chatActivity(term, working, compactingNow);
   // E Ink repaints on every change: there the conversation and its status line change together, at most once a second
   const live = useMemo(() => ({ key, sent: pending?.at, messages: view?.messages, writing, activity }), [key, pending?.at, view?.messages, writing, activity]);
   const held = useThrottled(live, 1000, t.eink);
   // another session at this address, or a message just sent or taken: what's there now, never what was held before it
   const chat = held.key === live.key && held.sent === live.sent ? held : live;
   const shown = useMemo(() => withPending(chat.messages ?? [], pending, Date.now(), PENDING_ON_PHONE_MS), [chat.messages, pending]);
+  useEffect(() => {
+    if (!compacting) return;
+    if (working && !compacting.seenWorking) { setCompacting((c: any) => (c === compacting ? { ...c, seenWorking: true } : c)); return; }
+    if (!compactPending || (compacting.seenWorking && !working)) setCompacting(null);
+  }, [compacting, compactPending, working]);
+  useEffect(() => {
+    if (!compacting) return;
+    const id = setTimeout(() => setCompacting((c: any) => (c === compacting ? null : c)), COMPACT_MS);
+    return () => clearTimeout(id);
+  }, [compacting]);
+  useEffect(() => { setScreenCompact(false); }, [key]);
+  // check the terminal screen on entering chat (or on a terminal update) so a /compact started or cancelled in the terminal shows too
+  useEffect(() => {
+    if (mode !== "chat" || !linkConn || !readable) return;
+    let gone = false;
+    const probe = () => {
+      void linkConn.call("terminal.read", { terminal: address, lines: 12 }, 10_000)
+        .then((r: any) => {
+          if (gone) return;
+          const screen = r?.text ?? "";
+          const on = screenCompacting(screen);
+          const ended = screenCompactEnded(screen);
+          setScreenCompact(on);
+          setCompacting((c: any) => (c?.key === key ? reconcileCompacting(c, { on, ended, working }) : c));
+        })
+        .catch(() => {});
+    };
+    probe();
+    if (!screenCompact && !compactPending) return () => { gone = true; };
+    const id = setInterval(probe, 2500);
+    return () => { gone = true; clearInterval(id); };
+  }, [mode, linkConn, readable, address, key, term?.status?.state, term?.turn, term?.status_ms, screenCompact, compactPending, working]);
   // the log has it but hc doesn't say "working" yet (they come apart, in either order): its line stays until then, so it
   // doesn't go and come back
   const [taken, setTaken] = useState<any>(null);
@@ -185,7 +223,12 @@ export function AgentScreen() {
   const onText = (s: string) => { setText(s); keepDraft(s || null); };
   const submit = async (said?: string) => {
     const text = said ?? textNow;
-    if (composeAction(state, text, attachments.length) === "interrupt") { await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {}); return; }
+    if (composeAction(state, text, attachments.length) === "interrupt") {
+      setCompacting(null);
+      setScreenCompact(false);
+      await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {});
+      return;
+    }
     const landed = attachments.filter((a) => a.path).map((a) => a.path!);
     if (!conn || (!text.trim() && !landed.length)) return;
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
@@ -195,6 +238,9 @@ export function AgentScreen() {
     // shown at once, as the desktop: not a slash command (it isn't a message) nor an answer to a question
     const mark = shouldShowPending(sending, state) ? startPending(view?.messages ?? [], sending, { state: "sending", images: landed, midTurn: state === "working" }) : null;
     if (mark) setPending(mark);
+    const compactMark = !landed.length && state !== "blocked" && isCompactCommand(sending, program ? HARNESSES[program] : null) ? startCompacting(view?.messages ?? [], { key }) : null;
+    if (compactMark) setCompacting(compactMark);
+    else if (mark) setCompacting(null);
     const update = (next: any) => setPending((p: any) => (p && p.at === mark?.at ? next(p) : p));
     try {
       await send(conn, { program, terminal: address, status: state, text: sending, imagePaths: landed, sessionPath: view?.path });
@@ -212,6 +258,7 @@ export function AgentScreen() {
         return;
       }
       if (mark) update(() => null);
+      if (compactMark && code !== "unconfirmed") setCompacting((c: any) => (c?.at === compactMark.at ? null : c));
       // never lose what was typed: what was sent comes back, ahead of anything typed since
       setText((cur) => { const next = restoreAfterFailure(cur, sending); keepDraft(next); return next; });
       setError(code === "blocked" ? "It's waiting on a question: answer it first."

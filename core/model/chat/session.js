@@ -1,6 +1,7 @@
 import { foldActivity, CALL_SOURCE } from "./transcript.js";
 import { hcFrom, hcNotice } from "./hc-notes.js";
 import { runsWith } from "./runs-with.js";
+import { compactText } from "./compact.js";
 
 /** A session's state before anything is read. */
 export function blankSession(path = "", hint = "") {
@@ -57,6 +58,12 @@ function parseTagged(r, line) {
   } else if (tag === "O") {
     const [id, ...text] = rest.split("|");
     r.added.push({ kind: "out", id: decodeURIComponent(id), text: decodeURIComponent(text.join("|")) });
+  } else if (tag === "E") {
+    const [kind, json = "{}"] = rest.split("|");
+    try {
+      const k = decodeURIComponent(kind), data = JSON.parse(decodeURIComponent(json));
+      r.added.push(k === "compact" ? { kind: "compact", ...data, text: compactText(data) } : { kind: k, ...data });
+    } catch {}
   } else if (tag === "M") {
     const [role, phase, text = "", images] = rest.split("|");
     const m = { kind: "message", role, phase, text: decodeURIComponent(text) };
@@ -95,6 +102,7 @@ export function applyRead(s, r) {
   const meta = JSON.stringify(s.meta ?? {});
   if (r.reset || path !== s.path) { s.raw = []; s.calls = new Map(); s.meta = {}; }
   if (r.meta) s.meta = { ...(s.meta ?? {}), ...r.meta };
+  if (r.meta?.compacting === false || r.added.some(e => e.kind === "compact")) delete s.meta.compacting;
   s.path = path;
   for (const e of r.added) {
     if (e.kind === "call") { s.raw.push(e); if (e.id) s.calls.set(e.id, e.call); }
@@ -115,7 +123,7 @@ function shapeRows(raw) {
   const shaped = [], turn = new TurnClock();
   for (const e of raw) {
     if (e.kind === "tick") { turn.tick(e); continue; }
-    if (e.kind === "message" && e.role === "user") turn.end(shaped);
+    if ((e.kind === "message" && e.role === "user") || e.kind === "compact") turn.end(shaped);
     if (e.kind !== "call") { shaped.push(e); continue; }
     const last = shaped[shaped.length - 1];
     const copy = { ...e.call };
@@ -251,16 +259,19 @@ export function compressProgram(folderBase64) {
     "  lines.append(line if i in inside else ' '*(indent//4)+body)",
     " u='\\n'.join(lines);compile(u,'read_session.py','exec');s=u",
     "except Exception: pass",
-    "print(base64.b64encode(zlib.compress(s.encode('utf-8'),9)).decode())",
+    "print('85:' + base64.b85encode(zlib.compress(s.encode('utf-8'),9)).decode())",
   ].join("\n");
 }
 
 /**
  * A Python expression for the reader's code, compressed in the command: how Windows, with its short command line, sends
- * it to other machines.
+ * it to other machines. Accepts `85:`-prefixed base85 (compressProgram) or plain base64 (the bundled reader).
  */
-export function compressedReader(zlibBase64) {
-  return `compile(__import__('zlib').decompress(__import__('base64').b64decode('${zlibBase64}')),'read_session.py','exec')`;
+export function compressedReader(payload) {
+  if (payload.startsWith("85:")) {
+    return `compile(__import__('zlib').decompress(__import__('base64').b85decode('${payload.slice(3)}')),'read_session.py','exec')`;
+  }
+  return `compile(__import__('zlib').decompress(__import__('base64').b64decode('${payload}')),'read_session.py','exec')`;
 }
 
 /** A `python3 -c` program that runs the reader once, with the arguments that follow it. */

@@ -35,6 +35,9 @@ const SHAPE = {
   recordsSessions: v => v === undefined || v === true,
   first: v => v === undefined || Boolean(v && typeof v === "object" && Object.keys(v).every(k => ["image", "message", "builtin", "commands"].includes(k))
     && ["image", "message"].every(k => v[k] === undefined || /^--[a-z-]+$/.test(v[k]))),
+  compact: v => v === undefined || Boolean(v && typeof v === "object" && typeof v.command === "string" && v.command.startsWith("/")
+    && Object.keys(v).every(k => ["command", "exclude"].includes(k))
+    && (v.exclude === undefined || (Array.isArray(v.exclude) && v.exclude.every(e => typeof e === "string")))),
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);

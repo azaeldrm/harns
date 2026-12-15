@@ -71,6 +71,7 @@ export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path
   if (row.kind === "message" && row.role === "user" && row.from) return <FromMessage text={row.text} from={row.from} />;
   if (row.kind === "message") return row.role === "user" ? <UserMessage text={row.text} images={row.images} pending={row.pending ? row.state : undefined} /> : <Assistant text={row.text} onFile={onFile} />;
   if (row.kind === "notice") return <Notice text={row.text} terminal={row.terminal} />;
+  if (row.kind === "compact") return <CompactDivider text={row.text} />;
   if (row.kind === "tools") return <Steps calls={row.calls} />;
   if (row.kind === "copy") return <ReplyLine row={row} />;
   return null;
@@ -127,6 +128,21 @@ function Notice({ text, terminal }: { text: string; terminal: string | null }) {
       <Icon name="terminal" size={12} color={t.c.dim} />
       <Text style={{ color: t.c.dim, fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{text}</Text>
     </Pressable>
+  );
+}
+
+/** A context compaction boundary: flanking hairlines around a quiet pill naming what happened and any token drop. */
+function CompactDivider({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.compact} accessibilityRole="text" accessibilityLabel={text}>
+      <View style={[styles.compactRule, { backgroundColor: t.c.border }]} />
+      <View style={[styles.compactPill, { borderColor: t.c.border }]}>
+        <Icon name="layers" size={12} color={t.c.dim} />
+        <Text style={{ color: t.c.dim, fontSize: 12 }} numberOfLines={1}>{text}</Text>
+      </View>
+      <View style={[styles.compactRule, { backgroundColor: t.c.border }]} />
+    </View>
   );
 }
 
@@ -384,6 +400,9 @@ const styles = StyleSheet.create({
   fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },
   // outlined as another agent's message is (it isn't the person's either), but centred: it's hc's, about a terminal
   notice: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "86%", paddingVertical: 6, paddingHorizontal: 12, marginVertical: 6, borderWidth: 1, borderRadius: 14 },
+  compact: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 10 },
+  compactRule: { flex: 1, height: StyleSheet.hairlineWidth },
+  compactPill: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "82%", paddingVertical: 4, paddingHorizontal: 10, borderWidth: 1, borderRadius: 12 },
   faded: { opacity: 0.6 },
   // beside the bubble, at its left: it takes no room of its own
   mark: { position: "absolute", right: "100%", bottom: 12, marginRight: 8 },

@@ -18,5 +18,6 @@ export default {
   switching: { screenModel: { pattern: "☤ ([^·\\n]+?) · " } },
   skills: { triggers: ["/"], invoke: "/", user: ["{hermes}/skills"], project: [], skip: [] },
   commands: { builtin: HERMES, user: [], project: [], notIn: { container: HERMES_NOT_IN_CONTAINER } },
+  compact: { command: "/compress", exclude: ["--preview"] },
   reader: "hermes",
 };

@@ -15,6 +15,7 @@ import { runsWith } from "../model/runs-with.js";
 const SESSIONS_KEPT = 32;
 const READ_AFTER = [1000, 4000];
 const QUIET_EVERY = 1500;
+const IDLE_REMOTE_EVERY = 5000;
 
 /** How often a machine's working sub-agents have their context read, in ms (else when one starts or ends a turn). */
 const SUBS_EVERY = 30000;
@@ -119,8 +120,8 @@ function peersOf(t, all = [...agentTargets(), ...subAgentTargets()]) {
 export class SessionReader {
   /**
    * The shown conversation and the others kept in memory: read from the agents' logs, here and on other machines, and
-   * kept fresh. `host` is the view: its `card` (to read a question when the agent changes) and `list` (to follow new
-   * messages).
+   * kept fresh. `host` is the view: its `card` (to read a question when the agent changes), `list` (to follow new
+   * messages), `isCompacting()` and `checkScreenCompact()` (to keep reading while a compaction runs).
    */
   constructor(host) {
     this.host = host;
@@ -224,10 +225,14 @@ export class SessionReader {
     if (first) { this.warm(cx); return; }
     if (this.reading === this.key && this.key && !this.session.messages.length && at - this.lastRead >= LOST_AFTER) this.retry(cx);
     const shown = all.find(t => chatKey(t) === this.key);
-    if ((shown?.status === "working" || shown?.status === "blocked") && at - Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) >= QUIET_EVERY) {
+    const compacting = Boolean(this.host.isCompacting?.(shown));
+    if ((shown?.status === "working" || shown?.status === "blocked" || compacting) && at - Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) >= QUIET_EVERY) {
       this.quietReadAt = at;
-      if (shown.remote && shown.status === "working") this.read(cx);
+      if ((shown.remote && shown.status === "working") || compacting) this.read(cx);
       this.host.card.read(cx, shown);
+    } else if (shown?.remote && at - Math.max(this.lastRead ?? 0, this.shownChangedAt ?? 0) >= IDLE_REMOTE_EVERY) {
+      this.read(cx);
+      this.host.checkScreenCompact?.(cx, shown);
     }
     const ready = this.dueReads.filter(d => d.at <= at);
     if (!ready.length) return;

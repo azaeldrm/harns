@@ -149,7 +149,9 @@ def parse_antigravity(path):
         if not isinstance(o, dict): continue
         kind, step, at = o.get("type"), o.get("step_index"), iso_time(o.get("created_at"))
         if kind == "USER_INPUT":
-            add_message("user", "", *placed_images(agy_said(o.get("content"))))
+            said = agy_said(o.get("content"))
+            if said.strip() == "/compact": continue
+            add_message("user", "", *placed_images(said))
             add_tick(at, prompt=True)
         elif kind == "PLANNER_RESPONSE":
             add_tick(at, mid=str(step), out=o.get("output_tokens"))
@@ -166,6 +168,14 @@ def parse_antigravity(path):
         elif kind == "GENERIC":
             add_tick(at)
             set_output("s%s" % step, re.sub(r"(?m)\A(?:(?:Created|Completed) At: .*\n)+", "", str(o.get("content") or "")))
+        elif kind == "CHECKPOINT":
+            status = str(o.get("status") or "")
+            if status and status != "DONE":
+                meta["compacting"] = True
+            else:
+                pre = int(o.get("input_tokens") or 0) + int(o.get("cache_read_tokens") or 0)
+                add_compact(pre=pre or None)
+                meta["context"] = 0
 
 def antigravity_start():
     """The model and effort a new agy session starts with: its settings.json's model ("Gemini 4 Hydrogen (High)"), as the
