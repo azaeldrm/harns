@@ -69,6 +69,14 @@ def add_reasoning(text):
 
 def add_call(call, cid): entries.append({"kind": "call", "id": cid or "", "call": call})
 
+def add_compact(trigger="", pre=None, post=None):
+    """A context compaction boundary in the conversation, with its trigger (manual/auto) and token counts when known."""
+    e = {"kind": "compact"}
+    if trigger in ("manual", "auto"): e["trigger"] = trigger
+    if isinstance(pre, (int, float)) and pre > 0: e["pre"] = int(pre)
+    if isinstance(post, (int, float)) and post > 0: e["post"] = int(post)
+    entries.append(e)
+
 def add_tick(at, prompt=False, mid=None, out=None):
     """A log line's time (epoch seconds), for the turn's numbers: the person's prompt, a tool's result, or a reply line with its id and output tokens."""
     if at is None: return

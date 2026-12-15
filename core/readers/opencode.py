@@ -79,21 +79,27 @@ def opencode_texts(con, sid, count=3):
 
 def opencode_runs_with(con, sid):
     """The agent (its mode), model and context of the session's newest reply that says, from its own row or else the
-    earlier versions' message table."""
+    earlier versions' message table. A newer compaction row clears context to 0 until the next reply."""
     meta = state["meta"]
-    for table, reply, order in (("session_message", "type = 'assistant'", "seq"), ("message", "1", "time_created")):
+    compacted = False
+    for table, reply, order in (("session_message", "type in ('assistant', 'compaction')", "seq"), ("message", "1", "time_created")):
         if not opencode_has(con, table): continue
-        for (data,) in con.execute(f"select data from {table} where session_id = ? and {reply} order by {order} desc limit 20", (sid,)):
+        kind_col = "type, " if table == "session_message" else "'assistant', "
+        for kind, data in con.execute(f"select {kind_col}data from {table} where session_id = ? and {reply} order by {order} desc limit 20", (sid,)):
+            if kind == "compaction":
+                if "model" not in meta: compacted = True
+                continue
             d = loads(data)
             if not isinstance(d, dict) or d.get("role", "assistant") != "assistant": continue
             model, tok = d.get("model"), d.get("tokens") or {}
             cache = tok.get("cache") or {}
             found = {"model": model.get("id") if isinstance(model, dict) else d.get("modelID"), "mode": d.get("agent") or d.get("mode"),
-                     "context": sum(int(n or 0) for n in (tok.get("input"), cache.get("read"), cache.get("write")))}
+                     "context": 0 if compacted else sum(int(n or 0) for n in (tok.get("input"), cache.get("read"), cache.get("write")))}
             for k, v in found.items():
-                if v: meta.setdefault(k, v)
-            if any(found.values()): break
+                if v or (k == "context" and compacted): meta.setdefault(k, v)
+            if any(found.values()) or compacted: break
         if len(meta) > 2: return
+    if compacted and "context" not in meta: meta["context"] = 0
 
 def parse_opencode(path):
     """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot. A reply
@@ -122,6 +128,10 @@ def parse_opencode(path):
         if kind == "user":
             add_message("user", "", *placed_images(d.get("text", "")))
             add_tick(secs(made), prompt=True)
+        elif kind == "compaction":
+            status = str(d.get("status") or "")
+            if status and status != "completed": state["meta"]["compacting"] = True
+            else: add_compact(str(d.get("reason") or ""))
         elif kind == "assistant":
             add_tick(secs(made))
             add_tick(secs(changed), mid=str(rid), out=(d.get("tokens") or {}).get("output") if isinstance(d.get("tokens"), dict) else None)

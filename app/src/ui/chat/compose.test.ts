@@ -19,6 +19,14 @@ describe("working line (found on the S24)", () => {
     expect(activityLine({ report: { msg: "Back to Chat; read key bar code…" }, status: { msg: "other" } })).toBe("Back to Chat; read key bar code…");
     expect(activityLine({ status: { state: "working" } })).toBe("Working…");
   });
+  it("shows Compacting conversation… while a compaction is in flight", () => {
+    const { chatActivity } = require("./compose");
+    expect(chatActivity({ status: { state: "idle" } }, false, true)).toBe("Compacting conversation…");
+    expect(chatActivity({ status: { state: "working" } }, true, true)).toBe("Compacting conversation…");
+    expect(chatActivity({ status: { state: "working", msg: "Harns App Compact Command Feedback" } }, true, true)).toBe("Compacting conversation…");
+    expect(chatActivity({ status: { state: "working", msg: "Running tests" } }, true, false)).toBe("Running tests…");
+    expect(chatActivity({ status: { state: "idle" } }, false, false)).toBeUndefined();
+  });
 });
 
 describe("showing a sent message at once (as the desktop)", () => {
