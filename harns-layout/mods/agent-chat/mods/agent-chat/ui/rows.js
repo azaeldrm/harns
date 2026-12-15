@@ -2,13 +2,13 @@ import { div, image } from "gpui-kit";
 import { shared } from "herdr";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { COLUMN, icon, mono, disclosure, bubble } from "./primitives.js";
-import { tokens } from "../model/runs-with.js";
 import { SENT_DIR, previewFile } from "../images.js";
 import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
 import { diagramFor } from "../diagrams.js";
 import { fileLink } from "../model/links.js";
 import { turnDuration } from "../time.js";
 import { senderName } from "../model/hc-notes.js";
+import { COPY_BUTTON, COPY_ROW_H, COPY_LINE_GAP, chipWidth, packCopyRow } from "../copy-row.js";
 
 /**
  * A code block in a box titled with its language; with `copied` set (true once copied), a copy icon sits at the top
@@ -40,38 +40,29 @@ function toolButton(t, id, glyph, done, busy, tip, bordered = true, size = 28) {
     .child(icon(done ? "check" : glyph, size === 28 ? 14 : 13, done || busy ? t.foreground : t.muted));
 }
 
-export const COPY_BUTTON = 24, COPY_GAP = 12, CHIP_GAP = 4;
-
 /**
  * The copy button under an agent's response, at the left, or under one of the person's messages, at the right
  * (`prompt`): clicking the row copies it (see onItemClick in main.js). Always shown: a list row can't react to hovering
  * the message above it (no per-row hover in the list yet), so a hover-only bar would only show over its own strip. A
  * response's files (m.files, the ones it links to) follow its button as chips, then its turn numbers (m.stats), each
- * with its icon: time, output tokens, tokens per second. A caption of its message (24 px, right under it: see gapBefore
- * in chat-list.js), not a row of its own.
+ * with its icon: time, output tokens, tokens per second; items that exceed the column width spill onto the next line.
  */
-function copyRow(m, { t, copied }) {
-  const done = copied === m.key, s = m.stats;
-  const stat = (glyph, text, tip) => h_flex().id(`st-${glyph}-${m.key}`).gap(5).items_center().tooltip(tip)
-    .child(icon(glyph, 12, t.dim)).child(div().text_size(11.5).text_color(t.dim).child(text));
-  return h_flex().id(`copy-row-${m.key}`).w_full().h(24).gap(COPY_GAP).items_center().when(m.prompt, el => el.justify_end()).when(!m.prompt, el => el.justify_start())
-    .child(toolButton(t, `copy-${m.key}`, "copy", done, false, m.prompt ? "Copy your message" : "Copy the response", false, COPY_BUTTON))
-    .when(Boolean(m.files?.length), el => el.child(h_flex().flex_none().gap(CHIP_GAP).items_center()
-      .children(m.files.map((f, i) => fileChip(t, `fc-${m.key}-${i}`, f)))))
-    .when(Boolean(s && !m.prompt), el => el
-      .when(s?.secs != null, e => e.child(stat("clock", duration(s.secs), "How long the turn took")))
-      .when(Boolean(s?.out), e => e.child(stat("coins", `${tokens(s?.out ?? 0)} tokens`, "Tokens the agent wrote this turn (thinking included)")))
-      .when(s?.tps != null, e => e.child(stat("circle-gauge", `${Math.round(s.tps)}tk/s`, "Tokens per second while the agent was writing (tool time left out)"))));
-}
-
-/**
- * A file chip's width, set rather than left to its text, so a click can be placed on a chip by its x alone
- * (fileChipAt in main.js): about 8 px a capital or digit and 6.5 px another character, at most 180, the name cut short
- * past that.
- */
-export function chipWidth(name) {
-  const text = String(name), wide = (text.match(/[A-Z0-9]/g) ?? []).length;
-  return Math.min(180, 38 + Math.ceil(wide * 8 + (text.length - wide) * 6.5));
+function copyRow(m, { t, copied, inner }) {
+  const done = copied === m.key;
+  const copyBtn = toolButton(t, `copy-${m.key}`, "copy", done, false, m.prompt ? "Copy your message" : "Copy the response", false, COPY_BUTTON);
+  if (m.prompt) {
+    return h_flex().id(`copy-row-${m.key}`).w_full().h(COPY_ROW_H).items_center().justify_end().child(copyBtn);
+  }
+  const lines = packCopyRow(m, inner);
+  const renderItem = item => {
+    const el = item.kind === "copy" ? copyBtn
+      : item.kind === "file" ? fileChip(t, `fc-${m.key}-${item.index}`, item.file)
+      : h_flex().id(`st-${item.glyph}-${m.key}`).flex_none().gap(5).items_center().tooltip(item.tip)
+        .child(icon(item.glyph, 12, t.dim)).child(div().text_size(11.5).text_color(t.dim).child(item.text));
+    return item.gap ? el.ml(item.gap) : el;
+  };
+  return v_flex().id(`copy-row-${m.key}`).w_full().gap(COPY_LINE_GAP)
+    .children(lines.map((line, li) => h_flex().id(`copy-line-${m.key}-${li}`).w_full().h(COPY_ROW_H).items_center().children(line.map(renderItem))));
 }
 
 /** A file a response links to, in its copy row: icon and name, the path in its tooltip; a click opens it. */
@@ -134,9 +125,10 @@ function sentImage(t, id, path, sent, machine) {
 }
 
 /** A message: the person's in a bubble (its images above it), the agent's as plain markdown across the column. */
-function messageRow(m, { t, width, sent, machine }) {
+function messageRow(m, { t, width, inner, sent, machine }) {
   if (m.role === "user") {
-    const room = Math.min(620, Math.round(Math.min(COLUMN, width - 48) * 0.85));
+    const col = inner ?? Math.min(COLUMN, Math.max(80, width - 48));
+    const room = Math.max(80, Math.min(620, Math.round(col * 0.85)));
     if (m.from) return fromRow(m, t, room, machine);
     const text = m.text ? bubble(t, room, markdown(`body-${m.key}`, m.text, t)) : null;
     if (!m.images?.length) return text;
