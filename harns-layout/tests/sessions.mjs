@@ -58,8 +58,9 @@ const reader = Buffer.from(order.map(f => readFileSync(join(MOD, "readers", f), 
 const env = { ...process.env, HOME: home };
 const claude = { reader: "claude-code" };
 const terms = [{ app: "claude-code", harness: claude, label: "Claude Code", pid: 4101, created: 1, cwd: "/work" }, { app: "claude-code", harness: claude, label: "Claude Code", pid: 4102, created: 1, cwd: "/work" }];
+const compressed = compressedReader(execFileSync("python3", ["-c", compressProgram(Buffer.from(join(MOD, "readers")).toString("base64"))], { env }).toString().trim());
 const single = terms.map(t => execFileSync("python3", ["-c", reader.toString(), ...readerArgs(t, { offset: 0 })], { env }).toString().replace(/^/, ""));
-const batch = splitBatch(execFileSync("python3", ["-c", batchProgram(embeddedReader(reader.toString("base64"))), Buffer.from(JSON.stringify(terms.map(t => readerArgs(t, { offset: 0 })))).toString("base64")], { env }).toString());
+const batch = splitBatch(execFileSync("python3", ["-c", batchProgram(compressed), Buffer.from(JSON.stringify(terms.map(t => readerArgs(t, { offset: 0 })))).toString("base64")], { env }).toString());
 check("the batch gives one output per session", batch.length === 2);
 check("and on Windows, where Python ends its lines with \\r\\n", splitBatch("--herdr-chat-session--\r\nPATH|a\r\n--herdr-chat-session--\r\nPATH|b\r\n").length === 2);
 check("each the same as reading it alone", batch[0] === single[0] && batch[1] === single[1]);
@@ -71,11 +72,11 @@ const fromFolder = readerFromFolder(Buffer.from(join(MOD, "readers")).toString("
 const WINDOWS_COMMAND_LIMIT = 32767;
 check("reading from the folder fits Windows' command line, with room for a screen's text", readerProgram(fromFolder).length + 3000 < WINDOWS_COMMAND_LIMIT && batchProgram(fromFolder).length + 3000 < WINDOWS_COMMAND_LIMIT);
 check("and reads the same as carrying the reader", execFileSync("python3", ["-c", readerProgram(fromFolder), ...readerArgs(terms[0], { offset: 0 })], { env }).toString() === single[0]);
-const compressed = compressedReader(execFileSync("python3", ["-c", compressProgram(Buffer.from(join(MOD, "readers")).toString("base64"))], { env }).toString().trim());
 check("compressed for another machine, it fits Windows' command line with room for a screen's text", readerProgram(compressed).length + 3000 < WINDOWS_COMMAND_LIMIT && batchProgram(compressed).length + 3000 < WINDOWS_COMMAND_LIMIT);
 check("and reads the same too", execFileSync("python3", ["-c", readerProgram(compressed), ...readerArgs(terms[0], { offset: 0 })], { env }).toString() === single[0]);
+check("embeddedReader compiles and runs base64 source", execFileSync("python3", ["-c", `exec(${embeddedReader(Buffer.from("print('ok')").toString("base64"))})`], { env }).toString().trim() === "ok");
 check("the mark quoted in a message doesn't split it", JSON.stringify(splitBatch("--herdr-chat-session--\nM|user||--herdr-chat-session--\nM|user||b\n--herdr-chat-session--\nPATH|b\n")) === JSON.stringify(["M|user||--herdr-chat-session--\nM|user||b\n", "PATH|b\n"]));
-const bad = splitBatch(execFileSync("python3", ["-c", batchProgram(embeddedReader(reader.toString("base64"))), Buffer.from(JSON.stringify([["--app", "pi", "--pid", "x"], readerArgs(terms[0], { offset: 0 })])).toString("base64")], { env }).toString());
+const bad = splitBatch(execFileSync("python3", ["-c", batchProgram(compressed), Buffer.from(JSON.stringify([["--app", "pi", "--pid", "x"], readerArgs(terms[0], { offset: 0 })])).toString("base64")], { env }).toString());
 check("a run that fails doesn't stop the others", bad.length === 2 && bad[1] === single[0]);
 const long = ["PATH|" + enc("/l.jsonl"), "OFFSET|9", ...Array.from({ length: 300 }, (_, i) => `M|assistant|final|${enc("line " + i + "\r")}`)].join("\r\n");
 let pauses = 0;

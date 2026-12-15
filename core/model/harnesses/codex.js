@@ -18,6 +18,7 @@ export default {
   box: { style: "mark", mark: "›", stopAtBlank: true },
   skills: { triggers: ["$", "/"], invoke: "$", user: ["~/.codex/skills", "~/.agents/skills"], project: [".codex/skills", ".agents/skills"], skip: [], enterTwice: true },
   commands: { builtin: CODEX, user: ["~/.codex/prompts"], project: [], prefix: "prompts:" },
+  compact: { command: "/compact" },
   daemon: { thread: codexThread, choices: daemonChoices, reply: daemonReply },
   reader: "codex",
 };

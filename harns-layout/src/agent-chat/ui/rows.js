@@ -169,6 +169,15 @@ function noticeRow(m, { t }) {
       .child(icon("terminal", 12, t.dim)).child(m.text));
 }
 
+/** A context compaction boundary: flanking rules around the label and token count, centred across the column. */
+function compactRow(m, { t }) {
+  return h_flex().w_full().py(4).gap(12).items_center()
+    .child(div().flex_1().h(1).bg(t.border))
+    .child(h_flex().flex_none().gap(6).items_center().px(10).py(4).rounded(12).border_1().border_color(t.border).text_size(12).text_color(t.dim)
+      .child(icon("layers", 12, t.dim)).child(m.text))
+    .child(div().flex_1().h(1).bg(t.border));
+}
+
 /**
  * A ```mermaid block from a reply, as its own row: the picture alone, in the reply's column; a click opens it larger
  * (openDiagram).
@@ -202,6 +211,7 @@ export function row(m, ctx) {
     : m.kind === "step" ? stepRow(m, ctx)
     : m.kind === "note" ? div().w_full().text_size(12.5).text_color(ctx.t.dim).child(m.text)
     : m.kind === "notice" ? noticeRow(m, ctx)
+    : m.kind === "compact" ? compactRow(m, ctx)
     : m.kind === "diagram" ? diagramRow(m, ctx)
     : m.kind === "diagram-tools" ? diagramToolsRow(m, ctx)
     : m.kind === "code" ? codeRow(m, ctx)

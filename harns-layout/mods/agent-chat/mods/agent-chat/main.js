@@ -9,6 +9,7 @@ import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcrip
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
+import { COMPACTING_TEXT, compactingActive, reconcileCompacting, screenCompactEnded, screenCompacting, startCompacting } from "./model/compact.js";
 import { row, TOOL_BUTTON, TOOL_GAP, COPY_BUTTON, COPY_GAP, CHIP_GAP, chipWidth } from "./ui/rows.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
 import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
@@ -96,7 +97,7 @@ export default class HerdrChat extends View {
       this.composer.previewsFor(t, this.reader.session.messages, cx);
       this.composer.menu.warm(t, this.reader.session.path, cx);
       if (t) this.card.showPreview(cx, t);
-      this.noticeVisit();
+      this.noticeVisit(cx);
       const cue = this.reader.readCue();
       if (cue !== this.shownCue) { this.shownCue = cue; cx.notify(); }
       if (shared("herdr-chat.mode") !== "chat") return;
@@ -136,7 +137,7 @@ export default class HerdrChat extends View {
     const switched = this.reader.needsFirstRead;
     this.reader.needsFirstRead = false;
     if (!t) return;
-    if (switched) { this.reader.read(cx); this.card.read(cx, t); }
+    if (switched) { this.reader.read(cx); this.card.read(cx, t); this.checkScreenCompact(cx, t); }
   }
 
   /** Shows another session: its draft swapped in once read, the reader on it, the list and card reset. */
@@ -181,12 +182,13 @@ export default class HerdrChat extends View {
     adoptView(shown, t ? sessionOf(t) : "");
   }
 
-  /** On a switch to Chat: back to the newest message, hidden until it lands if anything changed. */
-  noticeVisit() {
+  /** On a switch to Chat: back to the newest message, hidden until it lands if anything changed, and refresh once. */
+  noticeVisit(cx) {
     const visit = shared("herdr-chat.visit");
     if (visit === this.visit) return;
     this.visit = visit;
     this.list.revisit();
+    if (cx) { this.reader.read(cx); this.checkScreenCompact(cx); }
   }
 
   /** Reads the shown session again, resolving once it's read, or after `most` ms. */
@@ -200,6 +202,7 @@ export default class HerdrChat extends View {
   stop(cx) {
     const t = target();
     if (!t || t.status !== "working" || this.stopping) return;
+    this.dropCompacting(this.key);
     this.stopping = true; cx.notify();
     cx.spawn(async cx => {
       try {
@@ -386,12 +389,17 @@ export default class HerdrChat extends View {
           .border_1().border_color(t.border).text_size(12.5).text_color(t.foreground).hover(s => s.bg(t.hover))
           .on_click((_e, cx) => this.reader.retry(cx)).child("Retry"));
     }
-    const marker = active?.status === "working" && orbsOn(t) ? orb("agent-chat", workState(active.address)) : null;
-    if (active?.status === "working") return h_flex().w_full().max_w(COLUMN).h(24).pl(marker ? 6 : 10).gap(marker ? 9 : 5).items_center()
+    const compacting = this.isCompacting(active);
+    const busy = active?.status === "working" || compacting;
+    const marker = busy && orbsOn(t) ? orb("agent-chat", workState(active.address)) : null;
+    const workingText = compacting ? COMPACTING_TEXT
+      : active?.status === "working" && active.activity ? `${active.activity}…`.replace(/……$/, "…")
+      : "Working…";
+    if (busy) return h_flex().w_full().max_w(COLUMN).h(24).pl(marker ? 6 : 10).gap(marker ? 9 : 5).items_center()
       .child(marker ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(marker)
         : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).child("✶"))
       .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
-        .child((active.activity ? `${active.activity}…`.replace(/……$/, "…") : "Working…") + (cue === "checking" ? " · checking for new messages" : "")), background));
+        .child(workingText + (cue === "checking" ? " · checking for new messages" : "")), background));
     if (cue === "checking") return h_flex().w_full().max_w(COLUMN).h(24).pl(10).gap(5).items_center()
       .child(div().size(6).mx(3).rounded(3).flex_none().bg(t.accent))
       .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
@@ -447,6 +455,63 @@ export default class HerdrChat extends View {
   seenOnScreen(what, logged) {
     const s = this.screenSeen?.[what];
     return s && s.key === this.key && s.logged === logged ? s.text : null;
+  }
+
+  /** Tracks a compaction command sent from the chat until the log records it, it's stopped, or its turn ends. */
+  startCompacting(key) {
+    this.compacting = startCompacting(this.reader.session.messages, { key, seenWorking: false, seenScreen: false });
+    this.list.follow();
+  }
+
+  /** Drops an in-flight compaction marker (send failed, stopped, or a new regular message took over). */
+  dropCompacting(key) {
+    if (this.compacting?.key === key) this.compacting = null;
+    if (this.screenCompact?.key === key) this.screenCompact = { key, on: false };
+  }
+
+  /** Whether the shown session is compacting now: reported by its log, sent from here, or spotted on its screen. */
+  isCompacting(active) {
+    if (!active || chatKey(active) !== this.key) return false;
+    if (this.reader?.session?.meta?.compacting) return true;
+    if (this.compacting?.key === this.key) {
+      if (active.status === "working") this.compacting.seenWorking = true;
+      else if (this.compacting.seenWorking) { this.compacting = null; }
+      if (this.compacting && compactingActive(this.compacting, this.reader.session.messages)) return true;
+      this.compacting = null;
+    }
+    return Boolean(this.screenCompact?.key === this.key && this.screenCompact.on);
+  }
+
+  /**
+   * Checks the terminal's last lines for a live compaction message (a `/compact` or auto-compact started in the
+   * terminal), re-checking while it stays on and clearing/reading as soon as it finishes or is cancelled.
+   */
+  checkScreenCompact(cx, active = target()) {
+    if (!active || !cx) return;
+    const key = chatKey(active);
+    if (key !== this.key || this.compactChecking === key) return;
+    this.compactChecking = key;
+    cx.spawn(async cx => {
+      let on = false;
+      try {
+        const shown = await readScreen(active, 12).catch(() => null);
+        if (this.key !== key) return;
+        const was = Boolean(this.screenCompact?.key === key && this.screenCompact.on);
+        on = screenCompacting(shown ?? "");
+        const ended = screenCompactEnded(shown ?? "");
+        this.screenCompact = { key, on };
+        let changed = on !== was;
+        if (this.compacting?.key === key) {
+          const next = reconcileCompacting(this.compacting, { on, ended, working: active.status === "working" });
+          if (next !== this.compacting) { this.compacting = next; changed = true; }
+        }
+        if (changed) cx.notify();
+        if ((was && !on) || ended) this.reader.read(cx);
+      } finally {
+        if (this.compactChecking === key) this.compactChecking = null;
+      }
+      if ((on || this.compacting?.key === key) && this.key === key) cx.timer.after(2000, cx => this.checkScreenCompact(cx));
+    });
   }
 
   /** The message just sent from the chat, shown at once until the log has it (withPending). */

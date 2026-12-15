@@ -10,6 +10,7 @@ export default {
   box: null,
   skills: { triggers: ["/", "@"], invoke: "@", user: ["~/.config/opencode/skills", "~/.claude/skills", "~/.agents/skills"], project: [".opencode/skills", ".claude/skills", ".agents/skills"], skip: [], enterTwice: true },
   commands: { builtin: OPENCODE, user: ["~/.config/opencode/command", "~/.config/opencode/commands"], project: [".opencode/command", ".opencode/commands"], nest: "/", config: { user: ["~/.config/opencode/opencode.json", "~/.config/opencode/opencode.jsonc"], project: ["opencode.json", "opencode.jsonc"], key: "command" } },
+  compact: { command: "/compact" },
   reader: "opencode",
   recordsSessions: true,
   modes: { build: "Build", plan: "Plan" },

@@ -183,6 +183,9 @@ check("Antigravity: No is reached with an arrow, Yes with Enter", keysFor(antigr
 check("Antigravity: its idle screen is no prompt", read(antigravity, "agy-idle") === null && !looksLikePrompt(screen("agy-idle")));
 check("Antigravity: working (its esc to cancel stops the task) is no prompt, wide or narrow", read(antigravity, "agy-working") === null
   && !looksLikePrompt(screen("agy-working"), antigravity) && !looksLikePrompt("○ Running (npm test)\n>\nesc to cancel", antigravity));
+const agyCompacting = "> /compact\n⋮ Compacting conversation... (2s · esc to cancel)\n────────\n>\n────────\nesc to cancel      auto · Gemini 4 Neon · high";
+check("Antigravity: compacting spinner (2s · esc to cancel) is never a prompt",
+  parsePrompt(antigravity, agyCompacting) === null && !looksLikePrompt(agyCompacting, antigravity));
 const agyCommand = read(antigravity, "agy-command");
 check("Antigravity: a command to approve, over the line it also works with: the command, the question and its options",
   agyCommand?.question.at(-2) === "./deploy.sh staging --now" && agyCommand.question.at(-1) === "Run this command?" && agyCommand.options.length === 4 && agyCommand.options[0].selected);

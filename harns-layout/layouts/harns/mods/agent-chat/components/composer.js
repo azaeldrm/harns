@@ -13,6 +13,7 @@ import { CHAT_KEYS } from "../open-home.js";
 import { MessageBox } from "./message-box.js";
 import { askDaemon } from "./session-reader.js";
 import { picksSession, skillToken } from "../model/skills.js";
+import { isCompactCommand } from "../model/compact.js";
 
 const SENT_PRUNE_EVERY = 3600000;
 
@@ -27,7 +28,8 @@ export class Composer extends MessageBox {
   /**
    * The reply box: one draft per session (text and images), mirrored into the agent's own box, and sending it. `host`
    * is the view: its `sending` lock, `note`, `key`, `list`, `card`, `stop()`, `stopping`, `showPending()` /
-   * `dropPending()` for the message just sent, and `backdropShown` (whether the backdrop is behind the box now).
+   * `dropPending()` for the message just sent, `startCompacting()` / `dropCompacting()` / `checkScreenCompact()` for a
+   * compaction command in flight, and `backdropShown` (whether the backdrop is behind the box now).
    */
   constructor(host, cx) {
     super(cx, { placeholder: "Reply…", rows: 1, most: 4 });
@@ -230,9 +232,18 @@ export class Composer extends MessageBox {
    */
   deliver(t, owner, typed, attached, cx) {
     this.host.sending = true;
-    if (typed && t.status !== "blocked" && !typed.startsWith("/") && owner === this.host.key) this.host.showPending(owner, typed);
+    const compact = Boolean(typed && !attached.length && t.status !== "blocked" && isCompactCommand(typed, t.harness));
+    if (compact && owner === this.host.key) {
+      this.host.startCompacting(owner);
+      cx.timer.after(1500, cx => this.host.checkScreenCompact(cx, t));
+    }
+    else if (typed && t.status !== "blocked" && !typed.startsWith("/") && owner === this.host.key) {
+      this.host.dropCompacting(owner);
+      this.host.showPending(owner, typed);
+    }
     const restore = () => {
       this.host.dropPending(owner, typed);
+      if (compact) this.host.dropCompacting(owner);
       if (this.host.key !== owner) {
         const d = this.drafts.get(owner) ?? { text: "", attachments: [] };
         this.drafts.set(owner, { text: d.text.trim() ? d.text : typed, attachments: [...attached, ...d.attachments] });
@@ -273,7 +284,7 @@ export class Composer extends MessageBox {
           }
         }
         const sent = sendMessage(t, withImages(t.harness, placed, typed), t.status === "blocked");
-        const r = await (typed.startsWith("/") && !attached.length ? Promise.race([sent, this.followCommand(t, typed, cx)]) : sent);
+        const r = await (typed.startsWith("/") && !compact && !attached.length ? Promise.race([sent, this.followCommand(t, typed, cx)]) : sent);
         if (r.code !== 0) throw new Error(r.stderr || "Send failed");
         if (t.harness.skills?.enterTwice && skillToken(typed, [t.harness.skills.invoke[0]])) { await cx.sleep(400); await pressKeys(t, ["enter"]); }
         this.delivered(t, attached, placed, cx);

@@ -31,9 +31,11 @@ def pi_message(line):
 
 def pi_runs_with(lines):
     """The model, thinking level and context (input + cache) of Pi's newest reply that reported its usage (a reply cut
-    short logs it all as zeros); a later level change wins."""
+    short logs it all as zeros); a later level change wins, and a newer compaction clears context to 0."""
     meta = state["meta"]
+    compacted = False
     for line in reversed(lines):
+        if "model" not in meta and '"type":"compaction"' in line: compacted = True
         if "effort" not in meta and '"thinkingLevel"' in line:
             o = loads(line) or {}
             level = o.get("thinkingLevel") or (o.get("message") or {}).get("thinkingLevel")
@@ -45,8 +47,9 @@ def pi_runs_with(lines):
             if m.get("model"):
                 meta["model"] = m.get("model")
                 pi_model_facts(meta, str(m.get("provider") or ""), meta["model"])
-            meta["context"] = sum(int(u.get(k) or 0) for k in ("input", "cacheRead", "cacheWrite"))
+            if not compacted: meta["context"] = sum(int(u.get(k) or 0) for k in ("input", "cacheRead", "cacheWrite"))
         if "model" in meta and "effort" in meta: break
+    if compacted and "context" not in meta: meta["context"] = 0
 
 def pi_model_facts(meta, provider, model):
     """The model's name and context window as Pi knows them: its name from ~/.pi/agent/models.json (a provider's
@@ -79,6 +82,13 @@ def parse_pi(path):
         head = loads(lines[0]) if lines and not state["clipped"] else pi_header(path)
         if isinstance(head, dict) and head.get("type") == "session" and head.get("cwd"): state["meta"]["cwd"] = head["cwd"]
     for line in lines:
+        if '"type":"compaction"' in line:
+            o = loads(line)
+            if isinstance(o, dict) and o.get("type") == "compaction":
+                stamp = iso_ms(str(o.get("timestamp", "")))
+                if not (since and stamp is not None and stamp < since):
+                    add_compact(pre=o.get("tokensBefore"))
+                continue
         if '"type":"message"' not in line: continue
         o = loads(line)
         if not isinstance(o, dict): continue

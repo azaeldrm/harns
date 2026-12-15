@@ -152,7 +152,7 @@ export function keyRows(rows, digests) {
     const mine = r => (r?.kind === "message" && r.role === "user") || Boolean(r?.prompt);
     const prev = rows[i - 1], user = mine(m);
     const prevUser = mine(prev);
-    m.turnGap = Boolean(prev) && m.kind !== "note" && (user ? !prevUser : prevUser);
+    m.turnGap = Boolean(prev) && m.kind !== "note" && m.kind !== "compact" && (user ? !prevUser : prevUser);
     if (m.turnGap) m.key += "-g";
   });
   return rows;
@@ -185,6 +185,7 @@ export function withCopyRows(rows, working) {
   };
   for (const m of rows) {
     if (m.kind === "stats") { stats = { secs: m.secs, out: m.out, tps: m.tps }; continue; }
+    if (m.kind === "compact") { close(false); out.push(m); continue; }
     if (m.kind === "message" && m.role === "user") {
       close(false); out.push(m);
       if (m.text?.trim()) out.push({ kind: "copy", text: m.text.trim(), prompt: true });

@@ -109,9 +109,11 @@ def codex_picked(candidates, launch):
 
 def codex_runs_with(lines):
     """What the session runs with, from its newest turn_context (model, effort, sandbox; the approval reviewer's turns left
-    out) and token_count (context used of the model's window)."""
+    out) and token_count (context used of the model's window). A compaction newer than token_count makes context 0."""
     meta = state["meta"]
+    compacted = False
     for line in reversed(lines):
+        if "context" not in meta and ('"type":"compacted"' in line or '"context_compacted"' in line): compacted = True
         if "model" not in meta and '"turn_context"' in line:
             p = (loads(line) or {}).get("payload") or {}
             if str(p.get("model", "")).startswith("codex-auto-review"): continue
@@ -123,9 +125,10 @@ def codex_runs_with(lines):
             info = ((loads(line) or {}).get("payload") or {}).get("info") or {}
             last = info.get("last_token_usage") or {}
             if last.get("input_tokens") is not None:
-                meta["context"] = int(last.get("input_tokens") or 0)
+                if not compacted: meta["context"] = int(last.get("input_tokens") or 0)
                 if info.get("model_context_window"): meta["window"] = int(info["model_context_window"])
-        if "model" in meta and "context" in meta: break
+        if "model" in meta and ("context" in meta or compacted): break
+    if compacted and "context" not in meta: meta["context"] = 0
     if "model" not in meta:
         for line in reversed(lines):
             if '"thread_settings_applied"' not in line: continue
@@ -164,7 +167,17 @@ def parse_codex(path):
     if "cwd" not in state["meta"] and state["fresh"]:
         cwd = (codex_meta(path) or {}).get("cwd")
         if cwd: state["meta"]["cwd"] = cwd
+    compacted_last = False
     for line in lines:
+        if '"type":"compacted"' in line:
+            o = loads(line)
+            if isinstance(o, dict) and o.get("type") == "compacted":
+                add_compact(); add_tick(iso_time(o.get("timestamp"))); compacted_last = True; continue
+        if '"context_compacted"' in line:
+            o = loads(line)
+            if isinstance(o, dict) and o.get("type") == "event_msg" and (o.get("payload") or {}).get("type") == "context_compacted":
+                if not compacted_last: add_compact(); add_tick(iso_time(o.get("timestamp"))); compacted_last = True
+                continue
         if '"token_count"' in line:
             o = loads(line) or {}
             info = (o.get("payload") or {}).get("info") or {}
@@ -173,6 +186,7 @@ def parse_codex(path):
                 add_tick(iso_time(o.get("timestamp")), mid=f"t{total}", out=(info.get("last_token_usage") or {}).get("output_tokens"))
             continue
         if '"type":"response_item"' not in line: continue
+        compacted_last = False
         item = loads(line)
         if not isinstance(item, dict): continue
         p = item.get("payload") or {}

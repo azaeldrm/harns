@@ -9,6 +9,7 @@ export default {
   box: { style: "rules" },
   skills: { triggers: ["/"], invoke: "/skill:", user: ["~/.pi/agent/skills", "~/.agents/skills"], project: [".pi/skills", ".agents/skills"], skip: [] },
   commands: { builtin: PI, user: ["~/.pi/agent/prompts"], project: [".pi/prompts"], extensions: { user: ["~/.pi/agent/extensions"], project: [".pi/extensions"] } },
+  compact: { command: "/compact" },
   reader: "pi",
   efforts: ["off", "minimal", "low", "medium", "high", "xhigh"],
   switching: {
