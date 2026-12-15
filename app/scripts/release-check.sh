@@ -1,7 +1,8 @@
 #!/bin/bash
 # Checks a release APK carries none of harns's debug paths (SPEC §8, TASKS Step 17): the emulator endpoint map, the
 # diagnostics and gallery screens, the debug data scan. Also checks R8 kept sshlib's reflectively loaded ciphers, and that
-# QNN's and ONNX Runtime's third-party notices are shipped unaltered in assets/notices/. Exits 1 naming what it found.
+# QNN's and ONNX Runtime's third-party notices are shipped unaltered in assets/notices/, and that native libraries are
+# compressed, the NPU's is there and the APK stays under MAX_MB. Exits 1 naming what it found.
 #   app/scripts/release-check.sh [path/to/app-release.apk]
 APK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/android/app/build/outputs/apk/release/app-release.apk}"
 [ -f "${APK}" ] || { echo "no APK at ${APK}" >&2; exit 1; }
@@ -30,4 +31,18 @@ for pair in \
     exit 1
   fi
 done
-echo "release bundle clean: no debug paths, notices verified ($(du -h "${WORK}/bundle" | cut -f1) bundle)"
+# Native libraries must be compressed (app.json's useLegacyPackaging): stored ones add ~150 MB, and the NPU needs
+# libQnnHtpV75Skel.so unpacked on install. A stale app/android (generated, so it keeps an old setting) is the usual cause.
+STORED="$(unzip -v "${APK}" | awk '$NF ~ /^lib\/.*\.so$/ && $2 == "Stored" { print "  " $NF }')"
+if [ -n "${STORED}" ]; then
+  echo "release APK stores $(echo "${STORED}" | wc -l) native libraries uncompressed, e.g.:" >&2
+  echo "${STORED}" | head -3 >&2
+  echo "app/android is stale (expo.useLegacyPackaging=false): in app/, run npx expo prebuild -p android --clean --no-install, then rebuild" >&2
+  exit 1
+fi
+unzip -l "${APK}" lib/arm64-v8a/libQnnHtpV75Skel.so > /dev/null 2>&1 || { echo "release APK is missing lib/arm64-v8a/libQnnHtpV75Skel.so (the NPU)" >&2; exit 1; }
+# Good builds (December 2026): 86-96 MB for arm64, 121 MB with x86_64 too. A stale app/android gave 248 MB.
+MAX_MB=150
+SIZE_MB=$(( $(wc -c < "${APK}") / 1048576 ))
+if [ "${SIZE_MB}" -gt "${MAX_MB}" ]; then echo "release APK is ${SIZE_MB} MB, over ${MAX_MB} MB: find what grew (unzip -lv) before shipping it" >&2; exit 1; fi
+echo "release bundle clean: no debug paths, notices verified ($(du -h "${WORK}/bundle" | cut -f1) bundle); APK ${SIZE_MB} MB, native libraries compressed"
