@@ -65,11 +65,11 @@ function copyRow(m, { t, copied, inner }) {
     .children(lines.map((line, li) => h_flex().id(`copy-line-${m.key}-${li}`).w_full().h(COPY_ROW_H).items_center().children(line.map(renderItem))));
 }
 
-/** A file a response links to, in its copy row: icon and name, the path in its tooltip; a click opens it. */
+/** A file or image a response links to, in its copy row: icon and name, the path in its tooltip; a click opens it. */
 function fileChip(t, id, f) {
   return h_flex().id(id).w(chipWidth(f.name)).h(24).flex_none().px(8).gap(6).items_center().rounded(6).hover(s => s.bg(t.raised))
     .tooltip(`Open ${fileLink(f.url, ".") ?? f.name}`)
-    .child(icon("file-text", 13, t.muted))
+    .child(icon(f.image ? "image" : "file-text", 13, t.muted))
     .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(f.name));
 }
 
