@@ -62,9 +62,14 @@ describe("chat rows", () => {
   it("durations read as the desktop's", () => {
     expect([8, 42, 185, 3720].map(duration)).toEqual(["8s", "42s", "3m 05s", "1h 02m"]);
   });
-  it("picks the chips as the desktop does: the files a reply links to, each once, not names in code", () => {
+  it("picks the chips as the desktop does: the files a reply links to, each once, plus image paths", () => {
     expect(linkedFiles("Edited `web/main.js` and [the notes](<docs/elevation.md:12>), [again](docs/elevation.md), [site](https://x.y), not `foo`."))
       .toEqual([{ name: "elevation.md", path: "docs/elevation.md" }]);
+    expect(linkedFiles("Here's the grid: `/tmp/claude-1000/s/1/authors-grid2.png` and ![shot](docs/shot.webp)."))
+      .toEqual([
+        { name: "authors-grid2.png", path: "/tmp/claude-1000/s/1/authors-grid2.png", image: true },
+        { name: "shot.webp", path: "docs/shot.webp", image: true },
+      ]);
     expect(linkedFiles("[a](/srv/a.md) [b](/srv/b.md:3-9) [c](../c.md) [d](d.md) [e](e.md)").map((f) => f.path)).toEqual(["/srv/a.md", "/srv/b.md", "../c.md", "d.md"]);
   });
   it("a message sent from here shows at once, with a mark beside it and where it is on the line below the conversation", async () => {

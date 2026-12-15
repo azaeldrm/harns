@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import * as files from "@/services/files";
+import * as sentImages from "@/services/sent-images";
 import { links } from "@/services/links";
 import { useMachines, useTerminals } from "@/stores";
 import { FilesSheet } from "./FilesSheet";
@@ -7,7 +8,9 @@ import { FilesSheet } from "./FilesSheet";
 let mockTab = "changes";
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useLocalSearchParams: () => ({ machine: "m1", address: "t1", tab: mockTab }) }));
 jest.mock("@/services/files", () => ({ ...jest.requireActual("@/services/files"), changes: jest.fn(), fileDiff: jest.fn(), listDir: jest.fn(), pullRequest: jest.fn(), readFile: jest.fn() }));
+jest.mock("@/services/sent-images", () => ({ ...jest.requireActual("@/services/sent-images"), fetchPreview: jest.fn() }));
 const api = jest.mocked(files);
+const imagesApi = jest.mocked(sentImages);
 
 const inFolder = (cwd: string) => useTerminals.setState({ byMachine: { m1: { seq: 1, terminals: { t1: { address: "t1", cwd } } } } } as never);
 /** A promise the test settles. */
@@ -62,5 +65,20 @@ describe("a reply that comes after the person moved on", () => {
     await fireEvent.press(v.getByLabelText("Back to changes"));
     await diff.done([]);
     expect(v.queryByLabelText("Back to changes")).toBeNull();
+  });
+});
+
+describe("opening an image file", () => {
+  it("fetches and renders an image preview instead of reading binary text", async () => {
+    mockTab = "files";
+    api.readFile.mockClear();
+    imagesApi.fetchPreview.mockClear();
+    api.listDir.mockResolvedValue([{ name: "grid.png", path: "/a/grid.png", dir: false }]);
+    imagesApi.fetchPreview.mockResolvedValue("file:///cache/sent/m1~a~grid.png");
+    const v = await render(<FilesSheet />);
+    await fireEvent.press(await v.findByLabelText("file grid.png"));
+    expect(await v.findByLabelText("image /a/grid.png")).toBeTruthy();
+    expect(imagesApi.fetchPreview).toHaveBeenCalledWith(expect.anything(), "m1", "/a/grid.png");
+    expect(api.readFile).not.toHaveBeenCalled();
   });
 });

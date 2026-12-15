@@ -23,7 +23,8 @@ export function linkPath(url) {
 export function fileLink(url, cwd) {
   const s = linkPath(url);
   if (!s) return null;
-  const absolute = s.startsWith("/") || /^[a-z]:\//i.test(s);
+  const home = s.startsWith("~/");
+  const absolute = home || s.startsWith("/") || /^[a-z]:\//i.test(s);
   if (!absolute && !cwd) return null;
   const parts = [];
   for (const p of (absolute ? s : `${String(cwd).replace(/\\/g, "/").replace(/\/$/, "")}/${s}`).split("/")) {
@@ -34,19 +35,47 @@ export function fileLink(url, cwd) {
   return parts.join("/") || null;
 }
 
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
+const IMAGE_EXT_SRC = "(?:png|jpe?g|gif|webp|svg)";
+const PLACEHOLDER_PATH = /(?:^|\/)(?:\.{3}|…)(?:\/|$)|[*?]|<[^/\n>]+>|\{[^/\n}]+\}|\$(?:[A-Za-z_]\w*|\{[^}]+\})/;
+const BACKTICK_IMAGE = new RegExp(
+  `^(?:(?:\\/|~\\/|file:\\/\\/|[A-Za-z]:[\\\\/]|\\.\\.?\\/)[^\`\\n]+|[^\\s\`\\n]+[/\\\\][^\\s\`\\n]+)\\.${IMAGE_EXT_SRC}$`,
+  "i",
+);
+const LINK_OR_IMAGE = new RegExp(
+  "`([^`\\n]+)`"
+  + `|!?\\[[^\\]\\n]*\\]\\((<[^>\\n]*>|[^)\\s]*)\\)`
+  + `|(?<![\\w:/.-])((?:\\/|~\\/|file:\\/\\/\\/|[A-Za-z]:[\\\\/])[^\\s\`"'<>()[\\]]+\\.${IMAGE_EXT_SRC})(?![\\w/.-])`,
+  "gi",
+);
+
+/** Whether `path` names an image file that harns can preview (PNG, JPEG, GIF, WebP or SVG). */
+export function isImagePath(path) {
+  return IMAGE_EXT.test(String(path ?? ""));
+}
+
 /**
- * The files a reply links to (`[label](url)`, images and code blocks left out), each once and in the order written, at
- * most `limit` (as many as fit on its copy row): { name, url } with the file's own name, for the file chips there. A
- * link is a file when fileLink reads it as one; a relative one is placed in the session's folder when it is clicked.
+ * The files a reply links to (`[label](url)`, `![alt](url)`, backticked image paths and bare absolute image paths,
+ * fenced code blocks and non-image inline code left out), each once and in the order written, at most `limit` (as many
+ * as fit on its copy row): `{ name, url }` (with `image: true` for image files) for the chips there. A link is a file
+ * when fileLink reads it as one; a relative one is placed in the session's folder when it is clicked.
  */
 export function fileLinks(text, limit = 4) {
   const out = [], seen = new Set();
   const prose = String(text ?? "").replace(/```[\s\S]*?```/g, "");
-  for (const [, url] of prose.matchAll(/(?<!!)\[[^\]\n]*\]\((<[^>\n]*>|[^)\s]*)\)/g)) {
+  for (const m of prose.matchAll(LINK_OR_IMAGE)) {
+    let url = m[2] ?? m[3];
+    if (m[1] !== undefined) {
+      const code = m[1].trim();
+      if (!BACKTICK_IMAGE.test(code)) continue;
+      url = code;
+    }
     const path = fileLink(url, "/");
-    if (!path || seen.has(path)) continue;
+    if (!path || PLACEHOLDER_PATH.test(path) || seen.has(path)) continue;
     seen.add(path);
-    out.push({ name: path.split("/").pop(), url });
+    const entry = { name: path.split("/").pop(), url };
+    if (isImagePath(path)) entry.image = true;
+    out.push(entry);
     if (out.length >= limit) break;
   }
   return out;
