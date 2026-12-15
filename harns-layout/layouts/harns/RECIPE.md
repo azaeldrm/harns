@@ -6,6 +6,9 @@ status bar and a Stats panel on the right show the Claude Code, Codex and Antigr
 
 ![harns](preview.png)
 
+This file is the brief: enough to build harns from an empty folder. The files next to it are one build of it. What
+harns offers and how to add it, for people: [README.md](README.md).
+
 To add it, run `./install.sh` from a clone of the repository (or `python scripts/install.py`). By hand, copy
 more than the layout and its mods, from this folder: `layouts/harns.json` with its picture `layouts/harns.svg` (the
 sketch Herdr's layout picker shows), every folder in `mods/` (agent-chat's among them), `themes/harness.json` and
