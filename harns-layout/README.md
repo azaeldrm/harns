@@ -4,7 +4,7 @@ Layouts and mods for the [Herdr](https://herdr.dev) app, in one repository:
 
 | Listing | What it is | Folder |
 |---|---|---|
-| **harns** (layout) | A window organized by machine: each machine's agents in the sidebar, agent tabs as a chat or a terminal, Claude Code, Codex and Antigravity quota in the status bar | [`layouts/harns`](layouts/harns/RECIPE.md) |
+| **harns** (layout) | The coding agents on all your machines in one window, grouped by machine, each a chat or a terminal, with quota and token use in view | [`layouts/harns`](layouts/harns/RECIPE.md) |
 | **herdr-chat** (layout) | An agent's terminal shown as a chat, with a Chat / Terminal toggle | [`layouts/herdr-chat`](layouts/herdr-chat/RECIPE.md) |
 | **agent-chat** (mod) | The chat and its Chat / Terminal toggle, for your own layout | [`mods/agent-chat`](mods/agent-chat/RECIPE.md) |
 | **markdown-files** (mod) | herdr's Files panel, with Markdown opening rendered in a floating window | [`mods/markdown-files`](mods/markdown-files/RECIPE.md) |
@@ -12,9 +12,9 @@ Layouts and mods for the [Herdr](https://herdr.dev) app, in one repository:
 Each folder is one listing on herdr.dev: its `RECIPE.md` (the brief to build it from), its `preview.png`, and the files
 an agent copies to add it. The rest of this page is about harns.
 
-harns is a herdr layout organized by machine: each machine's CPU, RAM and GPU load and its agents in the sidebar, agent
-tabs as a chat or a terminal, and Claude Code, Codex and Antigravity quota in the status bar. Everything goes through herdr's own
-machine connections.
+harns is a herdr layout for keeping up with the coding agents on all your machines: every agent in one sidebar,
+grouped by the machine it runs on, each one a chat or its live terminal, with the quota left and the tokens spent in
+view. Everything goes through herdr's own machine connections.
 
 ![harns](layouts/harns/preview.png)
 
