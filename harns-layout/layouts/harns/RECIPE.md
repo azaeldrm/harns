@@ -6,6 +6,7 @@ and per-GPU load rings) and the agents running on it, each a two-line card with 
 folder and branch, and context used. Agent tabs open as a
 chat (from agent-chat, [the herdr-chat layout](../herdr-chat/RECIPE.md) too) or their live terminal.
 A status bar shows where you are and how much Claude Code, Codex and Antigravity quota is left.
+On the right, a Stats panel shows today's tokens, the limits left, a year of activity and the models used.
 
 ![harns](preview.png)
 
