@@ -13,7 +13,7 @@ Each folder is one listing on herdr.dev: its `RECIPE.md` (the brief to build it 
 an agent copies to add it. The rest of this page is about harns.
 
 harns is a herdr layout organized by machine: each machine's CPU, RAM and GPU load and its agents in the sidebar, agent
-tabs as a chat or a terminal, and Claude Code, Codex and Antigravity quota in the status bar. Everything goes through herdr's own
+tabs as a chat or a terminal, Claude Code, Codex and Antigravity quota in the status bar, and a Stats panel on the right. Everything goes through herdr's own
 machine connections.
 
 ![harns](layouts/harns/preview.png)
