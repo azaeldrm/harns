@@ -86,6 +86,15 @@ test("the desktop's hc send passes the message after --", () => {
   for (const f of tracked.filter((x) => /^harns-layout\/src\/.*send\.ps1$/.test(x))) assert.match(read(f), /@\('--', \$Address/, `${f}: put '--' before the address and message`);
 });
 
+test("release APKs keep native libraries compressed, and release-check.sh catches one that doesn't", () => {
+  const props = JSON.parse(read("app/app.json")).expo.plugins.find((p) => p[0] === "expo-build-properties")[1];
+  assert.equal(props.android.useLegacyPackaging, true, "app.json: the NPU needs libQnnHtpV75Skel.so unpacked, and stored libraries add ~150 MB");
+  const check = read("app/scripts/release-check.sh");
+  assert.match(check, /\$2 == "Stored"/, "release-check.sh rejects native libraries stored uncompressed (a stale app/android)");
+  assert.ok(check.includes("lib/arm64-v8a/libQnnHtpV75Skel.so"), "release-check.sh requires the NPU library");
+  assert.match(check, /^MAX_MB=\d+$/m, "release-check.sh caps the APK's size");
+});
+
 test("every file that names the QNN runtime names the one CMakeLists.txt builds", () => {
   const voice = "app/modules/harns-voice/";
   const cmake = read(`${voice}android/src/main/cpp/CMakeLists.txt`), gradle = read(`${voice}android/build.gradle`);
