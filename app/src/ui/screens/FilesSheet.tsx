@@ -1,10 +1,12 @@
 import { useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Markdown from "react-native-markdown-display";
 import { fenceRule, markdownParser, openLink } from "@/ui/chat/rows";
+import { isImagePath } from "@/ui/chat/links";
 import { changes, fileDiff, listDir, pullRequest, readFile, resolvePath, type Change, type DiffLine, type Entry, type Hunk } from "@/services/files";
+import { fetchPreview } from "@/services/sent-images";
 import { links } from "@/services/links";
 import { useMachines, useSettings, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
@@ -15,6 +17,7 @@ import { background } from "@/services/background";
 type Tab = "files" | "changes" | "pr";
 
 const isMarkdown = (p: string) => /\.(md|mmd|markdown)$/i.test(p);
+const isRasterImage = (p: string) => /\.(png|jpe?g|gif|webp)$/i.test(p);
 
 /**
  * The agent's folder as a lazy tree (as the desktop's Files panel: folders open on tap, changed files marked) with a
@@ -36,7 +39,7 @@ export function FilesSheet() {
   // ── Files: the folder tree and an opened file ──
   const [entries, setEntries] = useState<Record<string, Entry[] | "error">>({});
   const [openDirs, setOpenDirs] = useState<Set<string>>(() => new Set());
-  const [viewing, setViewing] = useState<{ path: string; text: string | null } | null>(null);
+  const [viewing, setViewing] = useState<{ path: string; text: string | null; image?: string | null } | null>(null);
   const load = useCallback(async (dir: string) => {
     if (!conn) return;
     try { const list = await listDir(conn, dir); setEntries((e) => ({ ...e, [dir]: list })); } catch { setEntries((e) => ({ ...e, [dir]: "error" })); }
@@ -45,9 +48,15 @@ export function FilesSheet() {
   const openFile = useCallback((p: string) => {
     if (!conn) return;
     setViewing({ path: p, text: null });
+    if (isRasterImage(p)) {
+      background(fetchPreview(conn, machine, p).then((uri) => setViewing((v) => (v?.path === p
+        ? (uri ? { path: p, text: "", image: uri } : { path: p, text: "Couldn't load this image (missing or over 6 MB)." })
+        : v))));
+      return;
+    }
     const show = (text: string) => setViewing((v) => (v?.path === p ? { path: p, text } : v)); // unless it was closed, or another opened
     readFile(conn, p).then(show).catch((e) => show(`Couldn't read it: ${e.message}`));
-  }, [conn]);
+  }, [conn, machine]);
   // a file a reply named opens straight away
   useEffect(() => { if (known && path) openFile(resolvePath(cwd, path)); }, [path, known, cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (dir: string) => setOpenDirs((s) => {
@@ -131,7 +140,9 @@ export function FilesSheet() {
         {tab === "files" && (viewing ? (
           <View>
             <Pressable onPress={() => setViewing(null)} accessibilityLabel="Back to files"><Text style={[{ color: t.c.accent, marginBottom: 10 }, t.eink && styles.link]} numberOfLines={1}>‹ {viewing.path.replace(`${cwd}/`, "")}</Text></Pressable>
-            {viewing.text == null ? <Text style={{ color: t.c.idle }}>Reading…</Text>
+            {viewing.image ? (
+              <Image source={{ uri: viewing.image }} style={styles.imagePreview} resizeMode="contain" accessibilityLabel={`image ${viewing.path}`} />
+            ) : viewing.text == null ? <Text style={{ color: t.c.idle }}>Reading…</Text>
               : isMarkdown(viewing.path) ? <Markdown style={md as never} rules={{ fence: fenceRule }} markdownit={markdownParser} onLinkPress={(url: string) => openLink(url, (path) => openFile(resolvePath(viewing.path.replace(/\/[^/]*$/, ""), path)))}>{viewing.text}</Markdown>
               : <ScrollView horizontal><Text selectable style={{ color: t.c.foreground, fontFamily: mono, fontSize: 12, lineHeight: 18 }}>{viewing.text}</Text></ScrollView>}
           </View>
@@ -143,7 +154,7 @@ export function FilesSheet() {
               {treeRows.map(({ e, depth }) => (
                 <Pressable key={e.path} onPress={() => (e.dir ? toggle(e.path) : openFile(e.path))} accessibilityLabel={`${e.dir ? "folder" : "file"} ${e.name}`}
                   style={({ pressed }) => [styles.entry, { paddingLeft: 4 + depth * 16 }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
-                  <Icon name={e.dir ? (openDirs.has(e.path) ? "chevron-down" : "chevron-right") : isMarkdown(e.name) ? "file-text" : "file"} size={14} />
+                  <Icon name={e.dir ? (openDirs.has(e.path) ? "chevron-down" : "chevron-right") : isImagePath(e.name) ? "image" : isMarkdown(e.name) ? "file-text" : "file"} size={14} />
                   <Text style={{ flex: 1, color: marks.has(e.path) ? markColor(t, marks.get(e.path)!) : t.c.foreground, fontSize: 13.5, fontFamily: t.font.ui }} numberOfLines={1}>{e.name}</Text>
                   {marks.has(e.path) && <Text style={{ color: markColor(t, marks.get(e.path)!), fontFamily: mono, fontSize: 11 }}>{marks.get(e.path)}</Text>}
                 </Pressable>
@@ -227,4 +238,5 @@ const styles = StyleSheet.create({
   sign: { width: 14, fontSize: 12, lineHeight: 18, textAlign: "center" },
   code: { fontSize: 12, lineHeight: 18, paddingRight: 12 },
   chg: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, borderBottomWidth: 1 },
+  imagePreview: { width: "100%", height: 420, borderRadius: 8 },
 });

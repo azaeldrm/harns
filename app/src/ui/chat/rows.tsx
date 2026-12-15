@@ -272,10 +272,10 @@ function UserBubble({ text, pending }: { text: string; pending?: string }) {
  * The files a reply links to, for the chips under it, chosen as the desktop's copy row does (core's fileLinks: its
  * `[label](path)` links outside code, each once, at most 4), with the path Files opens (relative ones placed there).
  */
-export function linkedFiles(text: string): { name: string; path: string }[] {
-  return fileLinks(text).flatMap((f: { name?: string; url: string }) => {
+export function linkedFiles(text: string): { name: string; path: string; image?: boolean }[] {
+  return fileLinks(text).flatMap((f: { name?: string; url: string; image?: boolean }) => {
     const target = linkTarget(f.url);
-    return target?.kind === "file" ? [{ name: f.name ?? target.path, path: target.path }] : [];
+    return target?.kind === "file" ? [{ name: f.name ?? target.path, path: target.path, ...(f.image ? { image: true } : {}) }] : [];
   });
 }
 
@@ -309,7 +309,7 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
         <View style={styles.files}>
           {files.map((f) => (
             <Pressable key={f.path} onPress={() => onFile?.(f.path)} accessibilityLabel={`open ${f.path}`} style={[styles.file, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
-              <Icon name="file-text" size={15} />
+              <Icon name={f.image ? "image" : "file-text"} size={15} />
               <Text style={{ color: t.c.foreground, fontSize: 12.5 }} numberOfLines={1}>{f.name}</Text>
             </Pressable>
           ))}

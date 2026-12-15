@@ -1,11 +1,11 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, openOverlay, closeOverlay } from "herdr";
 import { MARKDOWN, MERMAID, parse, resolveLink } from "./parse.js";
 import { document } from "./markdown.js";
 import { hasQueuedDiagrams, renderQueuedDiagrams } from "./diagrams.js";
 import { hash } from "./hash.js";
-import { forgetImages, takeChanged } from "./images.js";
+import { forgetImages, imageFor, takeChanged } from "./images.js";
 import { openUrl } from "./open-url.js";
 
 function location() {
@@ -17,8 +17,11 @@ function location() {
 const key = () => JSON.stringify(location());
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000, LIMIT = 400000, PROBE = 100;
+const ZOOM_STEP = 1.25, ZOOM_MIN = 0.1, ZOOM_MAX = 4;
+const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
 const extOf = path => { const name = path.split("/").pop(); return name.includes(".") ? name.split(".").pop().toLowerCase() : "txt"; };
 const readable = path => MARKDOWN.has(extOf(path)) || MERMAID.has(extOf(path));
+const isImage = path => IMAGE.has(extOf(path));
 
 async function directory(path, on) {
   /**
@@ -55,7 +58,12 @@ export default class Files extends View {
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.source = false; this.width = 600; this.zoom = 1; this.px = 0;
+    this.image = null; this.scale = null; this.box = null; this.boxPx = null;
     this.window = Boolean(p.overlay);
+    if (this.window) {
+      this.handle = cx.focus_handle();
+      this.handle.focus();
+    }
     this.refresh(cx);
     if (this.fixed) this.show(this.fixed.name, cx);
     cx.timer.every(10000, cx => this.refresh(cx));
@@ -103,7 +111,7 @@ export default class Files extends View {
       this.loading = false;
       if (saved?.file) this.show(saved.file, cx);
     } else if (this.file && cx) this.reload(cx);
-    if (!cwd || this.loading) return;
+    if (this.fixed || !cwd || this.loading) return;
     const context = this.context;
     this.loading = true;
     this.limited = false;
@@ -152,14 +160,31 @@ export default class Files extends View {
 
   show(path, cx) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null; this.text = null; this.doc = null;
+    this.image = null; this.scale = null;
     if (!path || !cx) return;
     forgetImages();
+    if (isImage(path)) {
+      this.image = this.root ? { rel: path } : { abs: `/${path}` };
+      imageFor(this.image, { root: this.root, on: this.on });
+      return;
+    }
     this.read(path, cx);
   }
 
   /** The open file again (a save, a checkout): redrawn only when its text changed. */
   reload(cx) {
-    if (this.file && !this.reading) this.read(this.file, cx, true);
+    if (this.file && !this.reading && !this.image) this.read(this.file, cx, true);
+  }
+
+  /** Scale that fits an image inside the preview box without upscaling past 100%. */
+  fitScale(e) {
+    if (!this.box || !e?.width || !e?.height) return 0.5;
+    return Math.min(1, Math.max(ZOOM_MIN, (this.box.width - 32) / e.width), Math.max(ZOOM_MIN, (this.box.height - 32) / e.height));
+  }
+
+  setScale(s, cx) {
+    this.scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, s));
+    cx.notify();
   }
 
   read(path, cx, quiet = false) {
@@ -219,7 +244,7 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[`${this.root}/${path}`];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : readable(path) ? this.openDoc(path) : this.show(path, cx))
+        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : (readable(path) || isImage(path)) ? this.openDoc(path) : this.show(path, cx))
         .child(entry.dir ? svg(`mods/markdown-files/icons/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/markdown-files/icons/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -239,7 +264,33 @@ export default class Files extends View {
       .child(option("Preview", false)).child(option("Source", true));
   }
 
-  body(t) {
+  /** − | 100% | +, for zooming an open image preview. */
+  zoomControls(t, e) {
+    const scale = this.scale ?? this.fitScale(e);
+    const btn = (id, label, onClick, tip) => div().id(id).px(6).h(22).flex().items_center().justify_center().rounded(5).cursor_pointer().text_size(11.5)
+      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click((_e, cx) => onClick(cx)).child(label);
+    return h_flex().flex_none().p(2).gap(2).rounded(7).border_1().border_color(t.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(btn("files-zoom-out", "−", cx => this.setScale(scale / ZOOM_STEP, cx), "Zoom out"))
+      .child(btn("files-zoom-fit", `${Math.round(scale * 100)}%`, cx => { this.scale = null; cx.notify(); }, "Fit to window"))
+      .child(btn("files-zoom-in", "+", cx => this.setScale(scale * ZOOM_STEP, cx), "Zoom in"));
+  }
+
+  body(t, img = null) {
+    if (this.image) {
+      if (img?.state === "loading") return div().flex_1().flex().items_center().justify_center().p(16).text_color(t.dim).child("Loading image…");
+      if (img?.state !== "ready") return div().flex_1().flex().items_center().justify_center().p(16).text_color(t.dim).child(img?.error || "Couldn't load image");
+      const scale = this.scale ?? this.fitScale(img);
+      const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+      const boxW = Math.max(w + 32, Math.round(this.box?.width ?? 0));
+      const boxH = Math.max(h + 32, Math.round(this.box?.height ?? 0));
+      return div().id(`files-image-${this.file}`).flex_1().w_full().min_w(0).min_h(0).overflow_scrollbar()
+        .on_size_change((size, cx) => {
+          this.boxPx = size;
+          const box = { width: size.width / (this.zoom || 1), height: size.height / (this.zoom || 1) };
+          if (!this.box || Math.abs(box.width - this.box.width) > 4 || Math.abs(box.height - this.box.height) > 4) { this.box = box; cx.notify(); }
+        })
+        .child(div().w(boxW).h(boxH).flex_none().flex().items_center().justify_center().child(image(img.rel).w(w).h(h)));
+    }
     if (this.doc && !this.source) return v_flex().id(`files-doc-${this.file}`).flex_1().min_h(0).overflow_y_scrollbar()
       .on_size_change((size, cx) => { this.px = size.width; const w = size.width / (this.zoom || 1); if (w > 0 && Math.abs(w - this.width) > 8) { this.width = w; cx.notify(); } })
       .child(document(this.doc, { t, width: this.width, key: this.version, file: this.file, root: this.root, on: this.on, onLink: (url, cx) => this.link(url, cx) }));
@@ -250,23 +301,44 @@ export default class Files extends View {
   render(cx) {
     if (this.whereKey() !== this.context?.key) this.refresh(cx);
     const t = theme(), bare = props()?.bare === true;
+    const img = this.image ? imageFor(this.image, { root: this.root, on: this.on }) : null;
+    const subtitle = this.window
+      ? (img?.state === "ready" ? `${img.width}×${img.height} · ${this.root?.split(/[\\/]/).pop() ?? ""}` : this.root?.split(/[\\/]/).pop() ?? "")
+      : this.file ?? this.root?.split(/[\\/]/).pop() ?? "";
     return v_flex().id("files").relative().size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(this.window, el => el.track_focus(this.handle).on_key_down((e, cx) => {
+        if (e.key === "escape") { closeOverlay(props().overlay); return; }
+        if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt || img?.state !== "ready") return;
+        const scale = this.scale ?? this.fitScale(img);
+        if (e.key === "+" || e.key === "=") this.setScale(scale * ZOOM_STEP, cx);
+        else if (e.key === "-") this.setScale(scale / ZOOM_STEP, cx);
+        else if (e.key === "0") { this.scale = null; cx.notify(); }
+      }))
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .child(div().id("files-zoom-probe").absolute().top(0).left(-30000).w(PROBE).h(PROBE).flex_none()
-        .on_size_change((size, cx) => { const z = size.width > 0 ? size.width / PROBE : 1; if (Math.abs(z - this.zoom) > 0.001) { this.zoom = z; if (this.px) this.width = this.px / z; cx.notify(); } }))
+        .on_size_change((size, cx) => {
+          const z = size.width > 0 ? size.width / PROBE : 1;
+          if (Math.abs(z - this.zoom) > 0.001) {
+            this.zoom = z;
+            if (this.px) this.width = this.px / z;
+            if (this.boxPx) this.box = { width: this.boxPx.width / z, height: this.boxPx.height / z };
+            cx.notify();
+          }
+        }))
       .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
         .when(bare, el => el.text_size(12.5)).when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file) && !this.fixed, el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child(this.window ? (this.file ?? "") : this.fixed ? "Preview" : "Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.window ? (this.root?.split(/[\\/]/).pop() ?? "") : this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(subtitle))
         .when(Boolean(this.file) && readable(this.file ?? ""), el => el.child(this.viewToggle(t)))
+        .when(img?.state === "ready", el => el.child(this.zoomControls(t, img)))
         .when(this.window, el => el.child(div().id("files-close").size(22).flex_none().flex().items_center().justify_center().rounded(5)
-          .cursor_pointer().text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .cursor_pointer().text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Close (Esc)")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => closeOverlay(props().overlay)).child(svg("mods/markdown-files/icons/x.svg").size(12)))))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
-      .when(Boolean(this.file), el => el.child(this.window ? div().flex_1().min_h(0).flex().flex_col().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(this.body(t)) : this.body(t)));
+      .when(Boolean(this.file), el => el.child(this.window ? div().flex_1().min_h(0).flex().flex_col().on_mouse_down("left", (_e, cx) => { this.handle?.focus(); cx.stop_propagation(); }).child(this.body(t, img)) : this.body(t, img)));
   }
 }

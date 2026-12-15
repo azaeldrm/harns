@@ -98,7 +98,7 @@ async function bytesOf(target, { root, on }) {
     return /;base64$/i.test(head) ? fromBase64(body) : fromText(decodeURIComponent(body));
   }
   const path = target.abs ?? `${root}/${target.rel}`;
-  if (!on) {
+  if (!on && !path.startsWith("~/")) {
     const local = await readBytes(path);
     if (local?.length) return local;
   }
@@ -113,13 +113,13 @@ async function readBytes(path) {
 async function shellBytes(path, on) {
   /** The bytes through PowerShell: a .NET exception doesn't end the script with an error code, so it checks first. */
   const powershell = async () => {
-    const script = "& { param($p) if (-not [IO.File]::Exists($p)) { exit 2 }; if ((Get-Item -LiteralPath $p).Length -gt " + MAX_BYTES + ") { exit 3 }; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'";
+    const script = "& { param($p) if ($p.StartsWith('~/')) { $p = Join-Path $HOME $p.Substring(2) }; if (-not [IO.File]::Exists($p)) { exit 2 }; if ((Get-Item -LiteralPath $p).Length -gt " + MAX_BYTES + ") { exit 3 }; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'";
     return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { on });
   };
   let r;
   if (!on && window()?.platform === "windows") r = await powershell();
   else {
-    try { r = await exec("sh", ["-c", '[ -f "$1" ] || exit 2; [ "$(wc -c < "$1")" -le ' + MAX_BYTES + ' ] || exit 3; base64 < "$1"', "img", path], { on }); }
+    try { r = await exec("sh", ["-c", 'case "$1" in "~/"*) p="$HOME/${1#~/}" ;; *) p="$1" ;; esac; [ -f "$p" ] || exit 2; [ "$(wc -c < "$p")" -le ' + MAX_BYTES + ' ] || exit 3; base64 < "$p"', "img", path], { on }); }
     catch (err) {
       if (on && String(err).includes("cannot start sh: program not found")) r = await powershell();
       else throw err;
@@ -131,6 +131,6 @@ async function shellBytes(path, on) {
   return fromBase64(r.stdout);
 }
 
-function fromBase64(text) { return new Uint8Array(Buffer.from(text, "base64")); }
+function fromBase64(text) { return new Uint8Array(Buffer.from(String(text ?? "").replace(/\s+/g, ""), "base64")); }
 
 function fromText(text) { return new Uint8Array(Buffer.from(text, "utf8")); }

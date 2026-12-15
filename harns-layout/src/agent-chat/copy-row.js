@@ -61,13 +61,17 @@ export function packCopyRow(m, maxWidth) {
 /** Which file chip lies at `(x, y)` (design px from the column's left edge and the copy row's top), or null. */
 export function fileChipInLines(lines, x, y) {
   if (!Number.isFinite(x) || !lines?.length) return null;
-  const li = lines.length === 1 || !Number.isFinite(y) ? 0 : Math.floor(y / (COPY_ROW_H + COPY_LINE_GAP));
-  if (li < 0 || li >= lines.length) return null;
-  if (lines.length > 1 && Number.isFinite(y)) {
+  const withFiles = lines.map((line, i) => [line, i]).filter(([line]) => line.some(item => item.kind === "file"));
+  if (!withFiles.length) return null;
+  let line = withFiles[0][0];
+  if (withFiles.length > 1 && Number.isFinite(y)) {
+    const li = Math.floor(y / (COPY_ROW_H + COPY_LINE_GAP));
+    if (li < 0 || li >= lines.length) return null;
     const within = y - li * (COPY_ROW_H + COPY_LINE_GAP);
     if (within < 0 || within > COPY_ROW_H) return null;
+    line = lines[li];
   }
-  for (const item of lines[li]) {
+  for (const item of line) {
     if (item.kind === "file" && x >= item.x && x <= item.x + item.w) return item.file;
   }
   return null;

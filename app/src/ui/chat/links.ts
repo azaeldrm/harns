@@ -5,6 +5,6 @@
  */
 import { linkTarget as coreTarget } from "@harns/core/model/chat/links.js";
 
-export { fileLink, fileLinks, linkPath, splitUrls } from "@harns/core/model/chat/links.js";
+export { fileLink, fileLinks, isImagePath, linkPath, splitUrls } from "@harns/core/model/chat/links.js";
 export type LinkTarget = { kind: "web"; url: string } | { kind: "file"; path: string };
 export const linkTarget = (raw: string): LinkTarget | null => coreTarget(raw) as LinkTarget | null;
