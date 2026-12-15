@@ -37,7 +37,7 @@ export class ChatList {
     this.pendingCount = -1; this.settling = true; this.isEmpty = true;
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = "";
     this.listH = 0; this.sig = ""; this.settledSig = "";
-    this.sizes = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
+    this.sizes = []; this.gaps = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
   }
 
   /** Page Up (dir -1) or Page Down (+1), pressed or repeating: a glide of a screen. */
@@ -75,6 +75,14 @@ export class ChatList {
     this.shownAt = this.markAt = Math.round(this.gliding.at);
     cx.notify();
     cx.timer.after(FRAME, cx => this.glideOn(cx));
+  }
+
+  /** Pointer y inside row `index` (past its top gap), in design px, or NaN when unknown. */
+  rowY(index) {
+    if (!Number.isFinite(this.pointerY) || index < 0 || index >= this.gaps.length) return NaN;
+    let top = 0;
+    for (let i = 0; i < index; i++) top += this.sizes[i];
+    return this.pointerY + this.scroll.offset().y - top - this.gaps[index];
   }
 
   /** Scrolls along with what's on screen when the rows above it, `was` before, turn out taller or shorter. */
@@ -139,7 +147,7 @@ export class ChatList {
   }
 
   /** The list's body and its off-screen measurer (null when nothing needs measuring). */
-  render(cx, { rows, empty, t, inner, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll }) {
+  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll }) {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
     if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
@@ -150,9 +158,10 @@ export class ChatList {
     const onScreen = unmeasured.filter(x => x.seen).slice(-MEASURE_AT_ONCE);
     const others = unmeasured.filter(x => !x.seen).slice(-MEASURE_AT_ONCE);
     const pending = [...settling, ...onScreen.map(x => x.m), ...(room > onScreen.length ? others.slice(onScreen.length - room) : []).map(x => x.m)];
-    const sizes = rows.map(m => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? 40) + gapBefore(m));
+    const gaps = rows.map(gapBefore);
+    const sizes = rows.map((m, i) => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? 40) + gaps[i]);
     const was = { keys: this.keys, sizes: this.sizes };
-    this.sizes = [...sizes, TAIL]; this.keys = rows.map(m => m.key);
+    this.sizes = [...sizes, TAIL]; this.gaps = gaps; this.keys = rows.map(m => m.key);
     this.keepPlace(was, cx);
     let bottom = rows.length;
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
@@ -182,7 +191,7 @@ export class ChatList {
     const keyAt = i => rowAt(i) === null ? `mark-${i - mark.row}` : rows[rowAt(i)]?.key ?? "end-of-chat";
     const body = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
-      .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); })
+      .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); this.pointerY = designPx(e.local_position.y, zoom); })
       .child(v_virtual_list("herdr-chat-messages", drawn.length, drawn, keyAt, range => {
         this.visibleStart = rowAt(range.start) ?? mark.row; this.visibleEnd = (rowAt(range.end - 1) ?? mark.row) + 1;
         this.laidOut = Date.now();
@@ -190,7 +199,7 @@ export class ChatList {
         for (let at = range.start; at < range.end; at++) {
           const i = rowAt(at);
           out.push(i === null ? div() : i < rows.length
-            ? h_flex().w_full().justify_center().px(24).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
+            ? h_flex().w_full().justify_center().px(pad).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
             : div().w_full().h(TAIL));
         }
         return out;
