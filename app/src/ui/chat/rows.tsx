@@ -21,8 +21,15 @@ import { router } from "expo-router";
 import { Diagram } from "./Diagram";
 import { CopyButton } from "./CopyButton";
 
-/** Markdown as the desktop reads it, with bare web addresses made links too. */
+/**
+ * Markdown as the desktop reads it. `file:` links, which agents write for files (`[ops.rs](file:///srv/…/ops.rs)`), are
+ * links Files opens, though markdown-it refuses them by default. Only bare `http(s)://` addresses are made links, as in
+ * the person's bubble, so a file name like `main.rs` or `README.md` isn't taken for a web address.
+ */
 export const markdownParser = MarkdownIt({ typographer: true, linkify: true });
+const validateLink = markdownParser.validateLink.bind(markdownParser);
+markdownParser.validateLink = (url: string) => /^file:/i.test(url.trim()) || validateLink(url);
+markdownParser.linkify.set({ fuzzyLink: false });
 
 /**
  * The renderer's own rules, with the text that holds a block's words (paragraphs, headings, list items and table cells
