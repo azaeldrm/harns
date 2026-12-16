@@ -4,7 +4,7 @@ import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/ses
 import { workState } from "@harns/core/model/orb-states.js";
 import { ThemeProvider } from "../theme";
 import { listRows, replyRows } from "./list-rows";
-import { Row, StatusLine, duration, linkedFiles } from "./rows";
+import { Row, StatusLine, duration, linkedFiles, markdownParser } from "./rows";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -39,6 +39,19 @@ describe("chat rows", () => {
     const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.selectable) selectable.push(walk(n)); (n.children ?? []).forEach(visit); };
     visit(view.toJSON());
     expect(selectable).toEqual(expect.arrayContaining(["Plan", "Run this first.", "one item", "npm test"]));
+  });
+  it("file:// links, as Antigravity writes them, show their label and open in Files, in prose and in tables", async () => {
+    const onFile = jest.fn();
+    const text = "Updated [ops.rs](file:///srv/code/aegon/crates/ops.rs) & main.rs.\n\n| Change | Where |\n|---|---|\n| Q4 | [vk_q4_gemv.comp](file:///srv/code/aegon/shaders/vk_q4_gemv.comp) |";
+    const view = await render(<Row row={{ kind: "message", role: "assistant", key: "f1", text }} onFile={onFile} />);
+    expect(view.queryByText(/file:\/\//)).toBeNull();
+    await fireEvent.press(view.getAllByText("ops.rs")[0]);
+    await fireEvent.press(view.getAllByText("vk_q4_gemv.comp")[0]);
+    expect(onFile.mock.calls).toEqual([["/srv/code/aegon/crates/ops.rs"], ["/srv/code/aegon/shaders/vk_q4_gemv.comp"]]);
+  });
+  it("only http(s) addresses are linked bare: a file name like main.rs or README.md isn't a website", () => {
+    const html = markdownParser.render("main.rs, README.md and https://x.dev/a [no](javascript:alert(1))");
+    expect(html.match(/href="[^"]*"/g)).toEqual(['href="https://x.dev/a"']);
   });
   it("the user's message shows as their bubble", async () => {
     const view = await render(<Row row={session()[0]} />);
