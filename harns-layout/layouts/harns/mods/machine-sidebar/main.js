@@ -1392,8 +1392,8 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .child(this.scrollArea(t, collapsed, rows))
-      .when(!collapsed && shared("harness.activity") !== false, el => el.child(this.activityRow(t)))
-      .when(shared("harness.token-usage") !== false && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed)));
+      .when(!collapsed && shared("harness.activity") === true, el => el.child(this.activityRow(t)))
+      .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed)));
   }
 
   /**
