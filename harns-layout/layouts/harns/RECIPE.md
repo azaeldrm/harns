@@ -77,7 +77,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     them, not just the ones shown. A machine that can't be reached keeps its last list, dimmed, its chip saying
     `offline`; clicking one says so. Nothing on the rail.
   - **Token usage** (shared `harness.usage`, Settings → Sidebar → Token usage, after Show token usage, shared
-    `harness.token-usage`, on by default; off hides the strip, the footer's columns and the rail's, and greys the cards,
+    `harness.token-usage`, off by default; off hides the strip, the footer's columns and the rail's, and greys the cards,
     while the readings go on for the stats sidebar): every harness's tokens on every machine,
     by day, in the time zone the app runs in. Fresh tokens (input, output, cache writes) make the numbers and columns;
     tokens read from the cache are in the card only. `strip` (the default): a row under the list, "Usage" with the token
@@ -88,7 +88,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     average, and any machine that couldn't be read. On the rail, with either setting, the bottom of the list shows the
     token icon and today's tokens in gray on top, as the Strip's, over five columns as tall as the Strip's (24 px)
     across the rail, centred on the icon axis, with the same card.
-  - **Activity chart** (shared `harness.activity`, Settings → Sidebar, on by default; not on the rail): under the list,
+  - **Activity chart** (shared `harness.activity`, Settings → Sidebar, off by default; not on the rail): under the list,
     above the usage, fresh tokens per day as GitHub draws contributions, an 8 px square per day (radius 2), a column
     per week from Sunday (top) to Saturday, this week's the last: as many weeks as fit 3 px apart inside the sidebar's
     16 px sides (27 at the default width, at most 53), spread to both sides; empty days `raised`, the rest in four
@@ -119,7 +119,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   else the conversation title its agent sets or keeps in its own files (agy's), else its terminal's name, else the program's) with the program icon, the active one underlined in the accent (2 px) with a close button;
   then +, Stats (while on), Files, Changes, Simulator (Windows and Linux), and the window buttons on Windows and Linux. While
   the right sidebar shows, its header takes +, the view buttons and the window buttons, and the tab bar ends at it. With
-  Show tabs off (harns's Settings → General, shared `harness.tabs`) the bar hides altogether (checked each second): the
+  Show tabs off (harns's Settings → General, shared `harness.tabs`, off by default) the bar hides altogether (checked each second): the
   sidebar switches sessions, the right sidebar's header holds the buttons while it shows, and without it the window
   is minimised, maximised and closed by the system's own keys (Win+Down, Win+Up, Alt+F4) and dragged by the brand bar.
 - **Work area** (12 px padding): the shown tab, as a chat (where a new agent session starts unless its default
@@ -174,8 +174,8 @@ Left to right: a sidebar, then the work column. There's no system title bar.
 - **Status bar** (42 px, `surface`): the shown space's machine, the focused pane's folder and its branch, that
   branch's open pull request (a PR icon in the accent, `#number` and its title, cut short; as `location.js` draws them), "N needs you" when agents on
   that machine are blocked, then Claude Code, Codex and (where a machine has agy) Antigravity quota bars (44 × 4 px)
-  and "Ctrl Shift P commands" (the bars together and the hint can each be turned off in harns's Settings, and the bar
-  hidden).
+  and "Ctrl Shift P commands" (the bars together and the hint are each off by default and turned on in harns's Settings, and
+  the bar can be hidden).
 
 Three themes share background `#080a0b`, canvas `#060708`, text `#dededb`, idle `#80868b` and borders `#25282b`,
 and harns's Settings → General → Colours picks one (shared `harness.colors`); until one is picked, harns follows Omarchy

@@ -12,12 +12,14 @@ function alsoLeft(reading, windowName) {
 
 /**
  * Whether the quota bars show, all together (shared `harness.quota`); until it's set, as the per-service switches it
- * replaced left them: hidden only when all three were off.
+ * replaced left them (hidden only when all three were off), and hidden when none of those was ever set either.
  */
 export function quotaShown(shared) {
   const all = shared("harness.quota");
   if (all !== undefined && all !== null) return all !== false;
-  return !["claude", "codex", "antigravity"].every(id => shared(`harness.quota.${id}`) === false);
+  const old = ["claude", "codex", "antigravity"].map(id => shared(`harness.quota.${id}`));
+  if (old.every(v => v === undefined || v === null)) return false;
+  return !old.every(v => v === false);
 }
 
 /**
