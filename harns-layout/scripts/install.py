@@ -68,33 +68,41 @@ def merge_programs(ours_path, theirs_path):
 
 TOGGLE_RIGHT = {'command': 'layout.toggle', 'args': {'id': 'right'}}
 RENAMED_COMMANDS = {'harns-tabs.toggle-files': TOGGLE_RIGHT, 'harns-tabs.toggle-right': TOGGLE_RIGHT}
+TERMINAL_KEYS = {'ctrl-b': 'terminal'}
 
 
 def merge_keys(ours_path, theirs_path, backup):
     """Adds the layout's keys to keys.json's layout section, each only where that keystroke isn't bound there yet, and
-    moves a keystroke still bound to a command since replaced (RENAMED_COMMANDS) to what replaced it. Returns the keystrokes
-    added or moved, or None when keys.json doesn't exist (Herdr writes it on its first start)."""
+    moves a keystroke still bound to a command since replaced (RENAMED_COMMANDS) to what replaced it. TERMINAL_KEYS go
+    to the terminal section the same way, so a layout key like Ctrl+B still reaches the program in a focused terminal.
+    Returns the keystrokes added or moved, or None when keys.json doesn't exist (Herdr writes it on its first start)."""
     if not theirs_path.exists():
         return None
     theirs = json.loads(theirs_path.read_text(encoding='utf-8-sig'))
     section = theirs.get(f'layout:{LAYOUT}')
     if not isinstance(section, dict):
         section = theirs[f'layout:{LAYOUT}'] = {}
+    terminal = theirs.get('terminal')
+    if not isinstance(terminal, dict):
+        terminal = theirs['terminal'] = {}
     ours = json.loads(ours_path.read_text(encoding='utf-8-sig'))
     added = [key for key in ours if key not in section]
+    passed = [key for key in TERMINAL_KEYS if key not in terminal]
     named = lambda binding: binding.get('command') if isinstance(binding, dict) and not binding.get('args') else binding
     renamed = [key for key, binding in section.items() if isinstance(named(binding), str) and named(binding) in RENAMED_COMMANDS]
-    if not added and not renamed:
+    if not added and not renamed and not passed:
         return added
     shutil.copy2(theirs_path, backup)
     for key in added:
         section[key] = ours[key]
+    for key in passed:
+        terminal[key] = TERMINAL_KEYS[key]
     for key in renamed:
         section[key] = RENAMED_COMMANDS[named(section[key])]
     temp = theirs_path.with_suffix('.json.tmp')
     temp.write_text(json.dumps(theirs, indent=2) + '\n', encoding='utf-8')
     temp.replace(theirs_path)
-    return added + renamed
+    return added + renamed + [f'{key} (terminal)' for key in passed]
 
 
 def back_up_if_changed(target, new, backup):

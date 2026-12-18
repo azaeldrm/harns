@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FOLDED_LEFT, FOLDED_RIGHT, SIDEBAR_WIDTH, draggedWidth, fitSidebars, rightFits, workspaceWidth }
+import { BOTH_HIDDEN, FOLDED_LEFT, FOLDED_RIGHT, SIDEBAR_WIDTH, bothHidden, draggedWidth, fitSidebars, rightFits, toggleSidebars,
+  workspaceWidth }
   from "../layouts/harns/mods/harns-chrome/responsive-sidebars.js";
 
 const layout = JSON.parse(readFileSync(new URL("../layouts/harns/layouts/harns.json", import.meta.url), "utf8"));
@@ -59,5 +60,28 @@ assert.equal(draggedWidth({ id: "sidebar" }, 340, 45), 385);
 assert.equal(draggedWidth({ id: "right" }, 340, -35), 375);
 assert.equal(draggedWidth({ id: "sidebar", min: 44 }, 100, -90), 44);
 assert.equal(draggedWidth({ id: "right", max: 900 }, 850, -60), 900);
+const press = (left, rightPanel, kept, rightView = "stats") => {
+  const ran = [];
+  toggleSidebars({ sidebar: left, right: rightPanel, rightView, shared: key => kept.get(key),
+    setShared: (key, value) => kept.set(key, value),
+    run: (name, args) => { ran.push(`${name} ${args.id}`); (args.id === "sidebar" ? left : rightPanel).hidden = name === "layout.hide"; } });
+  return ran;
+};
+const kept = new Map([[FOLDED_RIGHT, true]]);
+const left = { hidden: false }, rightPanel = { hidden: false };
+assert.deepEqual(press(left, rightPanel, kept), ["layout.hide sidebar", "layout.hide right"], "Ctrl+B hides both sidebars");
+assert.equal(kept.get(FOLDED_RIGHT), null, "a narrow window doesn't bring the right one back while both are hidden");
+assert.ok(bothHidden(left, rightPanel, key => kept.get(key)));
+assert.deepEqual(press(left, rightPanel, kept), ["layout.show sidebar", "layout.show right"], "pressed again, both come back");
+assert.equal(kept.get(BOTH_HIDDEN), null);
+rightPanel.hidden = true;
+assert.deepEqual(press(left, rightPanel, kept), ["layout.hide sidebar"], "only the open one is hidden");
+assert.deepEqual(press(left, rightPanel, kept), ["layout.show sidebar"], "and only it comes back");
+left.hidden = true;
+assert.ok(!bothHidden(left, rightPanel, key => kept.get(key)), "closed another way, nothing waits on Ctrl+B");
+assert.deepEqual(press(left, rightPanel, kept, null), ["layout.show sidebar"], "with none kept the right one opens only with a view");
+left.hidden = true;
+assert.deepEqual(press(left, rightPanel, kept), ["layout.show sidebar", "layout.show right"]);
+
 globalThis.window = { viewport_size: () => ({ width: 1200 }) };
 assert.equal(workspaceWidth(() => ({ zoom: 1.25 })), 960);

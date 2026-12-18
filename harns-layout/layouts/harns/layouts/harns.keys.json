@@ -7,5 +7,6 @@
   "alt-shift-up": "machine-sidebar.prev-machine",
   "ctrl-alt-down": "machine-sidebar.next-sub-agent",
   "ctrl-alt-up": "machine-sidebar.prev-sub-agent",
-  "ctrl-alt-b": { "command": "layout.toggle", "args": { "id": "right" } }
+  "ctrl-alt-b": { "command": "layout.toggle", "args": { "id": "right" } },
+  "ctrl-b": "harns-status.toggle-sidebars"
 }
