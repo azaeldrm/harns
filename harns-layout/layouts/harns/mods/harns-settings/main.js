@@ -131,7 +131,7 @@ export default class HarnessSettings extends View {
       }))
       .child(div().h(18))
       .child(this.heading(t, "Tab bar"))
-      .child(this.flag(t, "harness.tabs", "Show tabs", "The open sessions as tabs above the work area. Off: the bar goes; the sidebar switches sessions, and the right sidebar's header holds the buttons."))
+      .child(this.flag(t, "harness.tabs", "Show tabs", "The open sessions as tabs above the work area. Off: the bar goes; the sidebar switches sessions, and the right sidebar's header holds the buttons.", undefined, true))
       .child(div().h(18))
       .child(this.heading(t, "This computer"))
       .child(this.row(t, "Name", "How this computer is called in the sidebar and the status bar. Empty: its hostname.",
@@ -302,9 +302,9 @@ export default class HarnessSettings extends View {
       .child(this.cards(t, CONTEXT_BARS, bar, id => this.barPreview(t, id), id => setShared("harness.context-bar", id)))
       .child(div().h(18))
       .child(this.heading(t, "Token usage"))
-      .child(this.flag(t, "harness.token-usage", "Show token usage", "Every harness's tokens by day, where the cards below put it, and on the folded sidebar."))
-      .child(this.cards(t, USAGE, usagePlace(shared("harness.usage")), id => this.usagePreview(t, id), id => setShared("harness.usage", id), false, shared("harness.token-usage") === false))
-      .child(this.flag(t, "harness.activity", "Activity chart", "Tokens per day, as many weeks as the sidebar fits, above the usage and the footer. Rest on a square for its day."));
+      .child(this.flag(t, "harness.token-usage", "Show token usage", "Every harness's tokens by day, where the cards below put it, and on the folded sidebar.", undefined, true))
+      .child(this.cards(t, USAGE, usagePlace(shared("harness.usage")), id => this.usagePreview(t, id), id => setShared("harness.usage", id), false, shared("harness.token-usage") !== true))
+      .child(this.flag(t, "harness.activity", "Activity chart", "Tokens per day, as many weeks as the sidebar fits, above the usage and the footer. Rest on a square for its day.", undefined, true));
   }
 
   /**
@@ -362,7 +362,7 @@ export default class HarnessSettings extends View {
         on => run(on ? "layout.show" : "layout.hide", { id: "status" })))
       .child(this.row(t, "Quota bars", "Claude Code's, Codex's and (where a machine has agy) Antigravity's 5-hour windows, and 7 days while hovered.",
         this.toggle(t, "flag-harness.quota", quotaShown(shared), () => setShared("harness.quota", !quotaShown(shared)))))
-      .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end."));
+      .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end.", undefined, true));
   }
 
   /** The stats panel at the right: whether it shows, and which of its parts; the week by harness only when chosen. */

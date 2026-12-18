@@ -69,8 +69,8 @@ the agent runs on (below).
 
 ![The Simulator panel](docs/simulator.png)
 
-The status bar shows where you are (machine, folder, branch, and the branch's open pull request, a click away) and the
-Claude Code, Codex and Antigravity quota left.
+The status bar shows where you are (machine, folder, branch, and the branch's open pull request, a click away) and, once
+turned on in harns's Settings, the Claude Code, Codex and Antigravity quota left.
 
 **Settings of its own.** The harns logo in the sidebar's footer opens harns's Settings: its colours (harns's teal,
 Monochrome, whose agents wear animated orbs, or Lively, or on Omarchy the desktop's, which it starts with), this computer's name, the
