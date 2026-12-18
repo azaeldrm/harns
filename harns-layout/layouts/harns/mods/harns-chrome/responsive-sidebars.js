@@ -1,5 +1,6 @@
 export const FOLDED_LEFT = "harns.responsive.left-width";
 export const FOLDED_RIGHT = "harns.responsive.right";
+export const BOTH_HIDDEN = "harns.responsive.both-hidden";
 export const SIDEBAR_WIDTH = 340;
 
 const MIN_CHAT = 500;
@@ -24,6 +25,32 @@ export function rightFits(width, sidebar, right, savedLeft, restoring = false) {
   const dividers = Number(leftWidth > 0) + Number(rightWidth > 0);
   return !Number.isFinite(width)
     || width - leftWidth - rightWidth - WORK_PADDING - dividers >= MIN_CHAT + (restoring ? RESTORE_MARGIN : 0);
+}
+
+/**
+ * Hides both sidebars at once, keeping in `BOTH_HIDDEN` which of them were open, or with both already hidden brings
+ * those back. With none kept (both closed some other way) it opens the left one, and the right one when it has a view
+ * to show (`rightView`).
+ */
+export function toggleSidebars({ sidebar, right, rightView, shared, setShared, run }) {
+  if (!sidebar || !right) return;
+  if (!sidebar.hidden || !right.hidden) {
+    setShared(BOTH_HIDDEN, { sidebar: !sidebar.hidden, right: !right.hidden });
+    if (shared(FOLDED_RIGHT) === true) setShared(FOLDED_RIGHT, null);
+    if (!sidebar.hidden) run("layout.hide", { id: "sidebar" });
+    if (!right.hidden) run("layout.hide", { id: "right" });
+    return;
+  }
+  const kept = shared(BOTH_HIDDEN);
+  setShared(BOTH_HIDDEN, null);
+  const open = kept && typeof kept === "object" ? kept : { sidebar: true, right: Boolean(rightView) };
+  if (open.sidebar) run("layout.show", { id: "sidebar" });
+  if (open.right) run("layout.show", { id: "right" });
+}
+
+/** Tells whether both sidebars are hidden by `toggleSidebars`, so nothing else opens one until it's pressed again. */
+export function bothHidden(sidebar, right, shared) {
+  return Boolean(shared(BOTH_HIDDEN)) && Boolean(sidebar?.hidden) && Boolean(right?.hidden);
 }
 
 /** Folds the right panel first and restores the left first, keeping automatic changes separate from manual choices. */

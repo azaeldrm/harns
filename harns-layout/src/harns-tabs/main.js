@@ -7,7 +7,7 @@ import { namedSession } from "./named.js";
 import { brandIcons, isOpenCodeIcon } from "./tones.js";
 import { ring } from "./working.js";
 import { atHome, openNew, showWork } from "./open-home.js";
-import { FOLDED_LEFT, FOLDED_RIGHT, rightFits, workspaceWidth } from "./responsive-sidebars.js";
+import { FOLDED_LEFT, FOLDED_RIGHT, bothHidden, rightFits, workspaceWidth } from "./responsive-sidebars.js";
 
 /** The views the right sidebar offers: Stats while on, Files and Changes, and the Simulator on Windows and Linux while on. */
 function enabledViews(w) {
@@ -71,10 +71,11 @@ export default class Tabs extends View {
 
   /**
    * Keeps the right sidebar's view per space (null when closed): switching spaces brings back the one that space had, its
-   * resting view for a space that has none, and a change is kept for it.
+   * resting view for a space that has none, and a change is kept for it. While Ctrl+B has both sidebars hidden it
+   * waits, so a space switch doesn't open one.
    */
   syncPanel(space, right, body, enabled) {
-    if (!space || !right) return;
+    if (!space || !right || bothHidden(find(layout(), "sidebar"), right, shared)) return;
     const now = right.hidden && shared(FOLDED_RIGHT) !== true ? null : body?.active ?? null;
     if (space.id !== this.space) {
       const first = this.space === undefined;
