@@ -282,7 +282,13 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
   (`layout.toggle` on `right`, herdr's own) closes the right sidebar, its header and window buttons with it (the tab
   bar shows them while its tabs are on), and opens it again on the view it had, as Ctrl+Shift+B folds the sidebar. The
-  installer moves a Ctrl+Alt+B still bound to the earlier `harns-tabs.toggle-files` to it. These keys are
+  installer moves a Ctrl+Alt+B still bound to the earlier `harns-tabs.toggle-files` to it. Ctrl+B
+  (`harns-status.toggle-sidebars`: the status bar takes it, since a key command needs a shown copy and the bar stays
+  when both sidebars and the tab bar are hidden) hides both sidebars for the work area alone, keeping which were open in shared
+  `harns.responsive.both-hidden`, and pressed again brings those back (with none kept, the left one and the right one on
+  the space's view); while both are hidden that way a space switch doesn't open the right one, and a narrow window's
+  fold doesn't bring it back. A focused terminal keeps Ctrl+B: the installer adds `"ctrl-b": "terminal"` to keys.json's
+  `terminal` section, unless that keystroke is bound there already, so the program gets it. These keys are
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.

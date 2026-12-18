@@ -1,7 +1,9 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, panes, focused, run, window, shared } from "herdr";
+import { spaces, agents, panes, focused, run, window, shared, setShared, layout, nextCommand } from "herdr";
 import { theme } from "./desktop-theme.js";
+import { find } from "./layout.js";
+import { toggleSidebars } from "./responsive-sidebars.js";
 
 import MachineData from "./machine-data.js";
 import { quotaBars } from "./quota-bars.js";
@@ -15,12 +17,29 @@ const PLACE_ICONS = {
 
 export default class WorkspaceStatus extends MachineData {
   /**
-   * Redraws the bar once a second, for the shown machine, folder, branch and its open PR.
+   * Redraws the bar once a second, for the shown machine, folder, branch and its open PR. It also takes
+   * `harns-status.toggle-sidebars` (Ctrl+B): a key command needs a shown copy, and the bar stays while both sidebars
+   * and the tab bar are hidden.
    */
   init(props, cx) {
     super.init(props, cx);
     if (shared("harness.status") === false) run("layout.hide", { id: "status" });
     cx.timer.every(1000, cx => cx.notify());
+    cx.spawn(async () => {
+      for (;;) {
+        if (await nextCommand() === "toggle-sidebars") this.toggleBoth();
+      }
+    });
+  }
+
+  /**
+   * Hides both sidebars for the work area alone, or brings back the ones that were open. With none kept, the right one
+   * comes back with Stats while that's on.
+   */
+  toggleBoth() {
+    const root = layout();
+    toggleSidebars({ sidebar: find(root, "sidebar"), right: find(root, "right"),
+      rightView: shared("harness.stats") === false ? null : "stats", shared, setShared, run });
   }
 
   render() {
