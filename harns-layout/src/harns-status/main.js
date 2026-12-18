@@ -36,6 +36,6 @@ export default class WorkspaceStatus extends MachineData {
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} needs you`)))
       .child(div().flex_1())
       .child(quotaBars(t, this, { shared, prefix: "bottom" }))
-      .when(shared("harness.commands-hint") !== false, el => el.child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(`${window()?.platform === "macos" ? "⌘" : "Ctrl"} Shift P  commands`)));
+      .when(shared("harness.commands-hint") === true, el => el.child(div().id("palette").text_color(t.dim).on_click(() => run("app.palette")).child(`${window()?.platform === "macos" ? "⌘" : "Ctrl"} Shift P  commands`)));
   }
 }

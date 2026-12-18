@@ -40,13 +40,14 @@ export default class Tabs extends View {
   }
 
   /**
-   * Shows the tab bar only with its tabs on (`harness.tabs`): off, the bar goes, its buttons living in the right
-   * sidebar's header while that shows (Ctrl+Alt+B brings it back). Run each second, since a hidden bar doesn't draw.
+   * Shows the tab bar only with its tabs on (`harness.tabs`, off until set to true): off, the bar goes, its buttons
+   * living in the right sidebar's header while that shows (Ctrl+Alt+B brings it back). Run each second, since a hidden
+   * bar doesn't draw.
    */
   fitBar() {
     const bar = find(layout(), "tabs");
     if (!bar) return;
-    const empty = shared("harness.tabs") === false;
+    const empty = shared("harness.tabs") !== true;
     if (empty && !bar.hidden) run("layout.hide", { id: "tabs" });
     else if (!empty && bar.hidden) run("layout.show", { id: "tabs" });
   }
