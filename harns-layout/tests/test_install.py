@@ -103,6 +103,25 @@ class MergeKeysTests(unittest.TestCase):
             self.assertEqual(keys.read_text(), before)
             self.assertFalse((root / 'second.json').exists())
 
+    def test_ctrl_b_toggles_the_sidebars_and_still_reaches_a_terminal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            keys = root / 'keys.json'
+            keys.write_text(json.dumps({'global': {}, 'terminal': {'ctrl-shift-c': 'terminal.copy'}}))
+            added = install.merge_keys(self.OURS, keys, root / 'backup.json')
+            data = json.loads(keys.read_text())
+            self.assertEqual(data['layout:harns']['ctrl-b'], 'harns-status.toggle-sidebars')
+            self.assertEqual(data['terminal'], {'ctrl-shift-c': 'terminal.copy', 'ctrl-b': 'terminal'})
+            self.assertIn('ctrl-b (terminal)', added)
+
+    def test_a_terminal_ctrl_b_of_their_own_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            keys = root / 'keys.json'
+            keys.write_text(json.dumps({'terminal': {'ctrl-b': 'send:x'}}))
+            install.merge_keys(self.OURS, keys, root / 'backup.json')
+            self.assertEqual(json.loads(keys.read_text())['terminal'], {'ctrl-b': 'send:x'})
+
     def test_no_keys_file_is_left_for_herdr_to_write(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

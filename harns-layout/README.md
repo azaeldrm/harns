@@ -29,7 +29,8 @@ machine to start an agent or a terminal there, or an agent to message, interrupt
 leaving where you are. Alt+Up and Alt+Down walk the agents; Alt+Shift+Up and Alt+Shift+Down jump to the next machine's;
 Ctrl+Alt+Up and Ctrl+Alt+Down walk an agent's sub-agents. Page Up and Page Down scroll a chat by a screen, Ctrl+Up and
 Ctrl+Down by a few lines. Alt+Left and Alt+Right switch an agent's tab between Chat and Terminal; Ctrl+Alt+B opens or
-closes the right sidebar (Stats, Files, Changes and the Simulator).
+closes the right sidebar (Stats, Files, Changes and the Simulator), and Ctrl+B hides both sidebars for the chat alone
+and brings them back. In a focused terminal Ctrl+B still goes to the program.
 
 ![Starting an agent on a machine](docs/new-agent.png)
 
