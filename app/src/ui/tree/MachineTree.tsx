@@ -1,31 +1,56 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { Text } from "@/ui/Text";
 import { machineRows, topStatus } from "@harns/core/model/agents.js";
 import { tree } from "@harns/core/model/terminals.js";
 import type { Machine, MachineState } from "@/stores/machines";
 import type { TerminalsState } from "@/services/machine-service";
+import { sessionKey } from "@/services/session-key";
 import { Icon } from "../Icon";
 import { ProgramLogo, type Program } from "../ProgramLogo";
 import { useTheme } from "../theme";
 import { MACHINE_LINE, SubTreeLines, TreeLine, markLine, subIconLeft } from "../TreeLines";
 import { AgentIcon, StatusMark } from "./marks";
-import { useSettings, useUi } from "@/stores";
+import { useAgentOrder, useSettings, useUi } from "@/stores";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { background } from "@/services/background";
 import { useTopInset } from "@/ui/insets";
+import { useMotion } from "@/ui/motion/useMotion";
 import { Busy, FLAT, Modal, stillTrack } from "@/ui/still";
+import {
+  DEFAULT_BLOCK_HEIGHT,
+  DRAG_SLOP,
+  HOLD_MS,
+  blockShift,
+  clampDragY,
+  groupAgentBlocks,
+  targetSlot,
+  type AgentBlock,
+  type TreeRow,
+} from "./agent-drag";
+import { useTreeScroll } from "./TreeScrollView";
 import { useContextUse } from "./context";
 import { MACHINE_MENU_SIZE, MACHINE_PLUS_ITEMS, anchorFromPress, canStartOnMachine, launchMachineTerminal, menuPosition, type AnchorRect } from "./machine-plus";
 
-type Row = ReturnType<typeof machineRows>[number];
+type Row = TreeRow;
 
 /** One machine and its agents, sub-agents and terminals, hung from the machine's icon as harns's Tree style draws them. */
 export const MachineSection = memo(function MachineSection({ machine, state, terminals, branches }: { machine: Machine; state?: { state: MachineState; detail?: string }; terminals?: TerminalsState; branches?: Record<string, string> }) {
   const t = useTheme();
-  const rows = useMemo(() => (terminals ? machineRows(tree(terminals)) : []), [terminals]);
+  const motion = useMotion();
+  const order = useAgentOrder((st) => st.order);
+  const rows = useMemo(
+    () => (terminals ? machineRows(tree(terminals), order, (term) => sessionKey(machine.id, term.address, term.created_ms)) : []),
+    [terminals, order, machine.id],
+  );
+  const { pinned, unpinned, terminals: shellRows } = useMemo(
+    () => groupAgentBlocks(rows, (r) => sessionKey(machine.id, r.view.address, r.view.createdMs)),
+    [rows, machine.id],
+  );
   const context = useContextUse(machine.id);
   const selected = useUi((st) => st.selected);
   const s = state?.state ?? "connecting";
@@ -61,16 +86,456 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
         <MachinePlusButton machine={machine} state={s} terminals={terminals} />
       </View>
       {note && <Text style={[styles.note, { color: t.c.dim }]}>{note}</Text>}
-      {!folded && rows.map((r: Row) => (
-        <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={r.kind === "terminal" ? 18 : 20} tight={r.kind === "sub"}>
-          {r.kind === "agent" ? <AgentCard machine={machine} row={r} branch={branches?.[r.view.cwd]} context={context?.[r.view.address]} selected={selected === `${machine.id}/${r.view.address}`} />
-            : r.kind === "sub" ? <SubRow machine={machine} row={r} selected={selected === `${machine.id}/${r.view.address}`} />
-            : <TerminalRow machine={machine} row={r} />}
+      {!folded && pinned.length > 0 && (
+        <AgentGroup machine={machine} blocks={pinned} branches={branches} context={context} selected={selected} motion={motion} />
+      )}
+      {!folded && unpinned.length > 0 && (
+        <AgentGroup machine={machine} blocks={unpinned} branches={branches} context={context} selected={selected} motion={motion} />
+      )}
+      {!folded && shellRows.map((r: Row) => (
+        <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={18}>
+          <TerminalRow machine={machine} row={r} />
         </Hang>
       ))}
     </View>
   );
 });
+
+type AgentGroupProps = {
+  machine: Machine;
+  blocks: AgentBlock[];
+  branches?: Record<string, string>;
+  context?: Record<string, number> | null;
+  selected?: string | null;
+  motion: boolean;
+};
+
+/**
+ * One reorderable group of top-level agent blocks (either pinned or unpinned within a machine): animated drag with
+ * Reanimated when motion is on, or a still variant with zero animations under E Ink and Android's "Remove animations".
+ */
+function AgentGroup(props: AgentGroupProps) {
+  return props.motion ? <AnimatedAgentGroup {...props} /> : <StillAgentGroup {...props} />;
+}
+
+function commitMove(blocks: AgentBlock[], from: number, to: number) {
+  if (from === to || from < 0 || to < 0 || from >= blocks.length || to >= blocks.length) return;
+  useAgentOrder.getState().move(blocks[from].key, blocks[to].key, to > from, blocks.map((b) => b.key));
+}
+
+function StillAgentGroup({ machine, blocks, branches, context, selected }: AgentGroupProps) {
+  const scroll = useTreeScroll();
+  const heightsRef = useRef(new Map<string, number>());
+  const [liftedKey, setLiftedKey] = useState<string | null>(null);
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+
+  const getHeights = useCallback(
+    () => blocksRef.current.map((b) => heightsRef.current.get(b.key) ?? DEFAULT_BLOCK_HEIGHT),
+    [],
+  );
+  const onDrop = useCallback((from: number, to: number) => commitMove(blocksRef.current, from, to), []);
+  const onBlockLayout = useCallback((key: string, h: number) => {
+    if (h > 0) heightsRef.current.set(key, h);
+  }, []);
+
+  return (
+    <View>
+      {blocks.map((block, index) => (
+        <StillAgentBlock
+          key={block.key}
+          machine={machine}
+          block={block}
+          index={index}
+          count={blocks.length}
+          lifted={liftedKey === block.key}
+          branches={branches}
+          context={context}
+          selected={selected}
+          scroll={scroll}
+          getHeights={getHeights}
+          onLiftChange={setLiftedKey}
+          onDrop={onDrop}
+          onBlockLayout={onBlockLayout}
+        />
+      ))}
+    </View>
+  );
+}
+
+function StillAgentBlock({
+  machine, block, index, count, lifted, branches, context, selected, scroll, getHeights, onLiftChange, onDrop, onBlockLayout,
+}: {
+  machine: Machine;
+  block: AgentBlock;
+  index: number;
+  count: number;
+  lifted: boolean;
+  branches?: Record<string, string>;
+  context?: Record<string, number> | null;
+  selected?: string | null;
+  scroll: ReturnType<typeof useTreeScroll>;
+  getHeights: () => number[];
+  onLiftChange: (key: string | null) => void;
+  onDrop: (from: number, to: number) => void;
+  onBlockLayout: (key: string, h: number) => void;
+}) {
+  const t = useTheme();
+  const dragRef = useRef<{ moved: boolean; lifted: boolean; slot: number; startScrollY: number } | null>(null);
+  const pan = usePanGesture({
+    activateAfterLongPress: HOLD_MS,
+    shouldCancelWhenOutside: false,
+    runOnJS: true,
+    onActivate: () => {
+      dragRef.current = { moved: false, lifted: false, slot: index, startScrollY: scroll?.getScrollY() ?? 0 };
+      scroll?.setScrollEnabled(false);
+    },
+    onUpdate: (e) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (!d.moved && (Math.abs(e.translationY) > DRAG_SLOP || Math.abs(e.translationX) > DRAG_SLOP)) {
+        d.moved = true;
+        if (count > 1) {
+          d.lifted = true;
+          onLiftChange(block.key);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        }
+      }
+      if (d.lifted) {
+        const rawY = e.translationY + ((scroll?.getScrollY() ?? 0) - d.startScrollY);
+        d.slot = targetSlot(getHeights(), index, rawY);
+      }
+    },
+    onDeactivate: (e) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      scroll?.setScrollEnabled(true);
+      if (d?.lifted) onLiftChange(null);
+      if (!d || e.canceled) return;
+      if (!d.moved) actions(machine, block.row.view.address);
+      else if (d.lifted && d.slot !== index) onDrop(index, d.slot);
+    },
+    onFinalize: () => {
+      const d = dragRef.current;
+      if (!d) return;
+      dragRef.current = null;
+      scroll?.setScrollEnabled(true);
+      if (d.lifted) onLiftChange(null);
+    },
+  });
+  const onMove = useCallback((dir: -1 | 1) => onDrop(index, index + dir), [onDrop, index]);
+  return (
+    <View
+      onLayout={(e) => onBlockLayout(block.key, e.nativeEvent.layout.height)}
+      style={[
+        lifted && (t.eink
+          ? [styles.stillLifted, FLAT, { borderColor: t.c.foreground }]
+          : { backgroundColor: t.c.raised, borderRadius: 10 }),
+      ]}
+    >
+      <Hang line={markLine(block.row.trunk)} elbowAt={20}>
+        <GestureDetector gesture={pan}>
+          <View collapsable={false}>
+            <AgentCard
+              machine={machine}
+              row={block.row}
+              branch={branches?.[block.row.view.cwd]}
+              context={context?.[block.row.view.address]}
+              selected={selected === `${machine.id}/${block.row.view.address}`}
+              canMoveUp={index > 0}
+              canMoveDown={index < count - 1}
+              onMove={onMove}
+            />
+          </View>
+        </GestureDetector>
+      </Hang>
+      {block.subs.map((sub) => (
+        <Hang key={sub.view.address} line={markLine(sub.trunk)} elbowAt={20} tight>
+          <SubRow machine={machine} row={sub} selected={selected === `${machine.id}/${sub.view.address}`} />
+        </Hang>
+      ))}
+    </View>
+  );
+}
+
+function AnimatedAgentGroup({ machine, blocks, branches, context, selected }: AgentGroupProps) {
+  const scroll = useTreeScroll();
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+  const heightsMap = useRef(new Map<string, number>());
+  const activeIndex = useSharedValue(-1);
+  const hoverIndex = useSharedValue(-1);
+  const dragY = useSharedValue(0);
+  const lifted = useSharedValue(0);
+  const cancelledMove = useSharedValue(0);
+  const scrollDelta = useSharedValue(0);
+  const heightsSV = useSharedValue<number[]>(blocks.map(() => DEFAULT_BLOCK_HEIGHT));
+
+  const syncHeights = useCallback(() => {
+    heightsSV.value = blocksRef.current.map((b) => heightsMap.current.get(b.key) ?? DEFAULT_BLOCK_HEIGHT);
+  }, [heightsSV]);
+
+  useEffect(() => { syncHeights(); }, [blocks, syncHeights]);
+
+  const edgeRef = useRef<{
+    timer: ReturnType<typeof setInterval> | null;
+    active: number;
+    startScrollY: number;
+    lastAbsY: number;
+    lastTransY: number;
+  }>({ timer: null, active: -1, startScrollY: 0, lastAbsY: 0, lastTransY: 0 });
+
+  const stopEdgeScroll = useCallback(() => {
+    if (edgeRef.current.timer) {
+      clearInterval(edgeRef.current.timer);
+      edgeRef.current.timer = null;
+    }
+  }, []);
+
+  useEffect(() => stopEdgeScroll, [stopEdgeScroll]);
+
+  const applyEdgeStep = useCallback(() => {
+    const er = edgeRef.current;
+    if (er.active < 0 || !scroll) { stopEdgeScroll(); return false; }
+    const nextY = scroll.stepEdgeScroll(er.lastAbsY);
+    if (nextY == null) { stopEdgeScroll(); return false; }
+    const delta = nextY - er.startScrollY;
+    scrollDelta.value = delta;
+    const heights = blocksRef.current.map((b) => heightsMap.current.get(b.key) ?? DEFAULT_BLOCK_HEIGHT);
+    const clamped = clampDragY(heights, er.active, er.lastTransY + delta);
+    dragY.value = clamped;
+    const slot = targetSlot(heights, er.active, clamped);
+    if (slot !== hoverIndex.value) hoverIndex.value = slot;
+    return true;
+  }, [dragY, hoverIndex, scroll, scrollDelta, stopEdgeScroll]);
+
+  const onHoldStart = useCallback((idx: number) => {
+    stopEdgeScroll();
+    scroll?.setScrollEnabled(false);
+    scroll?.measureViewport();
+    edgeRef.current = { timer: null, active: idx, startScrollY: scroll?.getScrollY() ?? 0, lastAbsY: 0, lastTransY: 0 };
+  }, [scroll, stopEdgeScroll]);
+
+  const onLift = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  }, []);
+
+  const onDragMove = useCallback((absY: number, transY: number) => {
+    const er = edgeRef.current;
+    er.lastAbsY = absY;
+    er.lastTransY = transY;
+    if (!scroll || er.timer) return;
+    if (applyEdgeStep()) {
+      er.timer = setInterval(() => { applyEdgeStep(); }, 16);
+    }
+  }, [applyEdgeStep, scroll]);
+
+  const onDrop = useCallback((from: number, to: number) => commitMove(blocksRef.current, from, to), []);
+
+  const onRelease = useCallback((from: number, to: number, wasLifted: boolean, wasCancelledMove: boolean, address: string, canceled: boolean) => {
+    stopEdgeScroll();
+    edgeRef.current.active = -1;
+    scroll?.setScrollEnabled(true);
+    if (canceled) return;
+    if (!wasLifted && !wasCancelledMove) actions(machine, address);
+    else if (wasLifted && to !== from) commitMove(blocksRef.current, from, to);
+  }, [machine, scroll, stopEdgeScroll]);
+
+  const onAbort = useCallback(() => {
+    stopEdgeScroll();
+    edgeRef.current.active = -1;
+    scroll?.setScrollEnabled(true);
+  }, [scroll, stopEdgeScroll]);
+
+  const onBlockLayout = useCallback((key: string, h: number) => {
+    if (h <= 0 || heightsMap.current.get(key) === h) return;
+    heightsMap.current.set(key, h);
+    syncHeights();
+  }, [syncHeights]);
+
+  return (
+    <View>
+      {blocks.map((block, index) => (
+        <AnimatedAgentBlock
+          key={block.key}
+          machine={machine}
+          block={block}
+          index={index}
+          count={blocks.length}
+          branches={branches}
+          context={context}
+          selected={selected}
+          activeIndex={activeIndex}
+          hoverIndex={hoverIndex}
+          dragY={dragY}
+          lifted={lifted}
+          cancelledMove={cancelledMove}
+          scrollDelta={scrollDelta}
+          heightsSV={heightsSV}
+          onHoldStart={onHoldStart}
+          onLift={onLift}
+          onDragMove={onDragMove}
+          onRelease={onRelease}
+          onAbort={onAbort}
+          onDrop={onDrop}
+          onBlockLayout={onBlockLayout}
+        />
+      ))}
+    </View>
+  );
+}
+
+function AnimatedAgentBlock({
+  machine, block, index, count, branches, context, selected,
+  activeIndex, hoverIndex, dragY, lifted, cancelledMove, scrollDelta, heightsSV,
+  onHoldStart, onLift, onDragMove, onRelease, onAbort, onDrop, onBlockLayout,
+}: {
+  machine: Machine;
+  block: AgentBlock;
+  index: number;
+  count: number;
+  branches?: Record<string, string>;
+  context?: Record<string, number> | null;
+  selected?: string | null;
+  activeIndex: SharedValue<number>;
+  hoverIndex: SharedValue<number>;
+  dragY: SharedValue<number>;
+  lifted: SharedValue<number>;
+  cancelledMove: SharedValue<number>;
+  scrollDelta: SharedValue<number>;
+  heightsSV: SharedValue<number[]>;
+  onHoldStart: (idx: number) => void;
+  onLift: () => void;
+  onDragMove: (absY: number, transY: number) => void;
+  onRelease: (from: number, to: number, wasLifted: boolean, wasCancelledMove: boolean, address: string, canceled: boolean) => void;
+  onAbort: () => void;
+  onDrop: (from: number, to: number) => void;
+  onBlockLayout: (key: string, h: number) => void;
+}) {
+  const t = useTheme();
+  const liftedBg = t.c.raised;
+  const address = block.row.view.address;
+  const pan = usePanGesture({
+    activateAfterLongPress: HOLD_MS,
+    shouldCancelWhenOutside: false,
+    onActivate: () => {
+      "worklet";
+      activeIndex.value = index;
+      hoverIndex.value = index;
+      dragY.value = 0;
+      lifted.value = 0;
+      cancelledMove.value = 0;
+      scrollDelta.value = 0;
+      runOnJS(onHoldStart)(index);
+    },
+    onUpdate: (e) => {
+      "worklet";
+      if (activeIndex.value !== index) return;
+      if (lifted.value === 0 && cancelledMove.value === 0) {
+        if (Math.abs(e.translationY) > DRAG_SLOP || Math.abs(e.translationX) > DRAG_SLOP) {
+          if (count > 1) {
+            lifted.value = 1;
+            runOnJS(onLift)();
+          } else {
+            cancelledMove.value = 1;
+          }
+        }
+      }
+      if (lifted.value === 1) {
+        const clamped = clampDragY(heightsSV.value, index, e.translationY + scrollDelta.value);
+        dragY.value = clamped;
+        const slot = targetSlot(heightsSV.value, index, clamped);
+        if (slot !== hoverIndex.value) hoverIndex.value = slot;
+        runOnJS(onDragMove)(e.absoluteY, e.translationY);
+      }
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      if (activeIndex.value !== index) return;
+      const wasLifted = lifted.value === 1;
+      const wasCancelledMove = cancelledMove.value === 1;
+      const to = hoverIndex.value;
+      activeIndex.value = -1;
+      hoverIndex.value = -1;
+      dragY.value = 0;
+      lifted.value = 0;
+      cancelledMove.value = 0;
+      scrollDelta.value = 0;
+      runOnJS(onRelease)(index, to, wasLifted, wasCancelledMove, address, Boolean(e.canceled));
+    },
+    onFinalize: () => {
+      "worklet";
+      if (activeIndex.value !== index) return;
+      activeIndex.value = -1;
+      hoverIndex.value = -1;
+      dragY.value = 0;
+      lifted.value = 0;
+      cancelledMove.value = 0;
+      scrollDelta.value = 0;
+      runOnJS(onAbort)();
+    },
+  });
+
+  const animStyle = useAnimatedStyle(() => {
+    const from = activeIndex.value;
+    const isLifted = lifted.value === 1;
+    if (from < 0 || !isLifted) {
+      return {
+        transform: [{ translateY: 0 }, { scale: 1 }],
+        zIndex: 0,
+        elevation: 0,
+        backgroundColor: "transparent",
+      };
+    }
+    if (from === index) {
+      return {
+        transform: [{ translateY: dragY.value }, { scale: withTiming(1.02, { duration: 120 }) }],
+        zIndex: 10,
+        elevation: 6,
+        backgroundColor: liftedBg,
+      };
+    }
+    const draggedH = heightsSV.value[from] ?? DEFAULT_BLOCK_HEIGHT;
+    const shift = blockShift(index, from, hoverIndex.value, draggedH);
+    return {
+      transform: [{ translateY: withTiming(shift, { duration: 150 }) }, { scale: 1 }],
+      zIndex: 0,
+      elevation: 0,
+      backgroundColor: "transparent",
+    };
+  });
+
+  const onMove = useCallback((dir: -1 | 1) => onDrop(index, index + dir), [onDrop, index]);
+
+  return (
+    <Animated.View
+      onLayout={(e) => onBlockLayout(block.key, e.nativeEvent.layout.height)}
+      style={[styles.block, animStyle]}
+    >
+      <Hang line={markLine(block.row.trunk)} elbowAt={20}>
+        <GestureDetector gesture={pan}>
+          <View collapsable={false}>
+            <AgentCard
+              machine={machine}
+              row={block.row}
+              branch={branches?.[block.row.view.cwd]}
+              context={context?.[block.row.view.address]}
+              selected={selected === `${machine.id}/${block.row.view.address}`}
+              canMoveUp={index > 0}
+              canMoveDown={index < count - 1}
+              onMove={onMove}
+            />
+          </View>
+        </GestureDetector>
+      </Hang>
+      {block.subs.map((sub) => (
+        <Hang key={sub.view.address} line={markLine(sub.trunk)} elbowAt={20} tight>
+          <SubRow machine={machine} row={sub} selected={selected === `${machine.id}/${sub.view.address}`} />
+        </Hang>
+      ))}
+    </Animated.View>
+  );
+}
 
 /**
  * A machine row's + button and its anchored popover (Terminal / Chat). Disabled when the machine has no connection,
@@ -230,15 +695,40 @@ function ContextBar({ percent }: { percent?: number }) {
   );
 }
 
-const AgentCard = memo(function AgentCard({ machine, row, branch, context, selected }: { machine: Machine; row: Row; branch?: string; context?: number; selected: boolean }) {
+const AgentCard = memo(function AgentCard({
+  machine, row, branch, context, selected, canMoveUp, canMoveDown, onMove,
+}: {
+  machine: Machine;
+  row: Row;
+  branch?: string;
+  context?: number;
+  selected: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMove?: (dir: -1 | 1) => void;
+}) {
   const t = useTheme();
   const open = useOpen();
   const v = row.view;
   const lit = selected || v.state === "working" || v.state === "blocked";
+  const a11yActions = useMemo(() => {
+    const list: { name: string; label: string }[] = [];
+    if (canMoveUp) list.push({ name: "moveUp", label: "Move up" });
+    if (canMoveDown) list.push({ name: "moveDown", label: "Move down" });
+    return list.length ? list : undefined;
+  }, [canMoveUp, canMoveDown]);
   return (
-    <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} delayLongPress={350}
-      accessibilityLabel={`agent ${v.title}`} accessibilityState={{ selected }}
-      style={({ pressed }) => [styles.card, selected && { backgroundColor: t.c.selected, borderLeftColor: t.c.foreground }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
+    <Pressable
+      onPress={() => open(machine, v.address)}
+      accessibilityLabel={`agent ${v.title}`}
+      accessibilityState={{ selected }}
+      accessibilityActions={a11yActions}
+      onAccessibilityAction={a11yActions ? (e) => {
+        if (e.nativeEvent.actionName === "moveUp") onMove?.(-1);
+        else if (e.nativeEvent.actionName === "moveDown") onMove?.(1);
+      } : undefined}
+      style={({ pressed }) => [styles.card, selected && { backgroundColor: t.c.selected, borderLeftColor: t.c.foreground }, pressed && !t.eink && { backgroundColor: t.c.hover }]}
+    >
       <View style={styles.cardTop}>
         <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine.id}/${v.address}`} selected={selected} />
         <Text numberOfLines={1} style={[styles.title, { color: lit ? t.c.foreground : t.c.idle, fontFamily: t.font.ui }]}>{v.title}</Text>
@@ -256,7 +746,8 @@ const AgentCard = memo(function AgentCard({ machine, row, branch, context, selec
       </View>
     </Pressable>
   );
-}, (a, b) => sameRow(a, b) && a.branch === b.branch && a.context === b.context && a.selected === b.selected && a.machine === b.machine);
+}, (a, b) => sameRow(a, b) && a.branch === b.branch && a.context === b.context && a.selected === b.selected
+  && a.machine === b.machine && a.canMoveUp === b.canMoveUp && a.canMoveDown === b.canMoveDown && a.onMove === b.onMove);
 
 const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machine; row: Row; selected: boolean }) {
   const t = useTheme();
@@ -304,6 +795,8 @@ const styles = StyleSheet.create({
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, paddingHorizontal: 16, paddingVertical: 8 },
   menuIcon: { width: 20, alignItems: "center", justifyContent: "center" },
   note: { paddingLeft: 60, paddingBottom: 6, fontSize: 12.5 },
+  block: { borderRadius: 10 },
+  stillLifted: { borderWidth: 1, borderRadius: 10 },
   hang: { paddingLeft: 46, paddingRight: 10, paddingBottom: 2 },
   card: { paddingVertical: 8, paddingLeft: 8, paddingRight: 10, borderRadius: 8, borderLeftWidth: 2, borderLeftColor: "transparent" },
   cardTop: { flexDirection: "row", alignItems: "center", gap: 10 },

@@ -9,8 +9,9 @@ import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
-import { FLAT, ScrollView } from "@/ui/still";
+import { FLAT } from "@/ui/still";
 import { MachineSection, TreeOpen } from "./MachineTree";
+import { TreeScrollView } from "./TreeScrollView";
 import { useBranches } from "./branches";
 
 /** How far a drag must go (a share of the drawer) or how fast a flick (px/s) to open or close it. */
@@ -159,9 +160,9 @@ function DrawerTree({ onNew }: { onNew: () => void }) {
         <Text style={{ flex: 1, color: t.c.foreground, fontSize: 18, fontWeight: "600" }}>Agents</Text>
         <Pressable accessibilityLabel="New agent" onPress={onNew} style={styles.ib}><Icon name="plus" size={22} color={t.c.foreground} /></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Agent list">
+      <TreeScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Agent list">
         {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
-      </ScrollView>
+      </TreeScrollView>
     </>
   );
 }

@@ -99,3 +99,23 @@ test("a finished sub-session shows no check: it reports to the agent that starte
   assert.equal(agentView(sub).state, "idle");
   assert.equal(agentView({ ...sub, status: { app: "claude-code", state: "blocked" } }).state, "blocked");
 });
+
+test("machineRows orders agents by the kept order while keeping pinned first, sub-agents under their parent, and shells last", () => {
+  const claude = { status: { app: "claude-code", state: "idle" }, state: "live" };
+  const s = fromSnapshot({ seq: 1, terminals: [
+    { address: "t1", created_ms: 100, ...claude },
+    { address: "t1s", created_ms: 110, parent: "t1", ...claude },
+    { address: "t2", created_ms: 200, ...claude },
+    { address: "t3", created_ms: 300, ...claude, labels: { "herdr.pinned": "1" } },
+    { address: "sh", created_ms: 400, state: "live", foreground: { name: "bash" } },
+  ] });
+  const keyOf = (t) => `m1/${t.address}@${t.created_ms}`;
+  const rows = machineRows(tree(s), ["m1/t1@100", "m1/t2@200", "m1/t3@300"], keyOf);
+  assert.deepEqual(rows.map((r) => [r.kind, r.view.address, r.trunk]), [
+    ["agent", "t3", "├"],
+    ["agent", "t1", "├"],
+    ["sub", "t1s", "│"],
+    ["agent", "t2", "├"],
+    ["terminal", "sh", "└"],
+  ]);
+});

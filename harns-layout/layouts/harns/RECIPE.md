@@ -406,7 +406,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     `{ divider: "right" }`). The brand watches the window width for automatic folding. The dividers resize and reset
     the sidebars. The brand opens Home (`open-home.js`), and the footer opens the shipped `machine-add`.
   - `machine-sidebar`: the agents list, its machine cards and context bars. Calls `setAgentOrder`, `pane.focus` and
-    `terminal.peek`. With `{ loginBar }` it is the bar for logging in to a machine. Its ring
+    `terminal.peek`. With `{ loginBar }` it is the bar for logging in to a machine. Its ordering (`agent-order.js`), ring
     row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared` and `core/`.
   - `harns-tabs`: the tab bar, and with `role: "right"` the stats sidebar's header; opens the new session dialog and
     uses the shipped `menu`.
