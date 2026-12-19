@@ -1,12 +1,19 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { pullRequest } from "./pull-request.js";
+import { exec } from "herdr";
+import { pullRequests } from "./pull-request.js";
 import { openUrl } from "./open-url.js";
+
+/** The open pull requests read for the bars, shared by every copy that shows a place. */
+const prs = pullRequests(exec);
+
+/** Resolves when a pull request read lands, so a bar showing the place draws it (pull-request.js's landing). */
+export const pullRequestLanded = () => prs.landing();
 
 /**
  * Where the work in front is, from herdr's `spaces`, `panes` and `focused` and the shared local label: the active
  * space's machine (null for this computer) and its name to show, the focused pane's folder (its path and last part)
- * and branch, and that branch's open pull request (pullRequest).
+ * and branch, that branch's open pull request (pull-request.js's read) and when it's next read (`prAgainAt`).
  */
 export function shownPlace({ spaces, panes, focused, shared }) {
   const space = spaces().find(s => s.active);
@@ -20,7 +27,8 @@ export function shownPlace({ spaces, panes, focused, shared }) {
   return {
     space, machine, cwd, folder, branch,
     name: machine ?? shared("machine.local-label") ?? "This computer",
-    pr: pullRequest(machine, cwd, branch),
+    pr: prs.read(machine, cwd, branch),
+    prAgainAt: prs.nextReadAt(machine, cwd, branch),
   };
 }
 

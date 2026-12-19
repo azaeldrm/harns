@@ -1,14 +1,19 @@
-import { View, div, svg } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { h_flex, v_flex } from 'gpui-base';
-import { shared, theme, props } from 'herdr';
+import { shared, theme } from 'herdr';
 import { gpuLoad } from './gpu-load.js';
+import { STATS_FRESH_MS } from './redraw.js';
 
 const valid = n => typeof n === 'number' && Number.isFinite(n);
 
+/**
+ * A machine's CPU, memory and GPU rings from shared `machine.stats`, unavailable once its sample is older than
+ * STATS_FRESH_MS: the view showing them draws again then (redraw.js's statsStaleAt), as nothing else changes.
+ */
 export function machineMetrics(machine, compact, t = theme()) {
   const name = machine ?? shared('machine.local-label') ?? 'This computer';
   const sample = (shared('machine.stats') ?? {})[machine ?? '@local'];
-  const fresh = sample && !sample.error && Date.now() - sample.at <= 15000;
+  const fresh = sample && !sample.error && Date.now() - sample.at <= STATS_FRESH_MS;
   const gpus = (sample?.gpu ?? []).map(line => gpuLoad(line).load);
   const metrics = [
     ['cpu', 'CPU', fresh ? sample.cpu : null],
@@ -32,9 +37,4 @@ export function machineMetrics(machine, compact, t = theme()) {
   return compact
     ? v_flex().w_full().flex_none().children(items)
     : h_flex().h(22).pl(33).pr(8).flex_none().gap(10).items_center().children(items);
-}
-
-export default class MachineMetrics extends View {
-  init(_props, cx) { cx.timer.every(1000, cx => cx.notify()); }
-  render() { return machineMetrics(props()?.machine ?? null, Boolean(props()?.compact)); }
 }
