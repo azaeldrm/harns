@@ -9,6 +9,9 @@ describe("settings store", () => {
     expect(s.watchMaxHours).toBe(4);
     expect(s.notifyDone).toBe(true);
     expect(s.voiceMobileData).toBe(false);
+    expect(s.statsParts).toEqual({});
+    expect(s.modelsStyle).toBe("column");
+    expect(s.modelsSpan).toBe("14");
   });
   it("defaults missing voiceMobileData to false without bumping settings version, ignores the old voiceStream, and persists changes", () => {
     const b = memoryBacking();
@@ -119,5 +122,29 @@ describe("settings store", () => {
     expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "System", chatFont: "Serif" });
     b.set("settings", JSON.stringify({ font: "Comic Sans" }));
     expect(createSettingsStore(b).getState()).toMatchObject({ appFont: "Geist", chatFont: "default" });
+  });
+  it("drops the old usagePlace key when loading saved settings, and keeps valid stats settings", () => {
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ colors: "harns", usagePlace: "off", version: 2 }));
+    const s = createSettingsStore(b).getState() as unknown as Record<string, unknown>;
+    expect(s.colors).toBe("harns");
+    expect(s.usagePlace).toBeUndefined();
+    expect(s.statsParts).toEqual({});
+    expect(s.modelsStyle).toBe("column");
+    expect(s.modelsSpan).toBe("14");
+
+    createSettingsStore(b).getState().update({ statsParts: { containers: true, today: false }, modelsStyle: "bars", modelsSpan: "30" });
+    expect(createSettingsStore(b).getState()).toMatchObject({
+      statsParts: { containers: true, today: false },
+      modelsStyle: "bars",
+      modelsSpan: "30",
+    });
+
+    b.set("settings", JSON.stringify({ statsParts: { today: "yes", bogus: true, week: true }, modelsStyle: "pie", modelsSpan: "decade" }));
+    expect(createSettingsStore(b).getState()).toMatchObject({
+      statsParts: { week: true },
+      modelsStyle: "column",
+      modelsSpan: "14",
+    });
   });
 });

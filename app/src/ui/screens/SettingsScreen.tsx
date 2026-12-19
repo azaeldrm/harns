@@ -8,7 +8,8 @@ import { links } from "@/services/links";
 import type { ModelId, ModelState } from "harns-voice";
 import { MODEL_NAMES, cohereHosted, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, npuSupported, offeredModels, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
-import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type VoiceEngine } from "@/stores/settings";
+import { MODEL_STYLES, STATS_PARTS, modelStyle, partOn } from "@harns/core/model/stats-parts.js";
+import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type StatsPartId, type VoiceEngine } from "@/stores/settings";
 import { Group, PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
@@ -604,9 +605,9 @@ function VoiceSettings() {
 }
 
 /**
- * Settings (SPEC §7, §8), in the order and the words of the desktop's: General, Tree (its Sidebar) and Chat, then the
- * phone's own Notifications, Machines and About; the one move is Chat font, which sits with the other fonts in General.
- * Each section's rows are in Groups. Every change applies at once.
+ * Settings (SPEC §7, §8), in the order and the words of the desktop's: General, Tree (its Sidebar), Stats and Chat,
+ * then the phone's own Notifications, Machines and About; the one move is Chat font, which sits with the other fonts in
+ * General. Each section's rows are in Groups. Every change applies at once.
  */
 export function SettingsScreen() {
   const t = useTheme();
@@ -656,7 +657,36 @@ export function SettingsScreen() {
           <Choices label="Context bar" items={["fill", "health"] as const} value={s.contextBar} onChange={(v) => set({ contextBar: v })}
             format={(v) => (v === "fill" ? "Fill" : "Health bar")} />
         </Row>
-        <Row label="Show token usage" hint="A strip under the tree"><Toggle label="Show token usage" value={s.usagePlace === "strip"} onChange={(v) => set({ usagePlace: v ? "strip" : "off" })} /></Row>
+      </Group>
+
+      {section("Stats")}
+      <Group>
+        {STATS_PARTS.flatMap((part) => {
+          const id = part.id as StatsPartId;
+          const on = partOn(part, s.statsParts[id]);
+          const hint = ("touch" in part && part.touch) ? part.touch : part.about;
+          const styleId = modelStyle(s.modelsStyle);
+          const styleAbout = MODEL_STYLES.find((st) => st.id === styleId)?.about ?? MODEL_STYLES[0].about;
+          return [
+            <Row key={part.id} label={part.label} hint={hint}>
+              <Toggle label={part.label} value={on} onChange={(v) => set({ statsParts: { ...s.statsParts, [id]: v } })} />
+            </Row>,
+            ...(part.id === "models"
+              ? [
+                  <Row key="models-style" label="Models style" hint={styleAbout} dim={!on} stacked>
+                    <Choices
+                      label="Models style"
+                      items={MODEL_STYLES.map((st) => st.id)}
+                      value={styleId}
+                      onChange={(v) => set({ modelsStyle: v })}
+                      format={(choice) => MODEL_STYLES.find((st) => st.id === choice)?.name ?? choice}
+                      disabled={!on}
+                    />
+                  </Row>,
+                ]
+              : []),
+          ];
+        })}
       </Group>
 
       {section("Chat")}

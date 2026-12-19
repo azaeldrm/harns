@@ -6,8 +6,8 @@ const APP = path.join(__dirname, "app");
 describe("routes", () => {
   it.each([
     ["/", "Machines"],
+    ["/stats", "Stats"],
     ["/past", "Past sessions"],
-    ["/usage", "Usage"],
     ["/settings", "Settings"],
     ["/new", "New agent"],
     ["/connect", "Connect"],
@@ -16,6 +16,19 @@ describe("routes", () => {
     const view = await renderRouter(APP, { initialUrl: url });
     expect((await view.findAllByLabelText(label)).length).toBeGreaterThan(0);
   }, 20_000); // the first route pays the cold load of every screen module (over 5 s on a slower Windows laptop)
+
+  it("tabs appear in order: Machines, Stats, Past, Settings, with gauge for Stats", async () => {
+    const view = await renderRouter(APP, { initialUrl: "/" });
+    await view.findAllByLabelText("Machines");
+    const tabs = view.getAllByLabelText(/, tab, \d+ of 4$/);
+    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
+      "Machines, tab, 1 of 4",
+      "Stats, tab, 2 of 4",
+      "Past, tab, 3 of 4",
+      "Settings, tab, 4 of 4",
+    ]);
+    expect(view.getAllByLabelText("icon gauge").length).toBeGreaterThan(0);
+  }, 20_000);
 
   it("the diagnostics route renders in debug builds", async () => {
     const view = await renderRouter(APP, { initialUrl: "/dev/diagnostics" });

@@ -5,6 +5,7 @@ import { useTheme } from "@/ui/theme";
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: "index", title: "Machines", icon: "server" },
+  { name: "stats", title: "Stats", icon: "gauge" },
   { name: "past", title: "Past", icon: "clock" },
   { name: "settings", title: "Settings", icon: "settings" },
 ];
@@ -12,7 +13,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
 /** E Ink: a tab without Android's ripple. */
 const StillTab = ({ android_ripple: _ripple, ...props }: PressableProps) => <Pressable {...props} />;
 
-/** Bottom navigation: Machines · Past · Settings (usage is a sheet from the strip under the tree), in the theme's surface with harns's icons. */
+/** Bottom navigation: Machines · Stats · Past · Settings, in the theme's surface with harns's icons. */
 export default function TabsLayout() {
   const t = useTheme();
   return (
