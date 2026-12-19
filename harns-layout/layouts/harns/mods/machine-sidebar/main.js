@@ -5,7 +5,7 @@ import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
 
 import { machineMetrics } from "./machine-metrics.js";
-import { ageChangesAt, bookRedraw, nextDayAt, soonest, statsStaleAt, STATS_FRESH_MS } from "./redraw.js";
+import { ageChangesAt, bookRedraw, catchUpRedraw, nextDayAt, soonest, statsStaleAt, STATS_FRESH_MS } from "./redraw.js";
 import { refreshContext } from "./context.js";
 import { machineDetails } from "./details.js";
 import { osOf } from "./os.js";
@@ -183,7 +183,8 @@ export default class Agents extends View {
       this.noticeTurns(cx);
       if (this.detailsWanted && Date.now() < this.detailsWanted.until) this.readDetails(this.detailsWanted.name, cx);
       this.readUsage(cx);
-      if (this.notePastLinks()) cx.notify();
+      const caught = catchUpRedraw(this, cx);
+      if (this.notePastLinks() && !caught) cx.notify();
       const live = new Set(agents().map(a => a.address)), gone = [...(this.past.live ?? [])].some(a => !live.has(a));
       this.past.live = live;
       if (this.past.open && (gone || Date.now() - this.past.read > 30000)) this.readPast(cx);
@@ -1076,7 +1077,8 @@ export default class Agents extends View {
   /**
    * The list. Herdr draws it again when what it reads changes, and the reads that land (machine details, hosts, past
    * sessions, system icons) redraw it themselves; what changes with time alone (an age shown, a stats sample going
-   * stale, the day turning) books one redraw for the soonest of those moments (`this.wake`, bookRedraw).
+   * stale, the day turning) books one redraw for the soonest of those moments (`this.wake`, bookRedraw), which the
+   * once-a-second tick also checks by the wall clock (catchUpRedraw) in case a sleep held it back.
    */
   render(cx) {
     const t = theme();

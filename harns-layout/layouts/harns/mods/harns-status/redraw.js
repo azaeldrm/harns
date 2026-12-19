@@ -18,15 +18,24 @@ export function statsStaleAt(sample) {
  */
 export const STATS_AGAIN_MS = 5000;
 
+/**
+ * How long a held-back sample waits for the next one before it's published anyway, in ms: past it the probe is late,
+ * so the readers get the newest sample's time and show the machine as unavailable when they always did, STATS_FRESH_MS
+ * after its last reading.
+ */
+export const STATS_LATE_MS = 2000;
+
 /** A share as the stats show it, in whole percent, or null when there's none. */
 const shownShare = v => (Number.isFinite(v) ? Math.round(v) : null);
 
 /**
- * Shared `machine.stats` after machine `id`'s probe: `entry` ({ cpu, memory, gpu, at }, or null when it has no reading)
- * put in `published`, the map last published. Null when publishing it would change nothing shown: no entry where there
- * was none, or the same CPU and memory in whole percent and the same GPU lines as an entry under STATS_AGAIN_MS old.
+ * Shared `machine.stats` after machine `id`'s probe, or at `now` (ms) while its next probe is under way: `entry`
+ * ({ cpu, memory, gpu, at }, its newest sample, or null when it has no reading) put in `published`, the map last
+ * published. Null when publishing it would change nothing shown: no entry where there was none, the very entry
+ * published, or the same CPU and memory in whole percent and the same GPU lines as the published one, the sample under
+ * STATS_AGAIN_MS newer than that and under STATS_LATE_MS old.
  */
-export function nextStats(published, id, entry) {
+export function nextStats(published, id, entry, now = entry?.at) {
   const all = published ?? {};
   const before = all[id];
   if (!entry) {
@@ -35,9 +44,11 @@ export function nextStats(published, id, entry) {
     delete next[id];
     return next;
   }
-  const same = before && entry.at - before.at < STATS_AGAIN_MS && shownShare(before.cpu) === shownShare(entry.cpu)
-    && shownShare(before.memory) === shownShare(entry.memory) && JSON.stringify(before.gpu ?? null) === JSON.stringify(entry.gpu ?? null);
-  return same ? null : { ...all, [id]: entry };
+  const shown = before && shownShare(before.cpu) === shownShare(entry.cpu) && shownShare(before.memory) === shownShare(entry.memory)
+    && JSON.stringify(before.gpu ?? null) === JSON.stringify(entry.gpu ?? null);
+  if (shown && entry.at <= before.at) return null;
+  const held = shown && entry.at - before.at < STATS_AGAIN_MS && now - entry.at < STATS_LATE_MS;
+  return held ? null : { ...all, [id]: entry };
 }
 
 /**
@@ -81,6 +92,20 @@ export function sameEntries(a, b) {
 export function soonest(times, now) {
   const later = times.filter(at => Number.isFinite(at) && at > now);
   return later.length ? Math.min(...later) : null;
+}
+
+/**
+ * Draws `view` again at once when the moment its booking named has passed by the wall clock (`now`) without the
+ * booking firing: a timer counts time the computer was awake, so after a sleep it can fire long after what it waits
+ * for. Says whether it redrew; it does nothing when nothing is due.
+ */
+export function catchUpRedraw(view, cx, now = Date.now()) {
+  const booked = view.redrawBooked;
+  if (!booked || now < booked.at) return false;
+  booked.task.cancel();
+  view.redrawBooked = null;
+  cx.notify();
+  return true;
 }
 
 /**

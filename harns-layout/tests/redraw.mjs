@@ -1,4 +1,4 @@
-import { ageChangesAt, bookRedraw, nextDayAt, nextStats, quotaResetAt, sameEntries, soonest, statsStaleAt, STATS_AGAIN_MS, STATS_FRESH_MS }
+import { ageChangesAt, bookRedraw, catchUpRedraw, nextDayAt, nextStats, STATS_LATE_MS, quotaResetAt, sameEntries, soonest, statsStaleAt, STATS_AGAIN_MS, STATS_FRESH_MS }
   from '../layouts/harns/mods/machine-sidebar/redraw.js';
 import { age } from '../layouts/harns/mods/machine-sidebar/time.js';
 import { pullRequests, AGAIN_MS } from '../layouts/harns/mods/harns-status/pull-request.js';
@@ -56,6 +56,13 @@ check('a whole percentage moves: published', nextStats(first, 'm', entry(11.6, 4
 check('a GPU line moves: published', nextStats(first, 'm', entry(10.2, 40.4, 2000, ['g0, 55']))?.m.gpu, ['g0, 55']);
 check('held still for STATS_AGAIN_MS: published again, fresh', nextStats(first, 'm', entry(10.2, 40.4, 1000 + STATS_AGAIN_MS))?.m.at, 1000 + STATS_AGAIN_MS);
 check('no reading drops the entry, once', [nextStats(first, 'm', null), nextStats({}, 'm', null)], [{}, null]);
+check('the very entry published: nothing, however late', nextStats(first, 'm', entry(10.2, 40.4, 1000), 1000 + 60000), null);
+const late = entry(10.3, 40.2, 1000 + STATS_AGAIN_MS - 100);
+check('a held-back sample waits while its probe is on time', nextStats(first, 'm', late, late.at + STATS_LATE_MS - 1), null);
+check('a held-back sample goes out once the next probe is late', nextStats(first, 'm', late, late.at + STATS_LATE_MS)?.m.at, late.at);
+const lastAt = nextStats(first, 'm', late, late.at + STATS_LATE_MS).m.at;
+check('a probe hung after a held-back sample: unavailable 15 s after that sample, as before',
+  statsStaleAt({ at: lastAt }), late.at + STATS_FRESH_MS + 1);
 check('other machines are kept', nextStats({ x: entry(1, 1, 0) }, 'm', entry(2, 2, 0)), { x: entry(1, 1, 0), m: entry(2, 2, 0) });
 
 const booked = [];
@@ -73,6 +80,15 @@ bookRedraw(view, fakeCx, null, 2000);
 check('nothing to wait for books nothing', [booked.length, view.redrawBooked], [2, null]);
 bookRedraw(view, fakeCx, 1000, 2000);
 check('a moment already past redraws at once', booked[2].ms, 0);
+
+const sleeper = {};
+const cxs = { notified: 0, timer: fakeCx.timer, notify() { this.notified++; } };
+bookRedraw(sleeper, cxs, 60000, 0);
+check('nothing due by the wall clock: no redraw', [catchUpRedraw(sleeper, cxs, 59999), cxs.notified, Boolean(sleeper.redrawBooked)], [false, 0, true]);
+const held = sleeper.redrawBooked.task;
+check('past due after a sleep: one redraw, the stale booking dropped',
+  [catchUpRedraw(sleeper, cxs, 3600000), cxs.notified, held.cancelled, sleeper.redrawBooked], [true, 1, true, null]);
+check('nothing booked: no redraw', [catchUpRedraw(sleeper, cxs, 9e12), cxs.notified], [false, 1]);
 
 let now = 0;
 const reads = [];
