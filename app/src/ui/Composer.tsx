@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import * as Haptics from "expo-haptics";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import Animated, { cancelAnimation, Easing, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { VoiceErrorCode } from "harns-voice";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { InChatFont, useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
-import { Busy, FLAT, Modal } from "./still";
+import { Busy, FLAT } from "./still";
 import { insertSaid, type Recording } from "@/services/voice";
 import { background } from "@/services/background";
 
@@ -29,6 +30,10 @@ export const GUTTER = 16;
 
 export const COMPOSER = { slot: 40, line: 22, maxLines: 5 } as const;
 
+/** Holding send, the finger queues once it's above the composer, where the Queue pill is; this far up from where it
+ * was held when the composer's top isn't known yet. */
+export const QUEUE_REACH = 44;
+
 /** The longest dictation in the box: the recorder stops at 1:00 and ✓ comes by itself. */
 export const DICTATION_CAP_MS = 60_000;
 const BARS = 30;
@@ -39,7 +44,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
   line?: ReactNode;
-  /** Long-pressing send offers to hold the message until the agent's turn ends (the desktop's Alt+Enter). */
+  /** Holding send and sliding up holds the message until the agent's turn ends (the desktop's Alt+Enter). */
   onQueue?: () => void;
   /** Whether send is allowed, when more than text decides it (New agent also needs a folder). */
   ready?: boolean;
@@ -58,7 +63,37 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
-  const [sendMenu, setSendMenu] = useState(false);
+  // holding send: a Queue pill just above the composer, `near` once the finger has slid up onto it; letting go there
+  // queues. Drawn in the composer's own view, not a Modal, so the text keeps focus and the keyboard stays up.
+  const [slide, setSlide] = useState<{ near: boolean } | null>(null);
+  const slideRef = useRef<{ from: number; near: boolean; on: boolean; top?: number }>({ from: 0, near: false, on: false });
+  const wrap = useRef<ComponentRef<typeof View>>(null);
+  const motion = useMotion();
+  const holdSend = () => {
+    slideRef.current = { ...slideRef.current, near: false, on: true, top: undefined };
+    // the composer's top on screen, in the touch's coordinates: above it is the pill
+    wrap.current?.measure?.((_x, _y, _w, h, _px, pageY) => { if (h > 0 && slideRef.current.on) slideRef.current.top = pageY; });
+    setSlide({ near: false });
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  };
+  const sendTouch = {
+    onTouchStart: (e: GestureResponderEvent) => { slideRef.current = { from: e.nativeEvent.pageY, near: false, on: false }; },
+    onTouchMove: (e: GestureResponderEvent) => {
+      const s = slideRef.current;
+      if (!s.on) return;
+      const y = e.nativeEvent.pageY;
+      const near = s.top != null ? y < s.top : s.from - y >= QUEUE_REACH;
+      if (near !== s.near) { s.near = near; setSlide({ near }); if (near) void Haptics.selectionAsync().catch(() => {}); }
+    },
+    onTouchEnd: () => {
+      const s = slideRef.current;
+      slideRef.current = { from: 0, near: false, on: false };
+      if (!s.on) return;
+      setSlide(null);
+      if (s.near) onQueue?.();
+    },
+    onTouchCancel: () => { slideRef.current = { from: 0, near: false, on: false }; setSlide(null); },
+  };
   // the text when what was said comes back
   const latest = useRef(text); latest.current = text;
   const mic = record && !busy ? (working || canSend ? "beside" : "instead") : null;
@@ -141,7 +176,15 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   );
   const hasMic = Boolean(record) && !busy;
   return (
-    <View testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+    <View ref={wrap} testID="composer" style={[styles.wrap, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+      {slide && (
+        <Animated.View testID="composer-queue-target" pointerEvents="none" entering={motion ? FadeInDown.duration(140) : undefined} exiting={motion ? FadeOut.duration(100) : undefined}
+          accessibilityLabel={slide.near ? "Let go to queue" : "Slide up to queue"}
+          style={[styles.queueTarget, { backgroundColor: slide.near ? t.c.accent : t.c.raised, borderColor: slide.near ? t.c.accent : t.c.border }, t.eink && FLAT]}>
+          <Icon name="clock" size={16} color={slide.near ? t.c.onAccent : t.c.foreground} />
+          <Text numberOfLines={1} style={{ color: slide.near ? t.c.onAccent : t.c.foreground, fontSize: 13.5, fontWeight: "500" }}>{slide.near ? "Let go to queue" : "Slide up to queue"}</Text>
+        </Animated.View>
+      )}
       {attachments.length > 0 && (
         <View style={styles.atts} testID="composer-attachments">
           {attachments.map((a) => (
@@ -207,35 +250,19 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           <View style={{ flex: 1 }} />
           {line}
           {hasMic ? <SlideMic shown={mic === "beside"}>{mic === "beside" ? micButton(false) : <View style={styles.slot}><Icon name="mic" size={20} color={t.c.idle} /></View>}</SlideMic> : null}
-          {mic === "instead" ? micButton(true) : <Pressable testID="composer-send" onPress={() => onSend()} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
-            onLongPress={onQueue && canSend ? () => setSendMenu(true) : undefined} accessibilityHint={onQueue ? "Long press to queue it for after this turn" : undefined}
+          {mic === "instead" ? micButton(true) : <View testID="composer-send-hold" {...(onQueue && canSend ? sendTouch : {})}>
+            <Pressable testID="composer-send" onPress={() => onSend()} accessibilityLabel={working ? "Stop" : sendLabel} disabled={!working && !canSend}
+            onLongPress={onQueue && canSend ? holdSend : undefined} delayLongPress={300}
+            accessibilityHint={onQueue && canSend ? "Hold and slide up to queue it for after this turn" : undefined}
+            accessibilityActions={onQueue && canSend ? [{ name: "queue", label: "Queue after this turn" }] : undefined}
+            onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "queue") onQueue?.(); }}
             style={[styles.slot, { backgroundColor: working ? t.c.foreground : canSend ? t.c.accent : t.c.hover },
               // E Ink: nothing to send is an empty ring, not a light gray disc
               t.eink && !working && !canSend && [styles.clear, { borderWidth: 1, borderColor: t.c.lineSoft }]]}>
             {busy ? <Busy color={t.c.idle} /> : <Icon name={working ? "stop-filled" : "arrow-up"} size={working ? 14 : 20} color={working ? t.c.background : canSend ? t.c.onAccent : t.c.idle} />}
-          </Pressable>}
+          </Pressable></View>}
         </View>}
       </View>
-      {sendMenu && (
-        <Modal transparent animationType="fade" onRequestClose={() => setSendMenu(false)} statusBarTranslucent>
-          <Pressable style={styles.scrim} onPress={() => setSendMenu(false)} accessibilityLabel="Close" />
-          <View style={[styles.menu, { backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="Send options">
-            <Pressable onPress={() => { setSendMenu(false); onSend(); }} accessibilityRole="button" accessibilityLabel="Send now"
-              style={({ pressed }) => [styles.menuItem, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
-              <Icon name="arrow-up" size={18} color={t.c.foreground} />
-              <Text style={{ color: t.c.foreground, fontSize: 15 }}>Send now</Text>
-            </Pressable>
-            <Pressable onPress={() => { setSendMenu(false); onQueue?.(); }} accessibilityRole="button" accessibilityLabel="Queue after this turn"
-              style={({ pressed }) => [styles.menuItem, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
-              <Icon name="clock" size={18} color={t.c.foreground} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: t.c.foreground, fontSize: 15 }}>Queue after this turn</Text>
-                <Text style={{ color: t.c.idle, fontSize: 12 }}>When the agent is done</Text>
-              </View>
-            </Pressable>
-          </View>
-        </Modal>
-      )}
     </View>
   );
 }
@@ -312,11 +339,10 @@ const styles = StyleSheet.create({
   box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
   input: { maxHeight: COMPOSER.line * COMPOSER.maxLines + 12, fontSize: 15, lineHeight: COMPOSER.line, paddingTop: 2, paddingBottom: 8, paddingHorizontal: 12, textAlignVertical: "top" },
   row: { flexDirection: "row", alignItems: "center", gap: 4, height: COMPOSER.slot },
-  scrim: { flex: 1 },
   clear: { backgroundColor: "transparent" },
-  // above the send button, at the screen's bottom right
-  menu: { position: "absolute", right: 12, bottom: 96, minWidth: 260, borderRadius: 16, borderWidth: 1, paddingVertical: 6, elevation: 8 },
-  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },
+  // held send's Queue target: a pill just above the composer, its right edge on send's (the gutter, the box's padding)
+  queueTarget: { position: "absolute", right: GUTTER + 6, bottom: "100%", marginBottom: 10, minWidth: 176, flexDirection: "row", alignItems: "center", gap: 8, height: 36,
+    paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, elevation: 6 },
   rec: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", gap: 2, overflow: "hidden" },
