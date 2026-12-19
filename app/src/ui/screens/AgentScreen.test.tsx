@@ -16,10 +16,11 @@ let mockFinish: () => void = () => {};
 jest.mock("@/services/send", () => ({ ...jest.requireActual("@/services/send"), send: jest.fn(() => new Promise<string>((r) => { mockFinish = () => r("typed"); })) }));
 // what the session hook gives: a test changes it and renders again
 const mockIdle = { state: "idle" } as { state: string; msg?: string };
+let mockGone = false;
 let mockSession: { key: string; status: typeof mockIdle; view: { messages: unknown[]; meta: object } };
 const mockStart = () => { mockSession = { key: "m1/t7@1", status: mockIdle, view: { messages: [], meta: {} } }; };
 jest.mock("@/services/use-agent-session", () => ({
-  useAgentSession: () => ({ term: { address: "t7", created_ms: 1, state: "live", status: mockSession.status, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: mockSession.key, view: mockSession.view, readable: true }),
+  useAgentSession: () => mockGone ? { term: undefined, program: null, key: "", view: undefined, readable: false } : ({ term: { address: "t7", created_ms: 1, state: "live", status: mockSession.status, cwd: "/w", foreground: { argv: ["claude"] } }, program: "claude-code", key: mockSession.key, view: mockSession.view, readable: true }),
 }));
 
 describe("sending from the chat", () => {
@@ -144,5 +145,19 @@ describe("the chat under E Ink", () => {
       await v.rerender(screen("mono"));
       expect(v.getByText(texts.at(-1)!)).toBeTruthy();
     }
+  });
+});
+
+describe("an agent that isn't listed", () => {
+  afterEach(() => { mockGone = false; });
+
+  it("is being connected to while its machine's link comes up, and gone once that is up without it", async () => {
+    mockStart();
+    mockGone = true;
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any], states: { m1: { state: "connecting" } } } as any);
+    const v = await render(<AgentScreen />);
+    expect(v.getByText("Connecting to hilltop…")).toBeTruthy();
+    await act(async () => { useMachines.setState({ states: { m1: { state: "connected" } } } as any); });
+    expect(v.getByText("This agent is gone.")).toBeTruthy();
   });
 });

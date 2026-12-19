@@ -60,6 +60,7 @@ export function AgentScreen() {
   const settings = useSettings();
   const { term, program, key, view, readable } = useAgentSession(machine, address);
   const linkConn = useLink(machine);
+  const linking = useMachines((st) => st.states[machine]?.state === "connecting");
   // where it is (what's selected, on screen and notified) vs. this session there, which its draft, view, attachments and
   // queue belong to: hc reuses an address once its terminal ends, and none of that reaches the next program at it
   const place = `${machine}/${address}`;
@@ -195,12 +196,13 @@ export function AgentScreen() {
     if (hadTerm.current) { hadTerm.current = false; if (router.canGoBack()) router.back(); else router.replace("/"); }
   }, [term]);
   if (!term || !m) return (
-    // an agent that ended (or a notification for one that's gone): say so, with the way back
+    // an agent that ended (or a notification for one that's gone): say so, with the way back; opened by a link before its
+    // machine is up, it may well be there
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
       </View>
-      <InChatFont><Text style={{ color: t.c.idle, padding: 24 }}>This agent is gone.</Text></InChatFont>
+      <InChatFont><Text style={{ color: t.c.idle, padding: 24 }}>{m && linking ? `Connecting to ${m.name}…` : "This agent is gone."}</Text></InChatFont>
     </View>
   );
   // a dictation that failed: its line, and what fixes it (the permission, the model)
