@@ -117,6 +117,14 @@ if os.path.isdir("/proc"):
         out = run(home, "--created", str(started), "--cwd", work, "--peers", "3", "--pid", str(agy.pid))
         check("with several in the folder, the one its process has open, no screen needed: " + cid, ([f for t, f in out if t == "PATH"], [t for t, f in out if t == "NEED"]), ([want], []))
         agy.kill()
+    os.makedirs(os.path.join(root, "presence"), exist_ok=True)
+    open(os.path.join(root, "presence", "c-mine.lock"), "w").close()
+    agy = subprocess.Popen([sys.executable, "-c", "import sys, time; f = open(sys.argv[1]); print(1, flush=True); time.sleep(30)", os.path.join(root, "presence", "c-mine.lock")], stdout=subprocess.PIPE)
+    agy.stdout.readline()
+    out = run(home, "--created", str(started), "--cwd", work, "--peers", "3", "--pid", str(agy.pid), "--known", field(run(home, "--created", str(started), "--cwd", work, "--peers", "1", "--known", path, "--screen", "> Something newer in the same folder."), "PATH"))
+    check("idle, its database closed: the conversation whose presence lock its process holds, even over a newer one its screen repeats",
+          ([f for t, f in out if t == "PATH"], [t for t, f in out if t == "NEED"]), ([[path]], []))
+    agy.kill()
 check("none written since the terminal started: waiting", [f for t, f in run(home, "--created", str(int((time.time() + 3600) * 1000)), "--cwd", work) if t == "NOTE"],
       [["Waiting for this Antigravity conversation to start."]])
 sys.exit(1 if failed else 0)
