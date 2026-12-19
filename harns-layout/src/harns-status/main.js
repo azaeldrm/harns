@@ -8,7 +8,7 @@ import { toggleSidebars } from "./responsive-sidebars.js";
 import MachineData from "./machine-data.js";
 import { quotaBars, quotaShown } from "./quota-bars.js";
 import { placeRow, shownPlace, pullRequestLanded } from "./location.js";
-import { bookRedraw, quotaResetAt, soonest } from "./redraw.js";
+import { bookRedraw, catchUpRedraw, quotaResetAt, soonest } from "./redraw.js";
 
 const PLACE_ICONS = {
   monitor: "mods/harns-status/icons/monitor.svg", "hard-drive": "mods/harns-status/icons/hard-drive.svg",
@@ -16,15 +16,20 @@ const PLACE_ICONS = {
   "pull-request": "mods/harns-status/icons/git-pull-request.svg",
 };
 
+/** How often the bar checks by the wall clock that a booked redraw wasn't held back by the computer sleeping, in ms. */
+const CATCH_UP_EVERY = 30000;
+
 export default class WorkspaceStatus extends MachineData {
   /**
    * Draws the bar again when a pull request read lands; herdr redraws it when the place, agents or shared state it reads
-   * change, and render books the moments the rest changes with time. It also takes `harns-status.toggle-sidebars`
+   * change, and render books the moments the rest changes with time, checked against the wall clock every
+   * CATCH_UP_EVERY in case a sleep held the booking back. It also takes `harns-status.toggle-sidebars`
    * (Ctrl+B): a key command needs a shown copy, and the bar stays while both sidebars and the tab bar are hidden.
    */
   init(props, cx) {
     super.init(props, cx);
     if (shared("harness.status") === false) run("layout.hide", { id: "status" });
+    cx.timer.every(CATCH_UP_EVERY, cx => catchUpRedraw(this, cx));
     cx.spawn(async cx => {
       for (;;) {
         await pullRequestLanded();
