@@ -25,6 +25,9 @@ const SHAPE = {
     && Object.keys(v).every(k => ["builtin", "user", "project", "nest", "prefix", "extensions", "config", "notIn"].includes(k))
     && Object.values(v.notIn ?? {}).every(names => Array.isArray(names) && names.every(n => v.builtin.some(c => c[0] === n)))),
   reader: v => typeof v === "string" && v.length > 0,
+  title: v => Boolean(v && Array.isArray(v.names) && v.names.length && v.names.every(n => typeof n === "string" && n)
+    && (v.tail === undefined || (typeof v.tail === "string" && v.tail.trim().length > 0))
+    && Object.keys(v).every(k => ["names", "tail"].includes(k))),
   modes: v => v === undefined || Boolean(v && typeof v === "object" && Object.values(v).every(n => typeof n === "string" && n)),
   models: v => v === undefined || (Array.isArray(v) && v.every(m => m && typeof m.id === "string" && typeof m.name === "string")),
   efforts: v => v === undefined || (Array.isArray(v) && v.every(e => typeof e === "string" && e)),
