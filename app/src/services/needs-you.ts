@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import { agentView, programOf } from "@harns/core/model/agents.js";
 import { HarnsSsh } from "harns-ssh";
 import { useMachines, useSettings, useTerminals } from "@/stores";
+import { agentLink } from "./agent-link";
 import { answer, previewKey, readPrompt, yesNoIndex } from "./answer";
 import { trace } from "@/dev/trace";
 import { links } from "./links";
@@ -11,7 +12,6 @@ import { background } from "@/services/background";
 
 export type Notice = { id: string; channel: "needs-you" | "agent-done"; title: string; body: string; link: string; yes: string | null; no: string | null; expect?: string };
 
-const link = (machine: string, address: string) => `harns://agent/${encodeURIComponent(machine)}/${encodeURIComponent(address)}`;
 /**
  * Whether Android shows all of `body` when the notification is expanded: about nine lines of text beside its buttons, at
  * about 33 characters a line on the S24 (30 assumed, as a margin).
@@ -41,7 +41,7 @@ export function needsYouNotice(machineId: string, machineName: string, t: any, p
     id: `needs:${machineId}/${t.address}`, channel: "needs-you",
     title: `${v.title} needs you`,
     body,
-    link: link(machineId, t.address),
+    link: agentLink(machineId, t.address),
     // Yes only when all it asks about can be read in the notification; otherwise No, or Open to read it in the chat
     yes: both && fitsExpanded(body) ? "Yes" : null, no: both ? "No" : null,
     expect: both ? previewKey(prompt) : undefined,
@@ -51,7 +51,7 @@ export function needsYouNotice(machineId: string, machineName: string, t: any, p
 /** The optional "done" notification when an agent finishes its turn (settings.notifyDone). */
 export function doneNotice(machineId: string, machineName: string, t: any): Notice {
   const v = agentView(t);
-  return { id: `done:${machineId}/${t.address}`, channel: "agent-done", title: `${v.title} finished`, body: [v.folder, machineName].join(" · "), link: link(machineId, t.address), yes: null, no: null };
+  return { id: `done:${machineId}/${t.address}`, channel: "agent-done", title: `${v.title} finished`, body: [v.folder, machineName].join(" · "), link: agentLink(machineId, t.address), yes: null, no: null };
 }
 
 /** What changed for one agent between two status updates: it started waiting, stopped waiting, or finished. */

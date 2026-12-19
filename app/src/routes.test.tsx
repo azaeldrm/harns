@@ -1,5 +1,6 @@
 import { renderRouter } from "expo-router/testing-library";
 import path from "path";
+import { agentLink } from "@/services/agent-link";
 
 const APP = path.join(__dirname, "app");
 
@@ -29,6 +30,12 @@ describe("routes", () => {
     ]);
     expect(view.getAllByLabelText("icon gauge").length).toBeGreaterThan(0);
   }, 20_000);
+
+  it.each([["homelab-compute", "t7"], ["azael's laptop (50%)", "t2m8"], ["nas.local/β", "t1"]])("the link to an agent on %s opens that one", async (machine, address) => {
+    const view = await renderRouter(APP, { initialUrl: agentLink(machine, address).replace("harns:/", "") });
+    expect((await view.findAllByLabelText("Agent")).length).toBeGreaterThan(0);
+    expect(view.getSearchParams()).toMatchObject({ machine, address });
+  });
 
   it("the diagnostics route renders in debug builds", async () => {
     const view = await renderRouter(APP, { initialUrl: "/dev/diagnostics" });

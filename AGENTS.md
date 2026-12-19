@@ -17,6 +17,8 @@ to fix what they find.
 - **A live session** is keyed `machine/address@created` (`app/src/services/session-key.ts`): hc reuses addresses.
 - **Harness commands** (`core/model/harnesses/builtin-commands.js`) are lists taken from the versions named there.
 - **In the background** JS timers stop unless the `HarnsWatch` headless task is running.
+- **Hoxus**, another app, calls harns through `app/modules/harns-bridge` and `app/src/services/bridge.ts` (contract: `docs/hoxus-bridge.md`): its methods,
+  fields and error codes are a contract, so only add to them. A call may start JS without a screen (`app/index.ts`).
 - `main` is published: herdr.dev lists `harns-layout/` from it. Keep each `RECIPE.md` in step with its code.
 - Never write the `herdr-app` or `ovis-layout` hc documents, and never keep a password.
 

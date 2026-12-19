@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <!-- to read which certificate Hoxus is signed with -->
+    <package android:name="com.hoxus.android" />
+  </queries>
+  <application>
+    <!-- exported without a permission: Hoxus has another signing key, so BridgeProvider checks every caller itself -->
+    <provider
+      android:name="dev.azaeldrm.harns.bridge.BridgeProvider"
+      android:authorities="dev.azaeldrm.harns.bridge"
+      android:exported="true"
+      android:grantUriPermissions="false" />
+  </application>
+</manifest>

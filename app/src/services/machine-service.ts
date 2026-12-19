@@ -27,6 +27,8 @@ export class MachineService {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Closed by pause(), so resume() may start it. */
+  private paused = false;
   private watched = false;
   /** Whether `timer` is the background close (rather than a reconnect). */
   private closing = false;
@@ -40,11 +42,13 @@ export class MachineService {
 
   start() {
     this.stopped = false;
+    this.paused = false;
     background(this.connect());
   }
 
   stop() {
     this.stopped = true;
+    this.attempt = 0;
     this.gen++;
     this.connecting = false;
     if (this.timer) this.clock.clearTimeout(this.timer);
@@ -55,12 +59,29 @@ export class MachineService {
     this.conn = null;
   }
 
+  /** Attempts that failed since the link was last up or started. */
+  get failures() { return this.attempt; }
+
   /** The app went to the background: close in a minute unless the watcher holds the link. */
   background() {
     if (this.watched) return;
     if (this.timer) this.clock.clearTimeout(this.timer);
     this.closing = true;
-    this.timer = this.clock.setTimeout(() => { this.timer = null; this.closing = false; this.stop(); this.events.onState("offline", "paused in the background"); }, BACKGROUND_CLOSE_MS);
+    this.timer = this.clock.setTimeout(() => { this.timer = null; this.closing = false; this.pause(); }, BACKGROUND_CLOSE_MS);
+  }
+
+  /** Closes the link until foreground(), unless the watcher holds it. */
+  pause() {
+    if (this.watched) return;
+    this.stop();
+    this.paused = true;
+    this.events.onState("offline", "paused in the background");
+  }
+
+  /** Needed while the app may be in the background: a pending close is dropped and a paused link starts. A lost one keeps its own retries. */
+  resume() {
+    if (this.timer && this.closing) { this.clock.clearTimeout(this.timer); this.timer = null; this.closing = false; }
+    if (this.paused) this.start();
   }
 
   /** Back in the foreground: cancel a pending close, reconnect if the link was closed. */
