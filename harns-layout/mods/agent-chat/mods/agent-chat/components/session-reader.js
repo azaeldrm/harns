@@ -121,7 +121,8 @@ export class SessionReader {
   /**
    * The shown conversation and the others kept in memory: read from the agents' logs, here and on other machines, and
    * kept fresh. `host` is the view: its `card` (to read a question when the agent changes), `list` (to follow new
-   * messages), `isCompacting()` and `checkScreenCompact()` (to keep reading while a compaction runs).
+   * messages), `isCompacting()` and `checkScreenCompact()` (to keep reading while a compaction runs), and
+   * `wake(cx, at)` (to have the view's tick run by `at` once a read starts or ends, as wakeAt then has new deadlines).
    */
   constructor(host) {
     this.host = host;
@@ -171,6 +172,7 @@ export class SessionReader {
       else if (t.status === "working" && at - (this.subReadAt.get(t.machine) ?? 0) >= SUBS_EVERY) this.subDue.push({ machine: t.machine, at });
     }
     this.subFacts = now;
+    this.subWorking = new Set(subs.filter(t => t.status === "working").map(t => t.machine));
     const ready = new Set(this.subDue.filter(d => d.at <= at && !this.subReading.has(d.machine)).map(d => d.machine));
     this.subDue = this.subDue.filter(d => d.at > at || !ready.has(d.machine));
     for (const machine of ready) this.readSubAgents(cx, machine, subs.filter(t => t.machine === machine && t.pid));
@@ -199,7 +201,7 @@ export class SessionReader {
           this.shareFacts(x.t, r);
         }
         for (const key of this.subPaths.keys()) if (!this.subFacts.has(key)) this.subPaths.delete(key);
-      } catch {} finally { this.subReading.delete(machine); }
+      } catch {} finally { this.subReading.delete(machine); this.host.wake?.(cx); }
     });
   }
 
@@ -226,9 +228,12 @@ export class SessionReader {
     if (this.reading === this.key && this.key && !this.session.messages.length && at - this.lastRead >= LOST_AFTER) this.retry(cx);
     const shown = all.find(t => chatKey(t) === this.key);
     const compacting = Boolean(this.host.isCompacting?.(shown));
-    if ((shown?.status === "working" || shown?.status === "blocked" || compacting) && at - Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) >= QUIET_EVERY) {
+    const busy = shown?.status === "working" || shown?.status === "blocked" || compacting;
+    this.shownState = { busy, remote: Boolean(shown?.remote) };
+    if (busy && at - Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) >= QUIET_EVERY) {
       this.quietReadAt = at;
-      if ((shown.remote && shown.status === "working") || compacting) this.read(cx);
+      const polled = shown.remote || this.unwatched === this.key;
+      if ((polled && shown.status === "working") || compacting) this.read(cx);
       this.host.card.read(cx, shown);
     } else if (shown?.remote && at - Math.max(this.lastRead ?? 0, this.shownChangedAt ?? 0) >= IDLE_REMOTE_EVERY) {
       this.read(cx);
@@ -240,6 +245,27 @@ export class SessionReader {
     if (ready.some(d => d.key !== undefined && d.key === this.key)) this.read(cx);
     const machines = new Set(ready.filter(d => d.key === undefined).map(d => d.machine));
     if (machines.size) this.warm(cx, machines);
+  }
+
+  /**
+   * When noticeAgents next has something to do, as ms timestamps for the view's tick (wake.js): the reads due
+   * (dueReads, subDue), working sub-agents' SUBS_EVERY reads, the quiet and idle re-reads of the agent shown, giving up
+   * a first read that never answered (LOST_AFTER), and the moments a slow read's cue turns to "checking" and "silent".
+   * Reads due on a machine still being read are left out, as is the idle re-read while a read is under way: their
+   * reads' ends wake the tick (host.wake).
+   */
+  wakeAt(now) {
+    const times = this.dueReads.map(d => d.at);
+    for (const d of this.subDue ?? []) if (!this.subReading?.has(d.machine)) times.push(d.at);
+    for (const m of this.subWorking ?? []) if (!this.subReading?.has(m)) times.push((this.subReadAt?.get(m) ?? 0) + SUBS_EVERY);
+    const reading = Boolean(this.key) && this.reading === this.key;
+    if (reading && !this.session.messages.length) times.push((this.lastRead ?? 0) + LOST_AFTER);
+    if (this.shownState?.busy) times.push(Math.max(this.shownChangedAt ?? 0, this.quietReadAt ?? 0) + QUIET_EVERY);
+    else if (this.shownState?.remote && !reading) times.push(Math.max(this.lastRead ?? 0, this.shownChangedAt ?? 0) + IDLE_REMOTE_EVERY);
+    if (this.readStartedAt && this.session.messages.length) {
+      for (const ms of [CHECK_AFTER, SILENT_AFTER]) if (this.readStartedAt + ms + 1 > now) times.push(this.readStartedAt + ms + 1);
+    }
+    return times;
   }
 
   /** The tool groups kept open in session `key`'s conversation, as session.open has them. */
@@ -259,6 +285,7 @@ export class SessionReader {
     this.stash();
     this.key = key; this.lastId = ""; this.screenAskedAt = 0;
     this.watchToken = (this.watchToken ?? 0) + 1; this.watchedPath = ""; this.readError = ""; this.readStartedAt = 0;
+    this.watching?.cancel?.(); this.watching = null;
     const kept = key ? this.sessions.get(key) : null;
     if (kept) this.session = kept;
     else {
@@ -298,6 +325,7 @@ export class SessionReader {
     this.readStartedAt = Date.now(); this.readStaleFor = Date.now() - (this.session.readAt || 0);
     const mine = () => this.key === key && this.readSeq === token;
     let changed = true;
+    this.host.wake?.(cx, this.readStartedAt + CHECK_AFTER + 1);
     cx.spawn(async cx => {
       try {
         const at = { path: this.session.path, hint: this.session.hint, offset: this.session.offset, peers: peersOf(t), leaf: this.session.leaf };
@@ -339,6 +367,7 @@ export class SessionReader {
           }
         }
         if (changed) cx.notify();
+        this.host.wake?.(cx);
       }
     });
   }
@@ -357,16 +386,23 @@ export class SessionReader {
     if (id !== this.lastId) { this.lastId = id; if (this.host.list.following) this.host.list.follow(); }
   }
 
-  /** Reads again whenever the log's folder changes (agents on this computer). */
+  /**
+   * Reads again whenever the log's folder changes (agents on this computer). The watch is cancelled when another
+   * session is shown; one herdr refuses leaves the session `unwatched`, read every QUIET_EVERY while it works as a
+   * remote one is.
+   */
   watch(cx, path) {
     if (!path || path === this.watchedPath) return;
     this.watchedPath = path;
-    const token = this.watchToken = (this.watchToken ?? 0) + 1;
+    const token = this.watchToken = (this.watchToken ?? 0) + 1, key = this.key;
     const dir = path.replace(/[\\/][^\\/]*$/, "");
+    this.watching?.cancel?.(); this.watching = null;
+    if (this.unwatched === key) this.unwatched = null;
     cx.spawn(async cx => {
       while (this.watchToken === token) {
         let changed;
-        try { changed = await watchFolder(dir); } catch { return; }
+        try { changed = await (this.watching = watchFolder(dir)); }
+        catch { if (this.watchToken === token) { this.watching = null; this.unwatched = key; } return; }
         if (this.watchToken !== token) return;
         if (changed.some(p => /\.jsonl$/i.test(p))) this.read(cx);
       }
