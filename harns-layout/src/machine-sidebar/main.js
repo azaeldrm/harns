@@ -5,6 +5,7 @@ import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
 
 import { machineMetrics } from "./machine-metrics.js";
+import { ageChangesAt, bookRedraw, nextDayAt, soonest, statsStaleAt, STATS_FRESH_MS } from "./redraw.js";
 import { refreshContext } from "./context.js";
 import { machineDetails } from "./details.js";
 import { osOf } from "./os.js";
@@ -40,6 +41,12 @@ const WHITE = "#ffffff";
 
 /** The shared state key holding each remote machine's home folder, learnt once, for its menu's New terminal. */
 const MACHINE_HOMES = "harness.machine.homes";
+
+/**
+ * The shared state key the agent menu stamps when it pins or unpins an agent in localStorage `pins`, which the list
+ * reads, so the list draws again then.
+ */
+const PINS_CHANGED = "agents.pins-changed";
 
 const localMachineLabel = () => shared("machine.local-label") ?? "This computer";
 const statsFor = (machine, t) => machineMetrics(machine, false, t);
@@ -176,11 +183,10 @@ export default class Agents extends View {
       this.noticeTurns(cx);
       if (this.detailsWanted && Date.now() < this.detailsWanted.until) this.readDetails(this.detailsWanted.name, cx);
       this.readUsage(cx);
-      this.notePastLinks();
+      if (this.notePastLinks()) cx.notify();
       const live = new Set(agents().map(a => a.address)), gone = [...(this.past.live ?? [])].some(a => !live.has(a));
       this.past.live = live;
       if (this.past.open && (gone || Date.now() - this.past.read > 30000)) this.readPast(cx);
-      cx.notify();
     });
     this.noticeTurns(cx);
     cx.spawn(async () => {
@@ -217,6 +223,7 @@ export default class Agents extends View {
    */
   usageRow(t, collapsed) {
     const key = "usage";
+    this.wake?.push(nextDayAt(Date.now()));
     const state = shared("usage.tokens");
     const days = (this.usageMemo = usageDays(state, this.usageMemo)).days;
     return div().id("usage-trig").relative().w_full().flex_none().pt(4).pb(6)
@@ -248,6 +255,7 @@ export default class Agents extends View {
    * width changes.
    */
   activityRow(t) {
+    this.wake?.push(nextDayAt(Date.now()));
     const today = dayKey(Date.now());
     const root = layout();
     const width = (find(root, "sidebar")?.size?.px ?? 340) - (find(root, "sidebar-divider")?.size?.px ?? 0) - 32;
@@ -287,6 +295,7 @@ export default class Agents extends View {
         const os = await osOf(m.name ?? null);
         if (!os) return;
         this.osConfirmed.add(key);
+        if (this.osIcons[key] === os) return;
         this.osIcons[key] = os;
         try { localStorage.setItem("os", JSON.stringify(this.osIcons)); } catch {}
         cx.notify();
@@ -355,14 +364,23 @@ export default class Agents extends View {
     this.readDetails(name, cx);
   }
 
+  /**
+   * Reads a machine's details (machineDetails) when the last reading is over 3 s old, and draws the card again when
+   * what it says changed.
+   */
   readDetails(name, cx) {
     const key = name ?? "@local";
     this.details ??= {};
     if (this.detailsBusy?.[key] || Date.now() - (this.details[key]?.at ?? 0) < 3000) return;
     (this.detailsBusy ??= {})[key] = true;
     cx.spawn(async cx => {
+      const before = this.details[key];
       try { this.details[key] = { ...(await machineDetails(name)), at: Date.now() }; }
-      finally { this.detailsBusy[key] = false; cx.notify(); }
+      finally {
+        this.detailsBusy[key] = false;
+        const said = d => (d ? JSON.stringify({ ...d, at: null }) : null);
+        if (said(before) !== said(this.details[key])) cx.notify();
+      }
     });
   }
 
@@ -429,7 +447,8 @@ export default class Agents extends View {
     const key = machine.name ?? "@local";
     const d = this.details?.[key];
     const s = (shared("machine.stats") ?? {})[key];
-    const fresh = s && !s.error && Date.now() - s.at <= 15000;
+    const fresh = s && !s.error && Date.now() - s.at <= STATS_FRESH_MS;
+    this.wake?.push(statsStaleAt(s));
     const GB = 1024 ** 3;
     const gb = b => b == null ? "?" : (b / GB >= 100 ? Math.round(b / GB) : (b / GB).toFixed(1));
     const ok = v => Number.isFinite(v);
@@ -486,6 +505,7 @@ export default class Agents extends View {
     const now = Date.now();
     const term = all.find(x => x.address === a.address);
     const since = term?.status_ms ?? this.since(a);
+    if (since) this.wake?.push(ageChangesAt(since, now));
     const word = { working: "Working", blocked: "Needs you", done: "Finished \u00b7 not yet seen", idle: "Idle" };
     const color = { working: t.working, blocked: t.blocked, done: alertColors(t).done }[a.status] ?? t.muted;
     const machine = a.address.includes("/") ? a.address.split("/")[0] : localMachineLabel();
@@ -518,6 +538,7 @@ export default class Agents extends View {
         .child(div().text_size(11).text_color(t.dim).child(`Sub-agents \u00b7 ${kids.length}`))
         .children(kids.map(({ t: k, lines }) => {
           const st = kidStatus(k, this.listed);
+          if (k.status_ms) this.wake?.push(ageChangesAt(k.status_ms, now));
           return h_flex().w_full().gap(6).items_center().pl(Math.max(0, lines.length - 1) * 12)
             .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(namedSub(k) || k.address))
             .child(div().flex_none().text_size(11).text_color({ working: t.working, blocked: t.blocked }[st] ?? t.dim)
@@ -528,7 +549,8 @@ export default class Agents extends View {
   /** The rail band's CPU reading: its ring alone, centred under the machine's icon, in the open rings row's 22 px. */
   railCpu(t, machine) {
     const sample = (shared("machine.stats") ?? {})[machine ?? "@local"];
-    const value = sample && !sample.error && Date.now() - sample.at <= 15000 && Number.isFinite(sample.cpu) ? sample.cpu : null;
+    const value = sample && !sample.error && Date.now() - sample.at <= STATS_FRESH_MS && Number.isFinite(sample.cpu) ? sample.cpu : null;
+    this.wake?.push(statsStaleAt(sample));
     const name = machine ?? localMachineLabel();
     return h_flex().h(22).flex_none().items_center().justify_center()
       .child(div().id(`rail-cpu-${machine ?? "local"}`).tooltip(`${name} · CPU: ${value == null ? "unavailable" : `${Math.round(value)}%`}`)
@@ -602,13 +624,15 @@ export default class Agents extends View {
     return this.changed[a.address]?.at ?? 0;
   }
 
+  /** Reads hc's machines (their login state), drawing the list again when that changed. */
   refreshHosts(cx) {
     cx.spawn(async cx => {
+      const before = JSON.stringify(this.hosts);
       try {
         const r = await hc(["machine", "ls", "--json"]);
         if (r.code === 0) this.hosts = Object.fromEntries((JSON.parse(r.stdout).machines ?? []).map(m => [m.name, m]));
       } catch {}
-      cx.notify();
+      if (JSON.stringify(this.hosts) !== before) cx.notify();
     });
   }
 
@@ -993,6 +1017,7 @@ export default class Agents extends View {
     if (plan.pin !== undefined) {
       const pins = JSON.parse(localStorage.getItem("pins") ?? "[]").filter(p => p !== target.agent.address);
       localStorage.setItem("pins", JSON.stringify(plan.pin ? [...pins, target.agent.address] : pins));
+      setShared(PINS_CHANGED, Date.now());
     }
     if (plan.copy) cx.write_to_clipboard(plan.copy);
     if (plan.start) showHome(run, layout, setShared, plan.start);
@@ -1048,12 +1073,19 @@ export default class Agents extends View {
     if (changed) setShared(KEPT_FOLDERS, kept);
   }
 
-  render() {
+  /**
+   * The list. Herdr draws it again when what it reads changes, and the reads that land (machine details, hosts, past
+   * sessions, system icons) redraw it themselves; what changes with time alone (an age shown, a stats sample going
+   * stale, the day turning) books one redraw for the soonest of those moments (`this.wake`, bookRedraw).
+   */
+  render(cx) {
     const t = theme();
     if (props()?.loginBar) return this.loginBar(t);
     if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu, Boolean(props().sub));
     if (props()?.machineMenu) return this.machineMenu(t, props().machineMenu === "@local" ? null : props().machineMenu);
     if (props()?.agentMessage) return this.agentMessage(t, props().agentMessage);
+    this.wake = [];
+    shared(PINS_CHANGED);
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     this.rememberFolders();
     const home = atHome(layout);
@@ -1350,7 +1382,7 @@ export default class Agents extends View {
           })
           .when(Boolean(this.mdrag?.moved) && this.mdrop?.target === (g.machine.name ?? ""), el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent)
             .when(this.mdrop.after, d => d.bottom(-1)).when(!this.mdrop.after, d => d.top(-1))))
-          .child(header(g)).when(classic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : statsFor(g.machine.name ?? null, t))))]
+          .child(header(g)).when(classic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
           .map(card => classic() ? card : this.treeTop(t, g, collapsed, card)) : [header(g)]),
         ...(this.folded.has(g.id) ? [] : !g.machine ? g.members.flatMap(withKids) : classic() ? [
           ...(g.members.length ? g.members.flatMap(withKids) : [empty(g)]),
@@ -1364,7 +1396,7 @@ export default class Agents extends View {
     if (!collapsed) rows.push(...this.pastRows(t));
 
     this.keepActivityDays();
-    return v_flex()
+    const view = v_flex()
       .size_full()
       .min_h(0)
       .bg(t.surface)
@@ -1376,6 +1408,14 @@ export default class Agents extends View {
       .child(this.scrollArea(t, collapsed, rows))
       .when(!collapsed && shared("harness.activity") === true, el => el.child(this.activityRow(t)))
       .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed)));
+    bookRedraw(this, cx, soonest(this.wake, now), now);
+    return view;
+  }
+
+  /** A machine's rings in Classic (machineMetrics), noting when its sample goes stale. */
+  metricsRow(t, machine) {
+    this.wake?.push(statsStaleAt((shared("machine.stats") ?? {})[machine ?? "@local"]));
+    return statsFor(machine, t);
   }
 
   /**
@@ -1415,6 +1455,7 @@ export default class Agents extends View {
     const note = text => div().h(26).pl(10).flex_none().flex().items_center().text_size(11.5).text_color(t.dim).child(text);
     if (!found.length) return [...rows, note(busy ? "Reading sessions…" : all.length ? "No session matches" : "No past sessions")];
     const shown = found.slice(0, this.past.shown);
+    this.wake?.push(nextDayAt(now));
     for (const g of dayGroups(shown, now)) {
       rows.push(div().h(22).pl(10).pt(5).flex_none().text_size(11).text_color(t.dim).child(g.label));
       for (const r of g.items) rows.push(...(r.kind === "group" ? this.pastGroup(t, r, now) : [this.pastRow(t, r.s, now)]));
@@ -1447,6 +1488,7 @@ export default class Agents extends View {
    */
   pastGroup(t, g, now) {
     const h = g.head ?? { a: g.live.a, title: g.live.title, machine: g.live.machine, cwd: g.live.cwd };
+    this.wake?.push(ageChangesAt(g.at, now));
     const unfolded = g.opened || this.past.unfolded.has(g.key);
     const n = g.kids.length, plural = k => (k === 1 ? "" : "s");
     const tag = (text, color) => div().flex_none().h(16).px(5).rounded(4).bg(t.hover).text_size(10.5).text_color(color ?? t.dim)
@@ -1479,6 +1521,7 @@ export default class Agents extends View {
           .child(svg(`mods/machine-sidebar/icons/chevron-${unfolded ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim))))
       .child(h_flex().pl(22).gap(6).items_center().min_w(0).children(tags));
     if (!unfolded) return [head];
+    for (const s of g.kids) this.wake?.push(ageChangesAt(s.at, now));
     return [head, ...g.kids.map((s, i) => h_flex().id(`past-kid-${pastKey(s.machine)}-${s.id}`).h(26).pl(20).pr(10).gap(8).flex_none()
       .items_center().rounded(6).cursor_pointer().hover(el => el.bg(t.hover)).when(s.offline, el => el.opacity(0.55))
       .tooltip(s.offline ? `${s.machine} is offline` : `Reopen in ${s.cwd}`)
@@ -1493,7 +1536,8 @@ export default class Agents extends View {
 
   /**
    * Writes down which live terminal started which (noteLinks) and finds each one's session log (matchLinks), kept in
-   * localStorage LINKS_STORE, so Past sessions can group sub-agents under the session that started them.
+   * localStorage LINKS_STORE, so Past sessions can group sub-agents under the session that started them. Says whether
+   * either changed, so the list draws again only then.
    */
   notePastLinks() {
     const noted = noteLinks(this.pastLinks, terminals(), Date.now());
@@ -1501,11 +1545,13 @@ export default class Agents extends View {
     const matched = matchLinks(this.pastLinks, this.pastKept, shared("herdr-chat.paths"));
     if (matched) this.pastLinks = matched;
     if (noted || matched) try { localStorage.setItem(LINKS_STORE, JSON.stringify(this.pastLinks)); } catch {}
+    return Boolean(noted || matched);
   }
 
   /** One past session: its harness, title and when, then its machine and folder; dimmed while its machine is offline. */
   pastRow(t, s, now) {
     const where = s.machine ?? localMachineLabel();
+    this.wake?.push(ageChangesAt(s.at, now), s.offline ? ageChangesAt(s.seen, now) : null);
     const mark = this.pastMark(t, s.a, 14);
     const chip = this.pastChip(t, s.machine, s.offline);
     return v_flex().id(`past-${pastKey(s.machine)}-${s.a}-${s.id}`).px(10).py(5).gap(3).flex_none().rounded(6).cursor_pointer()
