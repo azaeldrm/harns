@@ -96,8 +96,6 @@ export default class HerdrChat extends View {
     this.visit = shared("herdr-chat.visit");
     this.waker = new Waker(cx => this.tick(cx));
     this.refresh(cx);
-    // The safety net: the tick also runs every SAFETY_MS whatever happens, so a change the signature, a glance or a
-    // deadline misses (scheduleTick) shows late rather than never. Everything else wakes it only when something is due.
     cx.timer.every(SAFETY_MS, cx => this.tick(cx));
     cx.timer.every(GLANCE_MS, cx => this.glance(cx));
   }
