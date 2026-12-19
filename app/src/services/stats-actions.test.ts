@@ -1,15 +1,42 @@
 import { agentActions } from "./agent-actions";
-import { parseExtra, parseProbe } from "./machine-stats";
+import { EXTRA_SCRIPT, PROBE_ARGV, parseExtra, parseProbeSample, readProbe, readStats } from "./machine-stats";
+
+const b64 = (s: string) => Buffer.from(s).toString("base64");
 
 describe("machine stats", () => {
-  it("parses the probe's JSON into CPU, memory and per-GPU load", () => {
-    const s = parseProbe('{"cpu": 32.5, "memory": 61.2, "gpus": {"nvidia": ["GPU-aaa, 86", "GPU-bbb, 10"]}}\n');
-    expect(s.cpu).toBe(32.5);
-    expect(s.memory).toBe(61.2);
-    expect(s.gpus).toEqual([{ id: "GPU-aaa", load: 86 }, { id: "GPU-bbb", load: 10 }]);
+  it("parses a probe sample in core machineRows shape with GPU lines and timestamp", () => {
+    const s = parseProbeSample('{"cpu": 12.5, "memory": 48, "gpus": {"nvidia": ["GPU-aaa, 86", "GPU-bbb, 10"]}}\n', 12345);
+    expect(s).toEqual({ cpu: 12.5, memory: 48, gpu: ["GPU-aaa, 86", "GPU-bbb, 10"], at: 12345 });
+    expect(parseProbeSample("python3: not found", 12345)).toBeNull();
+    expect(parseProbeSample("{}", 12345)).toBeNull();
   });
-  it("survives a probe that printed nothing useful", () => {
-    expect(parseProbe("python3: not found")).toEqual({ cpu: null, memory: null, gpus: [] });
+  it("readProbe runs only the CPU/memory/GPU probe without the disks command", async () => {
+    const conn = {
+      call: jest.fn(async () => ({ code: 0, stdout: b64('{"cpu": 20, "memory": 55, "gpus": {"nvidia": ["g0, 42"]}}') })),
+    };
+    const sample = await readProbe(conn as never);
+    expect(conn.call).toHaveBeenCalledTimes(1);
+    expect(conn.call).toHaveBeenCalledWith("machine.exec", { argv: PROBE_ARGV, timeout: 15 });
+    expect(sample).toMatchObject({ cpu: 20, memory: 55, gpu: ["g0, 42"] });
+    expect(typeof sample?.at).toBe("number");
+  });
+  it("readProbe returns null when the probe exits non-zero", async () => {
+    const conn = { call: jest.fn(async () => ({ code: 1, stdout: "", stderr: b64("no python") })) };
+    await expect(readProbe(conn as never)).resolves.toBeNull();
+  });
+  it("readStats still runs both the probe and the disks script", async () => {
+    const conn = {
+      call: jest.fn(async (_m: string, p: { argv: string[] }) =>
+        p.argv[0] === "sh"
+          ? { code: 0, stdout: b64("/dev/sda1 1000 500 500 50% /\n---\nLinux\n") }
+          : { code: 0, stdout: b64('{"cpu": 10, "memory": 30, "gpus": {"nvidia": ["g0, 42"]}}') },
+      ),
+    };
+    const full = await readStats(conn as never);
+    expect(conn.call).toHaveBeenCalledWith("machine.exec", { argv: PROBE_ARGV, timeout: 15 });
+    expect(conn.call).toHaveBeenCalledWith("machine.exec", { argv: ["sh", "-c", EXTRA_SCRIPT], timeout: 15 });
+    expect(full).toMatchObject({ cpu: 10, memory: 30, gpus: [{ id: "g0", load: 42 }], system: "Linux" });
+    expect(full.disks).toHaveLength(1);
   });
   it("parses df into disks (one per device) and the system name", () => {
     const out = "/dev/nvme0n1p2 975175260 412001280 513559052 45% /\n/dev/nvme0n1p2 975175260 412001280 513559052 45% /home\n/dev/sda1 1953513560 1581000000 372513560 81% /mnt/models\n---\nPop!_OS 24.04 LTS\n";

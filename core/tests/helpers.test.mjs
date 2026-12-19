@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { age, turnDuration, uptime } from "../model/time.js";
 import { overlay } from "../model/tones.js";
-import { gpuLoad } from "../probes/gpus.js";
+import { gpuLoad } from "../model/gpu-load.js";
 
 test("times as both clients write them", () => {
   assert.deepEqual([8, 42, 185, 3720].map(turnDuration), ["8s", "42s", "3m 05s", "1h 02m"]);
