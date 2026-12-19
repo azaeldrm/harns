@@ -44,6 +44,12 @@ export class SkillMenu {
     });
   }
 
+  /** When the open menu's list goes stale and warm() loads it again (an ms timestamp), or null. */
+  wakeAt(t) {
+    const have = t ? this.lists.get(sessionOf(t)) : null;
+    return have && !have.loading && this.view(t) ? have.at + FRESH_MS : null;
+  }
+
   /** What the menu shows now: the token being typed and its matches, or null when it's closed. */
   view(t) {
     if (!t?.harness.skills && !t?.harness.commands) return null;
