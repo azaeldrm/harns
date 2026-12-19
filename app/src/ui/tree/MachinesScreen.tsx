@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ScrollView } from "@/ui/still";
 import { Text } from "@/ui/Text";
 import { useMachines, useTerminals } from "@/stores";
 import { Icon } from "../Icon";
@@ -8,6 +7,7 @@ import { Logo } from "../motion/Logo";
 import { Orb } from "../motion/Orb";
 import { useTheme } from "../theme";
 import { MachineSection } from "./MachineTree";
+import { TreeScrollView } from "./TreeScrollView";
 import { useBranches } from "./branches";
 import { useContextReader } from "./context";
 import { useTopInset } from "@/ui/insets";
@@ -38,9 +38,9 @@ export function MachinesScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
+        <TreeScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
           {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
-        </ScrollView>
+        </TreeScrollView>
       )}
     </View>
   );

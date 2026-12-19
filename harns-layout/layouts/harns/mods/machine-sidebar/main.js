@@ -15,6 +15,7 @@ import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, 
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
+import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
@@ -343,27 +344,9 @@ export default class Agents extends View {
    * order.
    */
   track(list, now) {
-    let dirty = false;
-    const seeding = this.order.length === 0;
-    for (const a of list) {
-      const s = a.status === "done" ? "idle" : a.status;
-      if (seeding) { this.order.push(a.address); continue; }
-      const was = this.changed[a.address]?.s;
-      if (!this.order.includes(a.address) || (was !== s && (s === "blocked" || (s === "idle" && was === "working")))) this.toTop(a.address);
-    }
-    if (seeding && list.length) localStorage.setItem("order", JSON.stringify(this.order));
-    for (const a of list) {
-      const s = a.status === "done" ? "idle" : a.status;
-      if (this.changed[a.address]?.s === s) continue;
-      this.changed[a.address] = { s, at: now };
-      dirty = true;
-    }
-    if (!dirty) return;
-    const listed = new Set(list.map((a) => a.address));
-    for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
-    const kept = this.order.filter(k => listed.has(k) || this.changed[k]);
-    if (kept.length !== this.order.length) { this.order = kept; localStorage.setItem("order", JSON.stringify(kept)); }
-    localStorage.setItem("changed", JSON.stringify(this.changed));
+    const next = trackOrder(this.order, this.changed, list.map((a) => ({ key: a.address, status: a.status })), now);
+    if (next.orderChanged) { this.order = next.order; localStorage.setItem("order", JSON.stringify(this.order)); }
+    if (next.changedDirty) { this.changed = next.changed; localStorage.setItem("changed", JSON.stringify(this.changed)); }
   }
 
   /** Reads a hovered machine's details now (if over 3 s old) and keeps them fresh for a while. */
@@ -554,18 +537,18 @@ export default class Agents extends View {
   }
 
   toTop(address) {
-    this.order = [address, ...this.order.filter(x => x !== address)];
+    const next = orderToTop(this.order, address);
+    if (next === this.order) return;
+    this.order = next;
     localStorage.setItem("order", JSON.stringify(this.order));
   }
 
-  /** A dragged agent, put before (or after) another. */
+  /** A dragged agent, put before (or after) another on the same machine. */
   moveTo(address, target, after) {
-    if (address === target) return;
-    const rest = this.order.filter(x => x !== address);
-    const at = rest.indexOf(target);
-    if (at < 0) return;
-    rest.splice(after ? at + 1 : at, 0, address);
-    this.order = rest;
+    const machineOf = (x) => (x.includes("/") ? x.split("/")[0] : "");
+    const next = moveOrder(this.order, address, target, after, machineOf);
+    if (next === this.order) return;
+    this.order = next;
     localStorage.setItem("order", JSON.stringify(this.order));
   }
 
@@ -1082,8 +1065,7 @@ export default class Agents extends View {
     const front = home ? null : focused(), shown = front?.shown ?? front?.agent;
     const now = Date.now();
     this.track(list, now);
-    const at = new Map(this.order.map((x, i) => [x, i]));
-    list = [...list].sort((x, y) => (at.get(x.address) ?? -1) - (at.get(y.address) ?? -1));
+    list = sortByOrder(list, this.order, (a) => a.address);
     this.prunePins(all);
     const pinned = this.pins.map((p) => list.find((a) => a.address === p)).filter(Boolean);
     const rest = list.filter((a) => !this.pins.includes(a.address));

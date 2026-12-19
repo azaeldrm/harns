@@ -5,6 +5,7 @@
  */
 import { nameOfSession, nameOfSub } from "./session-title.js";
 import { folderName } from "./paths.js";
+import { sortByOrder } from "./agent-order.js";
 
 /**
  * The agent programs harns can read, by key: the name shown and the names their process or hc's app go by (hc names
@@ -89,17 +90,19 @@ export function liveNodes(nodes) {
 }
 
 /**
- * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top), each followed by its
- * sub-agents with their lead marks (one per level: "│" continue, "" nothing, then "├" or "└" for the row itself),
- * then its plain terminals. Each row's `trunk` is the machine's line there, in the same marks: its agents and terminals
- * curve off it (├, └ for the last); a sub-agent hangs from its parent, so the line only passes it (│), and below the
- * machine's last own row there's none (""). The desktop draws an agent and its sub-agents as one block, so its line
- * never meets them; flat rows need this.
+ * The tree (from terminals.tree) as rows: each machine's agents first (pinned ones on top, ordered by `order` when
+ * given via `keyOf`, else newest first), each followed by its sub-agents with their lead marks (one per level: "│"
+ * continue, "" nothing, then "├" or "└" for the row itself), then its plain terminals. Each row's `trunk` is the
+ * machine's line there, in the same marks: its agents and terminals curve off it (├, └ for the last); a sub-agent hangs
+ * from its parent, so the line only passes it (│), and below the machine's last own row there's none (""). The desktop
+ * draws an agent and its sub-agents as one block, so its line never meets them; flat rows need this.
  * @returns {{ kind: "agent" | "sub" | "terminal", view: any, marks: string[], trunk: string }[]}
  */
-export function machineRows(roots) {
+export function machineRows(roots, order, keyOf = (t) => t.address) {
   const top = liveNodes(roots).map((n) => ({ n, v: agentView(n.terminal) }));
-  const agents = top.filter((x) => x.v.program).sort((a, b) => Number(b.v.pinned) - Number(a.v.pinned));
+  const rawAgents = top.filter((x) => x.v.program);
+  const ordered = order?.length ? sortByOrder(rawAgents, order, (x) => keyOf(x.n.terminal)) : rawAgents;
+  const agents = [...ordered.filter((x) => x.v.pinned), ...ordered.filter((x) => !x.v.pinned)];
   const shells = top.filter((x) => !x.v.program);
   const rows = [];
   const subs = (node, lead) => node.children.forEach((c, i) => {
