@@ -48,6 +48,8 @@ export class SessionReader {
   private again = false;
   private closed = false;
   private screenAskedAt = 0;
+  private saving = true;
+  private failed?: (error: string) => void;
 
   constructor(private readonly t: ReadTarget, private readonly conn: () => Conn | undefined, private readonly db: Driver | null,
               private readonly onUpdate: (s: { messages: any[]; note: string; clipped: boolean; meta: any; path: string; reading: boolean; error?: string }) => void) {
@@ -57,14 +59,32 @@ export class SessionReader {
   }
 
   open() {
+    this.restore();
+    background(this.read());
+    this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
+  }
+
+  /**
+   * Reads the session once and gives it as it is then, or as it was cached when it can't be read (`fresh` says which).
+   * Nothing is saved: the session's open chat may be reading too, and both would add the same entries.
+   */
+  async once() {
+    this.saving = false;
+    this.restore();
+    let error: string | undefined;
+    this.failed = (e) => { error = e; };
+    await this.read();
+    const { messages, path } = this.session;
+    return { messages, path, fresh: Boolean(this.conn()) && !error };
+  }
+
+  private restore() {
     const cached = this.db ? loadCached(this.db, this.t.machineId, this.cacheKey) : null;
     if (cached) {
       this.session = blankSession(cached.path, cached.hint);
       applyRead(this.session, { path: cached.path, hint: cached.hint, offset: cached.offset, leaf: cached.leaf, reset: true, need: false, meta: cached.meta, note: "", added: cached.entries });
       this.emit(true);
     }
-    background(this.read());
-    this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
   }
 
   /** The sessions the agent reports for its terminal now (recordedSessions): they change with a /new. */
@@ -98,10 +118,11 @@ export class SessionReader {
       const update = parseReader(decode(r?.stdout));
       if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });
       const changed = applyRead(s, update);
-      if (this.db && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.cacheKey, update);
+      if (this.db && this.saving && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.cacheKey, update);
       if (changed) this.emit(false);
       return changed;
     } catch (e) {
+      this.failed?.((e as Error).message);
       if (!this.closed) this.emit(false, (e as Error).message);
       return false;
     } finally {

@@ -1,5 +1,5 @@
 import { PROGRAMS } from "@harns/core/model/agents.js";
-import { startIn } from "./launch";
+import { shellQuote, startIn } from "./launch";
 import { HARNESSES } from "./send";
 import type { HcConn as Conn } from "@/services/hc";
 
@@ -58,9 +58,16 @@ export async function startAgent(conn: Conn, o: { program: Startable; cwd: strin
   return address;
 }
 
-/** Opens a plain terminal in the person's home folder, in their login shell; returns its address. */
-export async function startTerminal(conn: Conn, space: string): Promise<string> {
-  const run = await conn.call("terminal.run", { line: 'cd && exec "${SHELL:-/bin/sh}" -l', labels: { "herdr.space": space }, no_parent: true });
+/** terminal.run params for a login shell in `cwd`; hc doesn't expand `~`, so a home-relative folder is a `cd` in the line. */
+function shellIn(cwd: string): { line: string; cwd?: string } {
+  const shell = 'exec "${SHELL:-/bin/sh}" -l';
+  if (cwd === "~") return { line: `cd && ${shell}` };
+  return cwd.startsWith("~/") ? { line: `cd ~/${shellQuote(cwd.slice(2))} && ${shell}` } : { line: shell, cwd };
+}
+
+/** Opens a plain terminal in `cwd` (the person's home folder), in their login shell, with `name` as its hc name; returns its address. */
+export async function startTerminal(conn: Conn, space: string, cwd = "~", name?: string): Promise<string> {
+  const run = await conn.call("terminal.run", { ...shellIn(cwd), ...(name ? { name } : {}), labels: { "herdr.space": space }, no_parent: true });
   return run.address as string;
 }
 

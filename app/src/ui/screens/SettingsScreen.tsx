@@ -12,6 +12,7 @@ import { MODEL_STYLES, STATS_PARTS, modelStyle, partOn } from "@harns/core/model
 import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type StatsPartId, type VoiceEngine } from "@/stores/settings";
 import { Group, PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
+import { HoxusSettings } from "@/ui/screens/HoxusSettings";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
 import { ScrollView, stillTrack } from "@/ui/still";
@@ -606,8 +607,8 @@ function VoiceSettings() {
 
 /**
  * Settings (SPEC §7, §8), in the order and the words of the desktop's: General, Tree (its Sidebar), Stats and Chat,
- * then the phone's own Notifications, Machines and About; the one move is Chat font, which sits with the other fonts in
- * General. Each section's rows are in Groups. Every change applies at once.
+ * then the phone's own Notifications, Voice assistant, Machines and About; the one move is Chat font, which sits with
+ * the other fonts in General. Each section's rows are in Groups. Every change applies at once.
  */
 export function SettingsScreen() {
   const t = useTheme();
@@ -714,6 +715,9 @@ export function SettingsScreen() {
           </Pressable>
         )}
       </Group>
+
+      {section("Voice assistant")}
+      <HoxusSettings />
 
       {section("Machines")}
       <MachinesSettings />
