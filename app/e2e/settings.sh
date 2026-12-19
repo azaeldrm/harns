@@ -11,5 +11,5 @@ for pick in harns Lively Monochrome; do
   shot "colours-${pick}"
 done
 open_route ""
-wait_for "Usage strip" 20
+wait_for "Machines" 20
 shot "tree-after"

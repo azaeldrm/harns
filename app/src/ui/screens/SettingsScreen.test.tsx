@@ -25,7 +25,9 @@ describe("Settings", () => {
     ["When an agent finishes", { notifyDone: false }],
     ["Stop watching after 10m", { watchIdleStopMin: 10 }],
     ["Watch at most 2h", { watchMaxHours: 2 }],
-    ["Show token usage", { usagePlace: "off" }],
+    ["Today", { statsParts: { today: false } }],
+    ["Containers", { statsParts: { containers: true } }],
+    ["Models style Ranked bars", { modelsStyle: "bars" }],
     ["Mic in the chat", { voiceInput: false }],
     ["Download on mobile data", { voiceMobileData: true }],
     ["Context bar Health bar", { contextBar: "health" }],
@@ -42,18 +44,35 @@ describe("Settings", () => {
     expect(v.getByText("E Ink: black on white, and nothing moves.")).toBeTruthy();
   });
 
-  it("reads in the desktop's order: General, Tree, Chat, then what only the phone has", async () => {
+  it("reads in the desktop's order: General, Tree, Stats, Chat, then what only the phone has", async () => {
     const v = await render(<SettingsScreen />);
     const text = (n: any): string => (typeof n === "string" ? n : (n.children ?? []).map(text).join(""));
     const headers: string[] = [];
     const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.accessibilityRole === "header") headers.push(text(n)); else (n.children ?? []).forEach(visit); };
     visit(v.toJSON());
-    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
-    const labels = ["harns", "App font Geist", "Chat font Default", "Terminal font Geist Mono", "Context bar Fill", "Show token usage", "Open agents as a chat", "New sessions Chat", "Mic in the chat"];
+    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Stats", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
+    const labels = ["harns", "App font Geist", "Chat font Default", "Terminal font Geist Mono", "Context bar Fill", "Today", "Limits", "Activity", "Models", "Models style Column", "Machines", "Containers", "This week by harness", "Open agents as a chat", "New sessions Chat", "Mic in the chat"];
     const drawn = JSON.stringify(v.toJSON());
     const at = labels.map((l) => drawn.indexOf(`"accessibilityLabel":"${l}"`));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(v.queryByLabelText("Show token usage")).toBeNull();
+  });
+
+  it("Stats lists every part with touch-friendly hints, and dims Models style while Models is off", async () => {
+    const v = await render(<SettingsScreen />);
+    expect(v.getByText(/tap one for when it resets/i)).toBeTruthy();
+    expect(v.queryByText(/tooltip/i)).toBeNull();
+    expect(v.getByLabelText("Today").props.accessibilityState.checked).toBe(true);
+    expect(v.getByLabelText("Containers").props.accessibilityState.checked).toBe(false);
+    expect(v.getByLabelText("This week by harness").props.accessibilityState.checked).toBe(false);
+
+    await press(v, "Models");
+    expect(useSettings.getState().statsParts).toEqual({ models: false });
+    const bars = v.getByLabelText("Models style Ranked bars");
+    expect(bars.props.accessibilityState.disabled).toBe(true);
+    await press(v, "Models style Ranked bars");
+    expect(useSettings.getState().modelsStyle).toBe("column");
   });
 
   it("each font card is set in its own font, the chat's Default in the app font", async () => {

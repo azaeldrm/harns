@@ -36,5 +36,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE past_sessions ADD COLUMN prompt TEXT;
   `,
+  // v4: per-model fresh tokens per day, and the local day of each machine's last full-year usage read
+  `
+  ALTER TABLE usage_days ADD COLUMN models_json TEXT;
+  CREATE TABLE usage_meta (
+    machine_id TEXT PRIMARY KEY, full_day TEXT NOT NULL
+  );
+  `,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
