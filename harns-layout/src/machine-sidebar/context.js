@@ -2,10 +2,12 @@ import { exec, hc, machines, agents, terminals, shared, setShared } from 'herdr'
 import { hostOf } from './turns.js';
 import { freshContext } from './context-use.js';
 import { sessionOf } from './sessions.js';
+import { sameEntries } from './redraw.js';
 
 /**
  * Reads the context of every machine's agents (or `only`'s) into shared `agents.context`: what agent-chat read from each
- * session's log (shared `herdr-chat.context`, by address), and Codex footers with `footers`.
+ * session's log (shared `herdr-chat.context`, by address), and Codex footers with `footers`. It writes the shared key only
+ * when a value changed, as every copy that reads it draws again on a write.
  */
 export function refreshContext(view, cx, only, { footers = true } = {}) {
   view.contextPending ??= new Set();
@@ -19,13 +21,14 @@ export function refreshContext(view, cx, only, { footers = true } = {}) {
     if (footers) view.footersDue.add(key);
     if (view.contextPending.has(key)) { view.contextAgain.add(key); continue; }
     const publish = values => {
-      const all = { ...(shared('agents.context') ?? {}) };
+      const before = shared('agents.context') ?? {};
+      const all = { ...before };
       for (const address of Object.keys(all)) {
         const owner = address.includes('/') ? address.split('/')[0] : null;
         if (owner === host) delete all[address];
       }
       Object.assign(all, freshContext(values, terminals(), host));
-      setShared('agents.context', all);
+      if (!sameEntries(before, all)) setShared('agents.context', all);
     };
     if (machine.layout !== 'ready') { publish({}); continue; }
     view.contextPending.add(key);

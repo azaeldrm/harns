@@ -321,8 +321,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   limit. It's read on the machine when the card opens and every 3 s while it's in use
   (Python 3 on Linux and macOS, PowerShell on Windows, where the CPU temperature needs
   administrator rights, so the card leaves it out).
-- **Rings:** CPU, RAM and GPU refresh every second; hover one for its percentage. A ring
-  stays empty until its first reading arrives.
+- **Rings:** CPU, RAM and GPU are read every second and redrawn when a whole percentage changes; hover one for its
+  percentage. A ring stays empty until its first reading arrives, and empties 15 s after the last.
 - **Usage meters:** Claude's, Codex's and Antigravity's limits belong to the account, so the bars show one
   reading per service on every machine, from the service itself: Anthropic's OAuth usage
   endpoint with Claude Code's login, `codex app-server`'s `account/rateLimits/read`, and `agy usage --json`
@@ -389,7 +389,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   kept per machine, folder and branch and asked again when one changes or after 3 minutes; it shows only while open,
   and not where gh is missing or not signed in. Hovering it gives its full title; a click opens it in the browser.
   Each quota bar shows the 5-hour window and switches to 7 days while hovered, coloured along the theme's range; the tooltip gives the
-  reset time. The last item opens the command palette.
+  reset time. The last item opens the command palette. The bar draws again only when what it shows changes: herdr's
+  data and shared state it reads, a pull request read landing, and once at the moment a quota window resets.
 
 ## Built from
 
@@ -431,7 +432,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     panel, checked against where it really is every 100 ms through Hyprland's socket, and hidden while herdr's own
     socket says an overlay is open. `quit` turns the rule off and gives the windows back.
   - `harns-status`: the status bar. It also collects the stats: a built copy of the shared machine code
-    (`machine-data.js`) publishes shared `machine.stats`, `machine.usage` and `machine.local-label`.
+    (`machine-data.js`) publishes shared `machine.stats`, `machine.usage` and `machine.local-label`, each only when what
+    it shows changes (`machine.stats` also every 5 s while it holds still, and as soon as a probe runs late, so it stays
+    fresh).
   - `harns-toast`: the notifications (the layout's `toast`), herdr's own toast with its dot in the alert's colour: green
     when an agent finished, the alarm colour when one needs you (`tone.js`: from the title, else the status of the agent it goes
     to, else the level), the theme's colours for the rest.

@@ -4,6 +4,7 @@ import { PLATFORMS, platformOf, forgetPlatform, runOn, localMachineName } from '
 import { gpuLines } from './gpus.js';
 import { fromProbe, servicesOf, tellingError } from './usage.js';
 import { look, endedApps } from './turns.js';
+import { nextStats } from './redraw.js';
 
 const key = name => name ?? '@local';
 const valid = n => typeof n === 'number' && Number.isFinite(n);
@@ -21,6 +22,7 @@ export default class MachineStats extends View {
       if (shared('machine.local-label') !== label) setShared('machine.local-label', label);
     });
     this.samples = {};
+    this.published = {};
     this.pending = {};
     this.raw = {};
     this.seen = null;
@@ -39,14 +41,12 @@ export default class MachineStats extends View {
       const id = key(machine.name);
       if (machine.layout !== 'ready') {
         delete this.samples[id]; delete this.raw[id];
-        const published = { ...(shared('machine.stats') ?? {}) };
-        delete published[id];
-        setShared('machine.stats', published);
+        this.publishStats(id, null);
         continue;
       }
-      if (this.pending[id]) continue;
+      if (this.pending[id]) { this.publishStats(id, this.statsOf(id), Date.now()); continue; }
       this.pending[id] = true;
-      cx.spawn(async cx => {
+      cx.spawn(async () => {
         try {
           const platform = await platformOf(machine.name);
           let sample = null;
@@ -73,15 +73,29 @@ export default class MachineStats extends View {
         } catch { this.samples[id] = { error: 'Machine unavailable' }; }
         finally {
           this.pending[id] = false;
-          const sample = this.samples[id];
-          const published = { ...(shared('machine.stats') ?? {}) };
-          if (sample && !sample.error) published[id] = { cpu: sample.cpu, memory: sample.memory, gpu: sample.gpu, at: sample.at };
-          else delete published[id];
-          setShared('machine.stats', published);
-          cx.notify();
+          this.publishStats(id, this.statsOf(id));
         }
       });
     }
+  }
+
+  /**
+   * Publishes machine `id`'s stats (`entry`, null for none) in shared `machine.stats` when that changes what they show
+   * (redraw.js's nextStats), and at `now` while its next probe is under way, so a held-back sample goes out once that
+   * probe is late. It keeps the map it published rather than reading the shared one, so the view isn't
+   * redrawn by each machine's samples it doesn't show.
+   */
+  publishStats(id, entry, now) {
+    const next = nextStats(this.published, id, entry, now);
+    if (!next) return;
+    this.published = next;
+    setShared('machine.stats', next);
+  }
+
+  /** Machine `id`'s newest sample as shared `machine.stats` holds it, or null when it has none. */
+  statsOf(id) {
+    const sample = this.samples[id];
+    return sample && !sample.error ? { cpu: sample.cpu, memory: sample.memory, gpu: sample.gpu, at: sample.at } : null;
   }
 
   /** Once a second: queues an account read for the services each finished turn spent, and runs the reads due. */
