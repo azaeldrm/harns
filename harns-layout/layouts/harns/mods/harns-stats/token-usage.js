@@ -276,8 +276,10 @@ export function dayKey(ms) {
  * The last `count` days up to the one holding `now`, in the time zone the app runs in, oldest first, from every
  * machine's quarter hours added together (`{machine: {harness: {slot: [fresh, cached]}}}`): each day its key, its
  * start, each harness's fresh and cached tokens, and the day's fresh and cached totals. A quarter hour finds its day
- * by comparing numbers with the days' starts (local midnights, so a day of a clock change is 23 or 25 hours long), with
- * no date worked out for it, so a long reading stays quick; one outside the days is passed over.
+ * by comparing numbers with where each day's date begins, with no date worked out for it, so a long reading stays
+ * quick; one outside the days, or before the first day's start, is passed over. Where each date begins is worked out
+ * from the date itself, not from the days' starts: where the clocks jump forward at midnight, today's start is 01:00 and
+ * the earlier days' starts, a whole number of days back, keep that hour, though their dates begin at midnight.
  */
 export function dailyUsage(byMachine, now = Date.now(), count = 14) {
   const start = new Date(now);
@@ -288,9 +290,8 @@ export function dailyUsage(byMachine, now = Date.now(), count = 14) {
     d.setDate(d.getDate() - i);
     days.push({ key: dayKey(d.getTime()), start: d.getTime(), harnesses: {}, fresh: 0, cached: 0, today: i === 0 });
   }
-  const after = new Date(start);
-  after.setDate(after.getDate() + 1);
-  const starts = days.map(d => d.start / 1000), from = starts[0], to = after.getTime() / 1000;
+  const begins = (key, later = 0) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d + later).getTime() / 1000; };
+  const starts = days.map(d => begins(d.key)), from = days[0].start / 1000, to = begins(days.at(-1).key, 1);
   for (const machine of Object.values(byMachine ?? {})) {
     for (const [harness, hours] of Object.entries(machine ?? {})) {
       for (const hour of Object.keys(hours ?? {})) {

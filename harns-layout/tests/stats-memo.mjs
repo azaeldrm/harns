@@ -97,13 +97,26 @@ check('the day turning works the figures out again, today moving on', next !== f
 check('a span is worked out once a reading', modelsOver(figures, '30') === modelsOver(figures, '30'));
 
 const kept = { '2026-12-18': { a: 100 }, '2026-12-19': { a: 50, b: 25 } };
-check('a copy that holds the same gives the last one back', steady(kept, structuredClone(kept)) === kept);
+const first = steady(undefined, kept);
+check('nothing read yet takes the value', first.value === kept && steady(undefined, null).value === null);
+check('a copy that holds the same gives the last one back', steady(first, structuredClone(kept)) === first);
 const grown = { ...kept, '2026-12-19': { a: 60, b: 25 } };
-check('a changed value is taken', steady(kept, grown) === grown);
-check('nothing read yet takes the value', steady(undefined, kept) === kept && steady(undefined, null) === null);
-check('a value gone is taken', steady(kept, null) === null);
-const chart = activityView(null, steady(undefined, kept), 10, now);
-check('the activity chart is kept across copies of the same days', activityView(chart, steady(kept, structuredClone(kept)), 10, now) === chart);
-check('the activity chart is worked out again when the days change', activityView(chart, steady(kept, grown), 10, now) !== chart);
+check('a changed value is taken', steady(first, grown).value === grown);
+check('a value gone is taken', steady(first, null).value === null);
+const chart = activityView(null, first.value, 10, now);
+check('the activity chart is kept across copies of the same days', activityView(chart, steady(first, structuredClone(kept)).value, 10, now) === chart);
+check('the activity chart is worked out again when the days change', activityView(chart, steady(first, grown).value, 10, now) !== chart);
+
+const JUMPS = [['America/Santiago', 2026, 8, 6], ['Africa/Cairo', 2026, 3, 24], ['America/Havana', 2026, 2, 8], ['Asia/Beirut', 2026, 2, 29], ['Atlantic/Azores', 2026, 2, 29]];
+for (const [zone, y, m, d] of JUMPS) {
+  process.env.TZ = zone;
+  const every = {};
+  for (let s = Date.UTC(y, m, d) / 1000 - 400 * 86400; s < Date.UTC(y, m, d) / 1000 + 2 * 86400; s += 900) every[String(s)] = [1, 0];
+  const byMachine = { a: { claude: every } };
+  const day = new Date(y, m, d, 9, 0).getTime(), before = new Date(y, m, d - 1, 23, 50).getTime(), later = new Date(y, m, d + 5, 12, 0).getTime();
+  check(`${zone}, clocks jumping forward at midnight: each day gets the quarter hours of its own date`,
+    [day, before, later].every(at => [1, 14, 371].every(count => same(dailyUsage(byMachine, at, count), dailyByDate(byMachine, at, count)))));
+}
+process.env.TZ = 'UTC';
 
 process.exit(failed ? 1 : 0);

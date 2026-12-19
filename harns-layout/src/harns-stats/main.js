@@ -114,7 +114,7 @@ export default class Stats extends View {
   activity(t, width, form) {
     const count = weeksThatFit(width, SQUARE[form], GAP[form]);
     this.kept = steady(this.kept, shared("usage.activity"));
-    this.chart = activityView(this.chart, this.kept, count);
+    this.chart = activityView(this.chart, this.kept.value, count);
     return this.section(t, "activity", this.chart.note,
       activityChart(t, this.chart, { square: SQUARE[form], gap: GAP[form], total: false }), true);
   }
