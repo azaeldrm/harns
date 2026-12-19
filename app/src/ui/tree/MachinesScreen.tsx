@@ -2,12 +2,11 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ScrollView } from "@/ui/still";
 import { Text } from "@/ui/Text";
-import { useMachines, useSettings, useTerminals } from "@/stores";
+import { useMachines, useTerminals } from "@/stores";
 import { Icon } from "../Icon";
 import { Logo } from "../motion/Logo";
 import { Orb } from "../motion/Orb";
 import { useTheme } from "../theme";
-import { UsageStrip } from "../usage/UsageViews";
 import { MachineSection } from "./MachineTree";
 import { useBranches } from "./branches";
 import { useContextReader } from "./context";
@@ -20,7 +19,6 @@ export function MachinesScreen() {
   const machines = useMachines((s) => s.machines);
   const states = useMachines((s) => s.states);
   const byMachine = useTerminals((s) => s.byMachine);
-  const usagePlace = useSettings((s) => s.usagePlace);
   const branches = useBranches();
   useContextReader();
   const working = Object.values(byMachine).some((m) => Object.values(m.terminals).some((x: any) => x?.status?.state === "working"));
@@ -44,7 +42,6 @@ export function MachinesScreen() {
           {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
         </ScrollView>
       )}
-      {usagePlace === "strip" && <UsageStrip />}
     </View>
   );
 }

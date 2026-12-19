@@ -410,7 +410,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     row (`machine-metrics.js`), probes, icons and rings (`stats/`) are built in from the repository's `src/shared` and `core/`.
   - `harns-tabs`: the tab bar, and with `role: "right"` the stats sidebar's header; opens the new session dialog and
     uses the shipped `menu`.
-  - `harns-stats`: the stats sidebar's parts (`stats.js` works out their numbers).
+  - `harns-stats`: the stats sidebar's parts (`stats.js` works out their numbers, `stats-parts.js` lists them for Settings and gives each what to draw; the phone app uses both).
   - `emulator`: the Simulator panel. herdr draws with DirectComposition, which covers
     child windows, so `harns-dock` (built once from `dock.cs` with Windows' own `csc.exe` into
     `cache/emulator/`) makes each emulator's window a borderless popup owned by

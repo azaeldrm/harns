@@ -176,13 +176,13 @@ describe("E Ink: nothing moves", () => {
   it("a sheet's route is a page with a close button, and only under E Ink", async () => {
     const APP = path.join(__dirname, "..", "app");
     useSettings.getState().update({ colors: "eink" });
-    const still = await renderRouter(APP, { initialUrl: "/usage" });
-    expect(await still.findByLabelText("Usage")).toBeTruthy();
+    const still = await renderRouter(APP, { initialUrl: "/machine-card" });
+    expect(await still.findByLabelText("Machine card")).toBeTruthy();
     expect(still.getByLabelText("Close")).toBeTruthy();
     await still.unmount();
     useSettings.getState().update({ colors: "mono" });
-    const sheet = await renderRouter(APP, { initialUrl: "/usage" });
-    expect(await sheet.findByLabelText("Usage")).toBeTruthy();
+    const sheet = await renderRouter(APP, { initialUrl: "/machine-card" });
+    expect(await sheet.findByLabelText("Machine card")).toBeTruthy();
     expect(sheet.queryByLabelText("Close")).toBeNull();
   }, 20_000);
 });

@@ -1,7 +1,7 @@
 import { View, div, svg } from 'gpui-kit';
 import { h_flex, v_flex } from 'gpui-base';
 import { shared, theme, props } from 'herdr';
-import { gpuLoad } from './gpus.js';
+import { gpuLoad } from './gpu-load.js';
 
 const valid = n => typeof n === 'number' && Number.isFinite(n);
 

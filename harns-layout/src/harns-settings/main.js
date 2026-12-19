@@ -6,6 +6,7 @@ import { find } from "./layout.js";
 import { SCENE_NAMES } from "./backdrop-scenes.js";
 import { SCENE_PREVIEWS } from "./scene-previews.js";
 import { usagePlace } from "./token-usage.js";
+import { MODEL_STYLES, STATS_PARTS, modelStyle, partOn } from "./stats-parts.js";
 import { quotaShown } from "./quota-bars.js";
 import { COLORS_KEY, COLOR_THEMES, OMARCHY_THEME, applyColorTheme, colorChoice } from "./harns-colors.js";
 import { rangeColor, rangeCalm } from "./tones.js";
@@ -48,11 +49,6 @@ const CONTEXT_BARS = [
   { id: "health", name: "Health bar", about: "Drains as a session uses its context window, its colour moving along the theme's range as it empties. The chat's context meter drains with it and says how much is left." },
 ];
 
-const MODEL_STYLES = [
-  { id: "column", name: "Column", about: "One tall column split by model, and beside it each model's share and tokens." },
-  { id: "bars", name: "Ranked bars", about: "A line per model: its name, a bar against the busiest, and its share." },
-];
-const modelStyle = value => (value === "bars" ? "bars" : "column");
 const USAGE = [
   { id: "strip", name: "Strip", about: "Under the agents: today's tokens over two weeks of columns. Rest on it for each day by harness." },
   { id: "footer", name: "Footer", about: "Beside the settings icons: a week of small columns and today's tokens. Rest on it for each day by harness." },
@@ -365,7 +361,7 @@ export default class HarnessSettings extends View {
       .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end.", undefined, true));
   }
 
-  /** The stats panel at the right: whether it shows, and which of its parts; the week by harness only when chosen. */
+  /** The stats panel at the right: whether it shows, and which of its parts (STATS_PARTS). */
   stats(t) {
     return v_flex().w_full()
       .child(this.heading(t, "Stats panel"))
@@ -377,15 +373,11 @@ export default class HarnessSettings extends View {
         }))
       .child(div().h(18))
       .child(this.heading(t, "Parts"))
-      .child(this.flag(t, "harness.stats.today", "Today", "Tokens so far, how many agents work and need you, and the last 14 days as columns with their average."))
-      .child(this.flag(t, "harness.stats.limits", "Limits", "Each service's 5-hour and 7-day tokens left; when it resets is in the tooltip."))
-      .child(this.flag(t, "harness.stats.activity", "Activity", "Tokens per day as squares over the weeks that fit, with the year's total."))
-      .child(this.flag(t, "harness.stats.models", "Models", "Which models the last 14 days' tokens went to, local ones included, every harness and machine together."))
-      .child(this.cards(t, MODEL_STYLES, modelStyle(shared("harness.stats.models-style")), id => this.modelPreview(t, id),
-        id => setShared("harness.stats.models-style", id), false, shared("harness.stats.models") === false))
-      .child(this.flag(t, "harness.stats.machines", "Machines", "Each machine's agents, and its CPU, memory and GPU while it's connected."))
-      .child(this.flag(t, "harness.stats.containers", "Containers", "Each machine's running Docker containers, read every 30 s while this is on.", undefined, true))
-      .child(this.flag(t, "harness.stats.week", "This week by harness", "Each harness's tokens over the last seven days.", undefined, true));
+      .children(STATS_PARTS.flatMap(part => [
+        this.flag(t, part.key, part.label, part.about, undefined, !part.on),
+        ...(part.id === "models" ? [this.cards(t, MODEL_STYLES, modelStyle(shared("harness.stats.models-style")), id => this.modelPreview(t, id),
+          id => setShared("harness.stats.models-style", id), false, !partOn(part, shared(part.key)))] : []),
+      ]));
   }
 
   /** Whether the tab bar offers the Simulator panel. */

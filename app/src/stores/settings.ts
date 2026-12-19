@@ -1,6 +1,10 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { ModelId } from "harns-voice";
+import { MODEL_STYLES, STATS_PARTS, modelSpanView, modelStyle } from "@harns/core/model/stats-parts.js";
 import type { Backing } from "@/storage/backing";
+
+/** One part of the Stats tab, in core's STATS_PARTS catalogue. */
+export type StatsPartId = "today" | "limits" | "activity" | "models" | "machines" | "containers" | "week";
 
 /** "eink": the phone's own, black on white with nothing moving (an E Ink screen). */
 export type ColorTheme = "mono" | "harns" | "lively" | "eink";
@@ -32,7 +36,12 @@ export type Settings = {
   notifyDone: boolean;
   watchIdleStopMin: number;
   watchMaxHours: number;
-  usagePlace: "strip" | "off";
+  /** Which parts of the Stats tab show; missing keys take core's default (partOn). */
+  statsParts: Partial<Record<StatsPartId, boolean>>;
+  /** How the Stats tab's Models part draws (MODEL_STYLES). */
+  modelsStyle: string;
+  /** Which span the Stats tab's Models part covers (MODEL_SPANS). */
+  modelsSpan: string;
   /** How the context window reads, as the desktop's Settings › Context bar: "fill", what's used (a pie in the
    *  composer and the tree's bars, filling), or "health", what's left (both draining). */
   contextBar: "fill" | "health";
@@ -77,7 +86,9 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyDone: true,
   watchIdleStopMin: 5,
   watchMaxHours: 4,
-  usagePlace: "strip",
+  statsParts: {},
+  modelsStyle: MODEL_STYLES[0].id,
+  modelsSpan: modelSpanView(undefined).span,
   contextBar: "fill",
   voiceInput: true,
   voiceEngine: "whisper",
@@ -118,12 +129,18 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   // "hex" finishes upgrading via upgradeVoiceEngine() once native NPU/download state is read
   if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
   initial.terminalFontSize = clampTerminalFontSize(initial.terminalFontSize);
+  initial.statsParts = cleanStatsParts(initial.statsParts);
+  initial.modelsStyle = modelStyle(initial.modelsStyle);
+  initial.modelsSpan = modelSpanView(initial.modelsSpan).span;
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {
       if ("voiceEngine" in patch) needsVoiceUpgrade = false;
       const next = pick(patch);
       if ("terminalFontSize" in next) next.terminalFontSize = clampTerminalFontSize(next.terminalFontSize);
+      if ("statsParts" in next) next.statsParts = cleanStatsParts(next.statsParts);
+      if ("modelsStyle" in next) next.modelsStyle = modelStyle(next.modelsStyle);
+      if ("modelsSpan" in next) next.modelsSpan = modelSpanView(next.modelsSpan).span;
       set(next);
       backing.set(KEY, JSON.stringify(pick(get())));
     },
@@ -133,6 +150,18 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
       get().update({ voiceEngine: choose() });
     },
   }));
+}
+
+const KNOWN_PARTS = new Set<string>(STATS_PARTS.map((p) => p.id));
+
+/** Keeps only known stats part booleans from a saved or patched map. */
+function cleanStatsParts(value: unknown): Partial<Record<StatsPartId, boolean>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Partial<Record<StatsPartId, boolean>> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (KNOWN_PARTS.has(k) && typeof v === "boolean") out[k as StatsPartId] = v;
+  }
+  return out;
 }
 
 /** Only known settings keys survive (old or mistyped keys are dropped). */
