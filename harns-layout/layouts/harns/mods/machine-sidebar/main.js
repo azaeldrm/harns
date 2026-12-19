@@ -12,6 +12,7 @@ import { osOf } from "./os.js";
 import { look, changedHosts, machinesChanged } from "./turns.js";
 import { agentFolder, sessionOf } from "./sessions.js";
 import { lead, lookups } from "./lookups.js";
+import { keep, pastLinker, rowTerms, setKey } from "./past-cache.js";
 import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, keepListing, sinceFor, pastSessions, pastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
@@ -53,7 +54,12 @@ const statsFor = (machine, t) => machineMetrics(machine, false, t);
 const classic = () => ["classic", "contained"].includes(shared("harness.sidebar"));
 /** Hex color a laid over b at share (0 to 1), as one solid color (core's overlay). */
 const mix = overlay;
-const treeColor = t => mix(t.dim, t.surface, 0.4);
+/** The tree lines' colour of the last theme asked, as every row asks again for the same one. */
+let treeColorOf = { dim: null, surface: null, color: null };
+const treeColor = t => {
+  if (treeColorOf.dim !== t.dim || treeColorOf.surface !== t.surface) treeColorOf = { dim: t.dim, surface: t.surface, color: mix(t.dim, t.surface, 0.4) };
+  return treeColorOf.color;
+};
 /**
  * A tree's lines in a row at x px, starting from px above it: on down past the row, and an elbow reach px into it
  * elbowAt px down.
@@ -96,10 +102,9 @@ const kidStatus = (k, listed) => {
 /** How long something has been so: "<1m", "5m", "3h", "2d" (core's age). */
 const duration = age;
 
-/** The agent's icon from the app's program table: a one-color glyph or a picture. */
-function icon(p, size, color) {
+/** The agent's icon from the app's program table: a one-color glyph or a picture, in theme `t` (the one drawn). */
+function icon(p, size, color, t = theme()) {
   if (!p?.icon) return null;
-  const t = theme();
   return p.icon.endsWith('.svg') && !brandIcons(t, p)
     ? svg(p.icon).size(size).flex_none().text_color(!t.omarchyColors && isOpenCodeIcon(p.icon) ? t.foreground : color)
     : image(p.icon).w(size).h(size).flex_none();
@@ -149,6 +154,24 @@ function agentPic(t, p, size, color, ring, sub = false, tint = null, corner = nu
 }
 
 const READ_AFTER = [1000, 4000];
+
+/**
+ * Each terminals() list's live terminals by the terminal that started them, in its order, worked out once per list:
+ * the list draws every agent's sub-agents from it.
+ */
+const liveKids = new WeakMap();
+function kidsIn(all) {
+  if (!liveKids.has(all)) {
+    const by = new Map();
+    for (const k of all) {
+      if (k.state !== "live" || k.parent == null) continue;
+      if (!by.has(k.parent)) by.set(k.parent, []);
+      by.get(k.parent).push(k);
+    }
+    liveKids.set(all, by);
+  }
+  return liveKids.get(all);
+}
 
 export default class Agents extends View {
   init(_props, cx) {
@@ -203,16 +226,18 @@ export default class Agents extends View {
 
   /**
    * Reads every connected machine's token usage into shared `usage.tokens` when it's due (see `usageDue`), one reading
-   * at a time.
+   * at a time. The value last read or written (`usageSeen`) answers first, so the large shared value is read only once
+   * that one is due: a reading only ever moves `at` on and keeps every ready machine, so one it says isn't due isn't.
    */
   readUsage(cx) {
     if (this.usageBusy) return;
-    const state = shared("usage.tokens");
     const list = machines();
+    if (this.usageSeen && !usageDue(this.usageSeen, list)) return;
+    const state = this.usageSeen = shared("usage.tokens");
     if (!usageDue(state, list)) return;
     this.usageBusy = true;
     cx.spawn(async cx => {
-      try { setShared("usage.tokens", await collectUsage(list, host => readMachineUsage(exec, host, ACTIVITY_DAYS), state)); }
+      try { setShared("usage.tokens", this.usageSeen = await collectUsage(list, host => readMachineUsage(exec, host, ACTIVITY_DAYS), state)); }
       finally { this.usageBusy = false; cx.notify(); }
     });
   }
@@ -222,10 +247,9 @@ export default class Agents extends View {
    * put it here; on the rail, always, as five small columns over today's tokens, since the rail's footer has no room.
    * Resting on either hangs the two-week card right against the sidebar, as a machine's band does.
    */
-  usageRow(t, collapsed) {
+  usageRow(t, collapsed, state = shared("usage.tokens")) {
     const key = "usage";
     this.wake?.push(nextDayAt(Date.now()));
-    const state = shared("usage.tokens");
     const days = (this.usageMemo = usageDays(state, this.usageMemo)).days;
     return div().id("usage-trig").relative().w_full().flex_none().pt(4).pb(6)
       .when(collapsed, el => el.flex().justify_center())
@@ -238,10 +262,9 @@ export default class Agents extends View {
   /**
    * Keeps every machine's tokens per day with keepActivity in this mod's storage when a usage reading lands, so the days
    * outlast the logs they were read from, and shares them as `usage.activity` for the stats panel; whether or not the
-   * sidebar shows its chart.
+   * sidebar shows its chart. `state` is shared `usage.tokens`, as the render read it.
    */
-  keepActivityDays() {
-    const state = shared("usage.tokens");
+  keepActivityDays(state = shared("usage.tokens")) {
     if (state?.at === this.activityAt) return;
     this.activityAt = state?.at;
     const kept = keepActivity(this.activity, state?.hours);
@@ -325,7 +348,7 @@ export default class Agents extends View {
    * The icon a machine's header shows, open or on the rail: in Classic its system's, in Tree a server or this laptop.
    */
   headerIcon(machine) {
-    return classic() ? this.machineIcon(machine) : `mods/machine-sidebar/icons/${machine?.name ? "server" : "laptop"}.svg`;
+    return this.isClassic() ? this.machineIcon(machine) : `mods/machine-sidebar/icons/${machine?.name ? "server" : "laptop"}.svg`;
   }
 
   /**
@@ -510,9 +533,9 @@ export default class Agents extends View {
     const word = { working: "Working", blocked: "Needs you", done: "Finished \u00b7 not yet seen", idle: "Idle" };
     const color = { working: t.working, blocked: t.blocked, done: alertColors(t).done }[a.status] ?? t.muted;
     const machine = a.address.includes("/") ? a.address.split("/")[0] : localMachineLabel();
-    const folder = agentFolder(a, lists.lead(lists.tab(a)), all);
+    const folder = agentFolder(a, lists.lead(lists.tab(a)), all, this.look?.paths);
     const branch = lists.branch(a);
-    const context = (shared("agents.context") ?? {})[a.address];
+    const context = (this.look?.contexts ?? shared("agents.context") ?? {})[a.address];
     const used = Number.isFinite(context?.percent) ? Math.max(0, Math.min(100, context.percent)) : null;
     const LABEL = 64;
     const row = (label, value) => h_flex().w_full().gap(8).items_start()
@@ -521,7 +544,7 @@ export default class Agents extends View {
     const kids = this.tree(all, a.address);
     return v_flex().w(340).p(12).gap(8).rounded(10).border_1().border_color(t.border).bg(t.surface).text_size(12).shadow_md()
       .child(h_flex().w_full().gap(10).items_center()
-        .child(icon(a.program, 26, t.muted) ?? svg("mods/machine-sidebar/icons/bot.svg").size(26).flex_none().text_color(t.muted))
+        .child(icon(a.program, 26, t.muted, t) ?? svg("mods/machine-sidebar/icons/bot.svg").size(26).flex_none().text_color(t.muted))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(div().text_size(13.5).font_semibold().text_color(t.foreground).whitespace_normal().child(name || a.program?.name || a.address))
           .child(div().text_size(11).text_color(t.dim).truncate().child([a.program?.name, machine].filter(Boolean).join(" \u00b7 ")))))
@@ -597,7 +620,7 @@ export default class Agents extends View {
    * A machine's rows as drawn, or in the Classic style one box: its band on top, a rule, then its agents and terminals.
    */
   boxed(t, g, index, items) {
-    if (!classic() || !g.machine) return items;
+    if (!this.isClassic() || !g.machine) return items;
     const [band, ...rest] = items;
     return [
       ...(index > 0 ? [div().h(12).flex_none()] : []),
@@ -619,6 +642,14 @@ export default class Agents extends View {
     const live = new Set(all.filter((k) => k.state === "live").map((k) => k.address));
     const kept = this.pins.filter((p) => !heard.has(machine(p)) || live.has(p));
     if (kept.length !== this.pins.length) this.setPins(kept);
+  }
+
+  /**
+   * Whether harns's Settings chose the Classic sidebar: as this render read it once (`this.look`, which holds what
+   * every row of one render shares), else read now.
+   */
+  isClassic() {
+    return this.look ? this.look.classic : classic();
   }
 
   since(a) {
@@ -757,7 +788,7 @@ export default class Agents extends View {
 
   /** Live sub-agents of `addr`, depth first, each with the tree lines in front of it. */
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
+    const kids = kidsIn(all).get(addr) ?? [];
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
@@ -767,17 +798,17 @@ export default class Agents extends View {
     });
   }
 
-  subRow(t, s, shown, compact) {
+  subRow(t, s, shown, compact, all) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
     const bright = on || st !== "idle";
     const color = on ? t.accent : compact && bright ? t.foreground : t.muted;
     const ring = this.hoveredSub === k.address ? t.hover : on ? t.raised : t.surface;
-    const orb = classic() ? null : this.orbFor(t, k.address, st);
-    const pic = classic() ? icon(k.program, 14, color)
+    const orb = this.isClassic() ? null : this.orbFor(t, k.address, st);
+    const pic = this.isClassic() ? icon(k.program, 14, color, t)
       : agentPic(t, orb ? null : k.program, 14, color, ring, true, null, null, orb);
-    const name = namedSub(k) || k.address;
+    const name = namedSub(k, all, this.look?.titles) || k.address;
     const box = h_flex().id(`sub-${k.address}`).relative().h(26).flex_none().items_center().rounded(8)
       .when(on, (el) => el.bg(t.raised)).hover((s) => s.bg(t.hover)).cursor_pointer()
       .on_hover((over, cx) => {
@@ -788,25 +819,34 @@ export default class Agents extends View {
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openAgentMenu(k.address, true, cx); });
     if (compact) return box.justify_center().tooltip(name).child(pic ?? this.status(t, { status: st }, true));
     return box
-      .pl(classic() ? 17 * s.lines.length + 17 : 23 * s.lines.length + 9)
+      .pl(this.isClassic() ? 17 * s.lines.length + 17 : 23 * s.lines.length + 9)
       .pr(8)
       .text_size(12.5)
-      .children(classic()
+      .children(this.isClassic()
         ? s.lines.flatMap((l, j) => l ? [div().absolute().left(17 + 17 * j).top(0).w(1).bg(mix(t.dim, t.surface, 0.4))
           .when(l === "└", el => el.h(13)).when(l !== "└", el => el.bottom(0))] : [])
         : s.lines.flatMap((l, j) => treeLines(t, 15 + 23 * j, 13, l === "│" || l === "├", l === "├" || l === "└")))
-      .when(Boolean(pic), el => el.child(div().mr(classic() ? 8 : 10).child(pic)))
-      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(6).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim))))
+      .when(Boolean(pic), el => el.child(div().mr(this.isClassic() ? 8 : 10).child(pic)))
+      .when(Boolean(orb) && Boolean(k.program?.icon), el => el.child(div().mr(6).flex_none().tooltip(k.program?.name ?? "").child(icon(k.program, 11, t.dim, t))))
       .child(div().flex_1().truncate().text_color(st === "working" && monochrome(t) ? WHITE : on ? t.foreground : t.muted).child(name))
       .child(this.status(t, { status: st, address: k.address, orbed: Boolean(orb) }));
   }
 
   /** The machine's panes that aren't agents: a shell, a dev server, lazygit. */
   plainTerminals(machine) {
-    const key = machine.name ?? "";
-    const agentPanes = new Set(agents().map((a) => a.pane).filter(Boolean));
-    return panes().filter((p) => p.terminal && !agentPanes.has(p.pane)
-      && (p.terminal.includes("/") ? p.terminal.split("/")[0] : "") === key);
+    return (this.look?.plain ?? this.plainByMachine(agents(), panes())).get(machine.name ?? "") ?? [];
+  }
+
+  /** Every machine's plain terminals (plainTerminals), by machine name ("" for this computer), from `list` and `open`. */
+  plainByMachine(list, open) {
+    const agentPanes = new Set(list.map((a) => a.pane).filter(Boolean)), by = new Map();
+    for (const p of open) {
+      if (!p.terminal || agentPanes.has(p.pane)) continue;
+      const key = p.terminal.includes("/") ? p.terminal.split("/")[0] : "";
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(p);
+    }
+    return by;
   }
 
   /**
@@ -816,10 +856,10 @@ export default class Agents extends View {
    * the rail (compact) just the icon, centred as the agents' are, with the rest in its tooltip.
    */
   terminalRows(t, machine, compact = false) {
-    const shown = atHome(layout) ? null : focused()?.pane;
+    const shown = this.look ? this.look.pane : atHome(layout) ? null : focused()?.pane;
     return this.plainTerminals(machine).map((p) => {
       const on = p.pane === shown, name = p.program?.name || p.title || "shell", where = folderName(p.cwd);
-      const pic = icon(p.program, 16, on ? t.accent : t.muted) ?? svg("mods/machine-sidebar/icons/terminal.svg").size(15).flex_none().text_color(on ? t.accent : t.muted);
+      const pic = icon(p.program, 16, on ? t.accent : t.muted, t) ?? svg("mods/machine-sidebar/icons/terminal.svg").size(15).flex_none().text_color(on ? t.accent : t.muted);
       const open = () => {
         run("pane.focus", { pane: p.pane });
         showWork(run, layout);
@@ -846,7 +886,7 @@ export default class Agents extends View {
    */
   publishTitles(all, list, titleOf) {
     const titles = Object.fromEntries([
-      ...all.filter(k => k.status || k.name).map(k => [k.address, namedSub(k, all)]),
+      ...all.filter(k => k.status || k.name).map(k => [k.address, namedSub(k, all, this.look?.titles)]),
       ...list.map(a => [a.address, titleOf(a)]),
     ].filter(([address, v]) => address && v));
     for (const k of all) if (!titles[k.address] && titles[k.parent]) titles[k.address] = titles[k.parent];
@@ -869,7 +909,7 @@ export default class Agents extends View {
    * orb (orbs.js); with `orbed` the bot already carries it, so the mark leaves it out.
    */
   status(t, a, compact = false) {
-    const context = a.address ? (shared('agents.context') ?? {})[a.address] : null;
+    const context = a.address ? (this.look?.contexts ?? shared('agents.context') ?? {})[a.address] : null;
     const known = Number.isFinite(context?.percent);
     const percent = known ? Math.max(0, Math.min(100, context.percent)) : 0;
     const state = { working: "Working", done: "Finished · not yet viewed", blocked: "Needs you" }[a.status];
@@ -1064,8 +1104,7 @@ export default class Agents extends View {
    * Remembers, in shared state, the folders open on each machine (its terminals' and spaces'), so Home still offers
    * them once everything there is closed. Shared state is written only when a machine has a folder not yet remembered.
    */
-  rememberFolders() {
-    const all = spaces(), open = panes();
+  rememberFolders(all = spaces(), open = panes()) {
     let kept = shared(KEPT_FOLDERS) ?? {}, changed = false;
     for (const machine of new Set(all.map(s => s.machine ?? null))) {
       const next = remember(kept, machine, openFolders(machine, all, open));
@@ -1089,14 +1128,20 @@ export default class Agents extends View {
     this.wake = [];
     shared(PINS_CHANGED);
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
-    this.rememberFolders();
+    const places = spaces(), open = panes();
+    this.rememberFolders(places, open);
     const home = atHome(layout);
-    if (!spaces().length && !home) showHome(run, layout, setShared);
+    if (!places.length && !home) showHome(run, layout, setShared);
     const collapsed = narrow();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    this.look = {
+      classic: classic(), contexts: shared("agents.context") ?? {}, titles: shared("herdr-chat.titles") ?? {},
+      paths: shared("herdr-chat.paths") ?? {}, plain: this.plainByMachine(list, open),
+    };
     const front = home ? null : focused(), shown = front?.shown ?? front?.agent;
+    this.look.pane = front?.pane;
     const now = Date.now();
     this.track(list, now);
     list = sortByOrder(list, this.order, (a) => a.address);
@@ -1109,7 +1154,7 @@ export default class Agents extends View {
       const subs = this.tree(all, a.address);
       const r = row(a, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, collapsed))];
+      return [r, ...subs.map((s) => this.subRow(t, s, shown, collapsed, all))];
     };
 
     /** The fold chevron; folded, the count too, colored by the most urgent one. */
@@ -1138,12 +1183,12 @@ export default class Agents extends View {
         .when(!open, (el) => el.child(String(subs.length)));
     };
 
-    const lists = lookups(panes(), spaces()), contexts = shared("agents.context") ?? {}, labels = new Map();
+    const lists = lookups(open, places), contexts = this.look.contexts, labels = new Map();
     const nameOf = (a) => {
       const tab = lists.tab(a);
       const pane = lists.lead(tab);
       const source = pane ?? { title: a.title, program: a.program, app: a.app };
-      return namedSession(source, a.address, all) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
+      return namedSession(source, a.address, all, undefined, this.look.titles) || source.program?.name || folderName(pane?.cwd) || tab?.name || "";
     };
     const label = (a) => {
       if (!labels.has(a.address)) labels.set(a.address, nameOf(a));
@@ -1156,19 +1201,19 @@ export default class Agents extends View {
      */
     const row = (a, subs) => {
       const on = a.focused && !home;
-      const logoStatus = !classic() && healthBars() && Boolean(a.program?.icon) && !orbsOn(t)
+      const logoStatus = !this.isClassic() && healthBars() && Boolean(a.program?.icon) && !orbsOn(t)
         && a.status !== "working";
       const finished = logoStatus && a.status === "done", asks = logoStatus && a.status === "blocked";
       const ring = this.hovered === a.address ? t.hover : on ? t.selected : t.surface;
       const iconColor = logoStatus ? (on ? t.foreground : t.muted) : on ? t.accent : t.muted;
-      const orb = classic() ? null : this.orbFor(t, a.address, a.status);
-      const pic = classic() ? icon(a.program, 16, on ? t.accent : t.muted)
+      const orb = this.isClassic() ? null : this.orbFor(t, a.address, a.status);
+      const pic = this.isClassic() ? icon(a.program, 16, on ? t.accent : t.muted, t)
         : agentPic(t, orb && !collapsed ? null : a.program, 16, iconColor, ring, false, asks ? t.working : null, asks ? "ask" : finished ? "done" : null, orb);
       const idle = logoStatus ? !on : a.status === "idle" && !on;
       const isPinned = this.pins.includes(a.address);
       const full = isPinned;
       const name = label(a) || a.space_name || "";
-      const folder = folderName(agentFolder(a, lists.lead(lists.tab(a)), all));
+      const folder = folderName(agentFolder(a, lists.lead(lists.tab(a)), all, this.look.paths));
       const branch = lists.branch(a);
       const where = [[folder !== name ? folder : "", "folder"], [branch, "branch"], [full && a.space_name !== name ? a.space_name : "", "layers"]].filter(([text]) => text);
       const context = contexts[a.address];
@@ -1247,7 +1292,7 @@ export default class Agents extends View {
         .child(h_flex().w_full().gap(8).items_center().text_size(11.5).text_color(t.dim)
           .when(Boolean(pic), el => el.child(h_flex().w(16).flex_none().ml(-2).mr(2).justify_center().when(Boolean(bar), c => c.child(bar))))
           .child(h_flex().flex_1().min_w(0).gap(10).items_center().overflow_hidden()
-            .when(Boolean(orb) && Boolean(a.program?.icon), el => el.child(div().flex_none().tooltip(a.program?.name ?? "").child(icon(a.program, 11, t.dim))))
+            .when(Boolean(orb) && Boolean(a.program?.icon), el => el.child(div().flex_none().tooltip(a.program?.name ?? "").child(icon(a.program, 11, t.dim, t))))
             .children(where.map(([text, glyph]) => h_flex().gap(4).items_center()
               .when(glyph === "folder", el => el.flex_none()).when(glyph !== "folder", el => el.min_w(0))
               .child(svg(`mods/machine-sidebar/icons/${glyph}.svg`).size(11).flex_none().text_color(t.dim))
@@ -1288,7 +1333,7 @@ export default class Agents extends View {
       const isMachine = Boolean(g.machine);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
       const machineMark = () => div().relative().size(16).flex_none().flex().items_center().justify_center()
-        .when(!classic(), d => d.child(div().absolute().left(-3).top(-3).size(22).rounded_full().bg(t.hover)))
+        .when(!this.isClassic(), d => d.child(div().absolute().left(-3).top(-3).size(22).rounded_full().bg(t.hover)))
         .child(svg(this.headerIcon(g.machine)).size(14).flex_none().text_color(t.muted));
       if (collapsed) {
         return h_flex().id(g.id).h(30).pt(isMachine ? 6 : 8).flex_none().items_center().justify_center().cursor_pointer()
@@ -1314,7 +1359,7 @@ export default class Agents extends View {
         }))
         .when(isMachine, el => el.gap(8).text_size(13).font_semibold().pt(6).pl(10).child(machineMark()))
         .child(div().truncate().text_color(isMachine ? t.muted : t[g.status] ?? t.dim).child(g.label))
-        .when(isMachine && classic(), (el) => {
+        .when(isMachine && this.isClassic(), (el) => {
           const n = this.plainTerminals(g.machine).length, count = (id, glyph, value, tip) => h_flex().id(id).gap(3).items_center()
             .font_medium().text_size(11).text_color(t.dim).tooltip(tip)
             .child(svg(`mods/machine-sidebar/icons/${glyph}.svg`).size(12).flex_none()).child(String(value));
@@ -1353,10 +1398,10 @@ export default class Agents extends View {
         });
     };
     const rows = groups.flatMap((g, index) => this.boxed(t, g, index, [
-        ...(index > 0 && !(classic() && g.machine) ? [div().h(20).flex_none()] : []),
+        ...(index > 0 && !(this.isClassic() && g.machine) ? [div().h(20).flex_none()] : []),
         ...(g.machine ? [this.machineCard(t, g.machine, v_flex().id(`band-${g.id}`).w_full().pb(3).rounded(8).border_1()
-          .when(classic(), el => el.rounded(0).bg(t.raised).border_color(t.raised).hover(s => s.bg(t.hover)))
-          .when(!classic(), el => el.border_color("#00000000").hover(s => s.bg(t.hover)))
+          .when(this.isClassic(), el => el.rounded(0).bg(t.raised).border_color(t.raised).hover(s => s.bg(t.hover)))
+          .when(!this.isClassic(), el => el.border_color("#00000000").hover(s => s.bg(t.hover)))
           .relative().cursor_pointer()
           .on_mouse_down("left", (e) => { this.mdrag = { key: g.machine.name ?? "", y: e.position.y, moved: false }; this.mdrop = null; })
           .on_mouse_move((e, cx) => {
@@ -1384,9 +1429,9 @@ export default class Agents extends View {
           })
           .when(Boolean(this.mdrag?.moved) && this.mdrop?.target === (g.machine.name ?? ""), el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent)
             .when(this.mdrop.after, d => d.bottom(-1)).when(!this.mdrop.after, d => d.top(-1))))
-          .child(header(g)).when(classic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
-          .map(card => classic() ? card : this.treeTop(t, g, collapsed, card)) : [header(g)]),
-        ...(this.folded.has(g.id) ? [] : !g.machine ? g.members.flatMap(withKids) : classic() ? [
+          .child(header(g)).when(this.isClassic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
+          .map(card => this.isClassic() ? card : this.treeTop(t, g, collapsed, card)) : [header(g)]),
+        ...(this.folded.has(g.id) ? [] : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
           ...(g.members.length ? g.members.flatMap(withKids) : [empty(g)]),
           ...this.terminalRows(t, g.machine, collapsed),
         ] : [
@@ -1395,9 +1440,10 @@ export default class Agents extends View {
             .flatMap(([rows, at], n, all) => collapsed ? rows : underMachine(t, rows, n === all.length - 1, at)))(this.terminalRows(t, g.machine, collapsed)),
         ]),
       ]));
-    if (!collapsed) rows.push(...this.pastRows(t));
+    if (!collapsed) rows.push(...this.pastRows(t, all, list));
 
-    this.keepActivityDays();
+    const usage = shared("usage.tokens");
+    this.keepActivityDays(usage);
     const view = v_flex()
       .size_full()
       .min_h(0)
@@ -1409,8 +1455,9 @@ export default class Agents extends View {
       )
       .child(this.scrollArea(t, collapsed, rows))
       .when(!collapsed && shared("harness.activity") === true, el => el.child(this.activityRow(t)))
-      .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed)));
+      .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed, usage)));
     bookRedraw(this, cx, soonest(this.wake, now), now);
+    this.look = null;
     return view;
   }
 
@@ -1427,13 +1474,20 @@ export default class Agents extends View {
    * while it's open, each machine reading only the logs written since (readPast). A closed agent's session already kept
    * shows the moment it's gone from agents(). A machine that can't be reached keeps its last list, dimmed.
    * A click reopens the session on its machine, in its folder. Sub-agents' sessions fold under the session that started
-   * them (pastGroup). Nothing on the rail.
+   * them (pastGroup). Nothing on the rail. `terms` and `list` are terminals() and agents(), as the render read them;
+   * the lists are worked out again only when what they're made from changed (past-cache.js).
    */
-  pastRows(t) {
+  pastRows(t, terms = terminals(), list = agents()) {
     const now = Date.now(), open = this.past.open;
     const online = new Set([pastKey(null), ...machines().filter(m => m.name && m.layout === "ready").map(m => m.name)]);
-    const all = pastSessions(this.pastKept, online, this.openLogs(), "", this.pastLinks);
-    const found = open ? pastRows(this.pastKept, online, this.openLogs(), this.pastLinks, terminals(), this.pastQuery.value()) : [];
+    const logs = this.openLogs(terms, list), onlineKey = setKey(online), logsKey = setKey(logs);
+    this.pastAll = keep(this.pastAll, [this.pastKept, this.pastLinks, onlineKey, logsKey],
+      () => pastSessions(this.pastKept, online, logs, "", this.pastLinks));
+    const all = this.pastAll.value;
+    const query = open ? this.pastQuery.value() : "";
+    if (open) this.pastFound = keep(this.pastFound, [this.pastKept, this.pastLinks, onlineKey, logsKey, rowTerms(terms), query],
+      () => pastRows(this.pastKept, online, logs, this.pastLinks, terms, query));
+    const found = open ? this.pastFound.value : [];
     const busy = this.past.busy.size > 0;
     const head = h_flex().id("past-head").h(30).pl(10).pr(8).gap(8).flex_none().items_center().rounded(6).cursor_pointer()
       .text_size(12.5).font_medium().hover(s => s.bg(t.hover))
@@ -1472,7 +1526,7 @@ export default class Agents extends View {
 
   /** A harness's logo for Past sessions, at `size`, or a bot when this computer doesn't know the harness. */
   pastMark(t, a, size) {
-    return icon(this.pastPrograms?.[a], size, t.muted) ?? svg("mods/machine-sidebar/icons/bot.svg").size(size).flex_none().text_color(t.muted);
+    return icon(this.pastPrograms?.[a], size, t.muted, t) ?? svg("mods/machine-sidebar/icons/bot.svg").size(size).flex_none().text_color(t.muted);
   }
 
   /** The chip naming a past session's machine, saying when it's offline. */
@@ -1539,15 +1593,16 @@ export default class Agents extends View {
   /**
    * Writes down which live terminal started which (noteLinks) and finds each one's session log (matchLinks), kept in
    * localStorage LINKS_STORE, so Past sessions can group sub-agents under the session that started them. Says whether
-   * either changed, so the list draws again only then.
+   * either changed, so the list draws again only then. Each runs only when what it reads changed (pastLinker), as
+   * matching every unmatched terminal against every kept session took a tenth of a second or more.
    */
   notePastLinks() {
-    const noted = noteLinks(this.pastLinks, terminals(), Date.now());
-    if (noted) this.pastLinks = noted;
-    const matched = matchLinks(this.pastLinks, this.pastKept, shared("herdr-chat.paths"));
-    if (matched) this.pastLinks = matched;
-    if (noted || matched) try { localStorage.setItem(LINKS_STORE, JSON.stringify(this.pastLinks)); } catch {}
-    return Boolean(noted || matched);
+    this.linkPast ??= pastLinker(noteLinks, matchLinks);
+    const next = this.linkPast(this.pastLinks, terminals(), this.pastKept, shared("herdr-chat.paths"), Date.now());
+    if (!next) return false;
+    this.pastLinks = next;
+    try { localStorage.setItem(LINKS_STORE, JSON.stringify(next)); } catch {}
+    return true;
   }
 
   /** One past session: its harness, title and when, then its machine and folder; dimmed while its machine is offline. */
@@ -1570,11 +1625,14 @@ export default class Agents extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folderName(s.cwd) || s.cwd || "")));
   }
 
-  /** The logs of the sessions open as agents now, as past-sessions.js's openKey, so Past sessions leaves them out. */
-  openLogs() {
-    const all = terminals();
-    return new Set(agents().map(a => {
-      const log = sessionOf(a.address, all)?.path;
+  /**
+   * The logs of the sessions open as agents now, as past-sessions.js's openKey, so Past sessions leaves them out. `all`
+   * and `list` are terminals() and agents().
+   */
+  openLogs(all = terminals(), list = agents()) {
+    const paths = this.look?.paths ?? shared("herdr-chat.paths") ?? {};
+    return new Set(list.map(a => {
+      const log = sessionOf(a.address, all, paths)?.path;
       return log ? openKey(a.address.includes("/") ? a.address.split("/")[0] : null, log) : null;
     }).filter(Boolean));
   }
