@@ -6,7 +6,7 @@
  */
 import { activityWeeks, yearTotal } from './activity.js';
 import { gpuLoad } from './gpu-load.js';
-import { MODEL_SPANS, SHOWN_DAYS, modelMix, resetIn, spanDays, todayStats, weekByHarness } from './stats.js';
+import { MODEL_SPANS, SHOWN_DAYS, harnessTotals, modelMix, resetIn, spanDays, todayOf } from './stats.js';
 import { HARNESSES, dailyUsage, dayKey, formatTokens } from './token-usage.js';
 import { brightest, calmColor, overlay, rangeColor, remainingColor, seriesColor } from './tones.js';
 import { current } from './usage.js';
@@ -77,12 +77,14 @@ const clamp = value => Math.max(0, Math.min(100, value));
 /**
  * The figures worked out from `hours` (every machine's slots), kept in `memo` (what the last call returned) and worked
  * out again only when a new reading lands (`at`, anything that changes with it) or the day turns: adding up a year of every machine's quarter hours on
- * each redraw takes longer than herdr gives a render.
+ * each redraw takes longer than herdr gives a render. The shown days are added up once, and today's figures and the
+ * week by harness taken from them, as todayStats and weekByHarness would give them.
  */
 export function tokenFigures(memo, hours, at, now = Date.now()) {
   const day = dayKey(now);
   if (memo && memo.at === at && memo.day === day) return memo;
-  return { at, day, hours, now, today: todayStats(hours, now), days: dailyUsage(hours, now, SHOWN_DAYS), week: weekByHarness(hours, now), models: {} };
+  const days = dailyUsage(hours, now, SHOWN_DAYS);
+  return { at, day, hours, now, today: todayOf(days), days, week: harnessTotals(days.slice(-7)), models: {} };
 }
 
 /** The model mix of `figures` (tokenFigures) over `span`, worked out once a span. */
