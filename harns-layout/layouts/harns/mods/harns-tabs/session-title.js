@@ -1,4 +1,5 @@
 import { folderName } from "./paths.js";
+import { harnessesCalled } from "./harnesses/titles.js";
 
 /**
  * A title without the spinner or status glyphs an agent puts before it: whatever leads it that isn't a letter, digit,
@@ -6,28 +7,48 @@ import { folderName } from "./paths.js";
  */
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}"'`]+/u, "").trim();
 
+/** What a harness puts between its own name and the conversation's, or between that and the folder. */
+const SEPARATORS = [" - ", " \u2014 ", " \u2013 ", " \u00b7 ", " \u2022 ", " . ", " | ", ": "];
+
 /**
- * The name an agent gives its conversation, read from the terminal title it sets (`Claude Code - fix the login`),
- * without the agent's own name or the folder around it; "" when the title says nothing beyond the agent, a path or a
- * prompt. `pane` is an entry of herdr's panes() or agents().
+ * Lowercased names the agent itself goes by in terminal titles: its program's name and key, its app, and the names its
+ * harness lists (harnesses/titles.js), each also with " CLI"; longest first so "Antigravity CLI" beats "Antigravity".
+ */
+function selfNames(pane, harnesses) {
+  const bases = [pane?.program?.name, pane?.program?.key, pane?.app, ...harnesses.flatMap(h => h.title?.names ?? [])].filter(Boolean);
+  const seen = new Set();
+  for (const b of bases) {
+    const low = String(b).toLowerCase();
+    seen.add(low);
+    if (!low.endsWith(" cli")) seen.add(`${low} cli`);
+  }
+  return [...seen].sort((a, b) => b.length - a.length);
+}
+
+/**
+ * The name an agent gives its conversation, read from the terminal title it sets (`Claude Code - fix the login`,
+ * `Antigravity CLI · fix the login`, `OC | fix the login`), without the agent's own name or the folder around it;
+ * "" when the title says nothing beyond the agent, a path or a prompt. `pane` is an entry of herdr's panes() or
+ * agents().
  */
 export function sessionTitle(pane) {
-  const prog = pane?.program?.name;
   const live = clean(pane?.title);
-  const prefixes = [prog, pane?.program?.key, pane?.app === "pi" ? "\u03c0" : null].filter(Boolean);
-  const separators = [" - ", " \u2014 ", " \u2013 ", " | ", ": "];
+  const harnesses = harnessesCalled(pane?.app, pane?.program?.key);
+  const names = selfNames(pane, harnesses);
   let session = live;
-  for (const prefix of prefixes) {
+  for (const name of names) {
     const start = session.toLowerCase();
-    const name = prefix.toLowerCase();
-    const separator = separators.find(s => start.startsWith(`${name}${s}`));
-    if (separator) { session = session.slice(prefix.length + separator.length).trim(); break; }
+    const separator = SEPARATORS.find(s => start.startsWith(`${name}${s}`));
+    if (separator) { session = clean(session.slice(name.length + separator.length)); break; }
   }
   const folder = folderName(pane?.cwd);
-  const suffix = folder && separators.find(s => session.endsWith(`${s}${folder}`));
+  const suffix = folder && SEPARATORS.find(s => session.endsWith(`${s}${folder}`));
   if (suffix) session = session.slice(0, -(suffix.length + folder.length)).trim();
-  else if ((pane?.app === "codex" || pane?.program?.key === "codex") && session.includes(" | ")) session = session.slice(0, session.lastIndexOf(" | ")).trim();
-  const telling = session && session !== prog && !/^\S*[\\/]\S*$/.test(session) && !session.includes("@") && session.toLowerCase() !== pane?.program?.key && session !== folder;
+  else {
+    const tail = harnesses.map(h => h.title?.tail).find(t => t && session.includes(t));
+    if (tail) session = session.slice(0, session.lastIndexOf(tail)).trim();
+  }
+  const telling = session && !names.includes(session.toLowerCase()) && !/^\S*[\\/]\S*$/.test(session) && !session.includes("@") && session !== folder;
   return telling ? session : "";
 }
 

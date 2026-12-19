@@ -11,6 +11,7 @@ import { ANTIGRAVITY } from "./builtin-commands.js";
 export default {
   id: "antigravity",
   label: "Antigravity",
+  title: { names: ["Antigravity", "agy"] },
   images: "path",
   mirror: false,
   first: { message: "--prompt-interactive" },

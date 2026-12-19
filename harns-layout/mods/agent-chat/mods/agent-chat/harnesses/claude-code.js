@@ -3,6 +3,7 @@ import { CLAUDE_CODE } from "./builtin-commands.js";
 export default {
   id: "claude-code",
   label: "Claude Code",
+  title: { names: ["Claude Code", "Claude"] },
   images: "mention",
   mirror: true,
   first: { builtin: true },

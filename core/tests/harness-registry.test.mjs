@@ -40,3 +40,22 @@ test("the layout's chat supports every harness", () => {
   const listed = /fromEntries\(\[([^\]]+)\]/.exec(index)[1].split(",").map((s) => s.trim());
   assert.deepEqual(named(listed), named(adapters.map((h) => imports.get(h.file) ?? `(${h.file} isn't imported)`)), "harns-layout/src/agent-chat/harnesses/index.js");
 });
+
+test("every harness says what it calls itself in its terminal title, and session titles drop it", async () => {
+  const { TITLED, harnessesCalled } = await import("../model/harnesses/titles.js");
+  const { sessionTitle } = await import("../model/session-title.js");
+  assert.deepEqual(named(TITLED.map((h) => h.id)), named(adapters.map((h) => h.id)), "TITLED in model/harnesses/titles.js");
+  for (const h of adapters) {
+    assert.ok(h.title?.names?.length, `${h.id} has no title.names`);
+    for (const name of [h.id, ...h.title.names]) {
+      assert.deepEqual(harnessesCalled(name.toUpperCase()).map((x) => x.id), [h.id], `${name} names ${h.id}`);
+      for (const title of [`${name} · fix the login`, `${name} CLI | fix the login`, `${name} cli: fix the login`]) {
+        assert.equal(sessionTitle({ app: h.id, title, cwd: "/srv/app" }), "fix the login", `${h.id}: ${title}`);
+      }
+      assert.equal(sessionTitle({ app: h.id, title: `${name} CLI`, cwd: "/srv/app" }), "", `${h.id}: a bare ${name} CLI says nothing`);
+    }
+  }
+  assert.equal(sessionTitle({ app: "codex", title: "plan the release | gpt", cwd: "/srv/app" }), "plan the release");
+  assert.equal(sessionTitle({ app: "pi", title: "plan the release | gpt", cwd: "/srv/app" }), "plan the release | gpt", "only Codex's title has a tail");
+  assert.equal(sessionTitle({ program: { name: "Goose", key: "goose" }, title: "Goose - fix it" }), "fix it", "another program's own name still goes");
+});

@@ -27,7 +27,8 @@ CORE_VENDOR = {'thinking-orbs': CORE / 'orbs' / 'thinking-orbs'}
 MOD_CORE = {
     'agent-chat': [('readers', 'readers'), ('model/chat', 'model'), ('model/harnesses', 'harnesses')],
     'machine-sidebar': [('model/sidebar/past-sessions.js', 'past-sessions.js'),
-                        ('scripts/past_sessions.py', 'past_sessions.py')],
+                        ('scripts/past_sessions.py', 'past_sessions.py'), ('model/harnesses', 'harnesses')],
+    'harns-tabs': [('model/harnesses', 'harnesses')],
 }
 
 LISTINGS = {
