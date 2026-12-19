@@ -15,7 +15,7 @@ const HOST = {
   "components/question-card.js": ["sending", "note", "key", "sessionPath", "list.following", "list.follow", "width", "zoom"],
   "components/composer.js": ["sending", "note", "key", "sessionPath", "list.following", "list.follow", "card.choices", "card.stillCurrent", "stop", "stopping", "reread", "showPending", "dropPending", "startCompacting", "dropCompacting", "checkScreenCompact", "backdropShown"],
   "components/message-box.js": [],
-  "components/session-reader.js": ["card.read", "list.following", "list.follow", "isCompacting", "checkScreenCompact"],
+  "components/session-reader.js": ["card.read", "list.following", "list.follow", "isCompacting", "checkScreenCompact", "wake"],
   "components/skill-menu.js": ["input", "setText", "keepDraft"],
   "components/diagram-viewer.js": [],
 };

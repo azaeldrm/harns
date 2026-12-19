@@ -1,10 +1,10 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
-import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, closeOverlay, run, layout, spaces, window as appWindow } from "herdr";
+import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, closeOverlay, run, layout, spaces, terminals, window as appWindow } from "herdr";
 import { theme } from "./desktop-theme.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
-import { target, agentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
+import { target, agentTargets, subAgentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
@@ -32,7 +32,7 @@ import { noticeTerminals } from "./opened.js";
 import { contextText, healthFill } from "./context-bar.js";
 import { fileLink } from "./model/links.js";
 import { Home } from "./home.js";
-import { HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
+import { CHAT_KEYS, HOME_SHOWN, HOME_WHERE, showWork } from "./open-home.js";
 import { homeStart } from "./home-plan.js";
 import { overlay, rangeColor } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont } from "./chat-font.js";
@@ -40,6 +40,7 @@ import { orb, orbsOn, workState } from "./orbs.js";
 import { readThemeArt } from "./theme-art.js";
 import { homeLogo, orbLogo } from "./logo.js";
 import { pulsed, ring } from "./working.js";
+import { SAFETY_MS, TICK_MS, Waker, glanceSignature, idOf, nextTick, targetFact, tickDue, tickSignature } from "./wake.js";
 
 function inputHighlight(cx) {
   const t = theme(), th = cx.theme();
@@ -56,6 +57,14 @@ const BUTTON_ROOM = 150;
 
 /** How often a conversation without messages has its screen read for what the line under the box lacks (meta), in ms. */
 const START_READ = 3000;
+
+/**
+ * How often the chat glances at the focus, the Chat/Terminal stack and the mode, in ms. Herdr renders the chat only
+ * while it's on screen, so with Terminal shown (or the stack just switched to it) nothing else would notice a tab
+ * switch to show its session's view (applyView), or a switch to Terminal to adopt and mirror the draft into the agent's
+ * box (noticeStack, mirrorOnSwitch). A glance reads only those, and runs the tick when they changed.
+ */
+const GLANCE_MS = 250;
 
 /** The tab shown now, the active space's active tab, or null with no space open. */
 const shownTab = () => spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id ?? null;
@@ -85,14 +94,39 @@ export default class HerdrChat extends View {
     this.keys = cx.focus_handle();
     this.hasBackdrop = Boolean(props()?.backdrop);
     this.visit = shared("herdr-chat.visit");
+    this.waker = new Waker(cx => this.tick(cx));
     this.refresh(cx);
-    cx.timer.every(1500, cx => inputHighlight(cx));
-    cx.timer.every(100, cx => {
+    cx.timer.every(SAFETY_MS, cx => this.tick(cx));
+    cx.timer.every(GLANCE_MS, cx => this.glance(cx));
+  }
+
+  /** What a glance compares: the focus, which of Chat and Terminal the stack shows, the mode, a visit and CHAT_KEYS. */
+  glanceSig() {
+    return glanceSignature(focused(), shownView(), [shared("herdr-chat.mode"), shared("herdr-chat.visit"), shared(CHAT_KEYS)]);
+  }
+
+  /** Runs the tick when what glanceSig reads changed since the last tick or glance; nothing while the window is hidden. */
+  glance(cx) {
+    if (appWindow()?.visible === false) return;
+    const sig = this.glanceSig();
+    if (sig !== this.glanced) { this.glanced = sig; this.wake(cx); }
+  }
+
+  /**
+   * The chat's checks: what changed in herdr (terminals, the focus, the Chat/Terminal stack, the agents) acted on, and
+   * what was waiting done (reads due, a scroll to land, queued messages, diagrams to draw). Each check compares with
+   * what it last saw, so running it more often than needed changes nothing. It runs when scheduleTick sees its inputs
+   * change, when a deadline it set falls due, when something asks (wake), and on the safety net; then it schedules the
+   * next deadline.
+   */
+  tick(cx) {
+    try {
       noticeTerminals();
       this.leaveSub();
       this.applyView();
       this.noticeStack();
       this.composer.mirrorOnSwitch(cx);
+      this.composer.drainQueue(cx);
       const t = target();
       if (chatKey(t) !== this.key || this.reader.needsFirstRead || this.composer.pendingDraft) this.refresh(cx);
       this.reader.noticeAgents(cx);
@@ -103,26 +137,79 @@ export default class HerdrChat extends View {
       const cue = this.reader.readCue();
       if (cue !== this.shownCue) { this.shownCue = cue; cx.notify(); }
       if (shared("herdr-chat.mode") !== "chat") return;
-      this.markSeen(t);
+      this.markSeen(t, cx);
       if (hasQueuedDiagrams() && !this.drawingDiagram) {
         this.drawingDiagram = true;
-        cx.spawn(async cx => { try { if (await renderQueuedDiagrams()) cx.notify(); } finally { this.drawingDiagram = false; } });
+        cx.spawn(async cx => {
+          try { if (await renderQueuedDiagrams()) cx.notify(); }
+          finally { this.drawingDiagram = false; if (hasQueuedDiagrams()) this.wake(cx, Date.now() + TICK_MS); }
+        });
       }
       this.list.tick(cx);
+    } finally {
+      this.glanced = this.glanceSig();
+      const now = Date.now();
+      this.waker.at(cx, nextTick(now, this.deadlines(now)), now);
+      inputHighlight(cx);
+    }
+  }
+
+  /** Asks for the tick by `at` (an ms timestamp; now when not given): for work that ends outside it, such as a read. */
+  wake(cx, at = Date.now()) {
+    this.waker?.at(cx, at);
+  }
+
+  /** When the tick next has something to do, as ms timestamps from each part (their wakeAt). */
+  deadlines(now) {
+    const t = target();
+    const times = [...this.reader.wakeAt(now), ...this.composer.wakeAt(t, now)];
+    if (shared("herdr-chat.mode") === "chat") times.push(this.list.wakeAt(now));
+    return times;
+  }
+
+  /**
+   * Called at the end of each render, with what it drew for (`active`): the tick runs at once when anything it reads
+   * changed since the last render (tickSignature), or a check it makes is owed (a session to read for the first time,
+   * a draft to swap in, new messages to scan, the read cue to redraw); TICK_MS on when diagrams wait to be drawn
+   * (tickDue); else by its next deadline.
+   * The tick runs in a timer of its own, never inside render, as it sets shared values and runs layout commands.
+   */
+  scheduleTick(cx, active) {
+    const now = Date.now(), mode = shared("herdr-chat.mode");
+    let th = null;
+    try { th = cx.theme?.(); } catch {}
+    const look = theme();
+    const sig = tickSignature({
+      focus: focused(), view: shownView(), active: appWindow()?.active,
+      keys: [mode, shared("herdr-chat.visit"), shared(CHAT_KEYS), shared("herdr-chat.chat"), shared("herdr-chat.default-view")],
+      terminals: terminals().map(x => x.address),
+      facts: [...agentTargets(), ...subAgentTargets(), active].map(a => targetFact(a, chatKey(a))),
+      local: [idOf(this.card.choices), this.isCompacting(active), this.reader.session.path, look.accent, look.surface,
+        th?.appearance, th?.colors?.accent, th?.colors?.selection],
     });
+    const owed = sig !== this.tickSig || this.reader.needsFirstRead || Boolean(this.composer.pendingDraft)
+      || (Boolean(active) && this.composer.sentReady && this.reader.session.messages !== this.composer.scanned)
+      || this.reader.readCue() !== this.shownCue;
+    const diagrams = mode === "chat" && hasQueuedDiagrams() && !this.drawingDiagram;
+    this.tickSig = sig;
+    this.waker.at(cx, tickDue({ now, owed, diagrams, deadlines: owed ? [] : this.deadlines(now) }), now);
   }
 
   /**
    * Looking at a finished agent in Chat counts as seeing it, as showing its terminal does: herdr calls an agent done
    * while its terminal's herdr.seen label is below its turn, and only the terminal's pane being shown raises it.
    */
-  markSeen(t) {
+  markSeen(t, cx) {
     if (!t || t.status !== "done" || !Number.isFinite(t.turn) || appWindow()?.active === false) return;
     const mark = `${t.address}:${t.turn}`;
     if (this.seenMark === mark) return;
     this.seenMark = mark;
-    const retry = () => { if (this.seenMark === mark) this.seenMark = null; };
-    hc(["label", t.address, `herdr.seen=${t.turn}`]).then(r => { if (r?.code !== 0) retry(); }, retry);
+    cx.spawn(async cx => {
+      const r = await hc(["label", t.address, `herdr.seen=${t.turn}`]).catch(() => null);
+      if (r?.code === 0 || this.seenMark !== mark) return;
+      this.seenMark = null;
+      this.wake(cx, Date.now() + TICK_MS);
+    });
   }
 
   get key() { return this.reader?.key ?? ""; }
@@ -367,7 +454,7 @@ export default class HerdrChat extends View {
       .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child((active?.parentPane && this.titleOf(active)) || active?.title || this.reader.session.meta?.title || active?.label || ""))
       .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
-      .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, () => switchTo("terminal", active ? sessionOf(active) : ""))));
+      .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, cx => { switchTo("terminal", active ? sessionOf(active) : ""); this.wake(cx); })));
   }
 
   /**
@@ -751,9 +838,11 @@ export default class HerdrChat extends View {
         if (opens) { this.reader.session.open[key] = !this.reader.session.open[key]; this.reader.keepOpened(this.key); cx.notify(); }
       },
       canJump: !this.card.showing && active?.status !== "blocked",
+      onScroll: cx => this.wake(cx, Date.now() + TICK_MS),
     });
     const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
     this.meta(active, cx);
+    this.scheduleTick(cx, active);
     return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
