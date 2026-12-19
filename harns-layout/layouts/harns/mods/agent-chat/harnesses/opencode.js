@@ -3,6 +3,7 @@ import { OPENCODE } from "./builtin-commands.js";
 export default {
   id: "opencode",
   label: "OpenCode",
+  title: { names: ["OpenCode", "OC"] },
   images: "path",
   mirror: false,
   first: { message: "--prompt" },

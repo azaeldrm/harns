@@ -4,6 +4,7 @@ import { codexThread, daemonChoices, daemonReply } from "./codex-daemon.js";
 export default {
   id: "codex",
   label: "Codex",
+  title: { names: ["Codex"], tail: " | " },
   images: "paste",
   mirror: true,
   first: { image: "--image", commands: false },
