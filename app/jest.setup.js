@@ -26,3 +26,15 @@ jest.mock("@shopify/react-native-skia", () => {
     useClock: () => ({ value: 0 }),
   };
 });
+
+/** react-native-gesture-handler 3 needs the UI runtime, which Jest lacks: a detector renders its child, holding the
+ * gesture as `__pan` for tests to drive, and a gesture is its config. A test can still mock it its own way. */
+jest.mock("react-native-gesture-handler", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    GestureDetector: ({ gesture, children }) => React.cloneElement(children, { __pan: gesture }),
+    GestureHandlerRootView: View,
+    usePanGesture: (config) => config,
+  };
+});
