@@ -2,6 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, exec, layout, machines, run, setShared, shared, terminals } from "herdr";
 import { theme } from "./desktop-theme.js";
+import { steady } from "./steady.js";
 import { find } from "./layout.js";
 import { weeksThatFit } from "./activity.js";
 import { activityChart } from "./activity-chart.js";
@@ -15,6 +16,7 @@ const DAY_BARS = { regular: 80, compact: 32 };
 const HEAD = 48;
 const MARKS = { "claude-code": "icons/claude.svg", codex: "brand-assets/chatgpt-knot.svg", antigravity: "icons/antigravity.svg" };
 const TITLES = Object.fromEntries(STATS_PARTS.map(p => [p.id, p.title]));
+const USES_TOKENS = new Set(["today", "models", "week"]);
 /** Whether part `id` (of STATS_PARTS) is on in harns's Settings. */
 const isOn = id => { const part = STATS_PARTS.find(p => p.id === id); return partOn(part, shared(part.key)); };
 /** What the sidebar calls this computer. */
@@ -66,10 +68,10 @@ export default class Stats extends View {
 
   /**
    * Today (todayView): its four figures, then the days as columns, shorter in the compact form, each day's total in its
-   * tooltip; under them the first day and "today".
+   * tooltip; under them the first day and "today". `usage` is shared `usage.tokens`, as render read it.
    */
-  today(t, hours, form) {
-    const view = todayView(t, this.tokens(hours), agentCounts(agents(), terminals()));
+  today(t, usage, form) {
+    const view = todayView(t, this.tokens(usage), agentCounts(agents(), terminals()));
     const height = DAY_BARS[form];
     return this.section(t, "today", null, v_flex().w_full().gap(16)
       .child(h_flex().w_full().justify_between().children(view.figures.map(f => v_flex().gap(2)
@@ -106,11 +108,13 @@ export default class Stats extends View {
 
   /**
    * Activity (activityView): the days the sidebar keeps (shared `usage.activity`), as many weeks as fit the panel, under the year's
-   * total so far; smaller squares, so more weeks, in the compact form.
+   * total so far; smaller squares, so more weeks, in the compact form. The days are kept as the same object while what
+   * the sidebar shares stays the same (steady), so the chart is laid out again only when they change.
    */
   activity(t, width, form) {
     const count = weeksThatFit(width, SQUARE[form], GAP[form]);
-    this.chart = activityView(this.chart, shared("usage.activity"), count);
+    this.kept = steady(this.kept, shared("usage.activity"));
+    this.chart = activityView(this.chart, this.kept, count);
     return this.section(t, "activity", this.chart.note,
       activityChart(t, this.chart, { square: SQUARE[form], gap: GAP[form], total: false }), true);
   }
@@ -159,12 +163,12 @@ export default class Stats extends View {
    * (`room`) holds, the rest folded into "Other", in a body that keeps that height whichever span shows, so the panel
    * doesn't move when the span changes. In the style harns's Settings pick (`harness.stats.models-style`): a column split
    * by model (2 px apart) beside a legend of each one's colour, name, share and tokens (the default), or ranked bars, each
-   * model's name, a bar against the busiest and its share.
+   * model's name, a bar against the busiest and its share. `usage` is shared `usage.tokens`, as render read it.
    */
-  models(t, hours, room) {
+  models(t, usage, room) {
     const span = modelSpanView(shared("harness.stats.models-span"));
     const fit = Number.isFinite(room) ? Math.max(1, Math.min(SHOWN_MODELS + 1, Math.floor((room - HEAD) / 18))) : SHOWN_MODELS + 1;
-    const { empty, rows } = modelsView(t, modelsOver(this.tokens(hours), span.span), fit);
+    const { empty, rows } = modelsView(t, modelsOver(this.tokens(usage), span.span), fit);
     const spanButton = div().id("models-span").px(6).mr(-6).h(18).flex().items_center().rounded(5).cursor_pointer()
       .hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(span.hint)
       .on_click((_e, cx) => { setShared("harness.stats.models-span", span.next); cx.notify(); }).child(span.label);
@@ -207,9 +211,12 @@ export default class Stats extends View {
       : v_flex().w_full().gap(10).children(hosts.map(m => v_flex().w_full().gap(5).child(head(m)).children(m.rows.map(c => row(m, c))))));
   }
 
-  /** This week by harness (weekView): each harness's tokens over seven days as a bar against the busiest, the busiest first. */
-  week(t, hours) {
-    const rows = weekView(t, this.tokens(hours).week);
+  /**
+   * This week by harness (weekView): each harness's tokens over seven days as a bar against the busiest, the busiest
+   * first. `usage` is shared `usage.tokens`, as render read it.
+   */
+  week(t, usage) {
+    const rows = weekView(t, this.tokens(usage).week);
     if (!rows.length) return null;
     return this.section(t, "week", null, v_flex().w_full().gap(7).children(rows.map(h => h_flex().w_full().gap(8).items_center()
       .child(div().w(80).flex_none().text_size(11).text_color(t.muted).child(h.name))
@@ -217,9 +224,12 @@ export default class Stats extends View {
       .child(div().w(44).flex_none().text_size(10.5).text_color(t.foreground).child(h.tokens)))));
   }
 
-  /** The figures of `hours` (shared `usage.tokens`'s), worked out once a reading (tokenFigures). */
-  tokens(hours) {
-    return (this.figures = tokenFigures(this.figures, hours, shared("usage.tokens")?.at ?? null));
+  /**
+   * The figures of `usage` (shared `usage.tokens`, which render reads once: herdr copies all of its year of quarter
+   * hours on each read), worked out once a reading and a day (tokenFigures).
+   */
+  tokens(usage) {
+    return (this.figures = tokenFigures(this.figures, usage?.hours ?? null, usage?.at ?? null));
   }
 
   /**
@@ -243,11 +253,11 @@ export default class Stats extends View {
   /**
    * The right sidebar's body, under its header (harns-tabs): the parts harns's Settings turn on (all but the week by
    * harness unless chosen), each regular or compact as its equal share of the measured height holds it (partForms),
-   * scrolling past that; with none on, where to turn them on.
+   * scrolling past that; with none on, where to turn them on. Shared `usage.tokens` is read once, and only when a part
+   * that draws from it is on: herdr copies the whole value on each read, which alone takes a good part of a render.
    */
   render() {
     const t = theme();
-    const hours = shared("usage.tokens")?.hours ?? null;
     const root = layout();
     const designWidth = (find(root, "right")?.size?.px ?? 340) - (find(root, "right-divider")?.size?.px ?? 0);
     const width = designWidth - 2 * PAD;
@@ -266,7 +276,8 @@ export default class Stats extends View {
       isOn("week") && { id: "week", regular: HEAD + 120, compact: HEAD + 120 },
     ].filter(Boolean);
     const forms = partForms(chosen, this.height ?? Infinity);
-    const draw = { today: f => this.today(t, hours, f), limits: f => this.limits(t, f), activity: f => this.activity(t, width, f), machines: f => this.machines(t, f), containers: f => this.containers(t, f), models: () => this.models(t, hours, (this.height ?? Infinity) / chosen.length), week: () => this.week(t, hours) };
+    const usage = chosen.some(p => USES_TOKENS.has(p.id)) ? shared("usage.tokens") : null;
+    const draw = { today: f => this.today(t, usage, f), limits: f => this.limits(t, f), activity: f => this.activity(t, width, f), machines: f => this.machines(t, f), containers: f => this.containers(t, f), models: () => this.models(t, usage, (this.height ?? Infinity) / chosen.length), week: () => this.week(t, usage) };
     const parts = chosen.map(p => draw[p.id](forms[p.id])).filter(Boolean);
     return v_flex().size_full().min_h(0).bg(t.surface).text_color(t.foreground)
       .on_size_change((size, cx) => {

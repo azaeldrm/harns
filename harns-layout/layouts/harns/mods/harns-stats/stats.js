@@ -9,13 +9,24 @@ export const SHOWN_DAYS = 14;
 
 /** Today's fresh tokens so far, and the average of the last `count` days, today's included: the days the columns show. */
 export function todayStats(byMachine, now = Date.now(), count = SHOWN_DAYS) {
-  const days = dailyUsage(byMachine, now, count);
-  return { today: days.at(-1).fresh, average: days.reduce((sum, d) => sum + d.fresh, 0) / count };
+  return todayOf(dailyUsage(byMachine, now, count));
+}
+
+/** Today's fresh tokens and the average over `days` (dailyUsage's, today last), as todayStats gives them. */
+export function todayOf(days) {
+  return { today: days.at(-1).fresh, average: days.reduce((sum, d) => sum + d.fresh, 0) / days.length };
 }
 
 /** Each harness's fresh tokens over the last seven days, today's included, the busiest first; none that spent nothing. */
 export function weekByHarness(byMachine, now = Date.now()) {
-  const days = dailyUsage(byMachine, now, 7);
+  return harnessTotals(dailyUsage(byMachine, now, 7));
+}
+
+/**
+ * Each harness's fresh tokens over `days` (dailyUsage's), the busiest first, none that spent nothing: weekByHarness
+ * from the last seven of days already added up.
+ */
+export function harnessTotals(days) {
   return HARNESSES.map((h, index) => ({ ...h, index, fresh: days.reduce((sum, d) => sum + (d.harnesses[h.id]?.fresh ?? 0), 0) }))
     .filter(h => h.fresh > 0)
     .sort((a, b) => b.fresh - a.fresh);
@@ -134,6 +145,23 @@ export function modelKey(id) {
     .replace(BUILDS, '').replace(/-\d+k$/, '').replace(EFFORTS, '') || '?';
 }
 
+const KEYS = new Map();
+
+/**
+ * modelKey of `id`, remembered: a reading names the same few models in thousands of quarter hours, and working a key
+ * out takes several regular expressions. Forgets them all past a thousand names, so it never grows without end.
+ */
+function knownKey(id) {
+  const raw = String(id ?? '?');
+  let key = KEYS.get(raw);
+  if (key === undefined) {
+    if (KEYS.size >= 1000) KEYS.clear();
+    key = modelKey(raw);
+    KEYS.set(raw, key);
+  }
+  return key;
+}
+
 /**
  * A model's name for people, from its key (modelKey): "Opus 5.5", "GPT 6.1 Sol", "Gemini 4 Neon", "DeepSeek V4.1 Flash";
  * "Unknown model" where the harness didn't say. Numbers that follow each other join with a dot.
@@ -183,10 +211,12 @@ export function modelMix(byMachine, now = Date.now(), count = SHOWN_DAYS) {
   const from = start.getTime() / 1000, totals = new Map();
   for (const machine of Object.values(byMachine ?? {}))
     for (const hours of Object.values(machine ?? {}))
-      for (const [hour, value] of Object.entries(hours ?? {})) {
-        if (Number(hour) < from || !value?.[2]) continue;
+      for (const hour of Object.keys(hours ?? {})) {
+        if (Number(hour) < from) continue;
+        const value = hours[hour];
+        if (!value?.[2]) continue;
         for (const [id, n] of Object.entries(value[2])) {
-          const key = modelKey(id);
+          const key = knownKey(id);
           if (key !== null && Number(n) > 0) totals.set(key, (totals.get(key) ?? 0) + Number(n));
         }
       }
