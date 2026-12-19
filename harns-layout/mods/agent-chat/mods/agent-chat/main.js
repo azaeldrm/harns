@@ -5,6 +5,7 @@ import { theme } from "./desktop-theme.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, agentTargets, subAgentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
+import { sessionTitle } from "./session-title.js";
 import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
@@ -440,7 +441,7 @@ export default class HerdrChat extends View {
       .text_size(13).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .tooltip("Back to the agent that started it")
       .on_click(() => run("terminal.show", { pane }))
-      .child(div().min_w(0).truncate().child(this.titleOf(parent) || parent?.title || "Back"))
+      .child(div().min_w(0).truncate().child(this.titleOf(parent) || sessionTitle(parent) || parent?.label || "Back"))
       .child(icon("chevron-right", 12, t.dim));
   }
 
@@ -451,7 +452,7 @@ export default class HerdrChat extends View {
       .on_hover((hovered, cx) => { if (this.headerHovered !== hovered) { this.headerHovered = hovered; cx.notify(); } })
       .when(Boolean(active?.parentPane), el => el.child(this.parentLink(t, active.parentPane)))
       .when(Boolean(glyph), el => el.child(glyph))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child((active?.parentPane && this.titleOf(active)) || active?.title || this.reader.session.meta?.title || active?.label || ""))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child((active?.parentPane && this.titleOf(active)) || sessionTitle(active) || this.reader.session.meta?.title || this.titleOf(active) || active?.label || ""))
       .when(Boolean(this.headerHovered && pane), el => el.children(paneButtons(t, pane, zoomed, "chat")))
       .when(Boolean(badge), el => el.child(badge))
       .when(chatOn(), el => el.child(viewToggle(t, "chat", "view", () => {}, cx => { switchTo("terminal", active ? sessionOf(active) : ""); this.wake(cx); })));

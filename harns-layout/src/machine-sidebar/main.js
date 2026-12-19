@@ -1000,7 +1000,7 @@ export default class Agents extends View {
     if (!a) return null;
     const tab = spaces().flatMap(s => s.tabs).find(x => x.id === a.tab);
     const pane = tab ? lead(tab, panes()) : null;
-    const name = namedSession(pane ?? a, address) || a.title || a.program?.name || address;
+    const name = namedSession(pane ?? a, address) || a.program?.name || a.title || address;
     const folder = agentFolder(a, pane) || a.cwd || null;
     const pinned = JSON.parse(localStorage.getItem("pins") ?? "[]").includes(address);
     return { agent: { address, name, tab: tab?.id ?? null }, folder, pinned, tabPanes: tab ? panes().filter(p => p.tab === tab.id).length : 0 };
