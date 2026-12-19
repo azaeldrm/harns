@@ -24,9 +24,8 @@ to fix what they find.
 
 ## Working here
 
-- Commit, push and merge only when asked, one merge at a time. Never rewrite pushed history: fix with a new commit.
 - One focused pull request per change, stacked on an open one it depends on, its description ending with a Checks section.
-  Before merging, read the diff for stale code, docstrings and docs.
+  Merge one at a time, and before merging read the diff for stale code, docstrings and docs.
 - Plans live in the Knowledge Base, linked as `.kb` (gitignored): `BACKLOG.md` and a folder per effort.
 
 Building, signing, voice and GPU work, the cloud emulator and herdr's drawing quirks: `docs/operations.md`.
