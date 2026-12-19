@@ -50,7 +50,7 @@ describe("Settings", () => {
     const headers: string[] = [];
     const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.accessibilityRole === "header") headers.push(text(n)); else (n.children ?? []).forEach(visit); };
     visit(v.toJSON());
-    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Stats", "Chat", "Voice input", "Speech to text", "Notifications", "Machines", "About"]);
+    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Stats", "Chat", "Voice input", "Speech to text", "Notifications", "Voice assistant", "Machines", "About"]);
     const labels = ["harns", "App font Geist", "Chat font Default", "Terminal font Geist Mono", "Context bar Fill", "Today", "Limits", "Activity", "Models", "Models style Column", "Machines", "Containers", "This week by harness", "Open agents as a chat", "New sessions Chat", "Mic in the chat"];
     const drawn = JSON.stringify(v.toJSON());
     const at = labels.map((l) => drawn.indexOf(`"accessibilityLabel":"${l}"`));

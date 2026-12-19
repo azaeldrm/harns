@@ -1,4 +1,4 @@
-// The app's four native modules agree on each side: what the Kotlin module defines (Function, AsyncFunction, Events,
+// The app's native modules agree on each side: what the Kotlin module defines (Function, AsyncFunction, Events,
 // its error codes), what its TypeScript wrapper declares (app/modules/<m>/index.ts), and what the unit tests' mock
 // (app/src/testing/<m>-mock.ts) stands in with. A name that drifts on one side only fails on a phone.
 import assert from "node:assert/strict";
@@ -38,7 +38,7 @@ const mockKeys = (m) => {
   return sorted([...body.matchAll(/^ {2}(\w+):/gm)].map((x) => x[1]));
 };
 
-for (const m of ["harns-share", "harns-ssh", "harns-voice"]) {
+for (const m of ["harns-bridge", "harns-share", "harns-ssh", "harns-voice"]) {
   test(`${m}: Kotlin, its TypeScript wrapper and its mock name the same functions and events`, () => {
     const k = native(m), w = wrapper(m);
     assert.deepEqual(w.fns, k.fns, "index.ts's Native lists each Function (sync) and AsyncFunction (a Promise) the module defines, and no other");

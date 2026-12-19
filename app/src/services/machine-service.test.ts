@@ -49,6 +49,27 @@ describe("MachineService", () => {
     expect(Object.keys(terms)).toEqual(["t1"]);
   });
 
+  it("resumes a link that was paused, but leaves one that is up or retrying alone", async () => {
+    const hc = fakeHc();
+    const states: string[] = [];
+    const svc = new MachineService(hc.open, { onState: (s) => states.push(s), onTerminals: () => {} });
+    svc.start();
+    await settle();
+    svc.resume();
+    hc.drop();
+    svc.resume();
+    expect(svc.failures).toBe(1);
+    expect(hc.opened).toHaveLength(1);
+    svc.pause();
+    expect(states.at(-1)).toBe("offline");
+    expect(svc.failures).toBe(0);
+    svc.resume();
+    await settle();
+    expect(states.at(-1)).toBe("connected");
+    expect(hc.opened).toHaveLength(2);
+    svc.stop();
+  });
+
   it("applies pushed events to the terminals", async () => {
     const hc = fakeHc();
     let terms: Record<string, any> = {};

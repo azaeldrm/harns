@@ -67,6 +67,20 @@ class LinkManager {
     });
   }
 
+  /**
+   * Has every link up, or on its way, while the app may be in the background. `fresh` starts them all over: Android froze
+   * the process meanwhile, so a link that looks up may be long dead.
+   */
+  wake(fresh = false) {
+    if (!this.started) { this.start(); return; }
+    for (const { svc } of this.services.values()) {
+      if (fresh) { svc.stop(); svc.start(); } else svc.resume();
+    }
+  }
+
+  /** Closes the links the watcher doesn't hold, until the next wake or the app is opened. */
+  rest() { for (const { svc } of this.services.values()) svc.pause(); }
+
   service(machineId: string) { return this.services.get(machineId)?.svc; }
 
   private sync(machines: Machine[]) {
