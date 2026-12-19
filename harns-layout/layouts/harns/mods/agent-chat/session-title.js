@@ -39,7 +39,7 @@ export function sessionTitle(pane) {
   for (const name of names) {
     const start = session.toLowerCase();
     const separator = SEPARATORS.find(s => start.startsWith(`${name}${s}`));
-    if (separator) { session = clean(session.slice(name.length + separator.length)); break; }
+    if (separator) { session = session.slice(name.length + separator.length).trim(); break; }
   }
   const folder = folderName(pane?.cwd);
   const suffix = folder && SEPARATORS.find(s => session.endsWith(`${s}${folder}`));

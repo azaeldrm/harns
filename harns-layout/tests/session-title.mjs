@@ -72,3 +72,6 @@ check('a Windows folder name', folderName('C:\\Users\\Amber\\harns\\'), 'harns')
 check('a Unix folder name', folderName('/srv/work/ripple'), 'ripple');
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
+
+check("text after a stripped prefix keeps its leading marks", sessionTitle({ title: "Claude Code - #42 fix login", program: { name: "Claude Code", key: "claude" }, app: "claude-code" }), "#42 fix login");
+check("a slash command after a stripped prefix still says nothing", sessionTitle({ title: "Claude Code - /compact", program: { name: "Claude Code", key: "claude" }, app: "claude-code" }), "");
