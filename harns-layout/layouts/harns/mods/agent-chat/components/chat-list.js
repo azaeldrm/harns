@@ -15,6 +15,11 @@ const SETTLE = 500;
 const MEASURED_ROWS = 48;
 /** How long a frame of a glide stays, in ms. */
 const FRAME = 16;
+/**
+ * How long after the list last moved (scrolled, glided, grew) its tick keeps checking what's on screen, in ms: herdr
+ * lays a scroll out after the event that asked for it, and a trackpad's glide goes on after the fingers lift.
+ */
+const MOVE_SETTLE = 300;
 
 /**
  * A fade as tall as FADE from clear to the page's `color`, towards the bottom edge (`down`) or the top one: a step per
@@ -38,6 +43,18 @@ export class ChatList {
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = "";
     this.listH = 0; this.sig = ""; this.settledSig = "";
     this.sizes = []; this.gaps = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
+    this.movedAt = 0;
+  }
+
+  /**
+   * When the view's tick next has to run tick() (an ms timestamp, or null): at once while a scroll waits to land or a
+   * conversation is settling, and every tick for MOVE_SETTLE after the list moved, so `following` and `above` catch up with
+   * what's on screen. Nothing while it's empty, as nothing is drawn to land on.
+   */
+  wakeAt(now) {
+    if (this.isEmpty) return null;
+    if ((this.following && this.needsScroll) || this.settling) return now;
+    return now - this.movedAt < MOVE_SETTLE ? now : null;
   }
 
   /** Page Up (dir -1) or Page Down (+1), pressed or repeating: a glide of a screen. */
@@ -61,6 +78,7 @@ export class ChatList {
   /** The glide's key is let go. */
   endGlide() {
     if (this.gliding) this.gliding.pressedAt = null;
+    this.movedAt = Date.now();
   }
 
   /**
@@ -71,6 +89,7 @@ export class ChatList {
     if (!this.gliding) return;
     const moved = this.markAt === null && Math.abs(this.scroll.offset().y - this.shownAt) > 2;
     this.gliding = moved || this.settling ? null : moveGlide(this.gliding, endOf(this.sizes, this.viewHeight()), Date.now());
+    this.movedAt = Date.now();
     if (!this.gliding) { cx.notify(); return; }
     this.shownAt = this.markAt = Math.round(this.gliding.at);
     cx.notify();
@@ -146,8 +165,11 @@ export class ChatList {
     if (atBottom !== this.following || above !== this.above) { this.following = atBottom; this.above = above; cx.notify(); }
   }
 
-  /** The list's body and its off-screen measurer (null when nothing needs measuring). */
-  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll }) {
+  /**
+   * The list's body and its off-screen measurer (null when nothing needs measuring). `onScroll(cx)` hears the wheel or
+   * trackpad scroll it, after the list has taken it, so the view's tick can follow what's on screen.
+   */
+  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll, onScroll }) {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
     if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
@@ -167,7 +189,9 @@ export class ChatList {
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
     const near = rows.slice(bottom);
     this.pendingCount = near.filter(m => !(heightKey(m) in this.heights)).length + near.filter(waitsFor).length;
-    this.sig = `${rows.length}:${sizes.reduce((a, b) => a + b, 0)}`;
+    const sig = `${rows.length}:${sizes.reduce((a, b) => a + b, 0)}`;
+    if (sig !== this.sig) this.movedAt = now;
+    this.sig = sig;
     beforeScroll?.();
     if (this.needsScroll && this.following && this.pendingCount === 0 && rows.length) {
       this.scroll.scroll_to_bottom();
@@ -192,6 +216,7 @@ export class ChatList {
     const body = v_flex().relative().flex_1().min_h(0).when(this.settling, el => el.opacity(0))
       .on_size_change(size => { this.listH = designPx(size.height, zoom); })
       .on_mouse_move(e => { this.pointerX = designPx(e.local_position.x, zoom); this.pointerY = designPx(e.local_position.y, zoom); })
+      .on_scroll_wheel((_e, cx) => { this.movedAt = Date.now(); onScroll?.(cx); })
       .child(v_virtual_list("herdr-chat-messages", drawn.length, drawn, keyAt, range => {
         this.visibleStart = rowAt(range.start) ?? mark.row; this.visibleEnd = (rowAt(range.end - 1) ?? mark.row) + 1;
         this.laidOut = Date.now();
