@@ -382,7 +382,7 @@ export function AgentScreen() {
   );
 }
 
-/** Messages queued for after this turn (long-press send), inside the box above the text, oldest first, each with a × to drop it. */
+/** Messages queued for after this turn (hold send and slide up), inside the box above the text, oldest first, each with a × to drop it. */
 function Queued({ owner }: { owner: string }) {
   const t = useTheme();
   useQueue((q) => q.rev);

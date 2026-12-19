@@ -300,13 +300,49 @@ describe("Composer attachments", () => {
     expect(onRemove).toHaveBeenCalledWith("a.png");
     expect(v.queryByLabelText("Remove b.png")).toBeNull();
   });
-  it("long-pressing send offers to queue the message for after this turn", async () => {
+  it("holding send and sliding up queues the message for after this turn, without leaving the box", async () => {
+    const { QUEUE_REACH } = require("./Composer");
     const onQueue = jest.fn(), onSend = jest.fn();
     const v = await render(<Composer {...base} text="later" onSend={onSend} onQueue={onQueue} />);
+    const hold = v.getByTestId("composer-send-hold");
+    await fireEvent(hold, "touchStart", { nativeEvent: { pageY: 800 } });
     await fireEvent(v.getByLabelText("Send"), "longPress");
-    await fireEvent.press(v.getByLabelText("Queue after this turn"));
-    expect(onQueue).toHaveBeenCalled();
+    expect(v.getByLabelText("Slide up to queue")).toBeTruthy();
+    await fireEvent(hold, "touchMove", { nativeEvent: { pageY: 800 - QUEUE_REACH } });
+    expect(v.getByLabelText("Let go to queue")).toBeTruthy();
+    await fireEvent(hold, "touchEnd", { nativeEvent: { pageY: 800 - QUEUE_REACH } });
+    expect(onQueue).toHaveBeenCalledTimes(1);
     expect(onSend).not.toHaveBeenCalled();
+    expect(v.queryByTestId("composer-queue-target")).toBeNull();
+  });
+  it("letting go of a held send without sliding up queues nothing and sends nothing", async () => {
+    const onQueue = jest.fn(), onSend = jest.fn();
+    const v = await render(<Composer {...base} text="later" onSend={onSend} onQueue={onQueue} />);
+    const hold = v.getByTestId("composer-send-hold");
+    await fireEvent(hold, "touchStart", { nativeEvent: { pageY: 800 } });
+    await fireEvent(v.getByLabelText("Send"), "longPress");
+    await fireEvent(hold, "touchMove", { nativeEvent: { pageY: 790 } });
+    await fireEvent(hold, "touchEnd", { nativeEvent: { pageY: 790 } });
+    expect(onQueue).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(v.queryByTestId("composer-queue-target")).toBeNull();
+  });
+  it("a slide without a hold first is no queue: a tap still just sends", async () => {
+    const onQueue = jest.fn(), onSend = jest.fn();
+    const v = await render(<Composer {...base} text="now" onSend={onSend} onQueue={onQueue} />);
+    const hold = v.getByTestId("composer-send-hold");
+    await fireEvent(hold, "touchStart", { nativeEvent: { pageY: 800 } });
+    await fireEvent(hold, "touchMove", { nativeEvent: { pageY: 700 } });
+    await fireEvent(hold, "touchEnd", { nativeEvent: { pageY: 700 } });
+    await fireEvent.press(v.getByLabelText("Send"));
+    expect(onQueue).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+  it("screen readers queue through send's action", async () => {
+    const onQueue = jest.fn();
+    const v = await render(<Composer {...base} text="later" onQueue={onQueue} />);
+    await fireEvent(v.getByLabelText("Send"), "accessibilityAction", { nativeEvent: { actionName: "queue" } });
+    expect(onQueue).toHaveBeenCalledTimes(1);
   });
 });
 
