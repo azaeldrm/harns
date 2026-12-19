@@ -10,7 +10,7 @@ const node = ['usage', 'token-usage', 'activity', 'stats', 'turns', 'probes', 'm
   'sweep', 'backdrop', 'diagrams', 'copy', 'caret', 'retracted', 'runs-with', 'codex-daemon', 'previews', 'skills', 'sessions',
   'read-cue', 'fold', 'measure', 'drafts', 'focus', 'prompts', 'harnesses', 'structure', 'views', 'links', 'long-chat', 'lookups', 'queue', 'kept',
   'session-title', 'home-plan', 'harns-colors', 'tones', 'chat-font', 'orbs', 'working', 'agent-menu', 'toast-tone', 'past-sessions',
-  'python-on-machines', 'responsive-sidebars', 'new-chat', 'paging', 'sub-agents', 'copy-row', 'column'];
+  'python-on-machines', 'responsive-sidebars', 'new-chat', 'paging', 'sub-agents', 'copy-row', 'column', 'redraw'];
 const scripts = ['steering', 'codex-logs', 'opencode', 'hermes', 'antigravity', 'session-pick', 'images', 'reader_names', 'process-tree',
   'claude-config-dir', 'codex-daemon', 'skills', 'step-row', 'prompt-keys', 'demo', 'past-sessions', 'runs-before-start', 'place-image', 'compact'];
 
