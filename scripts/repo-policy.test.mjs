@@ -115,3 +115,14 @@ test("every file that names the QNN runtime names the one CMakeLists.txt builds"
     assert.ok(named.length && named.every((n) => n === version), `${f} names qnn-runtime ${version}, and no other`);
   }
 });
+
+test("commits and PR descriptions carry no assistant attribution", () => {
+  const attribution = /^(?:Co-Authored-By:.*\b(?:Claude|Anthropic|Codex|OpenAI|Gemini|Copilot|Cursor|Windsurf|Antigravity)\b|Claude-Session:)|Generated\s+(?:with|by)\s+\[?(?:Claude(?:\s+Code)?|Codex|Gemini|Copilot)\b|claude\.com\/claude-code|claude\.ai\/code\/session_|noreply@anthropic\.com/imu;
+  const base = process.env.POLICY_BASE_REF;
+  if (base && !/^0+$/.test(base)) {
+    const log = execFileSync("git", ["log", "--format=%H%n%B", `${base}..HEAD`], { cwd: root, encoding: "utf8" });
+    assert.ok(!attribution.test(log), `a commit in ${base}..HEAD carries assistant attribution`);
+  }
+  const body = process.env.POLICY_PR_BODY;
+  if (body) assert.ok(!attribution.test(body), "the PR description carries assistant attribution");
+});
