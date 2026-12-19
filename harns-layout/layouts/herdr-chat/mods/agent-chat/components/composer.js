@@ -23,6 +23,8 @@ const LOOKS = [500, 700, 1200];
 const LOOK_AGAIN = 400;
 /** How long Chat waits to be shown for the conversation a command may have changed to be read, at most, in ms. */
 const READ_WAIT = 4000;
+/** How often queued messages are looked at for an agent whose turn ended, while any are queued, in ms. */
+const DRAIN_EVERY = 500;
 
 export class Composer extends MessageBox {
   /**
@@ -41,7 +43,19 @@ export class Composer extends MessageBox {
     cx.spawn(async cx => { for (const n of await sentNames()) this.sent.add(n); this.sentReady = true; await this.pruneSent(); cx.notify(); });
     cx.timer.every(SENT_PRUNE_EVERY, () => { this.pruneSent(); });
     this.queued = new MessageQueue(queueStore);
-    cx.timer.every(500, cx => this.drainQueue(cx));
+  }
+
+  /**
+   * When the view's tick next has something to do here, as ms timestamps: the keyboard to move to the box once Chat is
+   * on screen (mirrorOnSwitch), queued messages to look at every DRAIN_EVERY (drainQueue, which the tick runs), and the
+   * skill menu's list to load again while it's open.
+   */
+  wakeAt(t, now) {
+    const times = [];
+    if (this.wantsKeys && shownView() !== "terminal") times.push(now);
+    if (this.queued.owners().length) times.push(now + DRAIN_EVERY);
+    times.push(this.menu.wakeAt(t));
+    return times;
   }
 
   get key() { return this.host.key; }
