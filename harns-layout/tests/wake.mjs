@@ -93,11 +93,9 @@ check("diagrams and a later deadline: the diagrams' tick first", tickDue({ now: 
 check("nothing owed: the next deadline", tickDue({ now: 1000, owed: false, diagrams: false, deadlines: [3000] }), 3000);
 check("nothing owed, nothing due: no tick", tickDue({ now: 1000, owed: false, diagrams: false, deadlines: [null] }), Infinity);
 {
-  // A render after the tick cleared what was owed: its signature is the one the tick saw, so nothing is owed and only
-  // a deadline ahead is scheduled.
   const seen = tickSignature(base), again = tickSignature({ ...base });
   const owed = again !== seen;
-  check("an identical render after a tick owes nothing", owed, false);
+  check("a render after the tick cleared what was owed has the signature the tick saw, so it owes nothing", owed, false);
   check("and schedules only the deadline ahead", tickDue({ now: 1000, owed, diagrams: false, deadlines: [2500] }), 2500);
 }
 
