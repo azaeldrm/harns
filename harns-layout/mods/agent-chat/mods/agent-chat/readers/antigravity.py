@@ -86,14 +86,15 @@ def agy_mode():
     return "auto"
 
 def agy_open():
-    """The conversations the terminal's agy has open, by the databases its process holds (/proc, Linux), without those of
-    agents inside another conversation; [] where that can't be seen."""
+    """The conversations the terminal's agy has open, by the databases and presence locks its process holds (/proc, Linux),
+    without those of agents inside another conversation; [] where that can't be seen. An idle agy closes the database but
+    keeps the lock, so the lock still tells its conversation from others in the folder, whose words its screen may repeat."""
     for pid in terminal_pids() if os.path.isdir("/proc") else []:
         held = set()
         for fd in glob.glob("/proc/%d/fd/*" % pid):
-            try: m = re.search(r"/conversations/([^/]+)\.db$", os.readlink(fd))
+            try: m = re.search(r"/(?:conversations/([^/]+)\.db|presence/([^/]+)\.lock)$", os.readlink(fd))
             except OSError: continue
-            if m: held.add(m.group(1))
+            if m: held.add(m.group(1) or m.group(2))
         if len(held) > 1:
             inner = {c for c, parent in agy_query("conversation_summaries.db", "select conversation_id, parent_conversation_id from conversation_summaries") if parent}
             held = held - inner or held
