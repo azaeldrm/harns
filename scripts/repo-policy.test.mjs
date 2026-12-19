@@ -115,3 +115,24 @@ test("every file that names the QNN runtime names the one CMakeLists.txt builds"
     assert.ok(named.length && named.every((n) => n === version), `${f} names qnn-runtime ${version}, and no other`);
   }
 });
+
+test("commits and PR descriptions carry no assistant attribution", () => {
+  const aiNames = "Claude|Anthropic|Codex|OpenAI|ChatGPT|GPT|Gemini|Antigravity|Copilot|Cursor|Windsurf|Codeium|Aider|Cline|Roo|OpenCode|Devin|Amp|Goose|Droid|Junie|Augment|Kiro|Hermes|Assistant|Agent|Bot|AI|LLM";
+  const attribution = new RegExp(
+    [
+      `^[ \\t]*Co-Authored-By:.*(\\[bot\\]|[^A-Za-z0-9](?:${aiNames})(?:[^A-Za-z0-9]|$)|noreply@(?:anthropic|openai|google|cursor|windsurf|codeium|cognition|sourcegraph|factory|augment|x\\.ai)\\.)`,
+      "^[ \\t]*(?:Generated-By|Assisted-By|Made-With|AI-Assisted-By|[A-Za-z0-9_-]+-Session):",
+      "^[ \\t*_>-]*🤖",
+      `^[ \\t*_>-]*(?:Generated|Created|Authored|Written|Co-authored|Made)[ \\t]+(?:with|by)[ \\t]+(?:\\[[^\\]]+\\]\\(https?:|(?:.*[^A-Za-z0-9])?(?:${aiNames}|Pi)(?:[^A-Za-z0-9]|$))`,
+      "claude\\.com/claude-code|claude\\.ai/code/session_|chatgpt\\.com/codex|cursor\\.com/agents|ampcode\\.com/threads|noreply@(?:anthropic|openai)\\.com",
+    ].join("|"),
+    "imu",
+  );
+  const base = process.env.POLICY_BASE_REF;
+  if (base && !/^0+$/.test(base)) {
+    const log = execFileSync("git", ["log", "--format=%H%n%B", `${base}..HEAD`], { cwd: root, encoding: "utf8" });
+    assert.ok(!attribution.test(log), `a commit in ${base}..HEAD carries assistant attribution`);
+  }
+  const body = process.env.POLICY_PR_BODY;
+  if (body) assert.ok(!attribution.test(body), "the PR description carries assistant attribution");
+});
