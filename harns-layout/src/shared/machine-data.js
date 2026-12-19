@@ -46,7 +46,7 @@ export default class MachineStats extends View {
       }
       if (this.pending[id]) { this.publishStats(id, this.statsOf(id), Date.now()); continue; }
       this.pending[id] = true;
-      cx.spawn(async cx => {
+      cx.spawn(async () => {
         try {
           const platform = await platformOf(machine.name);
           let sample = null;
