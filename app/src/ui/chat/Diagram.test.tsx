@@ -33,6 +33,7 @@ describe("mermaid diagrams, drawn by Pele as on the desktop", () => {
     const v = await render(<Row row={reply("Here:\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nDone.")} />);
     expect(v.getByTestId("diagram")).toBeTruthy();
     expect(v.queryByText(/flowchart TD/)).toBeNull();
+    expect(v.queryByLabelText("Close the diagram")).toBeNull();
     await fireEvent.press(v.getByTestId("diagram"));
     expect(v.getByLabelText("Close the diagram")).toBeTruthy();
   });

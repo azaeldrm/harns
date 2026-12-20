@@ -58,13 +58,14 @@ export function AgentScreen() {
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
-  const { term, program, key, view, readable } = useAgentSession(machine, address);
+  const { term, program, key, view, readable, setActive } = useAgentSession(machine, address) as ReturnType<typeof useAgentSession> & { setActive?: (active: boolean) => void };
   const linkConn = useLink(machine);
   const linking = useMachines((st) => st.states[machine]?.state === "connecting");
   // where it is (what's selected, on screen and notified) vs. this session there, which its draft, view, attachments and
   // queue belong to: hc reuses an address once its terminal ends, and none of that reaches the next program at it
   const place = `${machine}/${address}`;
   const [mode, switchTo] = useViewMode(key || place, readable, settings, views);
+  useEffect(() => { setActive?.(mode === "chat"); }, [mode, setActive]);
   const [text, setText] = useState(() => (key && drafts.get(key)) || "");
   const keepDraft = (v: string | null) => { if (key) drafts.set(key, v); };
   useEffect(() => { if (key) setText((cur) => cur || drafts.get(key) || ""); }, [key]);
@@ -117,9 +118,10 @@ export function AgentScreen() {
     return () => clearTimeout(id);
   }, [compacting]);
   useEffect(() => { setScreenCompact(false); }, [key]);
-  // check the terminal screen on entering chat (or on a terminal update) so a /compact started or cancelled in the terminal shows too
+  // check the terminal screen only while working or tracking a compaction, so idle chat opens skip extra terminal.read RPCs
   useEffect(() => {
     if (mode !== "chat" || !linkConn || !readable) return;
+    if (!working && !screenCompact && !compactPending) return;
     let gone = false;
     const probe = () => {
       void linkConn.call("terminal.read", { terminal: address, lines: 12 }, 10_000)
@@ -137,7 +139,7 @@ export function AgentScreen() {
     if (!screenCompact && !compactPending) return () => { gone = true; };
     const id = setInterval(probe, 2500);
     return () => { gone = true; clearInterval(id); };
-  }, [mode, linkConn, readable, address, key, term?.status?.state, term?.turn, term?.status_ms, screenCompact, compactPending, working]);
+  }, [mode, linkConn, readable, address, key, term?.status?.state, term?.turn, screenCompact, compactPending, working]);
   // the log has it but hc doesn't say "working" yet (they come apart, in either order): its line stays until then, so it
   // doesn't go and come back
   const [taken, setTaken] = useState<any>(null);

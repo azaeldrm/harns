@@ -25,14 +25,24 @@ export function migrate(db: Driver): number {
   return MIGRATIONS.length;
 }
 
+/** Enables WAL journaling and normal sync so cache writes don't block the UI thread on double flash fsyncs. */
+export function configureDb(db: Driver): void {
+  try {
+    db.execSync("PRAGMA journal_mode = WAL");
+    db.execSync("PRAGMA synchronous = NORMAL");
+  } catch {
+    /* in-memory or read-only drivers may ignore journal pragmas */
+  }
+}
+
 let opened: Driver | null = null;
 
-/** The app's harns.db, migrated. */
+/** The app's harns.db, migrated and configured for WAL journaling. */
 export function database(): Driver {
   if (opened) return opened;
-  // Loaded lazily so tests (and code that never needs the cache) don't touch the native module.
   const { openDatabaseSync } = require("expo-sqlite") as typeof import("expo-sqlite");
   const db = openDatabaseSync("harns.db") as unknown as Driver;
+  configureDb(db);
   migrate(db);
   opened = db;
   return db;

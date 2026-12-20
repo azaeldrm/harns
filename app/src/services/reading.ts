@@ -47,6 +47,7 @@ export class SessionReader {
   private inFlight = false;
   private again = false;
   private closed = false;
+  private paused = false;
   private screenAskedAt = 0;
   private saving = true;
   private failed?: (error: string) => void;
@@ -60,8 +61,22 @@ export class SessionReader {
 
   open() {
     this.restore();
+    if (!this.paused) {
+      background(this.read());
+      this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
+    }
+  }
+
+  /** Pauses polling while the chat isn't shown (Terminal view); resumes with a fresh read when shown again. */
+  setPaused(paused: boolean) {
+    if (this.closed || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      if (this.timer) { clearInterval(this.timer); this.timer = null; }
+      return;
+    }
     background(this.read());
-    this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
+    if (!this.timer) this.timer = setInterval(() => background(this.read()), ON_SCREEN_MS);
   }
 
   /**
@@ -90,8 +105,8 @@ export class SessionReader {
   /** The sessions the agent reports for its terminal now (recordedSessions): they change with a /new. */
   setRecorded(ids: string[]) { this.t.recorded = ids; }
 
-  /** hc reported a change in this terminal (status, turn, title): read now. */
-  poke() { this.screenAskedAt = 0; background(this.read()); }
+  /** hc reported a change in this terminal (status, turn, title): read now unless paused in Terminal view. */
+  poke() { this.screenAskedAt = 0; if (!this.paused) background(this.read()); }
 
   /** Stops reading; a read still on its way when the view closes saves and shows nothing. */
   close() { this.closed = true; if (this.timer) clearInterval(this.timer); this.timer = null; }
@@ -117,8 +132,13 @@ export class SessionReader {
       }
       const update = parseReader(decode(r?.stdout));
       if (r?.code !== 0 && !update.added.length && !update.path) throw Object.assign(new Error(decode(r?.stderr).slice(-300) || "reader failed"), { code: "reader" });
+      const prevPath = s.path, prevOffset = s.offset, prevHint = s.hint, prevLeaf = s.leaf;
       const changed = applyRead(s, update);
-      if (this.db && this.saving && (update.added.length || update.reset || update.path)) saveRead(this.db, this.t.machineId, this.cacheKey, update);
+      const shouldSave = changed || update.added.length > 0 || update.reset
+        || s.path !== prevPath || s.offset !== prevOffset || s.hint !== prevHint || s.leaf !== prevLeaf;
+      if (this.db && this.saving && shouldSave && (update.added.length || update.reset || update.path)) {
+        saveRead(this.db, this.t.machineId, this.cacheKey, update);
+      }
       if (changed) this.emit(false);
       return changed;
     } catch (e) {
