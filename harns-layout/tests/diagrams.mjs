@@ -1,9 +1,10 @@
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, statSync } from "fs";
 import { join } from "path";
+import { pathToFileURL } from "url";
 import { stage } from "./stage.mjs";
 
 const staged = stage();
-const { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams, bake } = await staged.load("diagrams.js");
+const { diagramFor, peekDiagram, renderQueuedDiagrams, hasQueuedDiagrams, bake } = await staged.load("diagrams.js");
 const { splitDiagrams, framedSvg } = await staged.load("diagram-copy.js");
 let failed = 0;
 const check = (ok, what, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${what}${ok ? "" : "  " + detail}`); if (!ok) failed++; };
@@ -19,8 +20,11 @@ const parts = splitDiagrams("Here it is:\n```mermaid\nflowchart LR\n  A --> B\n`
 check(JSON.stringify(parts?.map(p => p.kind)) === '["text","diagram","text"]' && parts[1].text === "flowchart LR\n  A --> B", "reply splits around its mermaid block", JSON.stringify(parts));
 check(splitDiagrams("no diagram here") === null, "a reply without one isn't split");
 
+const peeked = peekDiagram("flowchart LR\n  A[Chat box] --> B{Mirror?}\n  B -->|yes| C[Agent box]", theme);
+check(peeked.state === "unseen" && !hasQueuedDiagrams(), "peekDiagram does not queue unseen diagrams");
+
 const flow = diagramFor("flowchart LR\n  A[Chat box] --> B{Mirror?}\n  B -->|yes| C[Agent box]", theme);
-check(flow.state === "queued" && hasQueuedDiagrams(), "a new diagram is queued, not drawn while rendering");
+check(flow.state === "queued" && hasQueuedDiagrams() && peekDiagram(flow.source, theme) === flow, "a new diagram is queued, not drawn while rendering");
 check(await renderQueuedDiagrams() === 1, "the queued diagram draws");
 check(flow.state === "ready" && flow.width > 0 && flow.height > 0, "it has a size", JSON.stringify(flow));
 const file = join(staged.home, flow.rel ?? "");
@@ -46,6 +50,12 @@ await renderQueuedDiagrams();
 check(bad.state === "failed" && bad.error, "a diagram Pele can't parse fails with its reason (its source shows instead)", JSON.stringify(bad));
 
 check(diagramFor(flow.source, { ...theme, foreground: "#000000" }).key !== flow.key, "another theme draws its own copy");
+
+const beforeMtime = statSync(file).mtimeMs;
+const freshMod = await import(`${pathToFileURL(join(staged.dir, "mod", "diagrams.js")).href}?reload=1`);
+const reloaded = freshMod.diagramFor(flow.source, theme);
+check(await freshMod.renderQueuedDiagrams(0) === 1 && reloaded.state === "ready" && reloaded.width === flow.width && reloaded.height === flow.height && statSync(file).mtimeMs === beforeMtime,
+  "reloaded diagrams reuse already-baked SVGs from disk without re-running Pele", JSON.stringify(reloaded));
 
 staged.cleanup();
 if (failed) process.exit(1);
