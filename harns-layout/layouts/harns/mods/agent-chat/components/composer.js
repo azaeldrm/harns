@@ -76,8 +76,15 @@ export class Composer extends MessageBox {
     const was = this.lastMode, wasSession = this.lastModeSession, asked = shared(CHAT_KEYS);
     this.lastMode = mode; this.lastModeSession = session;
     if (mode !== "chat") this.wantsKeys = false;
-    else if (was !== "chat" || session !== wasSession || asked !== this.keysAsked) this.wantsKeys = true;
-    else if (this.wantsKeys && shownView() !== "terminal") { this.wantsKeys = false; this.input.focus(); }
+    else {
+      const switched = was !== "chat" || session !== wasSession || asked !== this.keysAsked;
+      if (switched) this.wantsKeys = true;
+      const view = shownView();
+      if (this.wantsKeys && ((was === "chat" && view === "chat") || (!switched && view !== "terminal"))) {
+        this.wantsKeys = false;
+        this.input.focus();
+      }
+    }
     this.keysAsked = asked;
     if (mode === was || !t || session !== wasSession || !canMirror(t.harness) || this.host.sending || this.host.card.choices) return;
     if (was === "chat" && mode === "terminal") this.pushDraft(t, session, cx);

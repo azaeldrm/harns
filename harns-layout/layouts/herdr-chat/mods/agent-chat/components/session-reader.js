@@ -16,6 +16,10 @@ const SESSIONS_KEPT = 32;
 const READ_AFTER = [1000, 4000];
 const QUIET_EVERY = 1500;
 const IDLE_REMOTE_EVERY = 5000;
+/** How long a cached idle local session stays fresh across rapid switches without forcing another read, in ms. */
+const WARM_FRESH_MS = 3000;
+/** How long folder watch bursts coalesce before triggering a read, in ms. */
+const WATCH_COALESCE_MS = 150;
 
 /** How often a machine's working sub-agents have their context read, in ms (else when one starts or ends a turn). */
 const SUBS_EVERY = 30000;
@@ -117,6 +121,26 @@ function peersOf(t, all = [...agentTargets(), ...subAgentTargets()]) {
   return all.filter(a => a.app === t.app && a.address !== t.address && a.machine === t.machine).length;
 }
 
+/**
+ * Whether any path in a folder-watch batch touches the active session's log (exact file, SQLite WAL/journal sidecar,
+ * or the watched directory itself on watcher overflow), ignoring sibling sessions' logs in the same folder.
+ */
+export function matchesWatch(path, changed) {
+  if (!path || !Array.isArray(changed) || !changed.length) return false;
+  const norm = p => String(p ?? "").replace(/[\\/]+$/, "").toLowerCase();
+  const baseOf = p => norm(p).replace(/^.*[\\/]/, "");
+  const full = norm(path);
+  const dir = full.replace(/[\\/][^\\/]*$/, "");
+  const base = baseOf(full);
+  return changed.some(raw => {
+    const p = norm(raw);
+    if (!p) return false;
+    if (p === full || p === dir) return true;
+    const b = baseOf(p);
+    return b === base || b === `${base}-wal` || b === `${base}-journal`;
+  });
+}
+
 export class SessionReader {
   /**
    * The shown conversation and the others kept in memory: read from the agents' logs, here and on other machines, and
@@ -210,20 +234,22 @@ export class SessionReader {
     this.noticeSubAgents(cx);
     const front = target(), all = [...agentTargets(), ...(front?.parentPane ? [front] : [])];
     const now = new Map(all.map(t => [chatKey(t), `${t.status}|${t.activity}|${t.turn}|${t.statusMs}`]));
+    const bgNow = new Map(all.map(t => [chatKey(t), `${t.status}|${t.turn}`]));
     const first = !this.facts;
     const at = Date.now();
     for (const t of all) {
       const key = chatKey(t);
-      if (!first && this.facts.get(key) === now.get(key)) continue;
       if (key === this.key) {
+        if (!first && this.facts.get(key) === now.get(key)) continue;
         this.shownChangedAt = at;
         if (!first) { this.read(cx); this.host.card.read(cx, t); }
         for (const ms of READ_AFTER) this.dueReads.push({ key, at: at + ms });
-      } else if (!first) {
+      } else if (!first && this.bgFacts?.get(key) !== bgNow.get(key)) {
         for (const ms of READ_AFTER) this.dueReads.push({ machine: t.machine, at: at + ms });
       }
     }
     this.facts = now;
+    this.bgFacts = bgNow;
     if (first) { this.warm(cx); return; }
     if (this.reading === this.key && this.key && !this.session.messages.length && at - this.lastRead >= LOST_AFTER) this.retry(cx);
     const shown = all.find(t => chatKey(t) === this.key);
@@ -281,10 +307,11 @@ export class SessionReader {
 
   /** Shows another session: the one on screen kept, the new one restored (or started). */
   switchTo(t, key) {
-    this.shownChangedAt = Date.now();
+    const now = Date.now();
+    this.shownChangedAt = now;
     this.stash();
     this.key = key; this.lastId = ""; this.screenAskedAt = 0;
-    this.watchToken = (this.watchToken ?? 0) + 1; this.watchedPath = ""; this.readError = ""; this.readStartedAt = 0;
+    this.watchToken = (this.watchToken ?? 0) + 1; this.watchedPath = ""; this.watchPending = false; this.readError = ""; this.readStartedAt = 0;
     this.watching?.cancel?.(); this.watching = null;
     const kept = key ? this.sessions.get(key) : null;
     if (kept) this.session = kept;
@@ -296,7 +323,8 @@ export class SessionReader {
         : !known?.path && justOpened(t.address) ? `Waiting for this ${t.label} conversation to start.`
         : `Opening this ${t.label} conversation…`;
     }
-    this.needsFirstRead = Boolean(t);
+    const warmFresh = Boolean(kept && kept.path && t && !t.remote && t.status !== "working" && t.status !== "blocked" && now - (kept.readAt || 0) < WARM_FRESH_MS);
+    this.needsFirstRead = Boolean(t) && !warmFresh;
   }
 
   /** The session on screen kept in memory, to show at once when it is selected again. */
@@ -324,7 +352,7 @@ export class SessionReader {
     this.reading = key; this.dirty = false; this.lastRead = Date.now();
     this.readStartedAt = Date.now(); this.readStaleFor = Date.now() - (this.session.readAt || 0);
     const mine = () => this.key === key && this.readSeq === token;
-    let changed = true;
+    let changed = false;
     this.host.wake?.(cx, this.readStartedAt + CHECK_AFTER + 1);
     cx.spawn(async cx => {
       try {
@@ -351,6 +379,7 @@ export class SessionReader {
         if (!t.remote) this.watch(cx, this.session.path);
       } catch (e) {
         if (!mine()) return;
+        changed = true;
         if (this.session.messages.length) this.readError = String(e?.message ?? e).split("\n")[0] || "no answer";
         else {
           this.session.note = t.remote ? `${t.machine} is slow to answer. Trying again…` : `Couldn't read this conversation yet. Trying again…`;
@@ -396,7 +425,7 @@ export class SessionReader {
     this.watchedPath = path;
     const token = this.watchToken = (this.watchToken ?? 0) + 1, key = this.key;
     const dir = path.replace(/[\\/][^\\/]*$/, "");
-    this.watching?.cancel?.(); this.watching = null;
+    this.watching?.cancel?.(); this.watching = null; this.watchPending = false;
     if (this.unwatched === key) this.unwatched = null;
     cx.spawn(async cx => {
       while (this.watchToken === token) {
@@ -404,7 +433,14 @@ export class SessionReader {
         try { changed = await (this.watching = watchFolder(dir)); }
         catch { if (this.watchToken === token) { this.watching = null; this.unwatched = key; } return; }
         if (this.watchToken !== token) return;
-        if (changed.some(p => /\.jsonl$/i.test(p))) this.read(cx);
+        if (matchesWatch(path, changed) && !this.watchPending) {
+          this.watchPending = true;
+          cx.timer.after(WATCH_COALESCE_MS, cx => {
+            if (this.watchToken !== token) return;
+            this.watchPending = false;
+            this.read(cx);
+          });
+        }
       }
     });
   }

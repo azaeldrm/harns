@@ -27,12 +27,14 @@ export class SkillMenu {
 
   /**
    * Keeps the shown agent's list fresh: on switching to it, when its session starts, and every so often while the menu
-   * shows.
+   * shows. Defers the background warm while the session's initial read is still finding its log path, so cold opens
+   * don't run the skills scan twice back-to-back.
    */
-  warm(t, path, cx) {
+  warm(t, path, cx, findingPath = false) {
     if (!t?.harness.skills && !t?.harness.commands) return;
     const key = sessionOf(t), have = this.lists.get(key);
     const open = Boolean(this.view(t));
+    if (!path && !open && findingPath && !have) return;
     if (have && (have.loading || (have.path === path && (!open || Date.now() - have.at < FRESH_MS)))) return;
     const entry = { items: have?.items ?? menuItems(t.harness), at: have?.at ?? 0, path, loading: true };
     this.lists.set(key, entry);
