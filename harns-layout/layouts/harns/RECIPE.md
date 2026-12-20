@@ -273,11 +273,13 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   moves to the top, and dragging a card onto another of the same machine puts it there.
   Reordered cards move directly to their new positions.
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
-  each machine top to bottom. Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
+  each machine top to bottom. The sidebar unfolds the selected agent's group and scrolls the row into view as needed.
+  Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Ctrl+Alt+Down and
   Ctrl+Alt+Up walk the shown agent and its sub-agents, as the list nests them and coming round at the ends
   (`machine-sidebar.next-sub-agent`, `.prev-sub-agent`), each shown in the agent's own pane (herdr's `terminal.show`),
-  as a click on a sub-agent's row does; one the chat can't read is peeked at instead. They take the place of herdr's
+  with the sidebar unfolding the parent and scrolling the selected row into view as needed.
+  Clicking a sub-agent's row opens its chat or peeks at its terminal if the chat can't read it. These keys take the place of herdr's
   `pane.go` up and down, which Alt+K and Alt+J still do. Alt+Left and Alt+Right show
   the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
   (`layout.toggle` on `right`, herdr's own) closes the right sidebar, its header and window buttons with it (the tab

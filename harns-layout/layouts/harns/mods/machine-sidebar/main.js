@@ -1,8 +1,9 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, ScrollHandle, Textarea, TextareaState } from "gpui-base";
-import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome } from "herdr";
+import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome, settings } from "herdr";
 import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
+import { fadeEdges, fadesChanged } from "./scroll.js";
 
 import { machineMetrics } from "./machine-metrics.js";
 import { ageChangesAt, bookRedraw, catchUpRedraw, nextDayAt, soonest, statsStaleAt, STATS_FRESH_MS } from "./redraw.js";
@@ -77,8 +78,11 @@ const treeLines = (t, x, elbowAt, down, elbow, from = 0, reach = 9) => {
  * elbow reaching the row at 28.
  */
 const underMachine = (t, rows, last, elbowAt) => {
-  return rows.map((r, i) => v_flex().relative().w_full().flex_none().pl(28).child(r)
-    .children(treeLines(t, 18, elbowAt, !last, i === 0, 0, 10)));
+  return rows.map((r, i) => ({
+    ...r,
+    element: v_flex().relative().w_full().flex_none().pl(28).child(r.element)
+      .children(treeLines(t, 18, elbowAt, !last, i === 0, 0, 10)),
+  }));
 };
 
 /**
@@ -195,12 +199,13 @@ export default class Agents extends View {
     this.drag = null; this.drop = null;
     this.machineOrder = JSON.parse(localStorage.getItem("machines.order") ?? "[]");
     this.mdrag = null; this.mdrop = null;
-    this.scrollY = 0; this.viewH = 0; this.rowsH = 0;
+    this.selectedAddress = null;
+    this.faded = [false, false];
+    this.refadeTimer = null;
     try { this.osIcons = JSON.parse(localStorage.getItem("os") ?? "{}"); } catch { this.osIcons = {}; }
     this.osAsked = {};
     this.osConfirmed = new Set();
     this.scrollHandle = ScrollHandle.new();
-    this.scrollHandle.scroll_to_item(0);
     cx.timer.every(1000, (cx) => {
       this.noticeOs(cx);
       this.noticeTurns(cx);
@@ -617,16 +622,23 @@ export default class Agents extends View {
   }
 
   /**
-   * A machine's rows as drawn, or in the Classic style one box: its band on top, a rule, then its agents and terminals.
+   * Draws the Classic machine box across individual scroll items, with a rule under the band and padding around its rows.
    */
   boxed(t, g, index, items) {
     if (!this.isClassic() || !g.machine) return items;
     const [band, ...rest] = items;
+    const sides = () => v_flex().w_full().flex_none().border_l(1).border_r(1).border_color(t.border);
     return [
-      ...(index > 0 ? [div().h(12).flex_none()] : []),
-      v_flex().w_full().flex_none().rounded(10).border_1().border_color(t.border).overflow_hidden()
-        .child(band)
-        .when(rest.length > 0, el => el.child(div().h(1).flex_none().bg(t.border)).child(v_flex().w_full().p(4).children(rest))),
+      ...(index > 0 ? [{ element: div().h(12).flex_none() }] : []),
+      { element: sides().border_t(1).rounded_tl(10).rounded_tr(10).overflow_hidden().child(band.element)
+        .when(!rest.length, el => el.border_b(1).rounded_bl(10).rounded_br(10)) },
+      ...rest.map((row, i) => ({
+        ...row,
+        element: sides()
+          .when(i === 0, el => el.child(div().h(1).flex_none().bg(t.border)))
+          .when(i === rest.length - 1, el => el.border_b(1).rounded_bl(10).rounded_br(10).overflow_hidden())
+          .child(v_flex().w_full().px(4).pt(i === 0 ? 4 : 0).pb(i === rest.length - 1 ? 4 : 0).child(row.element)),
+      })),
     ];
   }
 
@@ -1141,6 +1153,10 @@ export default class Agents extends View {
       paths: shared("herdr-chat.paths") ?? {}, plain: this.plainByMachine(list, open),
     };
     const front = home ? null : focused(), shown = front?.shown ?? front?.agent;
+    const subParent = shown && !this.listed.has(shown) ? parentIn(all, shown, this.listed) : null;
+    const selected = subParent ? shown : (home ? null : list.find(a => a.focused)?.address ?? null);
+    const selectionChanged = selected !== this.selectedAddress;
+    this.selectedAddress = selected;
     this.look.pane = front?.pane;
     const now = Date.now();
     this.track(list, now);
@@ -1152,9 +1168,9 @@ export default class Agents extends View {
 
     const withKids = a => {
       const subs = this.tree(all, a.address);
-      const r = row(a, subs);
+      const r = { element: row(a, subs), address: a.address };
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, collapsed, all))];
+      return [r, ...subs.map((s) => ({ element: this.subRow(t, s, shown, collapsed, all), address: s.t.address, parent: a.address }))];
     };
 
     /** The fold chevron; folded, the count too, colored by the most urgent one. */
@@ -1311,6 +1327,11 @@ export default class Agents extends View {
         machine,
       });
     }
+    if (selectionChanged && selected) {
+      const group = groups.find(g => g.members.some(a => a.address === (subParent ?? selected)));
+      if (group) this.folded.delete(group.id);
+      if (subParent) this.folded.delete(subParent);
+    }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
     this.publishTitles(all, list, a => label(a) || a.space_name || "");
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));
@@ -1398,7 +1419,7 @@ export default class Agents extends View {
         });
     };
     const rows = groups.flatMap((g, index) => this.boxed(t, g, index, [
-        ...(index > 0 && !(this.isClassic() && g.machine) ? [div().h(20).flex_none()] : []),
+        ...(index > 0 && !(this.isClassic() && g.machine) ? [{ element: div().h(20).flex_none() }] : []),
         ...(g.machine ? [this.machineCard(t, g.machine, v_flex().id(`band-${g.id}`).w_full().pb(3).rounded(8).border_1()
           .when(this.isClassic(), el => el.rounded(0).bg(t.raised).border_color(t.raised).hover(s => s.bg(t.hover)))
           .when(!this.isClassic(), el => el.border_color("#00000000").hover(s => s.bg(t.hover)))
@@ -1430,17 +1451,24 @@ export default class Agents extends View {
           .when(Boolean(this.mdrag?.moved) && this.mdrop?.target === (g.machine.name ?? ""), el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent)
             .when(this.mdrop.after, d => d.bottom(-1)).when(!this.mdrop.after, d => d.top(-1))))
           .child(header(g)).when(this.isClassic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
-          .map(card => this.isClassic() ? card : this.treeTop(t, g, collapsed, card)) : [header(g)]),
+          .map(card => ({ element: this.isClassic() ? card : this.treeTop(t, g, collapsed, card) })) : [{ element: header(g) }]),
         ...(this.folded.has(g.id) ? [] : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
-          ...(g.members.length ? g.members.flatMap(withKids) : [empty(g)]),
-          ...this.terminalRows(t, g.machine, collapsed),
+          ...(g.members.length ? g.members.flatMap(withKids) : [{ element: empty(g) }]),
+          ...this.terminalRows(t, g.machine, collapsed).map(element => ({ element })),
         ] : [
-          ...(g.members.length ? [] : [empty(g)]),
-          ...((terms) => [...g.members.map(a => [withKids(a), 17]), ...terms.map(r => [[r], 14])]
+          ...(g.members.length ? [] : [{ element: empty(g) }]),
+          ...((terms) => [...g.members.map(a => [withKids(a), 17]), ...terms.map(element => [[{ element }], 14])]
             .flatMap(([rows, at], n, all) => collapsed ? rows : underMachine(t, rows, n === all.length - 1, at)))(this.terminalRows(t, g.machine, collapsed)),
         ]),
       ]));
-    if (!collapsed) rows.push(...this.pastRows(t, all, list));
+    if (!collapsed) rows.push(...this.pastRows(t, all, list).map(element => ({ element })));
+    if (selectionChanged && selected) {
+      const index = rows.findIndex(row => row.address === selected && (row.parent ?? null) === subParent);
+      if (index >= 0) {
+        this.scrollHandle.scroll_to_item(index);
+        this.scheduleRefade(cx);
+      }
+    }
 
     const usage = shared("usage.tokens");
     this.keepActivityDays(usage);
@@ -1453,7 +1481,7 @@ export default class Agents extends View {
       .when(list.length === 0 && !collapsed, (el) =>
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
-      .child(this.scrollArea(t, collapsed, rows))
+      .child(this.scrollArea(t, rows))
       .when(!collapsed && shared("harness.activity") === true, el => el.child(this.activityRow(t)))
       .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed, usage)));
     bookRedraw(this, cx, soonest(this.wake, now), now);
@@ -1688,38 +1716,51 @@ export default class Agents extends View {
 
   /**
    * The list scrolls without a bar, and fades at the top (under the logo) and the bottom (over settings)
-   * wherever more is out of sight that way.
+   * wherever more is out of sight that way. Agent rows extend their scroll bounds under the fades without
+   * adding gaps between cards.
    */
-  scrollArea(t, collapsed, rows) {
-    const max = Math.max(0, this.rowsH - this.viewH);
-    if (this.scrollY > max) this.scrollY = max;
-    const above = this.scrollY > 1, below = this.scrollY < max - 1;
+  scrollArea(t, rows) {
+    const [above, below] = fadeEdges(
+      this.scrollHandle.offset().y,
+      this.scrollHandle.content_size().height,
+      this.scrollHandle.viewport_size().height,
+    );
+    this.faded = [above, below];
     const STEPS = 12;
     const fade = top => v_flex().absolute().left(0).right(0).h(32).when(top, el => el.top(0)).when(!top, el => el.bottom(0))
       .children(Array.from({ length: STEPS }, (_, i) => div().w_full().flex_1().bg(t.surface).opacity(top ? (STEPS - i) / STEPS : (i + 1) / STEPS)));
-    const edges = () => [above, below];
     return v_flex().flex_1().min_h(0).relative()
       .child(v_flex().id("ag-list").size_full().px(8).overflow_y_scroll().track_scroll(this.scrollHandle)
-        .on_size_change((size, cx) => { const was = edges(); this.viewH = size.height; this.refade(was, cx); })
-        .on_scroll_wheel((e, cx) => {
-          const was = edges(), room = Math.max(0, this.rowsH - this.viewH);
-          this.scrollY = Math.min(room, Math.max(0, this.scrollY - (e.delta?.y ?? 0)));
-          this.refade(was, cx);
-        })
+        .on_size_change((_size, cx) => this.refade(cx))
+        .on_scroll_wheel((e, cx) => this.refade(cx, (e.delta?.y ?? 0) / (settings()?.zoom || 1)))
         .on_hover((on, cx) => { if (!on && (this.drag || this.mdrag)) { this.drag = null; this.drop = null; this.mdrag = null; this.mdrop = null; cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { if (this.drag || this.mdrag) { this.drag = null; this.drop = null; this.mdrag = null; this.mdrop = null; cx.notify(); } })
-        .child(div().w_full().h(0).flex_none())
-        .child(v_flex().w_full().flex_none()
-          .on_size_change((size, cx) => { const was = edges(); this.rowsH = size.height; this.refade(was, cx); })
-          .children(rows)))
+        .children(rows.map(({ element, address }) => address
+          ? v_flex().w_full().flex_none().my(-24).py(24).child(element)
+          : element)))
       .when(above, el => el.child(fade(true)))
       .when(below, el => el.child(fade(false)));
   }
 
-  /** Redraws only when a fade comes or goes. */
-  refade(was, cx) {
-    const max = Math.max(0, this.rowsH - this.viewH);
-    const now = [this.scrollY > 1, this.scrollY < max - 1];
-    if (now[0] !== was[0] || now[1] !== was[1]) cx.notify();
+  /** Checks the handle's fades once after a programmatic or edge-crossing scroll settles, coalescing repeats. */
+  scheduleRefade(cx) {
+    if (this.refadeTimer) this.refadeTimer.cancel();
+    this.refadeTimer = cx.timer.after(20, cx => {
+      this.refadeTimer = null;
+      this.refade(cx);
+    });
+  }
+
+  /** Redraws only when a fade comes or goes, so mid-list scrolling triggers no redraws. */
+  refade(cx, deltaY = 0) {
+    const scrollY = this.scrollHandle.offset().y;
+    const contentH = this.scrollHandle.content_size().height;
+    const viewportH = this.scrollHandle.viewport_size().height;
+    if (!fadesChanged(this.faded, scrollY, contentH, viewportH, deltaY)) return;
+    cx.notify();
+    if (deltaY) {
+      const now = fadeEdges(scrollY, contentH, viewportH);
+      if (now[0] === this.faded[0] && now[1] === this.faded[1]) this.scheduleRefade(cx);
+    }
   }
 }
