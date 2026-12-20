@@ -99,23 +99,32 @@ export function applyRead(s, r) {
   if (r.leaf != null) s.leaf = r.leaf;
   const path = r.path ?? s.path;
   const changed = Boolean(r.reset) || path !== s.path || r.added.length > 0;
-  const meta = JSON.stringify(s.meta ?? {});
+  const hasCompact = r.added.some(e => e.kind === "compact");
+  const touchMeta = Boolean(r.reset || path !== s.path || r.meta || hasCompact);
+  const meta = touchMeta ? JSON.stringify(s.meta ?? {}) : null;
   if (r.reset || path !== s.path) { s.raw = []; s.calls = new Map(); s.meta = {}; }
   if (r.meta) s.meta = { ...(s.meta ?? {}), ...r.meta };
-  if (r.meta?.compacting === false || r.added.some(e => e.kind === "compact")) delete s.meta.compacting;
+  if (r.meta?.compacting === false || hasCompact) delete s.meta.compacting;
   s.path = path;
   for (const e of r.added) {
     if (e.kind === "call") { s.raw.push(e); if (e.id) s.calls.set(e.id, e.call); }
     else if (e.kind === "out") { const c = s.calls.get(e.id); if (c) c.o = e.text; }
     else s.raw.push(classified(e));
   }
-  if (s.raw.length > 1200) s.raw = s.raw.slice(-1000);
+  if (s.raw.length > 1200) {
+    s.raw = s.raw.slice(-1000);
+    if (s.calls.size) {
+      const kept = new Set();
+      for (const e of s.raw) if (e.kind === "call" && e.id) kept.add(e.id);
+      for (const id of s.calls.keys()) if (!kept.has(id)) s.calls.delete(id);
+    }
+  }
   if (changed) s.messages = shapeRows(s.raw);
   if (r.note || r.reset) {
     s.clipped = r.note.startsWith("Showing the recent part");
     s.note = s.clipped ? "" : r.note;
   } else if (s.note && s.messages.length) s.note = "";
-  return changed || s.note !== note || JSON.stringify(s.meta ?? {}) !== meta;
+  return changed || s.note !== note || (touchMeta && JSON.stringify(s.meta ?? {}) !== meta);
 }
 
 /** The session's entries as rows: each run of tool calls one "tools" row, then activity folded. */
