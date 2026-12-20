@@ -41,6 +41,7 @@ const SHAPE = {
   compact: v => v === undefined || Boolean(v && typeof v === "object" && typeof v.command === "string" && v.command.startsWith("/")
     && Object.keys(v).every(k => ["command", "exclude"].includes(k))
     && (v.exclude === undefined || (Array.isArray(v.exclude) && v.exclude.every(e => typeof e === "string")))),
+  activity: v => v === undefined || v === "log",
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);
