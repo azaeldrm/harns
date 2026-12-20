@@ -129,15 +129,17 @@ export default class HerdrChat extends View {
       this.composer.mirrorOnSwitch(cx);
       this.composer.drainQueue(cx);
       const t = target();
-      if (chatKey(t) !== this.key || this.reader.needsFirstRead || this.composer.pendingDraft) this.refresh(cx);
+      const inChat = shared("herdr-chat.mode") === "chat";
+      let switched = false;
+      if (chatKey(t) !== this.key || (inChat && this.reader.needsFirstRead) || this.composer.pendingDraft) switched = this.refresh(cx, inChat);
       this.reader.noticeAgents(cx);
+      if (!inChat) return;
       this.composer.previewsFor(t, this.reader.session.messages, cx);
-      this.composer.menu.warm(t, this.reader.session.path, cx);
+      this.composer.menu.warm(t, this.reader.session.path, cx, this.reader.reading === this.key);
       if (t) this.card.showPreview(cx, t);
-      this.noticeVisit(cx);
+      this.noticeVisit(cx, switched);
       const cue = this.reader.readCue();
       if (cue !== this.shownCue) { this.shownCue = cue; cx.notify(); }
-      if (shared("herdr-chat.mode") !== "chat") return;
       this.markSeen(t, cx);
       if (hasQueuedDiagrams() && !this.drawingDiagram) {
         this.drawingDiagram = true;
@@ -188,9 +190,9 @@ export default class HerdrChat extends View {
       local: [idOf(this.card.choices), this.isCompacting(active), this.reader.session.path, look.accent, look.surface,
         th?.appearance, th?.colors?.accent, th?.colors?.selection],
     });
-    const owed = sig !== this.tickSig || this.reader.needsFirstRead || Boolean(this.composer.pendingDraft)
-      || (Boolean(active) && this.composer.sentReady && this.reader.session.messages !== this.composer.scanned)
-      || this.reader.readCue() !== this.shownCue;
+    const owed = sig !== this.tickSig || (mode === "chat" && this.reader.needsFirstRead) || Boolean(this.composer.pendingDraft)
+      || (mode === "chat" && Boolean(active) && this.composer.sentReady && this.reader.session.messages !== this.composer.scanned)
+      || (mode === "chat" && this.reader.readCue() !== this.shownCue);
     const diagrams = mode === "chat" && hasQueuedDiagrams() && !this.drawingDiagram;
     this.tickSig = sig;
     this.waker.at(cx, tickDue({ now, owed, diagrams, deadlines: owed ? [] : this.deadlines(now) }), now);
@@ -219,15 +221,24 @@ export default class HerdrChat extends View {
   set note(text) { if (this.reader) this.reader.session.note = text; }
 
   /** Switches to the selected agent's session and reads it, and its screen for a question. */
-  refresh(cx) {
+  refresh(cx, inChat = shared("herdr-chat.mode") === "chat") {
     const t = target();
     const key = chatKey(t);
-    if (key !== this.key) { this.switchSession(t, key); cx.notify(); }
-    if (this.composer.pendingDraft) { this.composer.swapDraft(this.key, this.composer.pendingDraft.from); this.composer.pendingDraft = null; cx.notify(); }
-    const switched = this.reader.needsFirstRead;
+    const changed = key !== this.key;
+    if (changed) { this.switchSession(t, key); cx.notify(); }
+    const draftSwapped = Boolean(this.composer.pendingDraft);
+    if (draftSwapped) { this.composer.swapDraft(this.key, this.composer.pendingDraft.from); this.composer.pendingDraft = null; cx.notify(); }
+    const needsRead = this.reader.needsFirstRead;
+    if (!inChat) return changed || draftSwapped;
     this.reader.needsFirstRead = false;
-    if (!t) return;
-    if (switched) { this.reader.read(cx); this.card.read(cx, t); this.checkScreenCompact(cx, t); }
+    if (!t) return changed || draftSwapped;
+    if (needsRead) this.reader.read(cx);
+    else if (!t.remote && this.reader.session.path) this.reader.watch(cx, this.reader.session.path);
+    if (needsRead || changed) {
+      this.card.read(cx, t);
+      if (t.status === "working" || this.compacting?.key === key) this.checkScreenCompact(cx, t);
+    }
+    return changed || needsRead || draftSwapped;
   }
 
   /** Shows another session: its draft swapped in once read, the reader on it, the list and card reset. */
@@ -273,12 +284,17 @@ export default class HerdrChat extends View {
   }
 
   /** On a switch to Chat: back to the newest message, hidden until it lands if anything changed, and refresh once. */
-  noticeVisit(cx) {
+  noticeVisit(cx, alreadyRead = false) {
     const visit = shared("herdr-chat.visit");
     if (visit === this.visit) return;
     this.visit = visit;
+    if (alreadyRead) return;
     this.list.revisit();
-    if (cx) { this.reader.read(cx); this.checkScreenCompact(cx); }
+    if (cx) {
+      this.reader.read(cx);
+      const active = target();
+      if (active && (active.status === "working" || this.compacting?.key === this.key)) this.checkScreenCompact(cx, active);
+    }
   }
 
   /** Reads the shown session again, resolving once it's read, or after `most` ms. */
