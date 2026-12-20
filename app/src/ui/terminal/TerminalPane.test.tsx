@@ -21,6 +21,20 @@ describe("the terminal pane", () => {
     }) as never);
   });
   const toApp = (state: string) => act(() => { for (const fn of appListeners) fn(state); });
+  /** The native view laying itself out: its first size, which the pane waits for before attaching. */
+  const measure = (v: { getByLabelText: (l: string) => any }, cols = 61, rows = 33) =>
+    fireEvent(v.getByLabelText("Terminal"), "resize", { nativeEvent: { cols, rows } });
+
+  it("attaches only once the view has measured itself, at its size", async () => {
+    mockConn.open.mockClear();
+    const v = await render(<TerminalPane machine="m1" address="t7" />);
+    expect(mockConn.open).not.toHaveBeenCalled();
+    await measure(v, 47, 52);
+    expect(mockConn.open).toHaveBeenCalledTimes(1);
+    expect((mockConn.open.mock.calls[0] as any[])[1]).toMatchObject({ terminal: "t7", cols: 47, rows: 52 });
+    await measure(v, 47, 40);
+    expect(mockConn.open).toHaveBeenCalledTimes(1);
+  });
 
   it("draws at the saved text size, and saves the one a pinch reaches", async () => {
     useSettings.getState().update({ terminalFontSize: 13 });
@@ -36,6 +50,7 @@ describe("the terminal pane", () => {
     const pane = (name: ColorTheme) => <ThemeProvider name={name}><TerminalPane machine="m1" address="t7" /></ThemeProvider>;
     mockConn.open.mockClear();
     const v = await render(pane("mono"));
+    await measure(v);
     expect(v.getByLabelText("Terminal").props.monochrome).toBe(false);
     expect(batching.mock.calls.flat()).not.toContain(true);
     await v.rerender(pane("eink"));
@@ -51,7 +66,7 @@ describe("the terminal pane", () => {
     const order: string[] = [];
     const batching = jest.spyOn(AttachSession.prototype, "setBatching").mockImplementation((on) => { order.push(`batching ${on}`); });
     const open = jest.spyOn(AttachSession.prototype, "open").mockImplementation(async () => { order.push("open"); });
-    await render(<ThemeProvider name="eink"><TerminalPane machine="m1" address="t7" /></ThemeProvider>);
+    await measure(await render(<ThemeProvider name="eink"><TerminalPane machine="m1" address="t7" /></ThemeProvider>));
     expect(order.slice(0, 2)).toEqual(["batching true", "open"]);
     batching.mockRestore();
     open.mockRestore();
@@ -66,7 +81,7 @@ describe("the terminal pane", () => {
 
   it("sends the view's size again when the app comes back to the front, until it's left", async () => {
     const v = await render(<TerminalPane machine="m1" address="t7" />);
-    await fireEvent(v.getByLabelText("Terminal"), "resize", { nativeEvent: { cols: 61, rows: 33 } });
+    await measure(v);
     mockStream.resize.mockClear();
     await toApp("background");
     expect(mockStream.resize).not.toHaveBeenCalled();
