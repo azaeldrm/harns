@@ -53,7 +53,7 @@ export class ChatList {
     this.following = true; this.visibleStart = 0; this.visibleEnd = 0; this.rowCount = 0; this.above = false;
     this.needsScroll = true; this.scrollAskedAt = Date.now(); this.lastAsk = Date.now(); this.laidOut = 0;
     this.pendingCount = -1; this.settling = true; this.isEmpty = true;
-    this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = "";
+    this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.slotHeight = {}; this.measuredAt = "";
     this.listH = 0; this.sig = ""; this.settledSig = "";
     this.sizes = []; this.gaps = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
     this.movedAt = 0; this.settleDue = 0; this.settleToken = 0;
@@ -143,7 +143,7 @@ export class ChatList {
   /** Another conversation is shown: hidden until its newest messages are measured and in view. */
   reset() {
     this.needsScroll = false; this.settling = true; this.pendingCount = -1;
-    this.visibleStart = 0; this.visibleEnd = 0;
+    this.visibleStart = 0; this.visibleEnd = 0; this.slotHeight = {};
     this.settleDue = 0; this.settleToken++;
     this.follow();
   }
@@ -162,7 +162,7 @@ export class ChatList {
   }
 
   /** Stores a measured row height, refreshing LRU recency and capping cache growth. */
-  recordHeight(k, rowKey, height, now) {
+  recordHeight(k, rowKey, height, now, slot = "") {
     const fresh = !(k in this.heights);
     delete this.heights[k];
     this.heights[k] = height;
@@ -170,6 +170,7 @@ export class ChatList {
     this.lastHeight[rowKey] = height;
     delete this.changedAt[k];
     this.changedAt[k] = now;
+    if (slot) this.slotHeight[slot] = height;
     if (fresh) {
       trimCache(this.heights, HEIGHTS_KEPT);
       trimCache(this.changedAt, HEIGHTS_KEPT);
@@ -215,11 +216,12 @@ export class ChatList {
   render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, prepare, row, onItemClick, canJump, beforeScroll, onScroll }) {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
-    if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
+    if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.slotHeight = {}; this.measuredAt = measuredAt; }
     const now = Date.now();
+    const slotOf = (m, i) => `${i}:${m.kind}:${m.role ?? ""}`;
     const hKeys = rows.map(heightKey);
     const gaps = rows.map(gapBefore);
-    const sizes = rows.map((m, i) => (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? 40) + gaps[i]);
+    const sizes = rows.map((m, i) => (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? this.slotHeight[slotOf(m, i)] ?? 40) + gaps[i]);
     let bottom = rows.length;
     for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
     const hasVisible = this.visibleEnd > this.visibleStart;
@@ -236,17 +238,18 @@ export class ChatList {
       if (prepare) {
         prepare(m);
         hKeys[i] = heightKey(m);
-        sizes[i] = (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? 40) + gaps[i];
+        sizes[i] = (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? this.slotHeight[slotOf(m, i)] ?? 40) + gaps[i];
       }
       const k = hKeys[i];
       if (seenKeys.has(k)) continue;
       seenKeys.add(k);
       if (k in this.heights) {
-        if (now - (this.changedAt[k] ?? 0) < SETTLE) settling.push({ m, k });
+        this.slotHeight[slotOf(m, i)] = this.heights[k];
+        if (now - (this.changedAt[k] ?? 0) < SETTLE) settling.push({ m, k, slot: slotOf(m, i) });
       } else if (hasVisible && i >= this.visibleStart && i < this.visibleEnd) {
-        onScreen.push({ m, k });
+        onScreen.push({ m, k, slot: slotOf(m, i) });
       } else {
-        nearby.push({ m, k });
+        nearby.push({ m, k, slot: slotOf(m, i) });
       }
     }
     const room = Math.min(MEASURE_AT_ONCE, Math.max(0, MEASURED_ROWS - settling.length));
@@ -304,12 +307,12 @@ export class ChatList {
           .on_click((_e, cx) => { this.follow(); cx.notify(); })
           .child(svg(`${ICONS}/chevron-down.svg`).size(16)))));
     const measure = pending.length === 0 ? null : v_flex().id("herdr-chat-measure").absolute().top(0).left(-20000).w(inner)
-      .children(pending.map(({ m, k }) => div().id(`measure-${k}`).w(inner).flex_none()
+      .children(pending.map(({ m, k, slot }) => div().id(`measure-${k}`).w(inner).flex_none()
         .on_size_change((size, cx) => {
           const height = designHeight(size, inner);
           if (Math.abs((this.heights[k] ?? -1) - height) > 0.5) {
             const measured = Date.now();
-            this.recordHeight(k, m.key, height, measured);
+            this.recordHeight(k, m.key, height, measured, slot);
             if (this.following) this.follow();
             cx.notify();
             this.scheduleSettle(cx, measured);

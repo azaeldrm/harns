@@ -43,6 +43,9 @@ export function withoutRetracted(messages, retracted) {
   return { rows: messages.slice(0, last), retracted };
 }
 
+/** Shared base identity for thought steps so CALL_DIGESTS hashes their fixed shape once. */
+const THINK_SOURCE = { k: "think", d: "" };
+
 /** Folds each run of tool calls and thoughts into one group of steps, in order. */
 export function foldActivity(messages) {
   const out = [];
@@ -51,8 +54,11 @@ export function foldActivity(messages) {
     if (m.kind === "reasoning" && !m.text?.trim()) continue;
     let group = out[out.length - 1];
     if (group?.kind !== "tools") { group = { kind: "tools", calls: [] }; out.push(group); }
-    if (m.kind === "reasoning") group.calls.push({ k: "think", d: "", o: m.text });
-    else group.calls.push(...m.calls);
+    if (m.kind === "reasoning") {
+      const copy = { k: "think", d: "", o: m.text };
+      CALL_SOURCE.set(copy, THINK_SOURCE);
+      group.calls.push(copy);
+    } else group.calls.push(...m.calls);
   }
   return out;
 }

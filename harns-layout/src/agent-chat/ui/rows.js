@@ -15,14 +15,13 @@ import { COPY_BUTTON, COPY_ROW_H, COPY_LINE_GAP, chipWidth, packCopyRow } from "
  * right.
  */
 function codeBox(id, lang, source, t, copied) {
-  const lines = source.replace(/\n$/, "").split("\n");
+  const body = source.replace(/\n$/, "").split("\n").map(l => l.replace(/\t/g, "    ") || " ").join("\n");
   return v_flex().id(id).w_full().rounded(10).border_1().border_color(t.border).bg(t.surface).overflow_hidden()
     .child(h_flex().h(30).px(12).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().flex_1().text_size(11.5).text_color(t.muted).child(lang || "text"))
       .when(copied === true, el => el.child(div().text_size(11.5).text_color(t.muted).child("Copied")))
       .when(copied !== undefined, el => el.child(icon(copied ? "check" : "copy", 14, t.muted))))
-    .child(v_flex().px(12).py(8).font_family(mono()).text_size(12.5).text_color(t.foreground)
-      .children(lines.map((l, k) => div().id(`${id}-l${k}`).w_full().min_h(18).child(l.replace(/\t/g, "    ") || " "))));
+    .child(div().px(12).py(8).w_full().font_family(mono()).text_size(12.5).text_color(t.foreground).child(body));
 }
 
 /** Namespaces row element IDs when drawn inside the off-screen measurer so they never collide with visible rows. */
@@ -82,6 +81,7 @@ export const duration = turnDuration;
 
 /** Markdown with each fenced code block in a titled box of its own. */
 function markdown(id, source, t) {
+  if (!source.includes("```")) return TextView.markdown(id, source).selectable(true);
   const parts = source.split(/```([^\n`]*)\n([\s\S]*?)```/g);
   if (parts.length === 1) return TextView.markdown(id, source).selectable(true);
   const blocks = [];
@@ -108,8 +108,8 @@ function stepRow(m, ctx) {
   const toggle = shown.more || open && stepText(c, false).more;
   const body = !shown.text ? null
     : c.k === "think" ? div().w_full().pb(4).child(TextView.markdown(rowId(ctx, `think-${i}`), shown.text).selectable(true).text_size(13).text_color(t.muted))
-    : v_flex().w_full().px(10).py(7).rounded(7).bg(t.surface).font_family(mono()).text_size(12).text_color(t.muted)
-      .children(shown.text.split("\n").map((l, k) => div().id(rowId(ctx, `o-${i}-${k}`)).w_full().min_h(18).child(l || " ")));
+    : div().w_full().px(10).py(7).rounded(7).bg(t.surface).font_family(mono()).text_size(12).text_color(t.muted)
+      .child(shown.text.split("\n").map(l => l || " ").join("\n"));
   return v_flex().w_full().ml(6).pl(16).border_l(1).border_color(t.border).pb(m.last ? 6 : 2)
     .child(h_flex().h(28).gap(10).items_center().min_w(0)
       .child(div().flex_none().text_size(12.5).font_semibold().text_color(t.foreground).child(STEP[c.k] ?? c.k))

@@ -6,7 +6,7 @@ import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, agentTargets, subAgentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
 import { sessionTitle } from "./session-title.js";
-import { keyRows, stepRows, stepText, withoutRetracted } from "./model/transcript.js";
+import { stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
@@ -20,7 +20,7 @@ import { canMirror } from "./harnesses/index.js";
 import { isHeader, terminalHeader } from "./header.js";
 import { designPx, zoomProbe } from "./measure.js";
 import { columnMetrics, packLines, pillWidth, MIN_PANE_WIDTH, WIDTH_SETTLE_PX } from "./column.js";
-import { chatRows } from "./chat-rows.js";
+import { chatRows, visibleRows } from "./chat-rows.js";
 import { GLIDE_KEYS } from "./keys.js";
 import { ChatList } from "./components/chat-list.js";
 import { QuestionCard } from "./components/question-card.js";
@@ -740,11 +740,10 @@ export default class HerdrChat extends View {
    * First on the line under the message box: the agent's icon and model, as the line's other items; a click lists the
    * models to switch to.
    */
-  modelChip(t, active) {
-    const meta = this.meta(active);
-    const look = active ? runsWith(meta, active.harness) : null;
+  modelChip(t, active, info) {
+    const { look, line } = info ?? {};
     if (!look?.model) return null;
-    const { model } = sessionLine(meta, active.harness, this.seen());
+    const { model } = line;
     const canSwitch = model.choices.length > 0;
     const chip = h_flex().id("model-chip").h(22).px(6).gap(5).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.foreground)
       .tooltip(look.model.id)
@@ -763,14 +762,12 @@ export default class HerdrChat extends View {
    * harns's health bar chosen, a pie of the share left in the bar's color, that share in words ("62% left") and a bar
    * draining as the sidebar's does. The pie is drawn in steps of 5% (pies/, written by scripts/package.py).
    */
-  sessionLine(t, active, chip = null, maxWidth = COLUMN) {
-    const meta = this.meta(active);
-    const look = active ? runsWith(meta, active.harness) : null;
+  sessionLine(t, active, chip = null, maxWidth = COLUMN, info = null) {
+    const { look, line } = info ?? {};
     if (!look || (!chip && !look.effort && !look.mode && !look.context)) return null;
     const item = (id, glyph, text, tip) => h_flex().id(id).h(22).px(6).gap(5).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.muted)
       .tooltip(tip).child(icon(glyph, 12, t.dim)).child(text);
     const sw = active.harness?.switching ?? {};
-    const line = sessionLine(meta, active.harness, this.seen());
     const switchEffort = Boolean(line.effort?.choices.length);
     const clickable = el => el.cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground));
     const effortText = this.seenOnScreen("effort", look.effort) ?? look.effort;
@@ -822,11 +819,9 @@ export default class HerdrChat extends View {
     session.digests ??= new Map();
     const shown = withoutRetracted(this.reader.session.messages, this.retracted?.key === this.key ? this.retracted.text : null);
     if (!shown.retracted && this.retracted?.key === this.key) this.retracted = null;
-    const rows = [...chatRows(session, this.withPending(shown.rows), active?.status === "working")];
-    if (this.note) rows.push({ kind: "note", text: this.note });
+    const baseRows = chatRows(session, this.withPending(shown.rows), active?.status === "working");
+    const rows = visibleRows(session, baseRows, this.note, session.digests);
     const empty = rows.length === 0 || (rows.length === 1 && rows[0].kind === "note" && !this.reader.session.messages.length);
-    keyRows(rows, session.digests);
-    rows.splice(0, rows.length, ...rows.flatMap(r => r.kind === "tools" && this.reader.session.open[r.key] ? [r, ...stepRows(r, session.digests)] : [r]));
     const { pad, inner } = columnMetrics(this.width, COLUMN);
     this.backdropShown = this.hasBackdrop && shared("herdr-chat.animation") === true;
     const { body, measure } = this.list.render(cx, {
@@ -834,7 +829,7 @@ export default class HerdrChat extends View {
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${peekDiagram(m.text, t).state}` : ""}`,
       waitsFor: m => m.kind === "diagram" && peekDiagram(m.text, t).state === "queued",
       prepare: m => { if (m.kind === "diagram") diagramFor(m.text, t); },
-      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: target()?.machine, copied: this.copied, measuring }),
+      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: active?.machine, copied: this.copied, measuring }),
       onItemClick: (key, cx) => {
         const index = rows.findIndex(r => r.key === key);
         const row = index >= 0 ? rows[index] : null;
@@ -859,7 +854,8 @@ export default class HerdrChat extends View {
       onScroll: cx => this.wake(cx, Date.now() + TICK_MS),
     });
     const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
-    this.meta(active, cx);
+    const meta = this.meta(active, cx);
+    const lineInfo = active ? { look: runsWith(meta, active.harness), line: sessionLine(meta, active.harness, this.seen()) } : null;
     this.scheduleTick(cx, active);
     return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
@@ -886,7 +882,7 @@ export default class HerdrChat extends View {
         .when(this.backdropShown && !empty, el => el.bg(t.background).rounded_b(10))
         .when(Boolean(status), el => el.child(status))
         .when(!status, el => el.child(div().w_full().h(24).flex_none()))
-        .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active), inner - 40))))
+        .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active, lineInfo), inner - 40, lineInfo))))
       .when(this.hasBackdrop && (empty || this.columnLeft() >= BUTTON_ROOM), el => el.child(this.backdropButton(t)));
   }
 
