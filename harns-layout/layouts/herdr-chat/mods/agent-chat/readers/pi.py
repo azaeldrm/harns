@@ -13,9 +13,12 @@ def find_pi():
     another folder's) any folder, which the screen must confirm.
     """
     sessions = os.path.join(HOME, ".pi", "agent", "sessions")
-    own = []
-    for cwd in candidate_cwds():
-        own += glob.glob(os.path.join(sessions, "--" + re.sub(r"[\\/:]", "-", cwd.lstrip("\\/")) + "--", "*.jsonl"))
+    pi_dir = lambda cwd: os.path.join(sessions, "--" + re.sub(r"[\\/:]", "-", cwd.lstrip("\\/")) + "--")
+    if A.known and A.offset > 0 and os.path.isfile(A.known):
+        dirs = list(dict.fromkeys([os.path.dirname(A.known), *([pi_dir(A.cwd)] if A.cwd else [])]))
+        files = written_since_start([p for d in dirs for p in glob.glob(os.path.join(d, "*.jsonl"))])
+        return follow_known(files, log_texts(pi_message)) if A.known in files else A.known
+    own = [p for cwd in candidate_cwds() for p in glob.glob(os.path.join(pi_dir(cwd), "*.jsonl"))]
     files = written_since_start(own)
     confirm = not files
     if confirm: files = written_since_start(glob.glob(os.path.join(sessions, "*", "*.jsonl")))
@@ -81,6 +84,7 @@ def parse_pi(path):
     if state["fresh"]:
         head = loads(lines[0]) if lines and not state["clipped"] else pi_header(path)
         if isinstance(head, dict) and head.get("type") == "session" and head.get("cwd"): state["meta"]["cwd"] = head["cwd"]
+    if A.brief: return
     for line in lines:
         if '"type":"compaction"' in line:
             o = loads(line)

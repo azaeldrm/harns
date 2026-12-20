@@ -140,8 +140,8 @@ export const LINKS_STORE = "past.links";
 const LINK_DAYS = 30, NAMED_DAYS = 365;
 const MATCH_AFTER = 120000, MATCH_BEFORE = 5000;
 
-/** A terminal's key: its address and when it started, as the chat's `herdr-chat.paths` keys it. */
-export const termKey = t => `${t.address}:${t.created_ms}`;
+/** A terminal's key: its address and when it started, as the chat's `herdr-chat.paths` keys it (`sessionKey`). */
+export const termKey = t => `${t.address}@${t.created_ms ?? 0}`;
 
 /** The machine an address is on: the part before its slash, or null for this computer. */
 const machineOf = address => String(address).includes("/") ? String(address).split("/")[0] : null;
@@ -186,7 +186,7 @@ export function matchLinks(links, kept, known) {
   let changed = false;
   const taken = new Set(Object.values(next).filter(r => r.path).map(r => openKey(r.m, r.path)));
   for (const [k, r] of Object.entries(next).sort(([, x], [, y]) => x.created - y.created)) {
-    const exact = known?.[k]?.path;
+    const exact = known?.[k]?.path ?? known?.[k.replace(":", "@")]?.path;
     if (exact && exact !== r.path) { next[k] = { ...r, path: exact }; taken.add(openKey(r.m, exact)); changed = true; continue; }
     if (r.path) continue;
     const found = (kept?.[pastKey(r.m)]?.items ?? [])

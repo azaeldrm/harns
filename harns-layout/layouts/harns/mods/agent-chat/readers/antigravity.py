@@ -1,5 +1,3 @@
-from urllib.parse import unquote
-
 AGY = os.path.join(HOME, ".gemini", "antigravity-cli")
 AGY_TOOLS = {"run_command": "shell", "read_file": "read", "view_file": "read", "write_file": "edit", "replace_file_content": "edit",
              "edit_file": "edit", "grep_search": "search", "find_by_name": "search", "list_dir": "search", "codebase_search": "search",
@@ -8,17 +6,19 @@ AGY_TOOLS = {"run_command": "shell", "read_file": "read", "view_file": "read", "
 def agy_folder(p):
     """A folder as compared: a file URI as a path (file:///C:/x as C:/x), normalized for this system."""
     p = str(p or "")
-    if p.startswith("file://"): p = unquote(p[7:])
+    if p.startswith("file://"):
+        from urllib.parse import unquote
+        p = unquote(p[7:])
     if re.match(r"^/[A-Za-z]:", p): p = p[1:]
     return os.path.normcase(os.path.normpath(p)) if p else ""
 
 def agy_query(name, sql, args=()):
     """Rows of one of agy's databases (a path under its folder), read-only; [] when it can't be read."""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(AGY, name), safe="/:\\"), uri=True, timeout=2)
-        try: return con.execute(sql, args).fetchall()
-        finally: con.close()
-    except sqlite3.Error: return []
+    con = db_open(os.path.join(AGY, name))
+    if con is None: return []
+    try: return con.execute(sql, args).fetchall()
+    except Exception: return []
+    finally: con.close()
 
 def proto_field(data, want):
     """The last value of field `want` in a protobuf message (a number, or a nested message's or string's bytes), or None."""
@@ -108,6 +108,9 @@ def find_antigravity():
     held = [os.path.join(AGY, "brain", c, ".system_generated", "logs", "transcript_full.jsonl") for c in agy_open()]
     if len(held) == 1: return held[0] if os.path.exists(held[0]) else None
     logs = glob.glob(os.path.join(AGY, "brain", "*", ".system_generated", "logs", "transcript_full.jsonl"))
+    if not held and A.known and A.offset > 0 and os.path.isfile(A.known):
+        recent = written_since_start(logs)
+        if recent and recent[0] == A.known: return A.known
     where, cwds = agy_workspaces(), [agy_folder(c) for c in candidate_cwds()]
     files = written_since_start([p for p in logs if where.get(p.split(os.sep)[-4]) in cwds])
     confirm = not files
@@ -147,12 +150,15 @@ def agy_call(name, args):
 def parse_antigravity(path):
     """Each step is a line: the person's (USER_INPUT), agy's reply and tool calls (PLANNER_RESPONSE), then each call's
     result in the steps after it (GENERIC), so call i of step s is answered by step s+1+i."""
+    lines = read_tail(path)
+    if not state["fresh"] and not lines: return
     meta = state["meta"]
     meta["mode"] = agy_mode()
     cid = path.split(os.sep)[-4]
     for key, value in (("window", agy_window(cid)), ("title", agy_title(cid))):
         if value: meta[key] = value
-    for line in read_tail(path):
+    for line in lines:
+        if A.brief and '"PLANNER_RESPONSE"' not in line and '"CHECKPOINT"' not in line: continue
         o = loads(line)
         if not isinstance(o, dict): continue
         kind, step, at = o.get("type"), o.get("step_index"), iso_time(o.get("created_at"))

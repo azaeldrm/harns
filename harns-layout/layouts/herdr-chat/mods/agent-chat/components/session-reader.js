@@ -1,5 +1,5 @@
 import { appHome, watchFolder, shared, setShared, terminals } from "herdr";
-import { readFile } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import { sessionOf, chatKey } from "../common.js";
 import { base64Utf8, onWindows, python, runsWindows } from "../platform.js";
 import { target, agentTargets, subAgentTargets, readScreen } from "../terminal.js";
@@ -7,8 +7,9 @@ import { supportedNames } from "../harnesses/index.js";
 import { justOpened } from "../opened.js";
 import { preparedRead } from "../chat-rows.js";
 import { Kept } from "../kept.js";
+import { hash } from "../hash.js";
 import { openedStore } from "../draft.js";
-import { blankSession, parseReaderInSlices, readerArgs, embeddedReader, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
+import { blankSession, parseReaderInSlices, readerArgs, embeddedReader, readerFromFile, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
 import { menuArgs } from "../model/skills.js";
 import { runsWith } from "../model/runs-with.js";
 
@@ -30,18 +31,46 @@ const LOST_AFTER = 40000;
 const STALE_AFTER = 3000, CHECK_AFTER = 300, SILENT_AFTER = 5000;
 const paths = new Kept("paths", 200);
 
+let readerText = null;
 let readerBase64 = null;
 /**
  * The session reader as one script: readers/*.py joined in manifest order, so another machine runs it from one `python3
- * -c`.
+ * -c` and local runs can cache a compiled `.pyc` module.
  */
-async function readerSource() {
-  if (!readerBase64) {
+async function readerJoined() {
+  if (!readerText) {
     const dir = `${appHome()}/mods/agent-chat/readers`;
     const order = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
-    readerBase64 = base64Utf8((await Promise.all(order.map(f => readFile(`${dir}/${f}`, "utf8")))).join("\n"));
+    readerText = (await Promise.all(order.map(f => readFile(`${dir}/${f}`, "utf8")))).join("\n");
   }
+  return readerText;
+}
+
+async function readerSource() {
+  if (!readerBase64) readerBase64 = base64Utf8(await readerJoined());
   return readerBase64;
+}
+
+let cachedLocal = null;
+/** Writes the joined reader once into cache/agent-chat so local Python runs reuse its compiled `.pyc` bytecode. */
+async function localReaderCode(folder) {
+  if (cachedLocal) return cachedLocal;
+  try {
+    const source = await readerJoined();
+    const modName = `read_session_${hash(source)}`;
+    const dir = `${appHome()}/cache/agent-chat`;
+    const file = `${dir}/${modName}.py`;
+    let existing = null;
+    try { existing = await readFile(file, "utf8"); } catch {}
+    if (existing !== source) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(file, source, "utf8");
+    }
+    cachedLocal = readerFromFile(base64Utf8(file), modName);
+    return cachedLocal;
+  } catch {
+    return readerFromFolder(folder);
+  }
 }
 
 let readerCompressed = null;
@@ -55,13 +84,13 @@ async function compressedSource(folder) {
 }
 
 /**
- * The reader for a Python run on `machine`, whatever systems the two run: this computer reads the mod's folder, and other
- * machines get it compressed, which fits Windows' command line at either end. Whole only where this computer's Python
- * couldn't compress it.
+ * The reader for a Python run on `machine`, whatever systems the two run: this computer loads a cached `.pyc` copy of
+ * the joined reader (falling back to reading the mod's folder), and other machines get it compressed, which fits
+ * Windows' command line at either end. Whole only where this computer's Python couldn't compress it.
  */
 async function readerCode(machine) {
   const folder = base64Utf8(`${appHome()}/mods/agent-chat/readers`);
-  if (!machine) return readerFromFolder(folder);
+  if (!machine) return localReaderCode(folder);
   const compressed = await compressedSource(folder);
   return compressed ? compressedReader(compressed) : embeddedReader(await readerSource());
 }
