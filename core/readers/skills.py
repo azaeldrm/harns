@@ -29,8 +29,12 @@ def skill_files(root, skip):
             continue
         dirs[:] = [d for d in dirs if d not in skip and (d == ".system" or not d.startswith(".")) and at.count(os.sep) - top < 4]
 
+_PROJECT_FOLDERS = None
+
 def project_folders():
     """The terminal's folders and those above them, stopping below the home folder, whose skills are the person's own."""
+    global _PROJECT_FOLDERS
+    if _PROJECT_FOLDERS is not None: return _PROJECT_FOLDERS
     seen = []
     for cwd in candidate_cwds():
         at = os.path.abspath(cwd)
@@ -39,6 +43,7 @@ def project_folders():
             up = os.path.dirname(at)
             if up == at: break
             at = up
+    _PROJECT_FOLDERS = seen
     return seen
 
 def scan_skills(spec):
@@ -57,16 +62,16 @@ def scan_skills(spec):
 
 def log_lines(path, marker):
     """The lines holding `marker` near a session log's start and end, where harnesses list what's available."""
-    span = 8 * 1024 * 1024
     try:
         with open(path, "rb") as f:
             size = os.fstat(f.fileno()).st_size
-            head = f.read(span)
-            f.seek(max(span, size - span))
-            tail = f.read()
-    except OSError:
-        return []
-    return [l.decode("utf-8", "replace") for chunk in (head, tail) for l in chunk.split(b"\n") if marker in l]
+            for span in (1 << 20, 8 << 20):
+                f.seek(0); head = f.read(span)
+                f.seek(max(span, size - span)); tail = f.read() if size > span else b""
+                found = [l.decode("utf-8", "replace") for c in (head, tail) for l in c.split(b"\n") if marker in l]
+                if found or size <= span * 2: return found
+    except OSError: pass
+    return []
 
 def md_files(root, nest):
     """A commands folder's .md files as (path, name): its own only, or with `nest` its subfolders' too, joined by it."""

@@ -1,32 +1,24 @@
-import argparse, glob, json, os, re, sqlite3, sys, zlib
-from datetime import datetime
+import glob, json, os, re, sys, types, zlib
 from urllib.parse import quote
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--app", required=True)
-ap.add_argument("--label", default="")
-ap.add_argument("--pid", type=int, default=0)
-ap.add_argument("--created", type=int, default=0)
-ap.add_argument("--cwd", default="")
-ap.add_argument("--known", default="")
-ap.add_argument("--hint", default="")
-ap.add_argument("--offset", type=int, default=0)
-ap.add_argument("--screen", default="")
-ap.add_argument("--peers", type=int, default=0)
-ap.add_argument("--recorded", default="")
-ap.add_argument("--leaf", default="")
-ap.add_argument("--tail", type=int, default=24)
-ap.add_argument("--entries", type=int, default=400)
-ap.add_argument("--skills", default="")
-ap.add_argument("--commands", default="")
-ap.add_argument("--daemon", default="")
-ap.add_argument("--brief", action="store_true")
-A = ap.parse_args()
+A = types.SimpleNamespace(
+    app="", label="", pid=0, created=0, cwd="", known="", hint="", offset=0, screen="", peers=0,
+    recorded="", leaf="", tail=24, entries=400, skills="", commands="", daemon="", brief=False,
+)
+_it = iter(sys.argv[1:])
+for _t in _it:
+    _k, _eq, _v = _t[2:].partition("=") if _t.startswith("--") else ("", "", "")
+    if _k == "brief": A.brief = True
+    elif _k and hasattr(A, _k):
+        _v = _v if _eq else next(_it, None)
+        if _v is not None: setattr(A, _k, int(_v) if isinstance(getattr(A, _k), int) else _v)
+if not A.app: sys.exit(2)
 
 HOME = os.path.expanduser("~")
 ELLIPSIS = "\u2026"
 MAX_ENTRIES = A.entries
-TAIL = A.tail * 1024 * 1024
+TAIL = min(A.tail * 1024 * 1024, 512 * 1024) if A.brief else A.tail * 1024 * 1024
+_TERMINAL_PIDS = None
 out = []
 entries = []
 state = {"hint": "", "clipped": False, "fresh": True, "next": 0, "waiting": "", "need": "", "chain": None, "meta": {}}
@@ -86,6 +78,7 @@ def add_tick(at, prompt=False, mid=None, out=None):
     entries.append(e)
 
 def iso_time(text):
+    from datetime import datetime
     try: return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
     except (TypeError, ValueError): return None
 
@@ -153,12 +146,42 @@ def row_marks(rows, a, b):
         crc = zlib.crc32(repr(row).encode("utf-8", "replace"), crc)
     return [marks.get(upto, "%d.%08x" % (n, crc)) for upto in (a, b)]
 
-def read_rows(path, newest, marks):
+def db_open(path, probe=None):
+    """Opens a SQLite database read-only, optionally probing a query; None when unavailable."""
+    import sqlite3
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % quote(path, safe="/:\\"), uri=True, timeout=2)
+        if probe: con.execute(probe)
+        return con
+    except sqlite3.Error: return None
+
+def db_watermark(db):
+    """Cheap binary watermark of a SQLite file and its WAL (first 32 bytes include the change counter at 24..28 and WAL
+    salt, plus trailing 32 WAL bytes), catching any committed transaction without scanning tables."""
+    m = []
+    for p in (db, db + "-wal"):
+        try:
+            st = os.stat(p)
+            if p != db and not st.st_size: continue
+            with open(p, "rb") as f:
+                b = f.read(32)
+                if p != db and st.st_size > 32: f.seek(st.st_size - 32); b += f.read(32)
+            m.append("%d.%d.%08x" % (st.st_size, st.st_mtime_ns, zlib.crc32(b)))
+        except OSError:
+            if p == db: return ""
+    return "/".join(m)
+
+def read_rows(path, newest, marks, watermark=""):
     """read_tail for database rows (Hermes, OpenCode): the row to read after (0: start over). --offset is the last row
-    given; HINT its fingerprint, so rows changed in place start over too. marks(a, b): the fingerprints up to rows a, b."""
+    given; HINT its fingerprint (and optional DB watermark prefix), so idle polls skip full-table CRC32 while any
+    in-place write still triggers verification and starts over."""
+    wm, sep, prev = A.hint.partition("~")
+    if watermark and sep and path == A.known and 0 < A.offset == newest and wm == watermark:
+        state["fresh"], state["next"], state["hint"] = False, newest, A.hint
+        return newest
     was, now = marks(A.offset, newest)
-    state["fresh"] = A.offset <= 0 or A.offset > newest or path != A.known or was != A.hint
-    state["next"], state["hint"] = newest, now
+    state["fresh"] = A.offset <= 0 or A.offset > newest or path != A.known or was != (prev if sep else A.hint)
+    state["next"], state["hint"] = newest, (watermark + "~" + now) if watermark else now
     return 0 if state["fresh"] else A.offset
 
 def loads(line):
@@ -168,28 +191,24 @@ def loads(line):
 def windows_parents():
     """pid -> parent pid from Windows' process list, which has no /proc or ps."""
     import ctypes
-    from ctypes import wintypes
+    from ctypes import wintypes as w
     class Entry(ctypes.Structure):
-        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
-                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
-                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
-                    ("szExeFile", wintypes.WCHAR * 260)]
-    kernel32 = ctypes.WinDLL("kernel32")
-    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
-    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    parents = {}
-    snapshot = kernel32.CreateToolhelp32Snapshot(2, 0)
-    if snapshot in (None, wintypes.HANDLE(-1).value): return parents
-    entry = Entry()
-    entry.dwSize = ctypes.sizeof(Entry)
-    more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        _fields_ = [("dwSize", w.DWORD), ("cntUsage", w.DWORD), ("th32ProcessID", w.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", w.DWORD), ("cntThreads", w.DWORD),
+                    ("th32ParentProcessID", w.DWORD), ("pcPriClassBase", w.LONG), ("dwFlags", w.DWORD),
+                    ("szExeFile", w.WCHAR * 260)]
+    k, P, parents = ctypes.WinDLL("kernel32"), ctypes.POINTER(Entry), {}
+    k.CreateToolhelp32Snapshot.restype, k.CreateToolhelp32Snapshot.argtypes = w.HANDLE, [w.DWORD, w.DWORD]
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, P]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    snap = k.CreateToolhelp32Snapshot(2, 0)
+    if snap in (None, w.HANDLE(-1).value): return parents
+    e = Entry(dwSize=ctypes.sizeof(Entry))
+    more = k.Process32FirstW(snap, ctypes.byref(e))
     while more:
-        parents[entry.th32ProcessID] = entry.th32ParentProcessID
-        more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
-    kernel32.CloseHandle(snapshot)
+        parents[e.th32ProcessID] = e.th32ParentProcessID
+        more = k.Process32NextW(snap, ctypes.byref(e))
+    k.CloseHandle(snap)
     return parents
 
 def parent_map():
@@ -215,8 +234,10 @@ def parent_map():
     return parents
 
 def terminal_pids():
-    """The terminal's process and everything under it, nearest first."""
+    """The terminal's process and everything under it, nearest first (cached per reader run)."""
+    global _TERMINAL_PIDS
     if not A.pid: return []
+    if _TERMINAL_PIDS is not None: return _TERMINAL_PIDS
     children = {}
     for pid, ppid in parent_map().items(): children.setdefault(ppid, []).append(pid)
     todo, seen = [A.pid], []
@@ -225,6 +246,7 @@ def terminal_pids():
         if pid in seen: continue
         seen.append(pid)
         todo.extend(children.get(pid, []))
+    _TERMINAL_PIDS = seen
     return seen
 
 def command_lines():
@@ -345,9 +367,8 @@ def log_texts(text_of):
     return lambda path: last_texts(path, text_of)
 
 def iso_ms(s):
-    try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() * 1000
-    except ValueError: return None
+    t = iso_time(s)
+    return t * 1000 if t is not None else None
 
 READERS = {}
 DAEMONS = {}

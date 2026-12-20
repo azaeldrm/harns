@@ -69,16 +69,19 @@ def codex_real(fp):
 def find_codex():
     """`codex resume <id>`'s log; else a known one followed (follow_known); else the launch log, the first of the
     terminal's folder started since it opened (logs started together: the screen decides), or a log resumed inside."""
+    known_ok = bool(A.known and os.path.isfile(A.known))
     root = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
     sessions = os.path.join(root, "sessions")
-    resumed, uid = codex_resumed()
+    resumed, uid = (False, None) if known_ok and A.offset > 0 else codex_resumed()
     if uid:
         logs = glob.glob(os.path.join(sessions, "**", "rollout-*%s*.jsonl" % uid), recursive=True)
         if logs: return max(logs, key=os.path.getmtime)
-    if not os.path.isdir(sessions): return None
+    if not os.path.isdir(sessions): return A.known if known_ok and A.offset > 0 else None
     candidates = written_since_start(glob.glob(os.path.join(sessions, "**", "rollout-*.jsonl"), recursive=True))
-    if A.known and os.path.isfile(A.known) and codex_real(A.known):
-        return follow_known([fp for fp in candidates if fp == A.known or codex_real(fp)], log_texts(codex_message)) if A.known in candidates else A.known
+    if known_ok and (A.offset > 0 or codex_real(A.known)):
+        if A.known not in candidates: return A.known
+        newer = [fp for fp in candidates[:candidates.index(A.known)] if codex_real(fp)]
+        return follow_known([*newer, A.known], log_texts(codex_message)) if newer else A.known
     cwds = candidate_cwds()
     starts, newest = [], None
     for fp in candidates:
@@ -167,6 +170,7 @@ def parse_codex(path):
     if "cwd" not in state["meta"] and state["fresh"]:
         cwd = (codex_meta(path) or {}).get("cwd")
         if cwd: state["meta"]["cwd"] = cwd
+    if A.brief: return
     compacted_last = False
     for line in lines:
         if '"type":"compacted"' in line:

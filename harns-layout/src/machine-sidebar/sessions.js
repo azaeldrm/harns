@@ -6,7 +6,9 @@ import { shared, terminals } from 'herdr';
  */
 export function sessionOf(address, all = terminals(), paths = undefined) {
   const t = all.find(x => x.address === address);
-  return t ? (paths ?? shared('herdr-chat.paths') ?? {})[`${address}:${t.created_ms}`] ?? null : null;
+  if (!t) return null;
+  const map = paths ?? shared('herdr-chat.paths') ?? {};
+  return map[`${address}@${t.created_ms ?? 0}`] ?? map[`${address}:${t.created_ms}`] ?? null;
 }
 
 /**
