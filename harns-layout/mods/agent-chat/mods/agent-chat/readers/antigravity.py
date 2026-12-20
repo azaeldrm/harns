@@ -131,10 +131,17 @@ def agy_call(name, args):
     a = args if isinstance(args, dict) else {}
     k = AGY_TOOLS.get(name, "other")
     path = a.get("Path") or a.get("TargetFile") or a.get("AbsolutePath") or a.get("DirectoryPath")
-    if k == "shell": return {"k": k, "d": short(a.get("CommandLine"), 400)}
+    if k == "shell":
+        c = {"k": k, "d": short(a.get("CommandLine"), 400)}
+        if a.get("toolSummary"): c["l"] = short(a.get("toolSummary"), 120)
+        return c
     if k == "read": return {"k": k, "d": leaf(path)}
     if k == "edit": return {"k": k, "d": leaf(path), "n": 1}
     if k in ("search", "web"): return {"k": k, "d": short(a.get("Query") or a.get("SearchPattern") or a.get("Pattern") or a.get("Url") or path, 200)}
+    if name == "update_steps":
+        step = next((short(s.get("title"), 100) for s in (a.get("steps") or []) if isinstance(s, dict) and s.get("status") == "in_progress"), "")
+        return {"k": k, "d": name, **({"l": step} if step else {})}
+    if name == "invoke_subagent" and a.get("Role"): return {"k": "agent", "d": short(a.get("Role"), 80)}
     return {"k": k, "d": name}
 
 def parse_antigravity(path):

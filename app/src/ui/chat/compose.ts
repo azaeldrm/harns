@@ -1,4 +1,4 @@
-import { COMPACTING_TEXT } from "@harns/core/model/chat/compact.js";
+import { workingLine } from "@harns/core/model/chat/session.js";
 
 /** What the composer's button does: interrupt a working agent only when there's nothing to send (no text, no file). */
 export function composeAction(state: string | undefined, text: string, attachments: number): "interrupt" | "send" {
@@ -17,9 +17,15 @@ export function activityLine(term: any): string {
 }
 
 /** The status line's text for the chat: "Compacting conversation…" while compacting, else what the agent is doing. */
-export function chatActivity(term: any, working: boolean, compacting: boolean): string | undefined {
-  if (compacting) return COMPACTING_TEXT;
-  return working ? activityLine(term) : undefined;
+export function chatActivity(
+  term: any,
+  working: boolean,
+  compacting: boolean,
+  meta?: { activity?: string; title?: string } | null,
+  harness?: { activity?: string } | null,
+  messages?: any[] | null,
+): string | undefined {
+  return workingLine({ reported: term?.report?.msg ?? term?.status?.msg ?? "", meta, messages, harness, working, compacting });
 }
 
 /** How long the phone shows a sent message before its log has it: longer than the desktop's minute, for slow links. */

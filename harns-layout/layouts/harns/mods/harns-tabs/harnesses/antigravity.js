@@ -32,5 +32,6 @@ export default {
   skills: { triggers: ["/"], invoke: "/", user: ["~/.agents/skills", "~/.gemini/config/skills"], project: [".agents/skills", ".agent/skills", "_agents/skills", "_agent/skills"], skip: [] },
   commands: { builtin: ANTIGRAVITY, user: [], project: [] },
   compact: { command: "/compact" },
+  activity: "log",
   reader: "antigravity",
 };

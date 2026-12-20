@@ -1,7 +1,77 @@
 import { foldActivity, CALL_SOURCE } from "./transcript.js";
 import { hcFrom, hcNotice } from "./hc-notes.js";
 import { runsWith } from "./runs-with.js";
-import { compactText } from "./compact.js";
+import { COMPACTING_TEXT, compactText } from "./compact.js";
+
+const LIVE_ACTIVITY = new WeakMap();
+
+function callLabel(c) {
+  if (c?.l) return String(c.l);
+  const d = String(c?.d ?? "").trim();
+  if (c?.k === "read") return d ? `Reading ${d}` : "Reading file";
+  if (c?.k === "edit") return d ? `Editing ${d}` : "Editing file";
+  if (c?.k === "shell") return d ? `Running ${d.slice(0, 60)}` : "Running command";
+  if (c?.k === "search") return d ? `Searching ${d.slice(0, 60)}` : "Searching";
+  if (c?.k === "web") return "Searching the web";
+  if (c?.k === "agent") return d ? d.slice(0, 80) : "Running subagent";
+  return d ? d.replace(/_/g, " ") : "";
+}
+
+/**
+ * The current live step from the active turn's `messages` (newest pending tool call without output yet, else the
+ * active checklist step from `update_steps`), or "" when the turn has no pending tool call. Memoized by `messages`
+ * array reference because `applyRead()` creates a fresh array whenever anything shown changes.
+ */
+export function liveActivity(messages) {
+  if (!Array.isArray(messages) || !messages.length) return "";
+  if (LIVE_ACTIVITY.has(messages)) return LIVE_ACTIVITY.get(messages);
+  let start = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if ((m?.kind === "message" && m.role === "user") || m?.kind === "compact") { start = i + 1; break; }
+  }
+  const last = start < messages.length ? messages[messages.length - 1] : null;
+  let result = "";
+  if (!(last?.kind === "message" && last.role === "assistant" && String(last.text ?? "").trim())) {
+    const pending = [];
+    let activeStep = "";
+    for (let i = start; i < messages.length; i++) {
+      const m = messages[i];
+      if (m?.kind !== "tools") continue;
+      for (const c of m.calls ?? []) {
+        if (c?.k === "think") continue;
+        if (c?.d === "update_steps") { activeStep = String(c.l ?? ""); continue; }
+        if (c?.o === undefined) {
+          const label = callLabel(c);
+          if (label) pending.push(label);
+        }
+      }
+    }
+    if (pending.length > 1) result = `${pending[0]} (+${pending.length - 1})`;
+    else if (pending.length === 1) result = pending[0];
+    else result = activeStep;
+  }
+  LIVE_ACTIVITY.set(messages, result);
+  return result;
+}
+
+/**
+ * The chat's working status line: compaction takes priority, then the harness's live step. Harnesses whose terminal
+ * status message holds the conversation title (`harness.activity === "log"`) derive their live step from `messages`
+ * (in-flight tool calls / checklist steps) instead, falling back to "Working…".
+ * @param {{ reported?: string, meta?: { activity?: string, title?: string } | null, messages?: any[] | null, harness?: { activity?: string } | null, working?: boolean, compacting?: boolean }} opts
+ */
+export function workingLine({ reported = "", meta = null, messages = null, harness = null, working = false, compacting = false }) {
+  if (compacting) return COMPACTING_TEXT;
+  if (!working) return undefined;
+  const fromLog = String(meta?.activity ?? "").trim() || liveActivity(messages);
+  const fromTerm = String(reported ?? "").trim();
+  const title = String(meta?.title ?? "").trim();
+  const raw = harness?.activity === "log"
+    ? fromLog
+    : (fromTerm && fromTerm !== title ? fromTerm : fromLog || fromTerm);
+  return raw ? `${raw}…`.replace(/……$/, "…").replace(/\.\.\.…$/, "…") : "Working…";
+}
 
 /** A session's state before anything is read. */
 export function blankSession(path = "", hint = "") {
