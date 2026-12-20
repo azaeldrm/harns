@@ -4,7 +4,7 @@ import { v_flex, h_flex, TextView } from "gpui-base";
 import { COLUMN, icon, mono, disclosure, bubble } from "./primitives.js";
 import { SENT_DIR, previewFile } from "../images.js";
 import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
-import { diagramFor } from "../diagrams.js";
+import { peekDiagram } from "../diagrams.js";
 import { fileLink } from "../model/links.js";
 import { turnDuration } from "../time.js";
 import { senderName } from "../model/hc-notes.js";
@@ -25,9 +25,12 @@ function codeBox(id, lang, source, t, copied) {
       .children(lines.map((l, k) => div().id(`${id}-l${k}`).w_full().min_h(18).child(l.replace(/\t/g, "    ") || " "))));
 }
 
+/** Namespaces row element IDs when drawn inside the off-screen measurer so they never collide with visible rows. */
+const rowId = (ctx, name) => ctx.measuring ? `m-${name}` : name;
+
 /** A fenced code block of a reply as a row of its own: clicking it copies the code (see onItemClick in main.js). */
-function codeRow(m, { t, copied }) {
-  return codeBox(`code-${m.key}`, m.lang, m.text, t, copied === m.key);
+function codeRow(m, ctx) {
+  return codeBox(rowId(ctx, `code-${m.key}`), m.lang, m.text, ctx.t, ctx.copied === m.key);
 }
 
 /**
@@ -47,22 +50,23 @@ function toolButton(t, id, glyph, done, busy, tip, bordered = true, size = 28) {
  * response's files (m.files, the ones it links to) follow its button as chips, then its turn numbers (m.stats), each
  * with its icon: time, output tokens, tokens per second; items that exceed the column width spill onto the next line.
  */
-function copyRow(m, { t, copied, inner }) {
+function copyRow(m, ctx) {
+  const { t, copied, inner } = ctx;
   const done = copied === m.key;
-  const copyBtn = toolButton(t, `copy-${m.key}`, "copy", done, false, m.prompt ? "Copy your message" : "Copy the response", false, COPY_BUTTON);
+  const copyBtn = toolButton(t, rowId(ctx, `copy-${m.key}`), "copy", done, false, m.prompt ? "Copy your message" : "Copy the response", false, COPY_BUTTON);
   if (m.prompt) {
-    return h_flex().id(`copy-row-${m.key}`).w_full().h(COPY_ROW_H).items_center().justify_end().child(copyBtn);
+    return h_flex().id(rowId(ctx, `copy-row-${m.key}`)).w_full().h(COPY_ROW_H).items_center().justify_end().child(copyBtn);
   }
   const lines = packCopyRow(m, inner);
   const renderItem = item => {
     const el = item.kind === "copy" ? copyBtn
-      : item.kind === "file" ? fileChip(t, `fc-${m.key}-${item.index}`, item.file)
-      : h_flex().id(`st-${item.glyph}-${m.key}`).flex_none().gap(5).items_center().tooltip(item.tip)
+      : item.kind === "file" ? fileChip(t, rowId(ctx, `fc-${m.key}-${item.index}`), item.file)
+      : h_flex().id(rowId(ctx, `st-${item.glyph}-${m.key}`)).flex_none().gap(5).items_center().tooltip(item.tip)
         .child(icon(item.glyph, 12, t.dim)).child(div().text_size(11.5).text_color(t.dim).child(item.text));
     return item.gap ? el.ml(item.gap) : el;
   };
-  return v_flex().id(`copy-row-${m.key}`).w_full().gap(COPY_LINE_GAP)
-    .children(lines.map((line, li) => h_flex().id(`copy-line-${m.key}-${li}`).w_full().h(COPY_ROW_H).items_center().children(line.map(renderItem))));
+  return v_flex().id(rowId(ctx, `copy-row-${m.key}`)).w_full().gap(COPY_LINE_GAP)
+    .children(lines.map((line, li) => h_flex().id(rowId(ctx, `copy-line-${m.key}-${li}`)).w_full().h(COPY_ROW_H).items_center().children(line.map(renderItem))));
 }
 
 /** A file or image a response links to, in its copy row: icon and name, the path in its tooltip; a click opens it. */
@@ -98,13 +102,14 @@ function toolsRow(m, { t, open }) {
 }
 
 /** One step of an opened group: a thought in full markdown, or a call with its output in a box. */
-function stepRow(m, { t, open: opened }) {
+function stepRow(m, ctx) {
+  const { t, open: opened } = ctx;
   const i = m.key, c = m.call, open = Boolean(opened[i]), shown = stepText(c, open);
   const toggle = shown.more || open && stepText(c, false).more;
   const body = !shown.text ? null
-    : c.k === "think" ? div().w_full().pb(4).child(TextView.markdown(`think-${i}`, shown.text).selectable(true).text_size(13).text_color(t.muted))
+    : c.k === "think" ? div().w_full().pb(4).child(TextView.markdown(rowId(ctx, `think-${i}`), shown.text).selectable(true).text_size(13).text_color(t.muted))
     : v_flex().w_full().px(10).py(7).rounded(7).bg(t.surface).font_family(mono()).text_size(12).text_color(t.muted)
-      .children(shown.text.split("\n").map((l, k) => div().id(`o-${i}-${k}`).w_full().min_h(18).child(l || " ")));
+      .children(shown.text.split("\n").map((l, k) => div().id(rowId(ctx, `o-${i}-${k}`)).w_full().min_h(18).child(l || " ")));
   return v_flex().w_full().ml(6).pl(16).border_l(1).border_color(t.border).pb(m.last ? 6 : 2)
     .child(h_flex().h(28).gap(10).items_center().min_w(0)
       .child(div().flex_none().text_size(12.5).font_semibold().text_color(t.foreground).child(STEP[c.k] ?? c.k))
@@ -125,30 +130,32 @@ function sentImage(t, id, path, sent, machine) {
 }
 
 /** A message: the person's in a bubble (its images above it), the agent's as plain markdown across the column. */
-function messageRow(m, { t, width, inner, sent, machine }) {
+function messageRow(m, ctx) {
+  const { t, width, inner, sent, machine } = ctx;
   if (m.role === "user") {
     const col = inner ?? Math.min(COLUMN, Math.max(80, width - 48));
     const room = Math.max(80, Math.min(620, Math.round(col * 0.85)));
-    if (m.from) return fromRow(m, t, room, machine);
-    const text = m.text ? bubble(t, room, markdown(`body-${m.key}`, m.text, t)) : null;
+    if (m.from) return fromRow(m, ctx, room);
+    const text = m.text ? bubble(t, room, markdown(rowId(ctx, `body-${m.key}`), m.text, t)) : null;
     if (!m.images?.length) return text;
     return v_flex().w_full().gap(8)
-      .child(h_flex().w_full().justify_end().flex_wrap().gap(8).children(m.images.map((p, i) => sentImage(t, `img-${m.key}-${i}`, p, sent, machine))))
+      .child(h_flex().w_full().justify_end().flex_wrap().gap(8).children(m.images.map((p, i) => sentImage(t, rowId(ctx, `img-${m.key}-${i}`), p, sent, machine))))
       .when(Boolean(text), el => el.child(text));
   }
-  return div().w_full().text_size(15).text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t));
+  return div().w_full().text_size(15).text_color(t.foreground).child(markdown(rowId(ctx, `body-${m.key}`), m.text, t));
 }
 
 /**
  * A message another agent sent with `hc send` (core's hc-notes.js): on the left, as it isn't the person's, outlined and
  * named for its sender, apart from this agent's own replies (plain text, no bubble).
  */
-function fromRow(m, t, room, machine) {
+function fromRow(m, ctx, room) {
+  const { t, machine } = ctx;
   return v_flex().w_full().gap(4).items_start()
     .child(h_flex().gap(5).items_center().text_size(11.5).text_color(t.dim)
       .child(icon("bot-small", 12, t.dim)).child(`From ${senderName(m.from, a => (shared("agents.titles") ?? {})[a] ?? null, machine ?? null)}`))
     .child(div().max_w(room).px(16).py(11).rounded(18).border_1().border_color(t.border).bg(t.background).text_size(15)
-      .text_color(t.foreground).child(markdown(`body-${m.key}`, m.text, t)));
+      .text_color(t.foreground).child(markdown(rowId(ctx, `body-${m.key}`), m.text, t)));
 }
 
 /**
@@ -174,21 +181,23 @@ function compactRow(m, { t }) {
  * A ```mermaid block from a reply, as its own row: the picture alone, in the reply's column; a click opens it larger
  * (openDiagram).
  */
-function diagramRow(m, { t, width }) {
-  const d = diagramFor(m.text, t);
-  if (d.state === "queued") return div().w_full().h(24).flex().items_center().text_size(12.5).text_color(t.dim).child("Drawing diagram…");
+function diagramRow(m, ctx) {
+  const { t, width } = ctx;
+  const d = peekDiagram(m.text, t);
+  if (d.state === "unseen" || d.state === "queued") return div().w_full().h(24).flex().items_center().text_size(12.5).text_color(t.dim).child("Drawing diagram…");
   if (d.state === "failed") return v_flex().w_full().gap(6)
-    .child(markdown(`diagram-src-${m.key}`, "```mermaid\n" + m.text + "\n```", t))
+    .child(markdown(rowId(ctx, `diagram-src-${m.key}`), "```mermaid\n" + m.text + "\n```", t))
     .child(div().text_size(12).text_color(t.dim).child(`Couldn't draw this diagram: ${d.error}`));
   const room = Math.min(COLUMN, Math.max(280, Math.floor(width) - 50));
   const w = Math.min(d.width, room), h = Math.round(d.height * w / d.width);
-  return div().id(`diagram-${m.key}`).w_full().cursor_pointer().tooltip("Click to open it larger").child(image(d.rel).w(w).h(h));
+  return div().id(rowId(ctx, `diagram-${m.key}`)).w_full().cursor_pointer().tooltip("Click to open it larger").child(image(d.rel).w(w).h(h));
 }
 
 export const TOOL_BUTTON = 30, TOOL_GAP = 6;
 
-function diagramToolsRow(m, { t, copied }) {
-  const button = (which, glyph, tip) => toolButton(t, `dt-${which}-${m.key}`, glyph, copied === `${m.key}:${which}`, copied === `${m.key}:${which}:busy`, tip);
+function diagramToolsRow(m, ctx) {
+  const { t, copied } = ctx;
+  const button = (which, glyph, tip) => toolButton(t, rowId(ctx, `dt-${which}-${m.key}`), glyph, copied === `${m.key}:${which}`, copied === `${m.key}:${which}:busy`, tip);
   return h_flex().w_full().h(32).gap(TOOL_GAP).items_center().justify_start()
     .child(button("image", "image", "Copy the diagram as a picture"))
     .child(button("code", "copy", "Copy the diagram's mermaid code"));

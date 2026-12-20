@@ -20,9 +20,13 @@ register(flowchart, sequence, state, klass, er, gantt, pie, mindmap, timeline, g
 
 const DIR = "cache/diagrams";
 const KEPT = 200;
+const KEYS_KEPT = 500;
 const entries = new Map();
 const queue = [];
-
+let cachedTheme = null;
+let cachedThemeColors = null;
+let cachedThemeSig = "";
+let cachedKeys = new Map();
 
 const onWindows = () => appHome().includes("\\");
 
@@ -38,10 +42,53 @@ function colorsOf(t) {
     "surface-alt": c(t.raised), border: c(t.border), accent: c(t.accent), font: SANS, "font-mono": MONO };
 }
 
+/** Memoized theme colors and serialized signature for `t`, avoiding per-row JSON.stringify during renders. */
+function themeInfo(t) {
+  if (t && t === cachedTheme) return { colors: cachedThemeColors, sig: cachedThemeSig };
+  const colors = colorsOf(t ?? {});
+  const sig = JSON.stringify(colors);
+  if (sig !== cachedThemeSig) cachedKeys = new Map();
+  cachedTheme = t ?? null;
+  cachedThemeColors = colors;
+  cachedThemeSig = sig;
+  return { colors, sig };
+}
+
+/** Stable content+theme hash for `source` in `t`, cached per active theme signature. */
+function diagramKey(source, t) {
+  const { colors, sig } = themeInfo(t);
+  let key = cachedKeys.get(source);
+  if (!key) {
+    key = hash(`${source}\u0000${sig}`);
+    cachedKeys.set(source, key);
+    if (cachedKeys.size > KEYS_KEPT) cachedKeys.delete(cachedKeys.keys().next().value);
+  }
+  return { key, colors };
+}
+
+/** Width and height from a baked SVG's root tag, or null when missing or unusable. */
+function svgSize(svg) {
+  const head = /^<svg\b[^>]*>/.exec(svg)?.[0];
+  if (!head) return null;
+  const w = Number(/\bwidth="([\d.]+)"/.exec(head)?.[1]);
+  const h = Number(/\bheight="([\d.]+)"/.exec(head)?.[1]);
+  if (w > 0 && h > 0) return { width: w, height: h };
+  const vb = /\bviewBox="[^"]*?\s+([\d.]+)\s+([\d.]+)"/.exec(head);
+  const vw = Number(vb?.[1]), vh = Number(vb?.[2]);
+  return vw > 0 && vh > 0 ? { width: vw, height: vh } : null;
+}
+
+/** Pure lookup for `source` in this theme: never queues off-screen diagrams for drawing. */
+export function peekDiagram(source, t) {
+  const { key } = diagramKey(source, t);
+  const e = entries.get(key);
+  if (!e) return { key, state: "unseen" };
+  return e;
+}
+
 /** The diagram for `source` in this theme: queued for drawing the first time it's asked for. */
 export function diagramFor(source, t) {
-  const colors = colorsOf(t);
-  const key = hash(`${source}\u0000${JSON.stringify(colors)}`);
+  const { key, colors } = diagramKey(source, t);
   let e = entries.get(key);
   if (!e) {
     e = { key, source, colors, state: "queued" };
@@ -54,22 +101,47 @@ export function diagramFor(source, t) {
 
 export function hasQueuedDiagrams() { return queue.length > 0; }
 
-/** Draws queued diagrams with Pele, as many as fit in `budgetMs` (at least one). */
+/** Reads a previously baked SVG from disk when present, returning null if missing or unreadable. */
+async function readCachedSvg(file) {
+  try { return await fs.readFile(file, "utf8"); }
+  catch { return null; }
+}
+
+/**
+ * Resolves queued diagrams: reuses already-baked SVGs from disk without running Pele, and draws uncached ones with
+ * Pele within `budgetMs` of synchronous layout time (at least one uncached diagram per batch).
+ */
 export async function renderQueuedDiagrams(budgetMs = 40) {
-  const start = Date.now(), done = [];
-  while (queue.length && (done.length === 0 || Date.now() - start < budgetMs)) {
-    const e = queue.shift();
-    try { done.push([e, render(e.source, { fontFamily: "Geist" })]); }
-    catch (err) { Object.assign(e, { state: "failed", error: String(err?.message ?? err).split("\n")[0] }); done.push([e, null]); }
-  }
-  if (!done.length) return 0;
   const dir = diagramDir();
+  const sep = onWindows() ? "\\" : "/";
+  const fresh = [];
+  let ready = 0, spent = 0;
+  while (queue.length) {
+    const e = queue.shift();
+    const kept = await readCachedSvg(`${dir}${sep}${e.key}.svg`);
+    const size = kept ? svgSize(kept) : null;
+    if (size) {
+      Object.assign(e, { state: "ready", rel: `${DIR}/${e.key}.svg`, width: size.width, height: size.height });
+      ready++;
+      continue;
+    }
+    if (fresh.length > 0 && spent >= budgetMs) {
+      queue.unshift(e);
+      break;
+    }
+    const t0 = Date.now();
+    try { fresh.push([e, render(e.source, { fontFamily: "Geist" })]); }
+    catch (err) { Object.assign(e, { state: "failed", error: String(err?.message ?? err).split("\n")[0] }); fresh.push([e, null]); }
+    spent += Date.now() - t0;
+    if (spent >= budgetMs) break;
+  }
+  if (!fresh.length) return ready;
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
-  await Promise.all(done.filter(([, r]) => r).map(async ([e, r]) => {
+  await Promise.all(fresh.filter(([, r]) => r).map(async ([e, r]) => {
     try {
-      await fs.writeFile(onWindows() ? `${dir}\\${e.key}.svg` : `${dir}/${e.key}.svg`, bake(r.svg, e.colors));
+      await fs.writeFile(`${dir}${sep}${e.key}.svg`, bake(r.svg, e.colors));
       Object.assign(e, { state: "ready", rel: `${DIR}/${e.key}.svg`, width: r.width, height: r.height });
     } catch (err) { Object.assign(e, { state: "failed", error: String(err?.message ?? err).split("\n")[0] }); }
   }));
-  return done.length;
+  return ready + fresh.length;
 }
