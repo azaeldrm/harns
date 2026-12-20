@@ -2,10 +2,12 @@
 import { stage } from "./stage.mjs";
 
 const s = stage();
-const { blankSession, parseReader } = await s.load("model/session.js");
+const { blankSession, parseReader, applyRead } = await s.load("model/session.js");
 const { keyRows, digestRows } = await s.load("model/transcript.js");
-const { chatRows, preparedRead } = await s.load("chat-rows.js");
+const { chatRows, visibleRows, preparedRead } = await s.load("chat-rows.js");
 const { ChatList } = await s.load("components/chat-list.js");
+const { MessageBox } = await s.load("components/message-box.js");
+const { HARNESSES } = await s.load("harnesses/index.js");
 let failed = 0;
 const check = (name, ok) => { console.log(`${ok ? "PASS" : "FAIL"} ${name}`); if (!ok) failed++; };
 const enc = encodeURIComponent;
@@ -28,6 +30,22 @@ check("then all of it is", read.changed && session.offset === 9 && session.messa
 
 const prepared = session.rows.rows;
 check("the view draws the prepared rows", chatRows(session, session.messages, false) === prepared);
+const workingRows = chatRows(session, session.messages, true);
+check("pieces() reuses split row objects across working flips", workingRows[0] === prepared[0] && workingRows.some((r, i) => r.kind === "code" && r === prepared[i]));
+const vis1 = visibleRows(session, prepared, "", session.digests);
+const vis2 = visibleRows(session, prepared, "", session.digests);
+check("visibleRows memoizes keyed rows across unchanged renders", vis1 === vis2 && vis1.length === prepared.length);
+const toolRow = vis1.find(r => r.kind === "tools");
+session.open[toolRow.key] = true;
+const visOpen = visibleRows(session, prepared, "", session.digests);
+check("visibleRows expands opened tool groups and invalidates cache on toggle", visOpen !== vis1 && visOpen.length > vis1.length);
+delete session.open[toolRow.key];
+
+const trimSess = blankSession();
+const manyCalls = ["PATH|/trim.jsonl", "OFFSET|1", "RESET"];
+for (let i = 0; i < 1250; i++) manyCalls.push(`C|call-${i}|${enc(JSON.stringify({ k: "shell", d: `cmd ${i}` }))}`);
+applyRead(trimSess, parseReader(manyCalls.join("\n")));
+check("applyRead prunes dropped call ids from s.calls when s.raw trims", trimSess.raw.length === 1000 && trimSess.calls.size === 1000 && !trimSess.calls.has("call-0") && trimSess.calls.has("call-1249"));
 const keys = rows => keyRows(rows).map(r => r.key).join();
 const plain = blankSession();
 (await preparedRead(plain, update(), false, async () => {})).commit();
@@ -98,6 +116,44 @@ check("diagram preparation runs only on active-window rows, never off-screen his
 const lruList = new ChatList();
 for (let i = 0; i < 2100; i++) lruList.recordHeight(`k-${i}`, `r-${i}`, 50, i);
 check("measured height cache is bounded by LRU cap", Object.keys(lruList.heights).length <= 2000 && !("k-0" in lruList.heights) && ("k-2099" in lruList.heights));
+
+const streamList = new ChatList();
+streamList.scroll = { scroll_to_bottom() {} };
+const streamRow1 = { kind: "message", role: "assistant", key: "m-chunk-1", text: "Hello" };
+streamList.render(fakeCx, { rows: [streamRow1], empty: false, t: {}, inner: 700, zoom: 1, heightKey: m => m.key, waitsFor: () => false, row: () => null, onItemClick() {}, canJump: true });
+streamList.recordHeight("m-chunk-1", "m-chunk-1", 180, Date.now(), "0:message:assistant");
+const streamRow2 = { kind: "message", role: "assistant", key: "m-chunk-2", text: "Hello world" };
+streamList.render(fakeCx, { rows: [streamRow2], empty: false, t: {}, inner: 700, zoom: 1, heightKey: m => m.key, waitsFor: () => false, row: () => null, onItemClick() {}, canJump: true });
+check("streaming row key change keeps prior slot height instead of snapping back to 40px", streamList.sizes[0] === 190);
+streamList.reset();
+check("reset clears slotHeight so prior session heights do not leak across switches", Object.keys(streamList.slotHeight).length === 0);
+
+let typedText = "";
+let changeHandler = null;
+let boxNotifies = 0;
+const boxCx = { notify() { boxNotifies++; }, bind_keys() {}, spawn() {}, timer: { after() {} } };
+const box = Object.create(MessageBox.prototype);
+box.input = { value: () => typedText, on(ev, fn) { if (ev === "change") changeHandler = fn; } };
+box.menu = { index: 0, view: () => typedText.startsWith("/") ? { items: [{ text: "/compact" }] } : null };
+box.menuAgent = () => ({ harness: HARNESSES["claude-code"] });
+box.keepDraft = () => {};
+box.typed = () => {};
+box.lastUiSig = box.uiSignature();
+const triggerChange = txt => {
+  typedText = txt;
+  const sig = box.uiSignature();
+  if (sig !== box.lastUiSig) { box.lastUiSig = sig; boxCx.notify(); }
+};
+triggerChange("h");
+triggerChange("he");
+triggerChange("hel");
+triggerChange("hello");
+const afterWord = boxNotifies;
+triggerChange("");
+const afterClear = boxNotifies;
+triggerChange("/c");
+const afterSlash = boxNotifies;
+check("MessageBox uiSignature notifies only on empty/non-empty or skill-menu changes, not every character", afterWord === 1 && afterClear === 2 && afterSlash === 3 && changeHandler === null);
 
 s.cleanup();
 process.exit(failed ? 1 : 0);
