@@ -1,0 +1,25 @@
+// ConnectBot's SSH library (also used by Ovis's Android app), without its Channel and ChannelManager: harns has its own
+// copies (src/main/java/com/trilead, see ../NOTICE) with a bigger receive window, which sshlib fixes at 30000 bytes with
+// no setting. Android refuses a class that is in the app twice, so the originals are left out of the jar. Used by this
+// module and by ../jvm, its tests.
+ext.sshlibVersion = '2.2.51'
+
+configurations { sshlibOriginal { transitive = false; canBeConsumed = false } }
+
+def sshlibJar = tasks.register('sshlibWithoutChannel', Jar) {
+  from { zipTree(configurations.sshlibOriginal.singleFile) }
+  exclude 'META-INF/MANIFEST.MF', 'com/trilead/ssh2/channel/Channel.class', 'com/trilead/ssh2/channel/ChannelManager.class',
+    'com/trilead/ssh2/channel/ChannelManager$*.class'
+  archiveFileName = "sshlib-${sshlibVersion}-without-channel.jar"
+  destinationDirectory = layout.buildDirectory.dir('sshlib')
+}
+
+dependencies {
+  sshlibOriginal "org.connectbot:sshlib:${sshlibVersion}"
+  implementation files(sshlibJar)
+  // what sshlib itself depends on (its published runtime dependencies): a jar file brings none
+  runtimeOnly 'org.connectbot:simplesocks:1.0.1'
+  runtimeOnly('com.google.crypto.tink:tink:1.24.0') { transitive = false }
+  runtimeOnly 'org.connectbot:jbcrypt:1.0.2'
+  runtimeOnly 'asia.hombre:kyber:2.0.1'
+}
