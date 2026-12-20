@@ -60,7 +60,7 @@ export class QuestionCard {
   constructor(host) {
     this.host = host;
     this.choices = null; this.screen = ""; this.unread = false; this.currentStep = "";
-    this.cardFold = ""; this.cardFolded = false;
+    this.cardFold = ""; this.cardFolded = false; this.readToken = 0;
     this.rowInputs = {
       text: TextareaState.new({ placeholder: "Type something…", rows: 1 }),
       chat: TextareaState.new({ placeholder: "Chat about this…", rows: 1 }),
@@ -108,6 +108,8 @@ export class QuestionCard {
   clear() {
     this.screen = ""; this.choices = null; this.unread = false;
     this.previews = new Map();
+    this.readToken = (this.readToken ?? 0) + 1;
+    this.readingScreen = false; this.screenAgain = false;
   }
 
   /**
@@ -458,15 +460,19 @@ export class QuestionCard {
       return;
     }
     if (this.readingScreen) { this.screenAgain = true; return; }
+    const key = chatKey(t), token = this.readToken = (this.readToken ?? 0) + 1;
+    const mine = () => this.host.key === key && this.readToken === token;
     this.readingScreen = true;
     cx.spawn(async cx => {
       try {
         const fromDaemon = await this.readDaemon(t);
+        if (!mine()) return;
         if (fromDaemon) {
           if (fromDaemon !== this.choices) { this.showDaemon(fromDaemon); cx.notify(); }
           return;
         }
         const text = (await readPrompt(t)) ?? "";
+        if (!mine()) return;
         if (text !== this.screen) {
           this.screen = text; this.choices = parsePrompt(t.harness, text);
           this.showPreview(cx, t);
@@ -476,8 +482,10 @@ export class QuestionCard {
           cx.notify();
         }
       } finally {
-        this.readingScreen = false;
-        if (this.screenAgain) { this.screenAgain = false; const now = target(); if (now && chatKey(now) === this.host.key) this.read(cx, now); }
+        if (this.readToken === token) {
+          this.readingScreen = false;
+          if (this.screenAgain) { this.screenAgain = false; const now = target(); if (now && chatKey(now) === this.host.key) this.read(cx, now); }
+        }
       }
     });
   }
@@ -515,9 +523,10 @@ export class QuestionCard {
     this.stepSig = sig; this.currentStep = ""; this.moved = null;
     if (!(this.choices?.steps.length > 1)) return;
     if (onWindows()) { this.currentStep = guessStep(this.choices.steps, previous, moved); return; }
+    const key = chatKey(t);
     cx.spawn(async cx => {
       const r = await inputBox("step", t);
-      if (this.stepSig === sig && r.box) { this.currentStep = r.box; cx.notify(); }
+      if (this.host.key === key && this.stepSig === sig && r.box) { this.currentStep = r.box; cx.notify(); }
     });
   }
 }

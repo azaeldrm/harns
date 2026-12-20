@@ -41,6 +41,7 @@ onScreen("terminal-panel");
 check("not while the terminal is still the one on screen", focusesOn("tb2", "chat"), false);
 onScreen("chat-panel");
 check("then as soon as Chat is", focusesOn("tb2", "chat"), "at once");
+check("switching to another tab while Chat is already on screen focuses at once", focusesOn("tb1", "chat"), "at once");
 
 s.cleanup();
 process.exit(failed ? 1 : 0);

@@ -70,7 +70,8 @@ export function adoptView(mode, key) {
 }
 
 export function showView(mode) {
-  setShared("herdr-chat.mode", mode);
-  if (mode === "chat") setShared("herdr-chat.visit", Date.now());
-  run("layout.select", { stack: "chat-view", child: mode === "terminal" ? "terminal-panel" : "chat-panel" });
+  const wasMode = shared("herdr-chat.mode"), wasShown = shownView();
+  if (wasMode !== mode) setShared("herdr-chat.mode", mode);
+  if (mode === "chat" && (wasMode !== "chat" || wasShown !== "chat")) setShared("herdr-chat.visit", Date.now());
+  if (wasShown !== mode) run("layout.select", { stack: "chat-view", child: mode === "terminal" ? "terminal-panel" : "chat-panel" });
 }
