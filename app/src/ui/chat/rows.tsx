@@ -90,11 +90,12 @@ export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path
  */
 function FromMessage({ text, from }: { text: string; from: { address: string; name: string | null; machine?: string | null } }) {
   const t = useTheme();
-  // named as the tree names the session (its title), from the sender's machine: this chat's, or the one it names
   const here = useContext(ChatMachine);
   const machineId = useMachines((s) => (from.machine ? s.machines.find((m) => m.name === from.machine)?.id : here));
-  const terminals = useTerminals((s) => (machineId ? s.byMachine[machineId]?.terminals : undefined));
-  const name = useMemo(() => senderName({ ...from, machine: null }, (a: string) => agentTitle(terminals, a.split("/").pop() ?? a)), [from, terminals]);
+  const name = useTerminals((s) => {
+    const terminals = machineId ? s.byMachine[machineId]?.terminals : undefined;
+    return senderName({ ...from, machine: null }, (a: string) => agentTitle(terminals, a.split("/").pop() ?? a));
+  });
   return (
     <View style={styles.from} accessibilityLabel={`message from ${name}`}>
       <View style={styles.fromHead}>

@@ -1,15 +1,19 @@
-import { migrate, type Driver } from "./db";
+import { mkdtempSync, rmSync } from "fs";
+import os from "os";
+import path from "path";
+import { configureDb, migrate, type Driver } from "./db";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema";
 
 /** node:sqlite behind the expo-sqlite shape, so migrations run for real in tests. */
-function nodeDriver(): Driver {
+function nodeDriver(file = ":memory:"): Driver & { close?: () => void } {
   const { DatabaseSync } = require("node:sqlite");
-  const db = new DatabaseSync(":memory:");
+  const db = new DatabaseSync(file);
   return {
     execSync: (sql) => db.exec(sql),
     getFirstSync: (sql, ...p) => (db.prepare(sql).get(...p) ?? null) as never,
     getAllSync: (sql, ...p) => db.prepare(sql).all(...p) as never,
     runSync: (sql, ...p) => db.prepare(sql).run(...p),
+    close: () => db.close(),
   };
 }
 
@@ -48,5 +52,17 @@ describe("harns.db migrations", () => {
       "m1|claude|abc", "m1", "Explore-effort 0.9.0", "/srv/code/murmur", "homelab-compute", "Claude Code");
     const hits = db.getAllSync<{ key: string; title: string }>("SELECT key, title FROM past_sessions_fts WHERE past_sessions_fts MATCH ?", "murmur");
     expect(hits).toEqual([{ key: "m1|claude|abc", title: "Explore-effort 0.9.0" }]);
+  });
+  it("enables WAL journal mode and NORMAL synchronous mode on file-backed databases", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "harns-db-wal-"));
+    const db = nodeDriver(path.join(dir, "harns.db"));
+    try {
+      configureDb(db);
+      expect(db.getFirstSync<{ journal_mode: string }>("PRAGMA journal_mode")?.journal_mode.toLowerCase()).toBe("wal");
+      expect(db.getFirstSync<{ synchronous: number }>("PRAGMA synchronous")?.synchronous).toBe(1);
+    } finally {
+      db.close?.();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

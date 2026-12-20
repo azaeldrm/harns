@@ -7,6 +7,8 @@ type Entry<T> = { v: T; at: number };
  * state: newest last; past `limit` the oldest go; with `maxAgeMs`, entries older than that go too.
  */
 export class Kept<T> {
+  private cache: Map<string, Entry<T>> | null = null;
+
   constructor(
     readonly key: string,
     readonly limit: number,
@@ -15,39 +17,63 @@ export class Kept<T> {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private load(): Record<string, Entry<T>> {
+  private ensure(): Map<string, Entry<T>> {
+    if (this.cache) return this.cache;
+    const map = new Map<string, Entry<T>>();
     const raw = this.backing.getString(this.key);
-    if (!raw) return {};
-    try {
-      return JSON.parse(raw) as Record<string, Entry<T>>;
-    } catch {
-      return {};
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, Entry<T>>;
+        for (const [id, entry] of Object.entries(parsed)) map.set(id, entry);
+      } catch {
+        /* ignore corrupted storage and start fresh */
+      }
     }
+    this.cache = map;
+    return map;
   }
 
-  private fresh(all: Record<string, Entry<T>>): [string, Entry<T>][] {
-    const cutoff = this.maxAgeMs ? this.now() - this.maxAgeMs : -Infinity;
-    return Object.entries(all).filter(([, e]) => e.at >= cutoff);
+  private prune(map: Map<string, Entry<T>>): void {
+    if (this.maxAgeMs) {
+      const cutoff = this.now() - this.maxAgeMs;
+      for (const [id, e] of map) if (e.at < cutoff) map.delete(id);
+    }
+    while (map.size > this.limit) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
   }
 
   /** Every kept value, oldest first. */
   all(): Record<string, T> {
-    return Object.fromEntries(this.fresh(this.load()).map(([id, e]) => [id, e.v]));
+    const map = this.ensure();
+    const cutoff = this.maxAgeMs ? this.now() - this.maxAgeMs : -Infinity;
+    const out: Record<string, T> = {};
+    for (const [id, e] of map) if (e.at >= cutoff) out[id] = e.v;
+    return out;
   }
 
   get(id: string): T | undefined {
-    return this.all()[id];
+    const e = this.ensure().get(id);
+    if (!e) return undefined;
+    if (this.maxAgeMs && e.at < this.now() - this.maxAgeMs) return undefined;
+    return e.v;
   }
 
   /** Keeps `value` for `id` as the newest, or forgets `id` for null; writes nothing when it's already kept. */
   set(id: string, value: T | null): void {
     if (!id) return;
-    const all = this.load();
-    if (value != null && all[id] && JSON.stringify(all[id].v) === JSON.stringify(value)) return;
-    delete all[id];
-    let entries = this.fresh(all);
-    if (value != null) entries.push([id, { v: value, at: this.now() }]);
-    if (entries.length > this.limit) entries = entries.slice(entries.length - this.limit);
-    this.backing.set(this.key, JSON.stringify(Object.fromEntries(entries)));
+    const map = this.ensure();
+    const prev = map.get(id);
+    if (value != null && prev && JSON.stringify(prev.v) === JSON.stringify(value)) return;
+    if (value == null && !prev) return;
+    map.delete(id);
+    this.prune(map);
+    if (value != null) {
+      map.set(id, { v: value, at: this.now() });
+      this.prune(map);
+    }
+    this.backing.set(this.key, JSON.stringify(Object.fromEntries(map)));
   }
 }
