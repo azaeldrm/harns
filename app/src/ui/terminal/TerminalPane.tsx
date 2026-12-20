@@ -25,6 +25,8 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const session = useRef<AttachSession | null>(null);
   // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
   const size = useRef<{ cols: number; rows: number } | null>(null);
+  // attach once the view has measured: the paint then fits it, and the view's emulator, made at its first measure, keeps it
+  const [measured, setMeasured] = useState(false);
   const [mods, setMods] = useState<Modifiers>({ ctrl: false, alt: false });
   const modsRef = useRef(mods);
   modsRef.current = mods;
@@ -38,14 +40,14 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const restartsNow = useRef(restarts);
   restartsNow.current = restarts;
   useEffect(() => {
-    if (!conn) return; // attach once the link is up (and again after it comes back)
+    if (!conn || !measured) return; // attach once the link is up (and again after it comes back) and the view has its size
     attachedAt.current = restartsNow.current;
     const s = new AttachSession(() => conn, address, { feed: (b64) => background(view.current?.feed(b64)) }, undefined, size.current);
     session.current = s;
     s.setBatching(batching.current);
     background(s.open());
     return () => { background(s.close()); session.current = null; };
-  }, [machine, address, conn]);
+  }, [machine, address, conn, measured]);
 
   useEffect(() => { session.current?.setBatching(t.eink); }, [t.eink]);
 
@@ -91,7 +93,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         onFontSize={(e) => useSettings.getState().update({ terminalFontSize: e.nativeEvent.size })}
         fontFamily={MONO_FONTS[terminalFont]}
         onInput={(e) => onInput(e.nativeEvent.data)}
-        onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); }}
+        onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); setMeasured(true); }}
         accessibilityLabel="Terminal"
       />
       {/* one line of keys at their own width, scrolling sideways for the rest (the design: about six in view) */}
