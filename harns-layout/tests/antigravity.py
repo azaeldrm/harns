@@ -127,4 +127,19 @@ if os.path.isdir("/proc"):
     agy.kill()
 check("none written since the terminal started: waiting", [f for t, f in run(home, "--created", str(int((time.time() + 3600) * 1000)), "--cwd", work) if t == "NOTE"],
       [["Waiting for this Antigravity conversation to start."]])
+
+live_work = tempfile.mkdtemp()
+live_path = conversation(home, "c-live", [
+    user("run the checks"),
+    reply(calls=[
+        {"name": "update_steps", "args": {"steps": [{"title": "Run checks", "status": "in_progress"}]}},
+        {"name": "run_command", "args": {"CommandLine": "npm test", "toolSummary": "Run layout test suite"}},
+        {"name": "read_file", "args": {"Path": "/repo/main.js"}},
+    ]),
+], workspace=live_work)
+live_calls = [json.loads(f[-1]) for t, f in run(home, "--created", str(started), "--cwd", live_work, "--known", live_path) if t == "C"]
+check("run_command carries toolSummary and update_steps carries the active step label",
+      [(c.get("k"), c.get("d"), c.get("l")) for c in live_calls],
+      [("other", "update_steps", "Run checks"), ("shell", "npm test", "Run layout test suite"), ("read", "main.js", None)])
+
 sys.exit(1 if failed else 0)

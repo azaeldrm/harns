@@ -18,7 +18,7 @@ import {
   screenCompacting,
   startCompacting,
 } from "../model/chat/compact.js";
-import { applyRead, blankSession, parseReader } from "../model/chat/session.js";
+import { applyRead, blankSession, liveActivity, parseReader, workingLine } from "../model/chat/session.js";
 import { keyRows, withCopyRows } from "../model/chat/transcript.js";
 
 test("isCompactCommand recognizes each harness's compaction command and leaves out previews and other commands", () => {
@@ -98,4 +98,30 @@ test("reconcileCompacting tracks screen spinner and clears on end, disappearance
   const seen = reconcileCompacting(c, { on: true, ended: false, working: true, now: 1500 });
   assert.equal(seen.seenScreen, true);
   assert.equal(reconcileCompacting(seen, { on: false, ended: false, working: true, now: 2000 }), null);
+});
+
+test("liveActivity and workingLine report in-flight steps for log-driven harnesses without echoing the title", () => {
+  const s = blankSession();
+  const enc = (x) => encodeURIComponent(JSON.stringify(x));
+  const step1 = `PATH|/log\nRESET\nMETA|${enc({ title: "Harns App Compact Command Feedback" })}\n` +
+    `M|user||run checks\n` +
+    `C|s2|${enc({ k: "other", d: "update_steps", l: "Run checks" })}\n` +
+    `C|s3|${enc({ k: "shell", d: "npm test", l: "Run layout test suite" })}\n` +
+    `C|s4|${enc({ k: "read", d: "main.js" })}\n`;
+  applyRead(s, parseReader(step1));
+  assert.equal(liveActivity(s.messages), "Run layout test suite (+1)");
+  assert.equal(liveActivity(s.messages), "Run layout test suite (+1)");
+  assert.equal(workingLine({ reported: "Harns App Compact Command Feedback", meta: s.meta, messages: s.messages, harness: antigravity, working: true }), "Run layout test suite (+1)…");
+
+  applyRead(s, parseReader("PATH|/log\nO|s2|OK\nO|s3|passed\n"));
+  assert.equal(liveActivity(s.messages), "Reading main.js");
+
+  applyRead(s, parseReader("PATH|/log\nO|s4|contents\n"));
+  assert.equal(liveActivity(s.messages), "Run checks");
+
+  applyRead(s, parseReader("PATH|/log\nM|assistant|final|All%20done\n"));
+  assert.equal(liveActivity(s.messages), "");
+  assert.equal(workingLine({ reported: "Harns App Compact Command Feedback", meta: s.meta, messages: s.messages, harness: antigravity, working: true }), "Working…");
+  assert.equal(workingLine({ reported: "Running tests", meta: s.meta, messages: s.messages, harness: claudeCode, working: true }), "Running tests…");
+  assert.equal(workingLine({ reported: "Running tests", meta: s.meta, messages: s.messages, harness: claudeCode, working: false }), undefined);
 });

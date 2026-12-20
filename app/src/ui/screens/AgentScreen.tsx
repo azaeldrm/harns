@@ -99,7 +99,7 @@ export function AgentScreen() {
   const writing = working && !(pending && !pending.midTurn);
   const compactPending = compacting?.key === key && compactingActive(compacting, view?.messages ?? []);
   const compactingNow = Boolean(view?.meta?.compacting) || compactPending || screenCompact;
-  const activity = chatActivity(term, working, compactingNow);
+  const activity = chatActivity(term, working, compactingNow, view?.meta, program ? HARNESSES[program] : null, view?.messages);
   // E Ink repaints on every change: there the conversation and its status line change together, at most once a second
   const live = useMemo(() => ({ key, sent: pending?.at, messages: view?.messages, writing, activity }), [key, pending?.at, view?.messages, writing, activity]);
   const held = useThrottled(live, 1000, t.eink);
