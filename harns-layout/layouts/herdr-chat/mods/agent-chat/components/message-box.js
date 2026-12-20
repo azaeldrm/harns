@@ -30,12 +30,23 @@ export class MessageBox {
       }
       this.keepDraft(cx);
       this.typed(cx);
-      cx.notify();
+      const sig = this.uiSignature();
+      if (sig !== this.lastUiSig) { this.lastUiSig = sig; cx.notify(); }
     });
     this.input.on("paste_other", (_e, cx) => { if (Date.now() - (this.imagePasteAt ?? 0) > 800) this.pasteImage(cx); });
     bindComposerKeys(cx);
     this.menu = new SkillMenu(this);
-    this.attachments = []; this.drafts = new Map();
+    this.attachments = []; this.drafts = new Map(); this.lastUiSig = "";
+  }
+
+  /**
+   * What the JS view outside the native Textarea depends on: whether anything is typed (send/stop toggle) and what the
+   * skill menu shows. Ordinary keystrokes leave this unchanged so the chat list never re-renders while typing.
+   */
+  uiSignature() {
+    const hasText = Boolean(this.input.value().trim());
+    const v = this.menu.view(this.menuAgent());
+    return `${hasText ? 1 : 0}|${v ? `${this.menu.index}:${v.items.map(s => s.text).join("\0")}` : ""}`;
   }
 
   /** Runs after each change to the text. */
@@ -45,6 +56,7 @@ export class MessageBox {
   setText(text) {
     this.input.set_value(text);
     this.input.set_selected_range({ start: text.length, end: text.length });
+    this.lastUiSig = this.uiSignature();
   }
 
   /** Whether the box holds nothing to send. */
