@@ -27,6 +27,15 @@ describe("working line (found on the S24)", () => {
     expect(chatActivity({ status: { state: "working", msg: "Running tests" } }, true, false)).toBe("Running tests…");
     expect(chatActivity({ status: { state: "idle" } }, false, false)).toBeUndefined();
   });
+  it("uses log activity for log-driven harnesses instead of echoing the conversation title", () => {
+    const { chatActivity } = require("./compose");
+    const agy = { activity: "log" };
+    const term = { status: { state: "working", msg: "Harns App Compact Command Feedback" } };
+    const msgs = [{ kind: "message", role: "user", text: "go" }, { kind: "tools", calls: [{ k: "shell", d: "npm test", l: "Run full layout tests" }] }];
+    expect(chatActivity(term, true, false, { title: "Harns App Compact Command Feedback" }, agy, msgs)).toBe("Run full layout tests…");
+    expect(chatActivity(term, true, false, { title: "Harns App Compact Command Feedback" }, agy, [])).toBe("Working…");
+    expect(chatActivity(term, true, false, { title: "Other" }, {}, [])).toBe("Harns App Compact Command Feedback…");
+  });
 });
 
 describe("showing a sent message at once (as the desktop)", () => {

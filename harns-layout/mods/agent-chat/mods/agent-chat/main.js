@@ -10,7 +10,8 @@ import { stepText, withoutRetracted } from "./model/transcript.js";
 import { runsWith, tokens } from "./model/runs-with.js";
 import { lineMeta, screenMeta, screenValue, sessionLine } from "./model/session-line.js";
 import { PENDING_MS, startPending, withPending } from "./model/pending.js";
-import { COMPACTING_TEXT, compactingActive, reconcileCompacting, screenCompactEnded, screenCompacting, startCompacting } from "./model/compact.js";
+import { compactingActive, reconcileCompacting, screenCompactEnded, screenCompacting, startCompacting } from "./model/compact.js";
+import { workingLine } from "./model/session.js";
 import { row, TOOL_BUTTON, TOOL_GAP } from "./ui/rows.js";
 import { packCopyRow, fileChipInLines } from "./copy-row.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
@@ -497,15 +498,22 @@ export default class HerdrChat extends View {
     }
     const compacting = this.isCompacting(active);
     const busy = active?.status === "working" || compacting;
-    const marker = busy && orbsOn(t) ? orb("agent-chat", workState(active.address)) : null;
-    const workingText = compacting ? COMPACTING_TEXT
-      : active?.status === "working" && active.activity ? `${active.activity}…`.replace(/……$/, "…")
-      : "Working…";
-    if (busy) return h_flex().w_full().max_w(COLUMN).h(24).pl(marker ? 6 : 10).gap(marker ? 9 : 5).items_center()
-      .child(marker ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(marker)
-        : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).child("✶"))
-      .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
-        .child(workingText + (cue === "checking" ? " · checking for new messages" : "")), background));
+    if (busy) {
+      const marker = orbsOn(t) ? orb("agent-chat", workState(active.address)) : null;
+      const workingText = workingLine({
+        reported: active?.activity,
+        meta: this.reader?.session?.meta,
+        messages: this.reader?.session?.messages,
+        harness: active?.harness,
+        working: active?.status === "working",
+        compacting,
+      }) ?? "Working…";
+      return h_flex().w_full().max_w(COLUMN).h(24).pl(marker ? 6 : 10).gap(marker ? 9 : 5).items_center()
+        .child(marker ? div().w(20).h(20).flex_none().flex().items_center().justify_center().child(marker)
+          : div().w(12).flex_none().flex().justify_center().text_size(13).text_color(t.accent).child("✶"))
+        .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
+          .child(workingText + (cue === "checking" ? " · checking for new messages" : "")), background));
+    }
     if (cue === "checking") return h_flex().w_full().max_w(COLUMN).h(24).pl(10).gap(5).items_center()
       .child(div().size(6).mx(3).rounded(3).flex_none().bg(t.accent))
       .child(pulsed("agent-chat", div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted)
