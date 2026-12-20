@@ -43,10 +43,10 @@ terms = terms.map(t => ({ ...t, status: 'working', turn: 2, title: `${t.title} *
 tick('only what the links never read changed');
 check('nothing it reads changed: neither runs', calls, { note: 0, match: 0 });
 
-known = { [`${M}/t3:${T0 + 120000}`]: { path: '/elsewhere/t3.jsonl', hint: 'a' } };
+known = { [`${M}/t3@${T0 + 120000}`]: { path: '/elsewhere/t3.jsonl', hint: 'a' } };
 tick('the chat found a log');
 check('a log found: matching runs, noting doesn\'t', calls, { note: 0, match: 1 });
-known = { [`${M}/t3:${T0 + 120000}`]: { path: '/elsewhere/t3.jsonl', hint: 'b' } };
+known = { [`${M}/t3@${T0 + 120000}`]: { path: '/elsewhere/t3.jsonl', hint: 'b' } };
 calls.match = 0;
 tick('only a hint changed');
 check('a hint alone runs nothing', calls.match, 0);
@@ -54,7 +54,7 @@ check('a hint alone runs nothing', calls.match, 0);
 terms = [...terms, term('t4', T0 + 180000, 't1')];
 kept = keepListing(kept, M, [log('k4', T0 + 182000, now0 - 7000000), ...kept[`${M}`].items], now);
 tick('a new sub-agent and its session');
-check('it found its session', after[`${M}/t4:${T0 + 180000}`]?.path?.split('/').at(-1), 'k4.jsonl');
+check('it found its session', after[`${M}/t4@${T0 + 180000}`]?.path?.split('/').at(-1), 'k4.jsonl');
 calls.note = calls.match = 0;
 kept = keepListing(kept, M, kept[M].items.map(s => ({ ...s, at: s.at + 1 })), now + 5000);
 tick('the kept lists read again, only their times newer');

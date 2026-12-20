@@ -311,6 +311,14 @@ export function readerFromFolder(folderBase64) {
 }
 
 /**
+ * A Python expression for a cached single-file local reader loaded through SourceFileLoader so Python compiles it once
+ * into __pycache__/*.pyc and reuses the bytecode across polls.
+ */
+export function readerFromFile(fileBase64, modName = "read_session") {
+  return `__import__('importlib.machinery',fromlist=['SourceFileLoader']).SourceFileLoader('${modName}',__import__('base64').b64decode('${fileBase64}').decode('utf-8')).get_code('${modName}')`;
+}
+
+/**
  * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. With Python 3.9+ it
  * strips docstrings and comments and reduces block indentation, leaving multiline tokens intact. If the result
  * doesn't compile it sends the original source.
@@ -327,16 +335,15 @@ export function compressProgram(folderBase64) {
     "   if len(b)>1: b.pop(0)",
     "   else: b[0]=ast.Pass()",
     " u=ast.unparse(t)",
-    " inside=set()",
-    " for token in tokenize.generate_tokens(io.StringIO(u).readline):",
-    "  if token.type not in (tokenize.INDENT,tokenize.DEDENT,tokenize.NEWLINE,tokenize.NL):",
-    "   inside.update(range(token.start[0]+1,token.end[0]+1))",
-    " lines=[]",
-    " for i,line in enumerate(u.split('\\n'),1):",
-    "  body=line.lstrip(' ')",
-    "  indent=len(line)-len(body)",
-    "  lines.append(line if i in inside else ' '*(indent//4)+body)",
-    " u='\\n'.join(lines);compile(u,'read_session.py','exec');s=u",
+    " out=[]; pr=1; pc=0; pt=0",
+    " for tt,ts,(sr,sc),(er,ec),_ in tokenize.generate_tokens(io.StringIO(u).readline):",
+    "  if tt in (tokenize.ENCODING,tokenize.ENDMARKER,tokenize.INDENT,tokenize.DEDENT,tokenize.NL): continue",
+    "  if sr>pr:",
+    "   if sc: out.append(' '*(sc//4))",
+    "  elif sc>pc and ((tt!=tokenize.OP and pt!=tokenize.OP) or (tt==tokenize.OP and pt==tokenize.OP and ts in ('-','+','~'))):",
+    "   out.append(' ')",
+    "  out.append(ts); pr=er; pc=ec; pt=tt",
+    " u=''.join(out);compile(u,'read_session.py','exec');s=u",
     "except Exception: pass",
     "print('85:' + base64.b85encode(zlib.compress(s.encode('utf-8'),9)).decode())",
   ].join("\n");

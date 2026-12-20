@@ -7,14 +7,15 @@ if A.skills or A.commands:
 label = A.label or A.app
 if A.app not in READERS: done("Chat view doesn't read %s sessions yet." % label)
 find, parse = READERS[A.app]
-path = find()
+_fast = A.known and A.offset > 0 and A.brief and not A.recorded and os.path.isfile(A.known.split("#", 1)[0])
+path = A.known if _fast else find()
 if state["need"]: emit("NEED|" + state["need"])
 if not path and state["need"]: done("Finding this %s conversation…" % label)
 if not path:
     runs_from_start()
     done(state["waiting"] or "Waiting for this %s conversation to start." % label)
 parse(path)
-if state["fresh"] and not entries: runs_from_start()
+if state["fresh"] and not entries and not (A.brief and state["meta"].get("model")): runs_from_start()
 emit("PATH|" + esc(path))
 emit("HINT|" + esc(state["hint"]))
 emit("OFFSET|%d" % state["next"])
