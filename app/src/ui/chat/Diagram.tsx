@@ -42,10 +42,22 @@ export const forPhone = (svg: string) => svg.replace(/^<svg([^>]*?) style="([^"]
   return `<svg${attrs} font-size="16"${family ? ` font-family="${family.replace(/"/g, "'")}"` : ""}${color ? ` color="${color}"` : ""}`;
 });
 
+const THEME_COLORS = new WeakMap<Theme, { colors: ReturnType<typeof colorsOf>; key: string }>();
+
+function themeColors(t: Theme) {
+  let cached = THEME_COLORS.get(t);
+  if (!cached) {
+    const colors = colorsOf(t);
+    cached = { colors, key: JSON.stringify(colors) };
+    THEME_COLORS.set(t, cached);
+  }
+  return cached;
+}
+
 /** A mermaid source drawn by Pele in this theme, its colours baked in; kept, so a chat re-rendering doesn't redraw. */
 export function drawDiagram(source: string, t: Theme): Drawn {
-  const colors = colorsOf(t);
-  const key = `${source}\u0000${JSON.stringify(colors)}`;
+  const { colors, key: themeKey } = themeColors(t);
+  const key = `${source}\u0000${themeKey}`;
   let d = drawn.get(key);
   if (!d) {
     try {
@@ -84,17 +96,19 @@ export function Diagram({ source, codeStyle }: { source: string; codeStyle?: obj
       <Pressable onPress={() => setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel="Diagram, tap to open it larger" testID="diagram">
         {width > 0 ? <SvgXml xml={d.svg} width={w} height={h} /> : <View style={{ height: h }} />}
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={[styles.full, { backgroundColor: t.c.background }]}>
-          <Pressable onPress={() => setOpen(false)} accessibilityLabel="Close the diagram" hitSlop={12} style={styles.close}><Icon name="x" size={22} /></Pressable>
-          <ScrollView contentContainerStyle={styles.center}>
-            <ScrollView horizontal contentContainerStyle={styles.center}>
-              {/* at least the screen's width, so a small diagram opens larger than in the chat */}
-              <SvgXml xml={d.svg} width={Math.max(d.width, screen.width - 32)} height={(d.height * Math.max(d.width, screen.width - 32)) / d.width} />
+      {open && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+          <View style={[styles.full, { backgroundColor: t.c.background }]}>
+            <Pressable onPress={() => setOpen(false)} accessibilityLabel="Close the diagram" hitSlop={12} style={styles.close}><Icon name="x" size={22} /></Pressable>
+            <ScrollView contentContainerStyle={styles.center}>
+              <ScrollView horizontal contentContainerStyle={styles.center}>
+                {/* at least the screen's width, so a small diagram opens larger than in the chat */}
+                <SvgXml xml={d.svg} width={Math.max(d.width, screen.width - 32)} height={(d.height * Math.max(d.width, screen.width - 32)) / d.width} />
+              </ScrollView>
             </ScrollView>
-          </ScrollView>
-        </View>
-      </Modal>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
