@@ -30,4 +30,20 @@ describe("Kept", () => {
     const b = memoryBacking(); b.set("x", "{not json");
     expect(new Kept("x", 3, b).all()).toEqual({});
   });
+  it("serves gets from its in-memory mirror without re-reading backing and skips unchanged writes", () => {
+    const base = memoryBacking();
+    const getString = jest.fn(base.getString.bind(base));
+    const set = jest.fn(base.set.bind(base));
+    const k = new Kept<string>("drafts", 10, { getString, set, remove: base.remove.bind(base) });
+    k.set("a", "hello");
+    expect(getString).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(k.get("a")).toBe("hello");
+    expect(k.get("missing")).toBeUndefined();
+    expect(getString).toHaveBeenCalledTimes(1);
+    k.set("a", "hello");
+    expect(set).toHaveBeenCalledTimes(1);
+    k.set("missing", null);
+    expect(set).toHaveBeenCalledTimes(1);
+  });
 });

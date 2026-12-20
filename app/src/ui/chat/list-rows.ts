@@ -12,12 +12,13 @@ export const AWAY_PX = 24;
 export function listRows(rows: any[]): any[] {
   const seen: Record<string, number> = {};
   const counted = (base: string) => `${base}-${(seen[base] = (seen[base] ?? 0) + 1)}`;
-  return keyRows(rows.map((r) => ({ ...r }))).map((r: any) => {
+  keyRows(rows);
+  return rows.map((r: any) => {
     const first = r.calls?.[0];
-    r.id = r.kind === "tools" ? counted(`tools-${first?.k}-${first?.t ?? ""}-${first?.d ?? ""}`)
+    const id = r.kind === "tools" ? counted(`tools-${first?.k}-${first?.t ?? ""}-${first?.d ?? ""}`)
       : r.kind === "copy" ? counted("reply")
       : r.key.replace(/-g$/, "");
-    return r;
+    return { ...r, id };
   });
 }
 
