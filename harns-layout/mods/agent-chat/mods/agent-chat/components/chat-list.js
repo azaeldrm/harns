@@ -8,11 +8,17 @@ import { endOf, LINES, markedAt, moveGlide, pageOf, pressGlide, shiftAt } from "
 const FADE = 32;
 const TAIL = FADE;
 const MEASURE_AT_ONCE = 12;
+/** How many rows past the viewport (or near-bottom window) the measurer prepares ahead of scrolling. */
+const MEASURE_OVERSCAN = 6;
+/** How many measured row heights stay cached across session switches before oldest entries are evicted. */
+const HEIGHTS_KEPT = 2000;
 
 /** How long a row stays in the measurer after its height last changed, in ms: herdr lays markdown out once it's parsed. */
 const SETTLE = 500;
 /** How many rows the measurer draws in one render, those on screen aside: all of a long chat's is past herdr's limit. */
 const MEASURED_ROWS = 48;
+/** Slack in ms when coalescing per-row settle timers into one delayed redraw. */
+const SETTLE_SLACK = 50;
 /** How long a frame of a glide stays, in ms. */
 const FRAME = 16;
 /**
@@ -20,6 +26,13 @@ const FRAME = 16;
  * lays a scroll out after the event that asked for it, and a trackpad's glide goes on after the fingers lift.
  */
 const MOVE_SETTLE = 300;
+
+/** Keeps a plain insertion-ordered cache object at or below `max` entries, dropping the oldest keys first. */
+function trimCache(obj, max) {
+  const keys = Object.keys(obj);
+  if (keys.length <= max) return;
+  for (let i = 0; i < keys.length - max; i++) delete obj[keys[i]];
+}
 
 /**
  * A fade as tall as FADE from clear to the page's `color`, towards the bottom edge (`down`) or the top one: a step per
@@ -43,7 +56,7 @@ export class ChatList {
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = "";
     this.listH = 0; this.sig = ""; this.settledSig = "";
     this.sizes = []; this.gaps = []; this.keys = []; this.markAt = null; this.gliding = null; this.shownAt = 0;
-    this.movedAt = 0;
+    this.movedAt = 0; this.settleDue = 0; this.settleToken = 0;
   }
 
   /**
@@ -131,7 +144,37 @@ export class ChatList {
   reset() {
     this.needsScroll = false; this.settling = true; this.pendingCount = -1;
     this.visibleStart = 0; this.visibleEnd = 0;
+    this.settleDue = 0; this.settleToken++;
     this.follow();
+  }
+
+  /** Schedules one redraw after the latest measured row settles, instead of one timer per row. */
+  scheduleSettle(cx, now) {
+    const due = now + SETTLE + 100;
+    if (this.settleDue && due - this.settleDue <= SETTLE_SLACK) return;
+    this.settleDue = due;
+    const token = ++this.settleToken;
+    cx.timer.after(SETTLE + 100, cx => {
+      if (this.settleToken !== token) return;
+      this.settleDue = 0;
+      cx.notify();
+    });
+  }
+
+  /** Stores a measured row height, refreshing LRU recency and capping cache growth. */
+  recordHeight(k, rowKey, height, now) {
+    const fresh = !(k in this.heights);
+    delete this.heights[k];
+    this.heights[k] = height;
+    delete this.lastHeight[rowKey];
+    this.lastHeight[rowKey] = height;
+    delete this.changedAt[k];
+    this.changedAt[k] = now;
+    if (fresh) {
+      trimCache(this.heights, HEIGHTS_KEPT);
+      trimCache(this.changedAt, HEIGHTS_KEPT);
+      trimCache(this.lastHeight, HEIGHTS_KEPT);
+    }
   }
 
   /** Back to Chat from elsewhere: to the newest message, hidden until it lands if anything changed. */
@@ -169,26 +212,56 @@ export class ChatList {
    * The list's body and its off-screen measurer (null when nothing needs measuring). `onScroll(cx)` hears the wheel or
    * trackpad scroll it, after the list has taken it, so the view's tick can follow what's on screen.
    */
-  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, row, onItemClick, canJump, beforeScroll, onScroll }) {
+  render(cx, { rows, empty, t, inner, pad = 24, zoom, heightKey, waitsFor, prepare, row, onItemClick, canJump, beforeScroll, onScroll }) {
     this.isEmpty = empty;
     const measuredAt = `${inner}@${window.rem_size()}`;
     if (measuredAt !== this.measuredAt) { this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.measuredAt = measuredAt; }
     const now = Date.now();
-    const settling = rows.filter(m => { const k = heightKey(m); return k in this.heights && now - (this.changedAt[k] ?? 0) < SETTLE; });
-    const room = Math.min(MEASURE_AT_ONCE, Math.max(0, MEASURED_ROWS - settling.length));
-    const unmeasured = rows.map((m, i) => ({ m, seen: i >= this.visibleStart && i < this.visibleEnd })).filter(x => !(heightKey(x.m) in this.heights));
-    const onScreen = unmeasured.filter(x => x.seen).slice(-MEASURE_AT_ONCE);
-    const others = unmeasured.filter(x => !x.seen).slice(-MEASURE_AT_ONCE);
-    const pending = [...settling, ...onScreen.map(x => x.m), ...(room > onScreen.length ? others.slice(onScreen.length - room) : []).map(x => x.m)];
+    const hKeys = rows.map(heightKey);
     const gaps = rows.map(gapBefore);
-    const sizes = rows.map((m, i) => (this.heights[heightKey(m)] ?? this.lastHeight[m.key] ?? 40) + gaps[i]);
+    const sizes = rows.map((m, i) => (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? 40) + gaps[i]);
+    let bottom = rows.length;
+    for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
+    const hasVisible = this.visibleEnd > this.visibleStart;
+    const visLo = hasVisible ? Math.max(0, this.visibleStart - MEASURE_OVERSCAN) : rows.length;
+    const visHi = hasVisible ? Math.min(rows.length, this.visibleEnd + MEASURE_OVERSCAN) : 0;
+    const wantBottom = this.following || this.needsScroll || !hasVisible;
+    const nearLo = wantBottom ? Math.max(0, bottom - MEASURE_OVERSCAN) : rows.length;
+    const nearHi = wantBottom ? rows.length : 0;
+    const inWindow = i => (i >= visLo && i < visHi) || (i >= nearLo && i < nearHi);
+    const settling = [], onScreen = [], nearby = [], seenKeys = new Set();
+    for (let i = 0; i < rows.length; i++) {
+      if (!inWindow(i)) continue;
+      const m = rows[i];
+      if (prepare) {
+        prepare(m);
+        hKeys[i] = heightKey(m);
+        sizes[i] = (this.heights[hKeys[i]] ?? this.lastHeight[m.key] ?? 40) + gaps[i];
+      }
+      const k = hKeys[i];
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      if (k in this.heights) {
+        if (now - (this.changedAt[k] ?? 0) < SETTLE) settling.push({ m, k });
+      } else if (hasVisible && i >= this.visibleStart && i < this.visibleEnd) {
+        onScreen.push({ m, k });
+      } else {
+        nearby.push({ m, k });
+      }
+    }
+    const room = Math.min(MEASURE_AT_ONCE, Math.max(0, MEASURED_ROWS - settling.length));
+    const shown = onScreen.slice(-MEASURE_AT_ONCE);
+    const extra = room > shown.length ? nearby.slice(-(room - shown.length)) : [];
+    const pending = [...settling, ...shown, ...extra];
     const was = { keys: this.keys, sizes: this.sizes };
     this.sizes = [...sizes, TAIL]; this.gaps = gaps; this.keys = rows.map(m => m.key);
     this.keepPlace(was, cx);
-    let bottom = rows.length;
-    for (let h = 0; bottom > 0 && h < (this.listH || 900) + 240; ) h += sizes[--bottom];
-    const near = rows.slice(bottom);
-    this.pendingCount = near.filter(m => !(heightKey(m) in this.heights)).length + near.filter(waitsFor).length;
+    let pendingCount = 0;
+    for (let i = bottom; i < rows.length; i++) {
+      if (!(hKeys[i] in this.heights)) pendingCount++;
+      if (waitsFor(rows[i])) pendingCount++;
+    }
+    this.pendingCount = pendingCount;
     const sig = `${rows.length}:${sizes.reduce((a, b) => a + b, 0)}`;
     if (sig !== this.sig) this.movedAt = now;
     this.sig = sig;
@@ -196,15 +269,8 @@ export class ChatList {
     if (this.needsScroll && this.following && this.pendingCount === 0 && rows.length) {
       this.scroll.scroll_to_bottom();
       this.needsScroll = false; this.settledSig = this.sig;
-      if (this.settling) {
-        const token = this.revealToken = (this.revealToken ?? 0) + 1;
-        const reveal = (cx, tries) => cx.timer.after(20, cx => {
-          if (this.revealToken !== token) return;
-          if (this.visibleEnd < this.rowCount && tries < 10) { this.scroll.scroll_to_bottom(); cx.notify(); reveal(cx, tries + 1); return; }
-          this.settling = false; cx.notify();
-        });
-        try { reveal(cx, 0); } catch { this.settling = false; }
-      }
+      this.settling = false;
+      this.movedAt = now;
     }
     this.rowCount = rows.length + 1;
     const mark = this.markAt === null ? null : markedAt(this.sizes, this.markAt, this.viewHeight());
@@ -224,7 +290,7 @@ export class ChatList {
         for (let at = range.start; at < range.end; at++) {
           const i = rowAt(at);
           out.push(i === null ? div() : i < rows.length
-            ? h_flex().w_full().justify_center().px(pad).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i])))
+            ? h_flex().w_full().justify_center().px(pad).pt(gapBefore(rows[i])).child(div().w_full().max_w(COLUMN).child(row(rows[i], false)))
             : div().w_full().h(TAIL));
         }
         return out;
@@ -238,20 +304,18 @@ export class ChatList {
           .on_click((_e, cx) => { this.follow(); cx.notify(); })
           .child(svg(`${ICONS}/chevron-down.svg`).size(16)))));
     const measure = pending.length === 0 ? null : v_flex().id("herdr-chat-measure").absolute().top(0).left(-20000).w(inner)
-      .children(pending.map(m => {
-        const k = heightKey(m);
-        return div().id(`measure-${k}`).w(inner).flex_none()
-          .on_size_change((size, cx) => {
-            const height = designHeight(size, inner);
-            if (Math.abs((this.heights[k] ?? -1) - height) > 0.5) {
-              this.heights[k] = height; this.lastHeight[m.key] = height; this.changedAt[k] = Date.now();
-              if (this.following) this.follow();
-              cx.notify();
-              cx.timer.after(SETTLE + 100, cx => cx.notify());
-            }
-          })
-          .child(row(m));
-      }));
+      .children(pending.map(({ m, k }) => div().id(`measure-${k}`).w(inner).flex_none()
+        .on_size_change((size, cx) => {
+          const height = designHeight(size, inner);
+          if (Math.abs((this.heights[k] ?? -1) - height) > 0.5) {
+            const measured = Date.now();
+            this.recordHeight(k, m.key, height, measured);
+            if (this.following) this.follow();
+            cx.notify();
+            this.scheduleSettle(cx, measured);
+          }
+        })
+        .child(row(m, true))));
     return { body, measure };
   }
 }

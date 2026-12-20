@@ -14,7 +14,7 @@ import { COMPACTING_TEXT, compactingActive, reconcileCompacting, screenCompactEn
 import { row, TOOL_BUTTON, TOOL_GAP } from "./ui/rows.js";
 import { packCopyRow, fileChipInLines } from "./copy-row.js";
 import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
-import { diagramFor, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
+import { diagramFor, peekDiagram, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { copyDiagramImage } from "./diagram-copy.js";
 import { canMirror } from "./harnesses/index.js";
 import { isHeader, terminalHeader } from "./header.js";
@@ -142,7 +142,7 @@ export default class HerdrChat extends View {
       if (hasQueuedDiagrams() && !this.drawingDiagram) {
         this.drawingDiagram = true;
         cx.spawn(async cx => {
-          try { if (await renderQueuedDiagrams()) cx.notify(); }
+          try { if (await renderQueuedDiagrams(12)) cx.notify(); }
           finally { this.drawingDiagram = false; if (hasQueuedDiagrams()) this.wake(cx, Date.now() + TICK_MS); }
         });
       }
@@ -815,9 +815,10 @@ export default class HerdrChat extends View {
     this.backdropShown = this.hasBackdrop && shared("herdr-chat.animation") === true;
     const { body, measure } = this.list.render(cx, {
       rows, empty, t, inner, pad, zoom: this.zoom, beforeScroll: () => this.noticeVisit(),
-      heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${diagramFor(m.text, t).state}` : ""}`,
-      waitsFor: m => m.kind === "diagram" && diagramFor(m.text, t).state === "queued",
-      row: m => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: target()?.machine, copied: this.copied }),
+      heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${peekDiagram(m.text, t).state}` : ""}`,
+      waitsFor: m => m.kind === "diagram" && peekDiagram(m.text, t).state === "queued",
+      prepare: m => { if (m.kind === "diagram") diagramFor(m.text, t); },
+      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: target()?.machine, copied: this.copied, measuring }),
       onItemClick: (key, cx) => {
         const index = rows.findIndex(r => r.key === key);
         const row = index >= 0 ? rows[index] : null;
