@@ -1,0 +1,12 @@
+harns-ssh vendors two classes from ConnectBot's sshlib (https://github.com/connectbot/trilead-ssh2, version 2.2.51):
+
+  android/src/main/java/com/trilead/ssh2/channel/Channel.java
+  android/src/main/java/com/trilead/ssh2/channel/ChannelManager.java
+
+They are licensed under Trilead's BSD license (LICENSE-sshlib.txt, also at the top of each file). The rest of sshlib is
+used as published; android/sshlib.gradle leaves the two originals out of it.
+
+Changes made for harns:
+  - Channel.java: CHANNEL_BUFFER_SIZE, the receive window and buffer of a channel, is 1 MB instead of 30000 bytes.
+  - ChannelManager.java: none. It is here because javac wrote the old value into the published class.
+  - Both: the license was added at the top.
