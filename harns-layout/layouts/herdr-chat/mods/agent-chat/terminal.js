@@ -1,3 +1,4 @@
+import * as herdr from "herdr";
 import { hc, exec, appHome, focused, agents, terminals } from "herdr";
 import { onWindows, modFile, base64Utf8 } from "./platform.js";
 import { harnessFor } from "./harnesses/index.js";
@@ -48,8 +49,30 @@ function agentTarget(a, terms) {
   };
 }
 
+/**
+ * Reads the trailing rows from an attached terminal view without spawning `hc read`, or returns null when the terminal
+ * has no attached view (background/unattached) or the requested span exceeds herdr's 128-row window.
+ */
+export function screenFromRows(address, lines, readRows = herdr.terminalRows) {
+  if (typeof readRows !== "function" || lines > 100) return null;
+  const probe = readRows(address, 0, 1);
+  if (!probe || probe.total <= 0) return null;
+  const count = Math.min(128, Math.max(1, lines) + 28);
+  const from = Math.max(0, probe.total - count);
+  const snap = from === 0 && count === 1 ? probe : readRows(address, from, count);
+  if (!snap?.rows?.length) return null;
+  let text = "";
+  for (let i = 0; i < snap.rows.length; i++) {
+    const line = snap.rows[i].cells.map(c => c.text || " ").join("").trimEnd();
+    text += i === 0 ? line : (snap.rows[i - 1].wrapped ? line : `\n${line}`);
+  }
+  return text;
+}
+
 /** The screen plus `lines` of history, or null when it can't be read. */
 export async function readScreen(t, lines) {
+  const direct = screenFromRows(t.address, lines);
+  if (direct != null) return direct;
   const r = await hc(["read", t.address, "--lines", String(lines)]);
   return r.code === 0 ? r.stdout : null;
 }

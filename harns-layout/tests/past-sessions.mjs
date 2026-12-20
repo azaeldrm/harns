@@ -55,7 +55,7 @@ const plain = term('t9', T0 + 30000);
 const terms = [orchestrator, ...kids, grandkid, plain];
 let links = noteLinks(null, terms, now);
 check('a live terminal another one started is written down with it, and that parent too',
-  Object.entries(links).map(([k, r]) => [k.split(':')[0], r.parent?.split(':')[0] ?? null]).sort(),
+  Object.entries(links).map(([k, r]) => [k.split('@')[0], r.parent?.split('@')[0] ?? null]).sort(),
   [[`${M}/t1`, null], [`${M}/t2`, `${M}/t1`], [`${M}/t3`, `${M}/t1`], [`${M}/t4`, `${M}/t1`], [`${M}/t5`, `${M}/t2`]]);
 check('nothing new, nothing written', noteLinks(links, terms, now), null);
 check('links older than 30 days go', Object.keys(noteLinks(links, [], T0 + 31 * 86400000) ?? {}).length, 0);
@@ -75,7 +75,7 @@ const pathOf = t => links[termKey(t)].path.split('/').at(-1);
 check('each terminal finds its session: the one the chat read, else the one that started in its folder soonest after it',
   [orchestrator, ...kids, grandkid].map(pathOf), ['orch.jsonl', 'k2.jsonl', 'k3.jsonl', 'k4.jsonl', 'k5.jsonl']);
 check('found once, nothing more to write', matchLinks(links, keptM, {}), null);
-check('a session that started long after its terminal isn\'t its', matchLinks(noteLinks(null, [term('a', now - 3 * 3600000), term('b', T0 - 600000, 'a')], now), keptM, {})?.[`${M}/b:${T0 - 600000}`]?.path ?? null, null);
+check('a session that started long after its terminal isn\'t its', matchLinks(noteLinks(null, [term('a', now - 3 * 3600000), term('b', T0 - 600000, 'a')], now), keptM, {})?.[`${M}/b@${T0 - 600000}`]?.path ?? null, null);
 
 const onlineM = new Set(['@local', M]);
 const openOf = (...ts) => new Set(ts.map(t => openKey(M, links[termKey(t)].path)));

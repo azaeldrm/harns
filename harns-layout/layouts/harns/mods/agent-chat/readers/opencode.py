@@ -5,12 +5,7 @@ def opencode_db():
 
 def opencode_open(db):
     """The database opened read-only, or None when it can't be."""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(db, safe="/:\\"), uri=True, timeout=2)
-        con.execute("select 1 from session_v2 limit 1")
-        return con
-    except sqlite3.Error:
-        return None
+    return db_open(db, "select 1 from session_v2 limit 1")
 
 def opencode_call(name, inp):
     inp = inp if isinstance(inp, dict) else {}
@@ -107,18 +102,21 @@ def parse_opencode(path):
     session was read every time before; an idle session's reads give only what's new. A part can change without
     its message's row, so the offset's fingerprint covers both."""
     db, sid = path.split("#", 1)
+    wm = db_watermark(db)
     con = opencode_open(db)
     if con is None: return
     cols = {r[1] for r in con.execute("pragma table_info(session_message)")}
     times = "time_created, time_updated" if {"time_created", "time_updated"} <= cols else "null, null"
     con.execute("begin")
     opencode_runs_with(con, sid)
+    if A.brief: return
     newest = con.execute("select coalesce(max(seq), 0) from session_message where session_id = ?", (sid,)).fetchone()[0]
     if opencode_has(con, "session_part"):
         marked = "select m.seq, m.data, p.data from session_message m left join session_part p on p.message_id = m.id where m.session_id = ? and m.seq <= ? order by m.seq, p.ordinal"
     else: marked = "select seq, data from session_message where session_id = ? and seq <= ? order by seq"
     marks = lambda a, b: row_marks(((r[0], r) for r in con.execute(marked, (sid, max(a, b)))), a, b)
-    after = read_rows(path, newest, marks)
+    after = read_rows(path, newest, marks, watermark=wm)
+    if not state["fresh"] and after >= newest: return
     rows = con.execute(f"select type, data, id, {times} from session_message where session_id = ? and seq > ? and seq <= ? order by seq desc limit ?",
                        (sid, after or -1, newest, -1 if after else MAX_ENTRIES)).fetchall()[::-1]
     secs = lambda v: None if not isinstance(v, (int, float)) else v / 1000 if v > 1e11 else float(v)

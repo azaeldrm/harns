@@ -168,6 +168,7 @@ def claude_branch(recs, known):
 def parse_claude(path):
     lines = read_tail(path)
     claude_runs_with(lines, path)
+    if A.brief: return
     known = [k.rsplit(".", 1) for k in A.leaf.split(",") if "." in k]
     recs = claude_records(lines)
     branch, base = claude_branch(recs, known)

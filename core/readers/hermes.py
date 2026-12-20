@@ -1,10 +1,9 @@
-import subprocess, time
-
 HERMES_TERMINAL_SOURCES = ("local", "tui", "cli")
 HERMES_CACHE = os.path.join(HOME, ".cache", "harns", "hermes-homes.json")
 
 def docker_hermes_homes():
     """Hermes containers' homes as host folders (HERMES_HOME or ~/.hermes, through its mount); cached a minute."""
+    import subprocess, time
     try:
         with open(HERMES_CACHE, encoding="utf-8") as f: kept = json.load(f)
         if time.time() - kept.get("at", 0) < 60: return kept.get("homes") or []
@@ -51,12 +50,7 @@ WHERE["hermes"] = lambda: ["container"] if hermes_in_container() else []
 
 def hermes_open(db):
     """The database opened read-only, or None when it can't be."""
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % quote(db, safe="/:\\"), uri=True, timeout=2)
-        con.execute("select 1 from sessions limit 1")
-        return con
-    except sqlite3.Error:
-        return None
+    return db_open(db, "select 1 from sessions limit 1")
 
 def hermes_call(name, args):
     """A Hermes tool call as a chat step: its terminal, files, search, web, browser and helper agents."""
@@ -133,12 +127,15 @@ def parse_hermes(path):
     """The rows after --offset (read_rows), or the last MAX_ENTRIES when starting over, read in one snapshot: a row
     Hermes adds meanwhile waits for the next read rather than being given twice."""
     db, sid = path.split("#", 1)
+    wm = db_watermark(db)
     con = hermes_open(db)
     if con is None: return
     hermes_runs_with(con, sid)
+    if A.brief: return
     con.execute("begin")
     newest = con.execute("select coalesce(max(id), 0) from messages where " + HERMES_ROWS, (sid,)).fetchone()[0]
-    after = read_rows(path, newest, lambda a, b: hermes_marks(con, sid, a, b))
+    after = read_rows(path, newest, lambda a, b: hermes_marks(con, sid, a, b), watermark=wm)
+    if not state["fresh"] and after >= newest: return
     has_active = any(c[1] == "active" for c in con.execute("pragma table_info(messages)"))
     active_col = "coalesce(active, 1)" if has_active else "1"
     rows = con.execute("select " + active_col + ", " + HERMES_COLS + " from messages where " + HERMES_ROWS + " and id > ? and id <= ? order by id desc limit ?",
