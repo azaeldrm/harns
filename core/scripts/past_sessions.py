@@ -4,8 +4,8 @@ in ms: `title` is the harness's own name for the session ("" when it gave none) 
 as written; the sidebar model names the row from them (pastTitle). The sidebar's Past
 sessions runs it on every machine through `python3 -c`, so it stays one file with the standard library only, and reads only the start and
 end of each log: a long session's log runs to tens of megabytes. Its arguments are the most to list and `since`, the
-newest time the sidebar already has from this machine: a log last written before then comes as { path, at } alone, for
-the sidebar to fill in from what it kept, so a refresh reads only the logs written since."""
+newest time the sidebar already has from this machine: when `since` is non-zero, only sessions last written at or after
+`since` are read and printed, for the sidebar to merge into what it kept."""
 
 import glob, json, os, re, sqlite3, subprocess, sys
 from urllib.parse import quote, unquote
@@ -135,26 +135,29 @@ def pi(path):
     return {"a": "pi", "id": lines[0].get("id"), **shown, "cwd": lines[0].get("cwd"), "start": iso_ms(lines[0].get("timestamp"))}
 
 
-def opencode(limit):
-    """OpenCode's sessions from its database, opened read-only: the top-level ones, newest first. Its placeholder name
-    and a title model's leaked reasoning aren't titles."""
+def opencode(limit, since=0):
+    """OpenCode's sessions from its database, opened read-only: the top-level ones updated at or after `since`, newest
+    first. Its placeholder name and a title model's leaked reasoning aren't titles."""
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
     db = os.path.join(base, "opencode", "opencode.db")
     if not os.path.exists(db): return []
     try:
         con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
-        cols = [r[1] for r in con.execute("pragma table_info(session_v2)")]
-        rows = con.execute("select id, %s, directory, time_created, time_updated from session_v2 where parent_id is null order by time_updated desc limit ?"
-                           % ("title" if "title" in cols else "''"), (limit,)).fetchall()
-        out = []
-        for sid, title, cwd, start, at in rows:
-            r = con.execute("select data from session_message where session_id = ? and type = 'user' order by seq limit 1", (sid,)).fetchone()
-            try: first = json.loads(r[0]).get("text") if r else None
-            except (ValueError, AttributeError): first = None
-            if str(title or "").startswith(("New session - ", "<think>")): title = None
-            shown = named(title, first)
-            if shown: out.append({"a": "opencode", "id": sid, **shown, "cwd": cwd, "start": int(start), "at": int(at), "path": db + "#" + sid})
-        return out
+        try:
+            cols = [r[1] for r in con.execute("pragma table_info(session_v2)")]
+            rows = con.execute("select id, %s, directory, time_created, time_updated from session_v2 where parent_id is null and time_updated >= ? order by time_updated desc limit ?"
+                               % ("title" if "title" in cols else "''"), (since, limit)).fetchall()
+            out = []
+            for sid, title, cwd, start, at in rows:
+                r = con.execute("select data from session_message where session_id = ? and type = 'user' order by seq limit 1", (sid,)).fetchone()
+                try: first = json.loads(r[0]).get("text") if r else None
+                except (ValueError, AttributeError): first = None
+                if str(title or "").startswith(("New session - ", "<think>")): title = None
+                shown = named(title, first)
+                if shown: out.append({"a": "opencode", "id": sid, **shown, "cwd": cwd, "start": int(start), "at": int(at), "path": db + "#" + sid})
+            return out
+        finally:
+            con.close()
     except sqlite3.Error:
         return []
 
@@ -182,31 +185,35 @@ def hermes_homes():
     return [p for p in dict.fromkeys(found) if p and os.path.exists(os.path.join(p, "state.db"))]
 
 
-def hermes(limit):
-    """Hermes's terminal sessions (not its gateway's) from each home's database, opened read-only, newest first. Hermes
-    works in its own folder, so a session reopens from the home folder (`~`)."""
+def hermes(limit, since=0):
+    """Hermes's terminal sessions (not its gateway's) from each home's database, opened read-only, active at or after
+    `since`, newest first. Hermes works in its own folder, so a session reopens from the home folder (`~`)."""
     out = []
+    floor = (since - 1) / 1000.0 if since else 0
     for home in hermes_homes():
         db = os.path.join(home, "state.db")
         try:
             con = sqlite3.connect("file:%s?mode=ro" % quote(db.replace("\\", "/"), safe="/:"), uri=True, timeout=2)
-            rows = con.execute("select id, title, started_at, coalesce(last_activity_at, ended_at, started_at) from sessions where parent_session_id is null"
-                               " and source in ('local', 'tui', 'cli') and message_count > 0 order by 4 desc limit ?", (limit,)).fetchall()
-            for sid, title, start, at in rows:
-                r = con.execute("select content from messages where session_id = ? and role = 'user' order by id limit 1", (sid,)).fetchone()
-                shown = named(title, r[0] if r else None)
-                if shown: out.append({"a": "hermes", "id": sid, **shown, "cwd": "~", "start": int(start * 1000), "at": int(at * 1000), "path": db + "#" + sid})
+            try:
+                rows = con.execute("select id, title, started_at, coalesce(last_activity_at, ended_at, started_at) from sessions where parent_session_id is null"
+                                   " and source in ('local', 'tui', 'cli') and message_count > 0 and coalesce(last_activity_at, ended_at, started_at) >= ? order by 4 desc limit ?",
+                                   (floor, limit)).fetchall()
+                for sid, title, start, at in rows:
+                    at_ms = int(at * 1000)
+                    if since and at_ms < since: continue
+                    r = con.execute("select content from messages where session_id = ? and role = 'user' order by id limit 1", (sid,)).fetchone()
+                    shown = named(title, r[0] if r else None)
+                    if shown: out.append({"a": "hermes", "id": sid, **shown, "cwd": "~", "start": int(start * 1000), "at": at_ms, "path": db + "#" + sid})
+            finally:
+                con.close()
         except sqlite3.Error:
             continue
     return out
 
 
-def agy(limit):
-    """agy's (Antigravity CLI's) conversations from its summaries, newest first, without sub-conversations: the folder
-    from the summary or its prompt history, the title from the summary, and its first prompt. The path is its log, as the
-    session reader gives it. A file URI becomes a path for this system (file:///C:/x as C:/x on Windows)."""
-    root = os.path.join(HOME, ".gemini", "antigravity-cli")
-    where, out = {}, []
+def agy_history(root):
+    """Each agy conversation's fallback workspace folder from its prompt history, read only when a summary lacks one."""
+    where = {}
     try:
         with open(os.path.join(root, "history.jsonl"), encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -215,13 +222,34 @@ def agy(limit):
                 if isinstance(o, dict) and isinstance(o.get("conversationId"), str) and isinstance(o.get("workspace"), str):
                     where.setdefault(o["conversationId"], o["workspace"])
     except OSError: pass
-    stamp = lambda t: datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", str(t)).replace(" ", "T")).timestamp()
+    return where
+
+
+def agy(limit, since=0):
+    """agy's (Antigravity CLI's) conversations from its summaries, newest first, without sub-conversations, modified at
+    or after `since`: the folder from the summary or its prompt history, the title from the summary, and its first
+    prompt. The path is its log, as the session reader gives it. A file URI becomes a path for this system
+    (file:///C:/x as C:/x on Windows)."""
+    root = os.path.join(HOME, ".gemini", "antigravity-cli")
+    out = []
+    stamp = lambda t: datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", str(t)).replace(" ", "T").replace("Z", "+00:00")).timestamp()
     try:
         con = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(root, "conversation_summaries.db").replace("\\", "/"), safe="/:"), uri=True, timeout=2)
-        rows = con.execute("select conversation_id, title, last_modified_time, workspace_uris from conversation_summaries where step_count > 0 and conversation_id"
-                           " not in (select conversation_id from conversation_parents) order by last_modified_time desc limit ?", (limit,)).fetchall()
+        try:
+            rows = con.execute("select conversation_id, title, last_modified_time, workspace_uris from conversation_summaries where step_count > 0 and conversation_id"
+                               " not in (select conversation_id from conversation_parents) order by last_modified_time desc limit ?", (limit,)).fetchall()
+        finally:
+            con.close()
     except sqlite3.Error: return out
+    due = []
     for cid, title, changed, uris in rows:
+        try: at_ms = int(stamp(changed) * 1000)
+        except ValueError: continue
+        if since and at_ms < since: continue
+        due.append((cid, title, changed, uris, at_ms))
+    if not due: return out
+    where = None
+    for cid, title, changed, uris, at_ms in due:
         log = os.path.join(root, "brain", cid, ".system_generated", "logs", "transcript_full.jsonl")
         try:
             with open(log, encoding="utf-8", errors="replace") as f: first = json.loads(f.readline())
@@ -233,12 +261,15 @@ def agy(limit):
         if first.get("type") == "USER_INPUT":
             m = re.search(r"(?s)<USER_REQUEST>\s*(.*)\s*</USER_REQUEST>", str(first.get("content") or ""))
             said = m.group(1) if m else None
-        try: at, start = stamp(changed), stamp(str(first.get("created_at") or changed).replace("Z", "+00:00"))
+        try: start = int(stamp(first.get("created_at") or changed) * 1000)
         except ValueError: continue
-        cwd = unquote(uri[7:]) if uri.startswith("file://") else where.get(cid, "~")
+        if uri.startswith("file://"): cwd = unquote(uri[7:])
+        else:
+            if where is None: where = agy_history(root)
+            cwd = where.get(cid, "~")
         if re.match(r"^/[A-Za-z]:", cwd): cwd = cwd[1:]
         shown = named(title, said)
-        if shown: out.append({"a": "agy", "id": cid, **shown, "cwd": cwd, "start": int(start * 1000), "at": int(at * 1000), "path": log})
+        if shown: out.append({"a": "agy", "id": cid, **shown, "cwd": cwd, "start": start, "at": at_ms, "path": log})
     return out
 
 def codex_names(root):
@@ -255,44 +286,41 @@ def codex_names(root):
 
 
 def logs():
-    """Every session log on this machine as (harness, path), with how to read each."""
+    """Every session log on this machine as (path, reader), with how to read each."""
     found = []
     claude_dirs = [d for d in [os.environ.get("CLAUDE_CONFIG_DIR"), os.path.join(HOME, ".claude")] if d]
     for d in dict.fromkeys(os.path.abspath(os.path.expanduser(d)) for d in claude_dirs):
         found += [(p, claude) for p in glob.glob(os.path.join(d, "projects", "*", "*.jsonl"))]
     root = os.path.expanduser(os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex"))
-    names = codex_names(root)
-    found += [(p, lambda p: codex(p, names)) for p in glob.glob(os.path.join(root, "sessions", "**", "rollout-*.jsonl"), recursive=True)]
+    names = []
+    def read_codex(p):
+        if not names: names.append(codex_names(root))
+        return codex(p, names[0])
+    found += [(p, read_codex) for p in glob.glob(os.path.join(root, "sessions", "**", "rollout-*.jsonl"), recursive=True)]
     found += [(p, pi) for p in glob.glob(os.path.join(HOME, ".pi", "agent", "sessions", "*", "*.jsonl"))]
     return found
 
 
 def main(limit, since):
-    """The newest `limit` sessions, read newest first until that many have something to show, those last written before
-    `since` given by their log and time alone. Those may turn out empty, so each counts as half a session."""
+    """The newest `limit` sessions written at or after `since` (all of them when `since` is 0), read newest first until
+    that many have something to show."""
     dated = []
     for path, read in logs():
         try: dated.append((os.path.getmtime(path), path, read))
         except OSError: pass
     dated.sort(key=lambda x: x[0], reverse=True)
-    full = lambda items: sum(1 if "a" in x else 0.5 for x in items) >= limit
     out = []
     for at, path, read in dated:
-        if full(out): break
+        if len(out) >= limit: break
         ms = int(at * 1000)
-        if since and ms < since:
-            out.append({"path": path, "at": ms})
-            continue
+        if since and ms < since: break
         try: item = read(path)
         except Exception: item = None
         if item:
             item.update({"at": ms, "path": path})
             out.append(item)
-    shown = []
-    for item in sorted(out + opencode(limit) + hermes(limit) + agy(limit), key=lambda x: x["at"], reverse=True):
-        if full(shown): break
-        shown.append(item)
+    shown = sorted(out + opencode(limit, since) + hermes(limit, since) + agy(limit, since), key=lambda x: x["at"], reverse=True)[:limit]
     sys.stdout.write(json.dumps(shown, ensure_ascii=True))
 
 
-main(int(sys.argv[1]) if len(sys.argv) > 1 else 100, int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+main(int(sys.argv[1]) if len(sys.argv) > 1 else 2000, int(sys.argv[2]) if len(sys.argv) > 2 else 0)

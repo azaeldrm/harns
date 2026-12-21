@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Popup, ScrollHandle, Textarea, TextareaState } from "gpui-base";
+import { v_flex, h_flex, Popup, ScrollHandle, VirtualListScrollHandle, v_virtual_list, Textarea, TextareaState } from "gpui-base";
 import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome, settings } from "herdr";
 import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
@@ -14,7 +14,7 @@ import { look, changedHosts, machinesChanged } from "./turns.js";
 import { agentFolder, sessionOf } from "./sessions.js";
 import { lead, lookups } from "./lookups.js";
 import { keep, pastLinker, rowTerms, setKey } from "./past-cache.js";
-import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_SHOWN, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, keepListing, sinceFor, pastSessions, pastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
+import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, listingChanged, keepListing, sinceFor, pastCount, pastListRows, displayTitle, filterPastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
@@ -184,11 +184,15 @@ export default class Agents extends View {
     if (props()?.agentMessage) { this.initMessage(); return; }
     readThemeArt(cx);
     this.folded = new Set();
-    this.past = { open: false, shown: PAST_SHOWN, read: 0, busy: new Set(), unfolded: new Set() };
+    this.past = { open: false, read: 0, busy: new Set(), unfolded: new Set() };
     try { this.pastLinks = JSON.parse(localStorage.getItem(LINKS_STORE) ?? "{}"); } catch { this.pastLinks = {}; }
     try { this.pastKept = JSON.parse(localStorage.getItem(PAST_STORE) ?? "{}"); } catch { this.pastKept = {}; }
     this.pastQuery = TextareaState.new({ placeholder: "Search past sessions", rows: 1 });
-    this.pastQuery.on("change", (_e, cx) => { this.past.shown = PAST_SHOWN; cx.notify(); });
+    this.pastQuery.on("change", (_e, cx) => {
+      this.pastScrollHandle.scroll_to_item(0);
+      this.scheduleRefade(cx, true);
+      cx.notify();
+    });
     this.hosts = {};
     this.retrying = {};
     this.refreshHosts(cx);
@@ -202,10 +206,17 @@ export default class Agents extends View {
     this.selectedAddress = null;
     this.faded = [false, false];
     this.refadeTimer = null;
+    this.pastFaded = [false, false];
+    this.pastRefadeTimer = null;
+    this.pastTotalH = 0;
+    this.pastVisible = [0, 20];
+    this.pastListW = 0;
+    this.pastPointerX = 0;
     try { this.osIcons = JSON.parse(localStorage.getItem("os") ?? "{}"); } catch { this.osIcons = {}; }
     this.osAsked = {};
     this.osConfirmed = new Set();
     this.scrollHandle = ScrollHandle.new();
+    this.pastScrollHandle = VirtualListScrollHandle.new();
     cx.timer.every(1000, (cx) => {
       this.noticeOs(cx);
       this.noticeTurns(cx);
@@ -218,13 +229,14 @@ export default class Agents extends View {
       if (this.past.open && (gone || Date.now() - this.past.read > 30000)) this.readPast(cx);
     });
     this.noticeTurns(cx);
-    cx.spawn(async () => {
+    cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
         if (c === "next-machine") this.jumpMachine(1);
         else if (c === "prev-machine") this.jumpMachine(-1);
         else if (c === "next-sub-agent") this.stepSub(1);
         else if (c === "prev-sub-agent") this.stepSub(-1);
+        else if (c === "toggle-past") (this.past.open ? this.closePast(cx) : this.openPast(cx));
       }
     });
   }
@@ -1138,19 +1150,34 @@ export default class Agents extends View {
     if (props()?.machineMenu) return this.machineMenu(t, props().machineMenu === "@local" ? null : props().machineMenu);
     if (props()?.agentMessage) return this.agentMessage(t, props().agentMessage);
     this.wake = [];
+    const collapsed = narrow();
+    const now = Date.now();
+    if (!collapsed && this.past.open) {
+      const list = agents(), all = terminals();
+      this.look = { classic: classic(), paths: shared("herdr-chat.paths") ?? {}, localLabel: localMachineLabel() };
+      const view = v_flex()
+        .size_full()
+        .min_h(0)
+        .bg(t.surface)
+        .text_size(13)
+        .child(div().h(10).flex_none())
+        .child(this.pastPanel(t, all, list, now));
+      bookRedraw(this, cx, soonest(this.wake, now), now);
+      this.look = null;
+      return view;
+    }
     shared(PINS_CHANGED);
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     const places = spaces(), open = panes();
     this.rememberFolders(places, open);
     const home = atHome(layout);
     if (!places.length && !home) showHome(run, layout, setShared);
-    const collapsed = narrow();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.look = {
       classic: classic(), contexts: shared("agents.context") ?? {}, titles: shared("herdr-chat.titles") ?? {},
-      paths: shared("herdr-chat.paths") ?? {}, plain: this.plainByMachine(list, open),
+      paths: shared("herdr-chat.paths") ?? {}, plain: this.plainByMachine(list, open), localLabel: localMachineLabel(),
     };
     const front = home ? null : focused(), shown = front?.shown ?? front?.agent;
     const subParent = shown && !this.listed.has(shown) ? parentIn(all, shown, this.listed) : null;
@@ -1158,7 +1185,6 @@ export default class Agents extends View {
     const selectionChanged = selected !== this.selectedAddress;
     this.selectedAddress = selected;
     this.look.pane = front?.pane;
-    const now = Date.now();
     this.track(list, now);
     list = sortByOrder(list, this.order, (a) => a.address);
     this.prunePins(all);
@@ -1336,6 +1362,9 @@ export default class Agents extends View {
     this.publishTitles(all, list, a => label(a) || a.space_name || "");
     this.machineTops = groups.filter(g => g.machine && g.members.length).map(g => ({ machine: g.machine.name ?? "", top: g.members[0].address }));
 
+    const usage = shared("usage.tokens");
+    this.keepActivityDays(usage);
+
     /**
      * A machine without agents: what it is, or on the rail, in the same 26 px, a mark for it with the words in its
      * tooltip: a dash for no agents, a spinner while connecting, a cross when offline or waiting for a login.
@@ -1461,7 +1490,6 @@ export default class Agents extends View {
             .flatMap(([rows, at], n, all) => collapsed ? rows : underMachine(t, rows, n === all.length - 1, at)))(this.terminalRows(t, g.machine, collapsed)),
         ]),
       ]));
-    if (!collapsed) rows.push(...this.pastRows(t, all, list).map(element => ({ element })));
     if (selectionChanged && selected) {
       const index = rows.findIndex(row => row.address === selected && (row.parent ?? null) === subParent);
       if (index >= 0) {
@@ -1470,20 +1498,19 @@ export default class Agents extends View {
       }
     }
 
-    const usage = shared("usage.tokens");
-    this.keepActivityDays(usage);
     const view = v_flex()
       .size_full()
       .min_h(0)
       .bg(t.surface)
       .text_size(13)
       .child(div().h(10).flex_none())
-      .when(list.length === 0 && !collapsed, (el) =>
-        el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
+      .when(list.length === 0 && !collapsed, d =>
+        d.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .child(this.scrollArea(t, rows))
-      .when(!collapsed && shared("harness.activity") === true, el => el.child(this.activityRow(t)))
-      .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), el => el.child(this.usageRow(t, collapsed, usage)));
+      .when(!collapsed, d => d.child(this.pastTrigger(t, all, list)))
+      .when(!collapsed && shared("harness.activity") === true, d => d.child(this.activityRow(t)))
+      .when(shared("harness.token-usage") === true && (collapsed || usagePlace(shared("harness.usage")) === "strip"), d => d.child(this.usageRow(t, collapsed, usage)));
     bookRedraw(this, cx, soonest(this.wake, now), now);
     this.look = null;
     return view;
@@ -1495,61 +1522,189 @@ export default class Agents extends View {
     return statsFor(machine, t);
   }
 
+  /** Opens Past sessions from the top of the sidebar, refreshing every connected machine. */
+  openPast(cx) {
+    this.past.open = true;
+    this.pastScrollHandle = VirtualListScrollHandle.new();
+    this.pastFaded = [false, false];
+    this.pastVisible = [0, 20];
+    this.readPast(cx);
+    cx.notify();
+  }
+
+  /** Closes Past sessions and returns to the agent list at its previous scroll position. */
+  closePast(cx) {
+    this.past.open = false;
+    this.scheduleRefade(cx);
+    cx.notify();
+  }
+
   /**
-   * Past sessions, below the machines: one row, closed by default, that opens to every machine's sessions not open as
-   * agents now, the last written first, under the day it was, each tagged with its machine and folder. It shows the
-   * lists kept from the last read at once; opening it reads them again, and so does every 30 s and each agent closing
-   * while it's open, each machine reading only the logs written since (readPast). A closed agent's session already kept
-   * shows the moment it's gone from agents(). A machine that can't be reached keeps its last list, dimmed.
-   * A click reopens the session on its machine, in its folder. Sub-agents' sessions fold under the session that started
-   * them (pastGroup). Nothing on the rail. `terms` and `list` are terminals() and agents(), as the render read them;
-   * the lists are worked out again only when what they're made from changed (past-cache.js).
+   * Computes the memoized closed-session count (for the pinned trigger) or, when open, the single-pass grouped rows
+   * and search-filtered rows (past-cache.js) without eager title formatting over off-screen items.
    */
-  pastRows(t, terms = terminals(), list = agents()) {
-    const now = Date.now(), open = this.past.open;
+  pastData(terms = terminals(), list = agents(), open = false) {
+    const logs = this.openLogs(terms, list), logsKey = setKey(logs);
+    if (!open) {
+      this.pastTotal = keep(this.pastTotal, [this.pastKept, logsKey], () => pastCount(this.pastKept, logs));
+      return { total: this.pastTotal.value, found: [], query: "" };
+    }
     const online = new Set([pastKey(null), ...machines().filter(m => m.name && m.layout === "ready").map(m => m.name)]);
-    const logs = this.openLogs(terms, list), onlineKey = setKey(online), logsKey = setKey(logs);
-    this.pastAll = keep(this.pastAll, [this.pastKept, this.pastLinks, onlineKey, logsKey],
-      () => pastSessions(this.pastKept, online, logs, "", this.pastLinks));
-    const all = this.pastAll.value;
-    const query = open ? this.pastQuery.value() : "";
-    if (open) this.pastFound = keep(this.pastFound, [this.pastKept, this.pastLinks, onlineKey, logsKey, rowTerms(terms), query],
-      () => pastRows(this.pastKept, online, logs, this.pastLinks, terms, query));
-    const found = open ? this.pastFound.value : [];
+    const onlineKey = setKey(online);
+    const query = this.pastQuery.value();
+    this.pastGrouped = keep(this.pastGrouped, [this.pastKept, this.pastLinks, onlineKey, logsKey, rowTerms(terms)],
+      () => pastListRows(this.pastKept, online, logs, this.pastLinks, terms));
+    this.pastFound = keep(this.pastFound, [this.pastGrouped.value, query],
+      () => filterPastRows(this.pastGrouped.value, query));
+    return { total: this.pastGrouped.value.length, found: this.pastFound.value, query };
+  }
+
+  /**
+   * The pinned Past sessions row below the scrollable agent list, always visible while scrolling: clicking it opens
+   * Past sessions across the full sidebar zone. Nothing on the rail.
+   */
+  pastTrigger(t, terms = terminals(), list = agents()) {
+    const { total } = this.pastData(terms, list, false);
+    return v_flex().w_full().flex_none().px(8).pb(4)
+      .child(div().h(1).mx(10).mt(4).mb(6).flex_none().bg(t.border))
+      .child(h_flex().id("past-head").h(30).pl(10).pr(8).gap(8).flex_none().items_center().rounded(6).cursor_pointer()
+        .text_size(12.5).font_medium().hover(s => s.bg(t.hover))
+        .on_click((_e, cx) => this.openPast(cx))
+        .child(svg("mods/machine-sidebar/icons/clock.svg").size(14).flex_none().text_color(t.muted))
+        .child(div().flex_1().text_color(t.muted).child("Past sessions"))
+        .when(total > 0, el => el.child(div().text_size(11).text_color(t.dim).child(String(total))))
+        .child(svg("mods/machine-sidebar/icons/chevron-right.svg").size(12).flex_none().text_color(t.dim)));
+  }
+
+  /**
+   * Past sessions taking over the entire sidebar zone from the top: a pinned header with a close button back to the
+   * agent list, a pinned search bar, and a virtualized scrollable list (v_virtual_list) so only visible rows are built
+   * and laid out even across thousands of kept sessions or large sub-agent groups.
+   */
+  pastPanel(t, terms = terminals(), list = agents(), now = Date.now()) {
+    const { total, found, query } = this.pastData(terms, list, true);
     const busy = this.past.busy.size > 0;
-    const head = h_flex().id("past-head").h(30).pl(10).pr(8).gap(8).flex_none().items_center().rounded(6).cursor_pointer()
-      .text_size(12.5).font_medium().hover(s => s.bg(t.hover))
-      .on_click((_e, cx) => {
-        this.past.open = !open;
-        this.past.shown = PAST_SHOWN;
-        if (this.past.open) this.readPast(cx);
-        cx.notify();
-      })
-      .child(svg("mods/machine-sidebar/icons/clock.svg").size(14).flex_none().text_color(t.muted))
-      .child(div().flex_1().text_color(t.muted).child("Past sessions"))
-      .when(open && busy, el => el.child(ring("machine-sidebar", t.dim, 12, () => svg("mods/machine-sidebar/icons/spinner.svg"))))
-      .when(!open && all.length > 0, el => el.child(div().text_size(11).text_color(t.dim).child(String(all.length))))
-      .child(svg(`mods/machine-sidebar/icons/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim));
-    const rows = [div().h(1).mx(10).mt(14).mb(6).flex_none().bg(t.border), head];
-    if (!open) return rows;
-    rows.push(h_flex().mx(6).mt(2).mb(4).h(26).px(8).gap(6).flex_none().items_center().rounded(6).border_1().border_color(t.border)
-      .text_size(11.5)
-      .child(svg("mods/machine-sidebar/icons/search.svg").size(12).flex_none().text_color(t.dim))
-      .child(div().flex_1().min_w(0).child(Textarea.new(this.pastQuery).w_full().text_size(11.5))));
-    const note = text => div().h(26).pl(10).flex_none().flex().items_center().text_size(11.5).text_color(t.dim).child(text);
-    if (!found.length) return [...rows, note(busy ? "Reading sessions…" : all.length ? "No session matches" : "No past sessions")];
-    const shown = found.slice(0, this.past.shown);
-    this.wake?.push(nextDayAt(now));
-    for (const g of dayGroups(shown, now)) {
-      rows.push(div().h(22).pl(10).pt(5).flex_none().text_size(11).text_color(t.dim).child(g.label));
-      for (const r of g.items) rows.push(...(r.kind === "group" ? this.pastGroup(t, r, now) : [this.pastRow(t, r.s, now)]));
+    const dayStamp = new Date(now).setHours(0, 0, 0, 0);
+    const unfoldedKey = setKey(this.past.unfolded);
+    this.pastFlat = keep(this.pastFlat, [found, unfoldedKey, dayStamp, busy, total > 0], () => {
+      const items = [], sizes = [], byKey = new Map();
+      let totalH = 0;
+      const push = item => { items.push(item); sizes.push(item.h); byKey.set(item.key, item); totalH += item.h; };
+      if (!found.length) {
+        push({ kind: "note", key: "past-empty", h: 26, text: busy ? "Reading sessions…" : total ? "No session matches" : "No past sessions" });
+      } else {
+        for (const g of dayGroups(found, now)) {
+          push({ kind: "day", key: `day:${g.label}`, h: 22, label: g.label });
+          for (const r of g.items) {
+            if (r.kind === "group") {
+              const unfolded = r.opened || this.past.unfolded.has(r.key);
+              push({ kind: "group", key: `g:${r.key}`, h: 48, g: r, unfolded });
+              if (unfolded) {
+                for (let i = 0; i < r.kids.length; i++) {
+                  const s = r.kids[i];
+                  push({ kind: "kid", key: `k:${r.key}:${pastKey(s.machine)}:${s.id}`, h: 26, s, last: i === r.kids.length - 1 });
+                }
+              }
+            } else {
+              const s = r.s;
+              push({ kind: "session", key: `s:${pastKey(s.machine)}:${s.a}:${s.id}`, h: 48, s });
+            }
+          }
+        }
+      }
+      return { items, sizes, byKey, totalH };
+    });
+    const { items, sizes, totalH } = this.pastFlat.value;
+    this.pastTotalH = totalH;
+    if (found.length) {
+      this.wake?.push(nextDayAt(now));
+      const [lo, hi] = this.pastVisible ?? [0, 20];
+      for (let i = Math.max(0, lo); i < Math.min(items.length, Math.max(hi, lo + 20)); i++) {
+        const it = items[i];
+        if (it.kind === "session") this.wake?.push(ageChangesAt(it.s.at, now), it.s.offline ? ageChangesAt(it.s.seen, now) : null);
+        else if (it.kind === "group") this.wake?.push(ageChangesAt(it.g.at, now));
+        else if (it.kind === "kid") this.wake?.push(ageChangesAt(it.s.at, now));
+      }
     }
-    if (found.length > shown.length) {
-      rows.push(note(`Show ${Math.min(PAST_SHOWN, found.length - shown.length)} more`).id("past-more").cursor_pointer()
-        .hover(s => s.text_color(t.foreground))
-        .on_click((_e, cx) => { this.past.shown += PAST_SHOWN; cx.notify(); }));
+    const classicMode = this.look?.classic ?? classic();
+    const localLabel = this.look?.localLabel ?? localMachineLabel();
+    const [above, below] = fadeEdges(this.pastScrollHandle.offset().y, totalH, this.pastScrollHandle.viewport_size().height);
+    this.pastFaded = [above, below];
+    const STEPS = 12;
+    const fade = top => v_flex().absolute().left(0).right(0).h(32).when(top, el => el.top(0)).when(!top, el => el.bottom(0))
+      .children(Array.from({ length: STEPS }, (_, i) => div().w_full().flex_1().bg(t.surface).opacity(top ? (STEPS - i) / STEPS : (i + 1) / STEPS)));
+    return v_flex().flex_1().min_h(0).w_full()
+      .child(v_flex().w_full().flex_none().px(8)
+        .child(h_flex().id("past-bar").h(30).pl(10).pr(6).gap(8).flex_none().items_center()
+          .child(svg("mods/machine-sidebar/icons/clock.svg").size(14).flex_none().text_color(t.muted))
+          .child(div().flex_1().text_size(12.5).font_semibold().text_color(t.foreground).child("Past sessions"))
+          .when(busy, el => el.child(ring("machine-sidebar", t.dim, 12, () => svg("mods/machine-sidebar/icons/spinner.svg"))))
+          .when(!busy && found.length > 0, el => el.child(div().text_size(11).text_color(t.dim).child(String(found.length))))
+          .child(div().id("past-close").size(22).flex_none().rounded(5).flex().items_center().justify_center().cursor_pointer()
+            .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip("Back to agents")
+            .on_click((_e, cx) => this.closePast(cx))
+            .child(svg("mods/machine-sidebar/icons/x.svg").size(12))))
+        .child(h_flex().mx(6).mt(4).mb(6).h(28).px(8).gap(6).flex_none().items_center().rounded(6).border_1().border_color(t.border)
+          .text_size(11.5)
+          .child(svg("mods/machine-sidebar/icons/search.svg").size(12).flex_none().text_color(t.dim))
+          .child(div().flex_1().min_w(0).child(Textarea.new(this.pastQuery).w_full().text_size(11.5)))
+          .when(Boolean(query), el => el.child(div().id("past-clear").size(16).flex_none().rounded(4).flex().items_center().justify_center().cursor_pointer()
+            .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Clear search")
+            .on_click((_e, cx) => {
+              this.pastQuery.set_value("");
+              this.pastScrollHandle.scroll_to_item(0);
+              this.scheduleRefade(cx, true);
+              cx.notify();
+            })
+            .child(svg("mods/machine-sidebar/icons/x.svg").size(10))))))
+      .child(v_flex().flex_1().min_h(0).w_full().relative()
+        .on_size_change((size, cx) => {
+          this.pastListW = (size?.width ?? 0) / (settings()?.zoom || 1);
+          this.refade(cx, 0, true);
+        })
+        .on_mouse_move(e => { this.pastPointerX = (e.local_position?.x ?? 0) / (settings()?.zoom || 1); })
+        .on_scroll_wheel((e, cx) => this.refade(cx, (e.delta?.y ?? 0) / (settings()?.zoom || 1), true))
+        .child(v_virtual_list("past-list", items.length, sizes, i => items[i].key, range => {
+          this.pastVisible = [range.start, range.end];
+          const out = [];
+          for (let i = range.start; i < range.end; i++) {
+            const it = items[i];
+            const el = it.kind === "day"
+              ? div().h(22).pl(10).pt(5).flex_none().text_size(11).text_color(t.dim).child(it.label)
+              : it.kind === "session" ? this.pastRow(t, it.s, now, classicMode, localLabel)
+              : it.kind === "group" ? this.pastGroupHead(t, it.g, it.unfolded, now, classicMode, localLabel)
+              : it.kind === "kid" ? this.pastKid(t, it.s, it.last, now)
+              : div().h(26).pl(10).flex_none().flex().items_center().text_size(11.5).text_color(t.dim).child(it.text);
+            out.push(div().w_full().h(it.h).px(8).child(el));
+          }
+          return out;
+        }).track_scroll(this.pastScrollHandle).on_item_click((key, cx) => this.clickPastItem(key, cx)).size_full())
+        .when(above, el => el.child(fade(true)))
+        .when(below, el => el.child(fade(false))));
+  }
+
+  /**
+   * Handles a click on a virtualized Past sessions row: reopens standalone sessions and sub-agents, and on a group
+   * either toggles its sub-agent fold (when clicking its right chevron) or opens/reopens the group's head session.
+   */
+  clickPastItem(key, cx) {
+    const it = this.pastFlat?.value?.byKey?.get(key);
+    if (!it) return;
+    if (it.kind === "session" || it.kind === "kid") { this.reopen(it.s); return; }
+    if (it.kind !== "group") return;
+    if (this.pastListW > 0 && this.pastPointerX >= this.pastListW - 38) {
+      this.past.unfolded.has(it.g.key) ? this.past.unfolded.delete(it.g.key) : this.past.unfolded.add(it.g.key);
+      cx.notify();
+      return;
     }
-    return rows;
+    if (it.g.live) {
+      const pane = agents().find(a => a.address === it.g.live.address)?.pane;
+      run("pane.focus", pane ? { pane } : { terminal: it.g.live.address });
+      showWork(run, layout);
+    } else {
+      this.reopen(it.g.head);
+    }
   }
 
   /** A harness's logo for Past sessions, at `size`, or a bot when this computer doesn't know the harness. */
@@ -1558,64 +1713,52 @@ export default class Agents extends View {
   }
 
   /** The chip naming a past session's machine, saying when it's offline. */
-  pastChip(t, machine, offline) {
-    const where = machine ?? localMachineLabel();
+  pastChip(t, machine, offline, classicMode = this.isClassic(), localLabel = this.look?.localLabel ?? localMachineLabel()) {
+    const where = machine ?? localLabel;
+    const glyph = classicMode ? this.machineIcon({ name: machine }) : `mods/machine-sidebar/icons/${machine ? "server" : "laptop"}.svg`;
     return h_flex().flex_none().h(16).px(5).gap(3).items_center().rounded(4).bg(t.hover).text_size(10.5).text_color(t.dim)
-      .child(svg(this.headerIcon({ name: machine })).size(10).flex_none().text_color(t.dim))
+      .child(svg(glyph).size(10).flex_none().text_color(t.dim))
       .child(offline ? `${where} · offline` : where);
   }
 
   /**
-   * A group of sub-agents' sessions (pastRows' group): the session that started them, or while it runs its terminal,
-   * tagged running, with how many sub-agents; a chevron unfolds them, each reopenable on its own. Clicking the group
-   * reopens that session, or shows it while it runs. Folded unless unfolded by hand or opened by a search.
+   * The header row of a sub-agent group (pastRows' group): the session that started them, or while it runs its
+   * terminal, tagged running, with how many sub-agents; its right chevron unfolds sub-agents via clickPastItem.
    */
-  pastGroup(t, g, now) {
+  pastGroupHead(t, g, unfolded, now, classicMode, localLabel) {
     const h = g.head ?? { a: g.live.a, title: g.live.title, machine: g.live.machine, cwd: g.live.cwd };
-    this.wake?.push(ageChangesAt(g.at, now));
-    const unfolded = g.opened || this.past.unfolded.has(g.key);
     const n = g.kids.length, plural = k => (k === 1 ? "" : "s");
     const tag = (text, color) => div().flex_none().h(16).px(5).rounded(4).bg(t.hover).text_size(10.5).text_color(color ?? t.dim)
       .flex().items_center().child(text);
     const tags = g.live
       ? [tag("running", t.working ?? t.foreground), tag(`${n} closed sub-agent${plural(n)}`)]
-      : [this.pastChip(t, h.machine, h.offline), tag(`${n} sub-agent${plural(n)}${g.running ? `, ${g.running} running` : ""}`)];
-    const show = () => {
-      const pane = agents().find(a => a.address === g.live.address)?.pane;
-      run("pane.focus", pane ? { pane } : { terminal: g.live.address });
-      showWork(run, layout);
-    };
-    const head = v_flex().id(`past-group-${g.key}`).px(10).py(5).gap(3).flex_none().rounded(6).cursor_pointer()
+      : [this.pastChip(t, h.machine, h.offline, classicMode, localLabel), tag(`${n} sub-agent${plural(n)}${g.running ? `, ${g.running} running` : ""}`)];
+    return v_flex().id(`past-group-${g.key}`).h(48).justify_center().px(10).gap(3).flex_none().rounded(6).cursor_pointer()
       .hover(el => el.bg(t.hover)).when(unfolded, el => el.bg(t.hover))
       .when(Boolean(h.offline), el => el.opacity(0.55))
       .tooltip(g.live ? "Show it: it's still running" : h.offline ? `${h.machine} is offline` : `Reopen in ${h.cwd}`)
-      .on_click(() => (g.live ? show() : this.reopen(h)))
       .child(h_flex().gap(8).items_center()
         .child(h_flex().size(14).flex_none().items_center().justify_center()
           .child(g.live ? ring("machine-sidebar", t.working ?? t.foreground, 13, () => svg("mods/machine-sidebar/icons/spinner.svg")) : this.pastMark(t, h.a, 14)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(h.title))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(displayTitle(h)))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - g.at)))
         .child(div().id(`past-fold-${g.key}`).size(16).flex_none().rounded(4).flex().items_center().justify_center()
           .hover(el => el.bg(t.selected ?? t.raised)).tooltip(unfolded ? "Fold its sub-agents" : "Show its sub-agents")
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            this.past.unfolded.has(g.key) ? this.past.unfolded.delete(g.key) : this.past.unfolded.add(g.key);
-            cx.notify();
-          })
           .child(svg(`mods/machine-sidebar/icons/chevron-${unfolded ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim))))
       .child(h_flex().pl(22).gap(6).items_center().min_w(0).children(tags));
-    if (!unfolded) return [head];
-    for (const s of g.kids) this.wake?.push(ageChangesAt(s.at, now));
-    return [head, ...g.kids.map((s, i) => h_flex().id(`past-kid-${pastKey(s.machine)}-${s.id}`).h(26).pl(20).pr(10).gap(8).flex_none()
+  }
+
+  /** One unfolded sub-agent row inside a past group, rendered on demand by the virtual list. */
+  pastKid(t, s, last, now) {
+    return h_flex().id(`past-kid-${pastKey(s.machine)}-${s.id}`).h(26).pl(20).pr(10).gap(8).flex_none()
       .items_center().rounded(6).cursor_pointer().hover(el => el.bg(t.hover)).when(s.offline, el => el.opacity(0.55))
       .tooltip(s.offline ? `${s.machine} is offline` : `Reopen in ${s.cwd}`)
-      .on_click(() => this.reopen(s))
       .child(div().w(12).h(26).flex_none().relative()
-        .child(div().absolute().left(0).top(0).w(1).h(i === g.kids.length - 1 ? 13 : 26).bg(t.border))
+        .child(div().absolute().left(0).top(0).w(1).h(last ? 13 : 26).bg(t.border))
         .child(div().absolute().left(0).top(13).w(10).h(1).bg(t.border)))
       .child(this.pastMark(t, s.a, 12))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(s.title))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - s.at))))];
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(displayTitle(s)))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - s.at)));
   }
 
   /**
@@ -1634,19 +1777,17 @@ export default class Agents extends View {
   }
 
   /** One past session: its harness, title and when, then its machine and folder; dimmed while its machine is offline. */
-  pastRow(t, s, now) {
-    const where = s.machine ?? localMachineLabel();
-    this.wake?.push(ageChangesAt(s.at, now), s.offline ? ageChangesAt(s.seen, now) : null);
+  pastRow(t, s, now, classicMode, localLabel) {
+    const where = s.machine ?? localLabel;
     const mark = this.pastMark(t, s.a, 14);
-    const chip = this.pastChip(t, s.machine, s.offline);
-    return v_flex().id(`past-${pastKey(s.machine)}-${s.a}-${s.id}`).px(10).py(5).gap(3).flex_none().rounded(6).cursor_pointer()
+    const chip = this.pastChip(t, s.machine, s.offline, classicMode, localLabel);
+    return v_flex().id(`past-${pastKey(s.machine)}-${s.a}-${s.id}`).h(48).justify_center().px(10).gap(3).flex_none().rounded(6).cursor_pointer()
       .hover(el => el.bg(t.hover))
       .when(s.offline, el => el.opacity(0.55))
       .tooltip(s.offline ? `${where} is offline: listed as of ${duration(now - s.seen)} ago` : `Reopen in ${s.cwd}`)
-      .on_click(() => this.reopen(s))
       .child(h_flex().gap(8).items_center()
         .child(h_flex().size(14).flex_none().items_center().justify_center().child(mark))
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(s.title))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(displayTitle(s)))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - s.at))))
       .child(h_flex().pl(22).gap(6).items_center().min_w(0)
         .child(chip)
@@ -1667,8 +1808,8 @@ export default class Agents extends View {
 
   /**
    * Lists the sessions on this computer and on every machine that can be reached, each with past_sessions.py run there
-   * from where its kept list ends (sinceFor), into the kept lists (localStorage PAST_STORE) as each answers. The first
-   * time, it also learns the harnesses' icons from this computer's knownAgents().
+   * from where its kept list ends (sinceFor), merging only machines whose sessions changed and writing localStorage
+   * once per refresh pass so idle refreshes do no disk writes or cache invalidations.
    */
   readPast(cx) {
     this.past.read = Date.now();
@@ -1679,21 +1820,28 @@ export default class Agents extends View {
         this.pastPrograms = Object.fromEntries(known.filter(k => PAST_HARNESSES[k.key]).map(k => [k.key, k]));
       }
       if (!this.pastSource) this.pastSource = base64Utf8(await readFile(`${appHome()}/mods/machine-sidebar/past_sessions.py`, "utf8"));
-      await Promise.all(names.map(async name => {
-        if (this.past.busy.has(pastKey(name))) return;
-        this.past.busy.add(pastKey(name));
-        cx.notify();
+      const fresh = names.filter(name => !this.past.busy.has(pastKey(name)));
+      if (!fresh.length) return;
+      for (const name of fresh) this.past.busy.add(pastKey(name));
+      cx.notify();
+      let dirty = false;
+      await Promise.all(fresh.map(async name => {
         const opts = name ? { on: name, timeout: 20000 } : { timeout: 20000 };
-        const since = String(sinceFor(this.pastKept, name));
-        const r = await python(["-c", listProgram(this.pastSource), String(PAST_PER_MACHINE), since], opts).catch(() => null);
+        const since = sinceFor(this.pastKept, name, Date.now());
+        const r = await python(["-c", listProgram(this.pastSource), String(PAST_PER_MACHINE), String(since)], opts).catch(() => null);
         this.past.busy.delete(pastKey(name));
         const items = r?.code === 0 ? parseListing(r.stdout) : null;
-        if (items) {
-          this.pastKept = keepListing(this.pastKept, name, items, Date.now());
-          try { localStorage.setItem(PAST_STORE, JSON.stringify(this.pastKept)); } catch {}
+        let changed = false;
+        if (items && listingChanged(this.pastKept, name, items, since === 0)) {
+          this.pastKept = keepListing(this.pastKept, name, items, Date.now(), since === 0);
+          dirty = true;
+          changed = true;
         }
-        cx.notify();
+        if (changed || this.past.busy.size === 0) cx.notify();
       }));
+      if (dirty) {
+        try { localStorage.setItem(PAST_STORE, JSON.stringify(this.pastKept)); } catch {}
+      }
     });
   }
 
@@ -1743,24 +1891,27 @@ export default class Agents extends View {
   }
 
   /** Checks the handle's fades once after a programmatic or edge-crossing scroll settles, coalescing repeats. */
-  scheduleRefade(cx) {
-    if (this.refadeTimer) this.refadeTimer.cancel();
-    this.refadeTimer = cx.timer.after(20, cx => {
-      this.refadeTimer = null;
-      this.refade(cx);
+  scheduleRefade(cx, past = false) {
+    const key = past ? "pastRefadeTimer" : "refadeTimer";
+    if (this[key]) this[key].cancel();
+    this[key] = cx.timer.after(20, cx => {
+      this[key] = null;
+      this.refade(cx, 0, past);
     });
   }
 
   /** Redraws only when a fade comes or goes, so mid-list scrolling triggers no redraws. */
-  refade(cx, deltaY = 0) {
-    const scrollY = this.scrollHandle.offset().y;
-    const contentH = this.scrollHandle.content_size().height;
-    const viewportH = this.scrollHandle.viewport_size().height;
-    if (!fadesChanged(this.faded, scrollY, contentH, viewportH, deltaY)) return;
+  refade(cx, deltaY = 0, past = false) {
+    const handle = past ? this.pastScrollHandle : this.scrollHandle;
+    const faded = past ? this.pastFaded : this.faded;
+    const scrollY = handle.offset().y;
+    const contentH = past ? this.pastTotalH : handle.content_size().height;
+    const viewportH = handle.viewport_size().height;
+    if (!fadesChanged(faded, scrollY, contentH, viewportH, deltaY)) return;
     cx.notify();
     if (deltaY) {
       const now = fadeEdges(scrollY, contentH, viewportH);
-      if (now[0] === this.faded[0] && now[1] === this.faded[1]) this.scheduleRefade(cx);
+      if (now[0] === faded[0] && now[1] === faded[1]) this.scheduleRefade(cx, past);
     }
   }
 }
