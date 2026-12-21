@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "check": "node scripts/check.mjs",
+    "clean:local": "node scripts/clean-local.mjs",
     "lint": "npm run lint:js && npm run lint:python && npm run lint:comments",
     "lint:comments": "node scripts/lint-comments.mjs",
     "lint:js": "eslint . --max-warnings 0",
