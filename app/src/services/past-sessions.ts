@@ -1,6 +1,6 @@
 import { PAST_B64 } from "@harns/core/bundles/past.generated.js";
 import { execKept } from "./remote-script";
-import { PAST_HARNESSES, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, pastSessions, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
+import { PAST_HARNESSES, PAST_PER_MACHINE, keepListing, listProgram, matchLinks, noteLinks, openKey, parseListing, pastRows, pastSessions, resumeArgv, sinceFor, termKey } from "@harns/core/model/sidebar/past-sessions.js";
 import { agentView, programOf, type PROGRAMS } from "@harns/core/model/agents.js";
 import type { Backing } from "@/storage/backing";
 import { startIn } from "./launch";
@@ -10,7 +10,7 @@ import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 
 export type PastSession = { a: string; id: string; title: string; prompt?: string; cwd: string; start?: number; at: number; path: string };
-export type KeptEntry = { at: number; limit: number; v: number; items: PastSession[] };
+export type KeptEntry = { at: number; fullAt?: number; limit: number; v: number; items: PastSession[] };
 export type KeptPast = Record<string, KeptEntry>;
 
 /** A session's key across machines, as the search index holds it. */
@@ -18,9 +18,10 @@ export const sessionKey = (machineId: string, s: { a: string; id: string }) => `
 
 /** Reads one machine's sessions (past_sessions.py through machine.exec, from what's already kept); null when it fails. */
 export async function readMachine(conn: Conn, machineId: string, kept: KeptPast, now = Date.now()): Promise<KeptPast | null> {
-  const r = await execKept(conn, "past", listProgram(PAST_B64), ["100", String(sinceFor(kept, machineId))], 30, 60_000);
+  const since = sinceFor(kept, machineId, now);
+  const r = await execKept(conn, "past", listProgram(PAST_B64), [String(PAST_PER_MACHINE), String(since)], 30, 60_000);
   const items = parseListing(decode(r?.stdout));
-  return items ? keepListing(kept, machineId, items, now) : null;
+  return items ? keepListing(kept, machineId, items, now, since === 0) : null;
 }
 
 /** Puts one machine's fresh read into what's kept now, leaving every other machine's entry as it is (reads run concurrently). */
@@ -41,42 +42,78 @@ export class PastStore {
   constructor(private readonly db: Driver, private readonly meta: Backing, private readonly names: () => Record<string, string>) {}
 
   load(): KeptPast {
-    let meta: Record<string, Omit<KeptEntry, "items">> = {};
+    let meta: Record<string, Omit<KeptEntry, "items"> & { name?: string }> = {};
     try { meta = JSON.parse(this.meta.getString("past.meta") ?? "{}"); } catch { meta = {}; }
+    const entryOf = (m: Omit<KeptEntry, "items">): KeptEntry => ({ at: m.at, ...(m.fullAt != null ? { fullAt: m.fullAt } : {}), limit: m.limit, v: m.v, items: [] });
     const rows = this.db.getAllSync<any>("SELECT machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms FROM past_sessions ORDER BY at_ms DESC");
     const kept: KeptPast = {};
     for (const r of rows) {
       const m = meta[r.machine_id];
       if (!m) continue;
-      (kept[r.machine_id] ??= { ...m, items: [] }).items.push({ a: r.harness, id: r.id, title: r.title ?? "", ...(r.prompt ? { prompt: r.prompt } : {}), cwd: r.cwd ?? "", path: r.path, at: r.at_ms, ...(r.start_ms != null ? { start: r.start_ms } : {}) });
+      (kept[r.machine_id] ??= entryOf(m)).items.push({ a: r.harness, id: r.id, title: r.title ?? "", ...(r.prompt ? { prompt: r.prompt } : {}), cwd: r.cwd ?? "", path: r.path, at: r.at_ms, ...(r.start_ms != null ? { start: r.start_ms } : {}) });
     }
-    for (const [id, m] of Object.entries(meta)) kept[id] ??= { ...m, items: [] };
+    for (const [id, m] of Object.entries(meta)) kept[id] ??= entryOf(m);
     return kept;
   }
 
-  /** Replaces one machine's kept list (rows and index) with `kept`'s. */
+  /** Syncs one machine's kept list (rows and index) with `kept`'s, upserting only changed rows when the machine name is unchanged. */
   save(kept: KeptPast, machineId: string) {
     const e = kept[machineId];
     if (!e) return;
     const name = this.names()[machineId] ?? machineId;
-    this.db.execSync("BEGIN");
-    try {
-      this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ?", machineId);
-      this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
-      for (const s of e.items) {
-        this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-          machineId, s.a, s.id, s.title, s.prompt ?? null, s.cwd, s.path, s.start ?? null, s.at);
-        this.db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
-          sessionKey(machineId, s), machineId, `${s.title} ${s.prompt ?? ""}`, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
-      }
-      this.db.execSync("COMMIT");
-    } catch (err) {
-      this.db.execSync("ROLLBACK");
-      throw err;
-    }
-    let meta: Record<string, unknown> = {};
+    let meta: Record<string, Record<string, unknown>> = {};
     try { meta = JSON.parse(this.meta.getString("past.meta") ?? "{}"); } catch { meta = {}; }
-    meta[machineId] = { at: e.at, limit: e.limit, v: e.v };
+    const sameName = meta[machineId]?.name === name;
+    const existing = sameName
+      ? this.db.getAllSync<any>("SELECT harness, id, title, prompt, cwd, path, start_ms, at_ms FROM past_sessions WHERE machine_id = ?", machineId)
+      : null;
+    const sameRow = (r: any, s: PastSession) =>
+      (r.title ?? "") === s.title && (r.prompt ?? null) === (s.prompt ?? null) && (r.cwd ?? "") === s.cwd &&
+      r.path === s.path && (r.start_ms ?? null) === (s.start ?? null) && r.at_ms === s.at;
+    if (existing) {
+      const oldByKey = new Map(existing.map((r) => [sessionKey(machineId, { a: r.harness, id: r.id }), r]));
+      const nextKeys = new Set(e.items.map((s) => sessionKey(machineId, s)));
+      const removed = existing.filter((r) => !nextKeys.has(sessionKey(machineId, { a: r.harness, id: r.id })));
+      const changed = e.items.filter((s) => { const r = oldByKey.get(sessionKey(machineId, s)); return !r || !sameRow(r, s); });
+      if (removed.length || changed.length) {
+        this.db.execSync("BEGIN");
+        try {
+          for (const r of removed) {
+            this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ? AND harness = ? AND id = ?", machineId, r.harness, r.id);
+            this.db.runSync("DELETE FROM past_sessions_fts WHERE key = ?", sessionKey(machineId, { a: r.harness, id: r.id }));
+          }
+          for (const s of changed) {
+            const key = sessionKey(machineId, s);
+            this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              machineId, s.a, s.id, s.title, s.prompt ?? null, s.cwd, s.path, s.start ?? null, s.at);
+            this.db.runSync("DELETE FROM past_sessions_fts WHERE key = ?", key);
+            this.db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
+              key, machineId, `${s.title} ${s.prompt ?? ""}`, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
+          }
+          this.db.execSync("COMMIT");
+        } catch (err) {
+          this.db.execSync("ROLLBACK");
+          throw err;
+        }
+      }
+    } else {
+      this.db.execSync("BEGIN");
+      try {
+        this.db.runSync("DELETE FROM past_sessions WHERE machine_id = ?", machineId);
+        this.db.runSync("DELETE FROM past_sessions_fts WHERE machine_id = ?", machineId);
+        for (const s of e.items) {
+          this.db.runSync("INSERT OR REPLACE INTO past_sessions (machine_id, harness, id, title, prompt, cwd, path, start_ms, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            machineId, s.a, s.id, s.title, s.prompt ?? null, s.cwd, s.path, s.start ?? null, s.at);
+          this.db.runSync("INSERT INTO past_sessions_fts (key, machine_id, title, cwd, machine, harness) VALUES (?, ?, ?, ?, ?, ?)",
+            sessionKey(machineId, s), machineId, `${s.title} ${s.prompt ?? ""}`, s.cwd, name, (PAST_HARNESSES as Record<string, string>)[s.a] ?? s.a);
+        }
+        this.db.execSync("COMMIT");
+      } catch (err) {
+        this.db.execSync("ROLLBACK");
+        throw err;
+      }
+    }
+    meta[machineId] = { at: e.at, ...(e.fullAt != null ? { fullAt: e.fullAt } : {}), limit: e.limit, v: e.v, name };
     this.meta.set("past.meta", JSON.stringify(meta));
   }
 
@@ -170,13 +207,13 @@ export function runningLogs(kept: KeptPast, byMachine: Record<string, { terminal
   return out;
 }
 
-/** Each live terminal's session log, as the chat read it, keyed the way the sidebar model keys terminals (`machine/address:created`). */
+/** Each live terminal's session log, as the chat read it, keyed the way the sidebar model keys terminals (`machine/address@created`). */
 export function knownPaths(views: Record<string, { path?: string }>, byMachine: Record<string, { terminals?: Record<string, any> }>) {
   const out: Record<string, { path?: string }> = {};
   for (const [key, v] of Object.entries(views)) {
     const at = parseSessionKey(key);
     const t = at && byMachine[at.machineId]?.terminals?.[at.address];
-    if (at && t && t.created_ms === at.createdMs && v.path) out[`${at.machineId}/${at.address}:${t.created_ms}`] = { path: v.path };
+    if (at && t && t.created_ms === at.createdMs && v.path) out[termKey({ address: `${at.machineId}/${at.address}`, created_ms: t.created_ms })] = { path: v.path };
   }
   return out;
 }
