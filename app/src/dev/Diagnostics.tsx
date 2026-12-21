@@ -4,7 +4,7 @@ import { traced } from "./trace";
 import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
-import { DEV_ENDPOINTS, EMULATOR_HOST, endpointFor } from "./endpoints";
+import { DEV_ENDPOINTS, DEV_MACHINES, EMULATOR_HOST, endpointFor } from "./endpoints";
 import { base64ToText } from "@/services/base64";
 import { background } from "@/services/background";
 
@@ -41,6 +41,8 @@ export default function Diagnostics() {
     return out.trim();
   };
 
+  const devMachine = DEV_MACHINES[0] ?? "";
+  const devUser = (process.env.EXPO_PUBLIC_HARNS_DEV_USER ?? "").trim();
   const rows: [string, string][] = [
     ["app", `${Constants.expoConfig?.name} ${Constants.expoConfig?.version}`],
     ["dev endpoints", Object.entries(DEV_ENDPOINTS).map(([n, p]) => `${n}=${EMULATOR_HOST}:${p}`).join(" ")],
@@ -51,7 +53,9 @@ export default function Diagnostics() {
       <Btn label="Show public key" onPress={run("public key", async () => { const k = (await HarnsSsh.ensureKey("harns-debug")).publicKey; setKeyParts(k.split(" ")[1]?.match(/.{1,16}/g) ?? []); return k; })} />
       {/* The key's body again in short pieces: a flow reads these, as long labels come back truncated in snapshots. */}
       {keyParts.map((p, i) => <Text key={i} accessibilityLabel={`key part ${i + 1} ${p}`} style={styles.part}>{`key part ${i + 1} ${p}`}</Text>)}
-      <Btn label="Link homelab-compute" onPress={run("homelab-compute hc", () => exec("homelab-compute", "azael", "~/.local/bin/hc --version"))} />
+      {devMachine && devUser ? (
+        <Btn label="Link dev machine" onPress={run(`${devMachine} hc`, () => exec(devMachine, devUser, "~/.local/bin/hc --version"))} />
+      ) : null}
       <TextInput testID="field-test-password" accessibilityLabel="Test password" value={password} onChangeText={setPassword} secureTextEntry style={styles.input} placeholder="Test password" placeholderTextColor="#575d62" />
       <Btn label="Bootstrap test container" onPress={run("bootstrap", async () => {
         const ep = endpointFor("harns-test");
