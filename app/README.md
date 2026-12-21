@@ -6,6 +6,51 @@ chats and live terminals, over SSH to each machine's herdr-core (`hc connect`).
 **Stack:** Expo SDK 58.1 · React Native 0.88.1 · React 19.3.0 · Expo Router (routes in `src/app/`) · Zustand · MMKV
 (react-native-mmkv 4, Nitro) · expo-sqlite · TypeScript 6. Native modules live in `modules/`.
 
+## Install
+
+Download `harns-<version>-arm64.apk` from [Releases](https://github.com/azaeldrm/harns/releases) (Android 12+, arm64) and
+open it on your phone. Each machine you add needs [herdr-core](https://herdr.dev) (`hc`), Python 3, and SSH reachable
+over Tailscale.
+
+## Build it yourself
+
+You need Node.js, JDK 17+, and the Android SDK with `cmake;3.22.1` and `ndk;27.1.12297006` (see
+`../docs/operations.md`).
+
+Release builds require a signing key in `app/android-keys/` (gitignored). Create your own keystore:
+
+```sh
+mkdir -p app/android-keys
+keytool -genkeypair -v -keystore app/android-keys/my-release.keystore \
+  -alias harns -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create `app/android-keys/keystore.properties` with the fields `plugins/with-release-signing.js` reads:
+
+```properties
+storeFile=my-release.keystore
+storePassword=your-store-password
+keyAlias=harns
+keyPassword=your-key-password
+```
+
+An APK signed with your own key cannot update the published release APK in place: uninstall one before installing the
+other, and keep your keystore so later builds can update yours.
+
+From the repository root, install dependencies and build the arm64 release APK:
+
+```sh
+npm ci
+cd app
+npx expo prebuild -p android --clean --no-install
+printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}" > android/local.properties
+cd android
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PharnsPublicRelease=true
+./gradlew --stop
+```
+
+The signed APK is written to `app/android/app/build/outputs/apk/release/app-release.apk`.
+
 ## Development loop (optional cloud emulator)
 
 You can develop against a physical Android phone or a local Android emulator without any of the setup below. The
