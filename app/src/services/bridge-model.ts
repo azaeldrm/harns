@@ -111,7 +111,7 @@ const rank = (s: Status) => STATUSES.indexOf(s);
 /** Most urgent first, then the one that changed last; never by machine. */
 const byUrgency = (a: Listed, b: Listed) => rank(a.s.status) - rank(b.s.status) || b.since - a.since || (a.s.id < b.s.id ? -1 : 1);
 
-/** Words of a spoken request that name no session ("the login agent on homelab"). */
+/** Words of a spoken request that name no session ("the login agent on hilltop"). */
 const FILLER = new Set(["a", "agent", "agents", "an", "at", "in", "my", "of", "on", "one", "session", "sessions", "the", "that"]);
 
 /** How well `query` names a session: 0 when one of its words is nowhere in it. Its title and name count most, then its folder. */
@@ -143,7 +143,7 @@ export function search(all: Listed[], query: string): (Listed & { score: number 
   return all.map((l) => ({ ...l, score: score(l, query) })).filter((l) => l.score > 0).sort((a, b) => b.score - a.score || byUrgency(a, b));
 }
 
-/** The machine an argument names: its id or name, else the only one whose name has it ("homelab" for homelab-compute). */
+/** The machine an argument names: its id or name, else the only one whose name has it ("hilltop" for hilltop-compute). */
 export function machineNamed(machines: Machine[], named: string): Machine {
   const q = plain(named);
   const exact = machines.filter((m) => m.id === named || plain(m.name) === q || plain(m.id) === q);

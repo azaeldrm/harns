@@ -14,7 +14,7 @@ function fakeHc(features = ["framed", "attach", "events", "status"]) {
     const decode = frameDecoder((f: { channel: number; kind: number; payload: Uint8Array }) => {
       if (f.channel !== 0 || f.kind !== KIND.DATA) return; // only JSON-RPC; CREDIT etc. aren't for the fake
       const msg = JSON.parse(new TextDecoder().decode(f.payload));
-      if (msg.method === "events.subscribe") reply({ jsonrpc: "2.0", id: msg.id, result: { channel: 3, seq: 1, terminals: [{ address: "t1", created_ms: 1, state: "live" }, { address: "homelab/t9", created_ms: 2 }] } });
+      if (msg.method === "events.subscribe") reply({ jsonrpc: "2.0", id: msg.id, result: { channel: 3, seq: 1, terminals: [{ address: "t1", created_ms: 1, state: "live" }, { address: "hilltop/t9", created_ms: 2 }] } });
     });
     return {
       write(bytes: Uint8Array) {

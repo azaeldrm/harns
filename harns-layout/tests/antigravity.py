@@ -40,7 +40,7 @@ reply = lambda text=None, calls=None, model="gemini-4-hydrogen-high": dict({"sou
                                                                            **({"content": text} if text else {}), **({"tool_calls": calls} if calls else {}))
 result = lambda text: {"source": "MODEL", "type": "GENERIC", "content": "Created At: 2026-12-04T14:00:00-05:00\nCompleted At: 2026-12-04T14:00:01-05:00\n" + text}
 path = conversation(home, "c-mine", [
-    user('<hc from="homelab/t9">check the disk</hc>'),
+    user('<hc from="hilltop/t9">check the disk</hc>'),
     reply(calls=[{"name": "run_command", "args": {"CommandLine": "df -h /", "WaitMsBeforeAsync": 5000}}, {"name": "read_file", "args": {"Path": work + "/notes.md"}}]),
     result("Command exited with code 0.\n\nCommand output:\n/dev/sda1 40% /"),
     result("Showing lines 1-1 of 1\n1: fine"),
@@ -50,7 +50,7 @@ started = int((time.time() - 60) * 1000)
 out = run(home, "--created", str(started), "--cwd", work)
 check("its folder's conversation is read", [f for t, f in out if t == "PATH"], [[path]])
 check("the person's words without agy's metadata, its calls with their results, and its reply, in order", said(out), [
-    ("M", '<hc from="homelab/t9">check the disk</hc>'), ("C", json.dumps({"k": "shell", "d": "df -h /"}, separators=(",", ":"))),
+    ("M", '<hc from="hilltop/t9">check the disk</hc>'), ("C", json.dumps({"k": "shell", "d": "df -h /"}, separators=(",", ":"))),
     ("C", json.dumps({"k": "read", "d": "notes.md"}, separators=(",", ":"))),
     ("O", "Command exited with code 0.\n\nCommand output:\n/dev/sda1 40% /"), ("O", "Showing lines 1-1 of 1\n1: fine"), ("M", "The disk is 40% full.")])
 check("each result goes to its own call", [f[0] for t, f in out if t in ("C", "O")], ["s2", "s3", "s2", "s3"])

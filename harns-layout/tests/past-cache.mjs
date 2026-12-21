@@ -9,7 +9,7 @@ const check = (name, got, want) => {
 };
 
 const now0 = new Date(2026, 10, 23, 15, 0).getTime();
-const M = 'homelab', DIR = '/srv/code/murmur', T0 = now0 - 5 * 3600000;
+const M = 'hilltop', DIR = '/srv/work/ripple', T0 = now0 - 5 * 3600000;
 const term = (id, created, parent = null, extra = {}) =>
   ({ address: `${M}/${id}`, created_ms: created, cwd: DIR, parent: parent && `${M}/${parent}`, state: 'live', title: id, status: 'idle', turn: 1, ...extra });
 const log = (id, start, at) => ({ a: 'claude', id, title: id, cwd: DIR, start, at, path: `/home/me/.claude/projects/m/${id}.jsonl` });

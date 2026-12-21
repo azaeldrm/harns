@@ -5,7 +5,7 @@ describe("SSH error messages", () => {
     expect(sshErrorMessage({ code }).message.length).toBeGreaterThan(5);
   });
   it("names the machine when hc is missing", () => {
-    expect(sshErrorMessage({ code: "hc_missing" }, "homelab-nas").message).toBe("hc isn't installed on homelab-nas.");
+    expect(sshErrorMessage({ code: "hc_missing" }, "hilltop-nas").message).toBe("hc isn't installed on hilltop-nas.");
   });
   it("a changed host key can't be retried from the form", () => {
     expect(sshErrorMessage({ code: "host_key_changed" }).retry).toBe(false);

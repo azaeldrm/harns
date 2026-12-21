@@ -235,7 +235,7 @@ describe("useContainerReads and hcExec", () => {
 
   it("returns null before first read, reads immediately when active, polls every CONTAINERS_EVERY, and stops when inactive or backgrounded", async () => {
     const appState = mockAppState("active");
-    useMachines.getState().add(mkMachine("m1", "homelab"));
+    useMachines.getState().add(mkMachine("m1", "hilltop"));
     useMachines.getState().add(mkMachine("m2", "laptop"));
     useMachines.getState().setState("m1", "connected");
     useMachines.getState().setState("m2", "connected");
@@ -257,7 +257,7 @@ describe("useContainerReads and hcExec", () => {
     expect(m1Call).toHaveBeenCalledTimes(1);
     expect(m2Call).toHaveBeenCalledTimes(1);
     expect(h.result.current).toEqual([
-      { key: "m1", name: "homelab", list: [{ name: "web", image: "nginx:alpine", up: "Up 3 hours", health: null }] },
+      { key: "m1", name: "hilltop", list: [{ name: "web", image: "nginx:alpine", up: "Up 3 hours", health: null }] },
       { key: "m2", name: "laptop", missing: true },
     ]);
 
@@ -282,7 +282,7 @@ describe("useContainerReads and hcExec", () => {
 
   it("does not overlap container reads for one machine when a read is still in flight", async () => {
     mockAppState("active");
-    useMachines.getState().add(mkMachine("m1", "homelab"));
+    useMachines.getState().add(mkMachine("m1", "hilltop"));
     useMachines.getState().setState("m1", "connected");
     let resolveCall!: (v: unknown) => void;
     const call = jest.fn(() => new Promise((r) => { resolveCall = r; }));
@@ -301,6 +301,6 @@ describe("useContainerReads and hcExec", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(h.result.current).toEqual([{ key: "m1", name: "homelab", list: [] }]);
+    expect(h.result.current).toEqual([{ key: "m1", name: "hilltop", list: [] }]);
   });
 });

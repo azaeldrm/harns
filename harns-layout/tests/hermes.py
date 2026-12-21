@@ -39,7 +39,7 @@ home = tempfile.mkdtemp()
 make_home(home, [
     ("old", "local", None, 100, 200, [("user", "from before the terminal", {})]),
     ("new", "local", None, 1000, 1100, [
-        ("user", '<hc from="homelab/t9">check the disk</hc>', {}),
+        ("user", '<hc from="hilltop/t9">check the disk</hc>', {}),
         ("assistant", "", {"calls": [call], "reasoning": "run df"}),
         ("tool", json.dumps({"output": "/dev/sda1 40% /", "exit_code": 0, "error": None}), {"call_id": "call_1"}),
         ("assistant", "The disk is 40% full.", {}),
@@ -53,7 +53,7 @@ check("the terminal session Hermes wrote to since the terminal started is read, 
       [f for t, f in out if t == "PATH"], [[db + "#new"]])
 check("messages, a tool call with its output, and reasoning come through in order",
       [(t, f[-1]) for t, f in out if t in ("M", "C", "O", "R")],
-      [("M", '<hc from="homelab/t9">check the disk</hc>'), ("R", "run df"), ("C", json.dumps({"k": "shell", "d": "df -h /"}, separators=(",", ":"))),
+      [("M", '<hc from="hilltop/t9">check the disk</hc>'), ("R", "run df"), ("C", json.dumps({"k": "shell", "d": "df -h /"}, separators=(",", ":"))),
        ("O", "/dev/sda1 40% /"), ("M", "The disk is 40% full.")])
 check("its model comes with it", [json.loads(f[0]).get("model") for t, f in out if t == "META"], ["Maya-XS"])
 check("a first read starts over (the whole session)", [t for t, f in out if t == "RESET"], ["RESET"])

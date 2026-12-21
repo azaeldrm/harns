@@ -1,6 +1,6 @@
 """Tuning set for phrase boost and context text: other projects, terms and prompts than prompts.py, which is only reported on."""
 CONVERSATIONS = [
- dict(name="game", folder="/srv/code/pixelforge", machines=["buildbox"], names=["pixelforge", "levelkit"],
+ dict(name="game", folder="/srv/work/pixelforge", machines=["buildbox"], names=["pixelforge", "levelkit"],
   recent=["Godot 4.6 loads PlayerController.gd; the TileMapLayer flickers.", "Edited enemy_spawner.gd and project.godot; WebGPU export works, SDL3 input does not.", "FMOD banks rebuilt. See CHANGELOG.md and run `just lint`."],
   prompts=[
   ("Open player controller dot G D and lower the jump height.", "Open PlayerController.gd and lower the jump height.", ["PlayerController.gd"]),
@@ -13,7 +13,7 @@ CONVERSATIONS = [
   ("Move the gamepad code to S D L three.", "Move the gamepad code to SDL3.", ["SDL3"]),
   ("Put the spawn rate in level kit so designers can change it.", "Put the spawn rate in levelkit so designers can change it.", ["levelkit"]),
   ("Try it again with the sound off.", "Try it again with the sound off.", [])]),
- dict(name="data", folder="/srv/code/ledgerly", machines=["warehouse01"], names=["ledgerly", "invoicer"],
+ dict(name="data", folder="/srv/work/ledgerly", machines=["warehouse01"], names=["ledgerly", "invoicer"],
   recent=["DuckDB reads the Parquet files; dbt runs stg_orders.sql.", "Airflow DAG daily_rollup failed; BigQuery quota. FastAPI serves /v1/reports with Pydantic models.", "ClickHouse on warehouse01, schema in models.py, SQLAlchemy 2.1, run alembic upgrade."],
   prompts=[
   ("Load the parquet files into Duck D B and count the rows.", "Load the Parquet files into DuckDB and count the rows.", ["Parquet", "DuckDB"]),
@@ -26,7 +26,7 @@ CONVERSATIONS = [
   ("Make ledgerly round to two decimals like invoicer does.", "Make ledgerly round to two decimals like invoicer does.", ["ledgerly", "invoicer"]),
   ("Show me the ten slowest queries from last night and tell me which of them are missing an index.", "Show me the ten slowest queries from last night and tell me which of them are missing an index.", []),
   ("No, keep the old column.", "No, keep the old column.", [])]),
- dict(name="rust", folder="/srv/code/tunnelcat", machines=["edgebox", "raspi5"], names=["tunnelcat", "quicproxy"],
+ dict(name="rust", folder="/srv/work/tunnelcat", machines=["edgebox", "raspi5"], names=["tunnelcat", "quicproxy"],
   recent=["cargo clippy is clean; tokio 1.50 and serde. src/handshake.rs uses WireGuard keys.", "eBPF probe in xdp_filter.c; Prometheus scrapes edgebox:9100. GitHub Actions builds for aarch64.", "Cargo.toml pins rustls; ConnectionPool leaks. musl target, systemd unit tunnelcat.service"],
   prompts=[
   ("Run cargo clippy and fix the warnings.", "Run cargo clippy and fix the warnings.", ["clippy"]),

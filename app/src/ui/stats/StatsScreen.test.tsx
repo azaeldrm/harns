@@ -27,7 +27,7 @@ jest.mock("@/services/usage-controller", () => ({ refreshUsage: jest.fn(async ()
 
 const mockAgentCounts = jest.fn(() => ({ working: 2, blocked: 1 }));
 const defaultMachineRows = [
-  { key: "m1", name: "homelab-compute", online: true, agents: 2, working: 1, blocked: 1, cpu: 24, memory: 61, gpu: ["RTX 4090, 75"] },
+  { key: "m1", name: "hilltop-compute", online: true, agents: 2, working: 1, blocked: 1, cpu: 24, memory: 61, gpu: ["RTX 4090, 75"] },
   { key: "m2", name: "laptop", online: true, agents: 1, working: 1, blocked: 0, cpu: 12, memory: 40, gpu: [] },
   { key: "m3", name: "nas", online: false, agents: 0, working: 0, blocked: 0, cpu: null, memory: null, gpu: [] },
 ];
@@ -35,7 +35,7 @@ const mockMachineRows = jest.fn((_active: boolean) => defaultMachineRows);
 const defaultContainerReads = [
   {
     key: "m1",
-    name: "homelab-compute",
+    name: "hilltop-compute",
     list: [
       { name: "postgres", image: "postgres:16", up: "Up 3 days", health: "healthy" },
       { name: "worker", image: "harns/worker:latest", up: "Up 2 hours", health: "unhealthy" },
@@ -262,7 +262,7 @@ describe("StatsScreen", () => {
     const cpuBtn = v.getByTestId("machine-meter-m1-cpu");
     expect(cpuBtn.props.accessibilityRole).toBe("button");
     await fireEvent.press(cpuBtn);
-    expect(v.getByTestId("detail-machines").props.children).toBe("homelab-compute · cpu: 24%");
+    expect(v.getByTestId("detail-machines").props.children).toBe("hilltop-compute · cpu: 24%");
     await fireEvent.press(cpuBtn);
     expect(v.queryByTestId("detail-machines")).toBeNull();
 
@@ -335,7 +335,7 @@ describe("StatsScreen", () => {
     expect(reading.getByText("Reading…")).toBeTruthy();
     await reading.unmount();
 
-    mockContainerReads.mockReturnValue([{ key: "m1", name: "homelab-compute", missing: true }]);
+    mockContainerReads.mockReturnValue([{ key: "m1", name: "hilltop-compute", missing: true }]);
     const missing = await render(<StatsScreen />);
     expect(missing.getByText("No machine here has Docker.")).toBeTruthy();
   });
@@ -346,7 +346,7 @@ describe("StatsScreen", () => {
       const { useState } = require("react");
       const [cpu, setCpu] = useState(24);
       bumpMachines = () => setCpu(88);
-      return [{ key: "m1", name: "homelab-compute", online: active, agents: 1, working: 1, blocked: 0, cpu, memory: 50, gpu: [] }];
+      return [{ key: "m1", name: "hilltop-compute", online: active, agents: 1, working: 1, blocked: 0, cpu, memory: 50, gpu: [] }];
     });
     const v = await render(<StatsScreen />);
     const callsBefore = mockAgentCounts.mock.calls.length;

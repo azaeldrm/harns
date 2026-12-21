@@ -7,7 +7,7 @@ describe("chat links", () => {
   });
 
   it("reads file links the way agents write them", () => {
-    expect(linkTarget("/srv/code/harns/docs/STATE.md:88")).toEqual({ kind: "file", path: "/srv/code/harns/docs/STATE.md" });
+    expect(linkTarget("/srv/work/harns/docs/STATE.md:88")).toEqual({ kind: "file", path: "/srv/work/harns/docs/STATE.md" });
     expect(linkTarget("</srv/Knowledge Base/BACKLOG.md:188>")).toEqual({ kind: "file", path: "/srv/Knowledge Base/BACKLOG.md" });
     expect(linkTarget("file:///srv/x/a%20b.md#L3")).toEqual({ kind: "file", path: "/srv/x/a b.md" });
     expect(linkTarget("web/main.js")).toEqual({ kind: "file", path: "web/main.js" });
@@ -15,7 +15,7 @@ describe("chat links", () => {
 
   it("ignores anchors, folders and schemes it can't follow", () => {
     expect(linkTarget("#usage")).toBeNull();
-    expect(linkTarget("/srv/code/")).toBeNull();
+    expect(linkTarget("/srv/work/")).toBeNull();
     expect(linkTarget("slack://open")).toBeNull();
   });
 

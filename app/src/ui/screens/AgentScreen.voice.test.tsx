@@ -21,8 +21,8 @@ describe("dictating in the chat", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useSettings.getState().update({ ...DEFAULT_SETTINGS });
-    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any, { id: "m2", name: "homelab-compute" } as any] } as any);
-    useTerminals.setState({ byMachine: { m1: { terminals: { t9: { cwd: "/srv/homelab/docker/immich" } } } } } as any);
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any, { id: "m2", name: "hilltop-compute" } as any] } as any);
+    useTerminals.setState({ byMachine: { m1: { terminals: { t9: { cwd: "/srv/hilltop/docker/immich" } } } } } as any);
     useAttachments.setState({ bySession: {}, paste: {} } as any);
     jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
     HarnsVoice.npuSupported.mockReturnValue(false);
@@ -56,13 +56,13 @@ describe("dictating in the chat", () => {
 
   it("with the model there, the box records and Whisper gets the machines, folders and this agent's folder as hints", async () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
-    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on homelab"));
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on hilltop"));
     const v = await open();
     await tap(v, "Dictate");
-    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, homelab-compute, homelab");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, hilltop-compute, hilltop");
     await tap(v, "Done dictating");
-    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
-    expect(v.getByLabelText("Message").props.value).toBe("restart immich on homelab");
+    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, hilltop-compute, hilltop");
+    expect(v.getByLabelText("Message").props.value).toBe("restart immich on hilltop");
   });
 
   it("send as soon as it's written: what was said goes to the agent, and the box is left empty", async () => {
@@ -104,12 +104,12 @@ describe("dictating in the chat", () => {
     await tap(v, "Download (686 MB)");
     expect(HarnsVoice.downloadModel).toHaveBeenCalledWith("whisperNpu", false);
     HarnsVoice.modelState.mockImplementation(withReady("whisper", "whisperNpu"));
-    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Home Lab", "whisperNpu"));
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Hill Top", "whisperNpu"));
     await tap(v, "Dictate");
-    expect(HarnsVoice.start).toHaveBeenCalledWith("whisperNpu", "immich, w, homelab-compute, homelab");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisperNpu", "immich, w, hilltop-compute, hilltop");
     await tap(v, "Done dictating");
-    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, homelab-compute, homelab");
-    expect(v.getByLabelText("Message").props.value).toBe("restart immich on Home Lab");
+    expect(HarnsVoice.stop).toHaveBeenCalledWith("immich, w, hilltop-compute, hilltop");
+    expect(v.getByLabelText("Message").props.value).toBe("restart immich on Hill Top");
   });
 
   it("stored whisperNpu on an unsupported phone falls back to Whisper", async () => {
@@ -118,7 +118,7 @@ describe("dictating in the chat", () => {
     HarnsVoice.modelState.mockImplementation(withReady("whisper"));
     const v = await open();
     await tap(v, "Dictate");
-    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, homelab-compute, homelab");
+    expect(HarnsVoice.start).toHaveBeenCalledWith("whisper", "immich, w, hilltop-compute, hilltop");
   });
 
   it("on-phone dictation with send-as-soon sends the joined transcript and cancel discards it", async () => {
@@ -151,7 +151,7 @@ describe("dictating in the chat", () => {
     // supported NPU phone -> uses cohere2bNpu directly, passes hints at start, and fixes spelling from chat hints
     HarnsVoice.npuSupported.mockReturnValue(true);
     const v2 = await open();
-    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Home Lab", "cohere2bNpu"));
+    HarnsVoice.stop.mockResolvedValueOnce(heard("restart immich on Hill Top", "cohere2bNpu"));
     await tap(v2, "Dictate");
     expect(HarnsVoice.start).toHaveBeenLastCalledWith("cohere2bNpu", HarnsVoice.start.mock.calls[0][1]);
     await tap(v2, "Done dictating");
