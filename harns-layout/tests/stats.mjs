@@ -28,11 +28,11 @@ check('sub-agents count from their terminals, each address once, an agent state 
   JSON.stringify(agentCounts([{ address: 'pc/1', status: 'working' }, { address: 'pc/9', status: 'blocked' }], subs)) === '{"working":3,"blocked":2}',
   JSON.stringify(agentCounts([{ address: 'pc/1', status: 'working' }, { address: 'pc/9', status: 'blocked' }], subs)));
 
-const machinesList = [{ name: null, layout: 'ready' }, { name: 'homelab-compute', layout: 'ready' }, { name: 'homelab-media', layout: 'connecting' }];
-const stat = { '@local': { cpu: 30, memory: 55, gpu: [], at: 1000 }, 'homelab-compute': { cpu: 80, memory: 40, gpu: ['RTX 3090|12|1|24'], at: 1000 } };
-const rows = machineRows(machinesList, [{ address: 't1', status: 'working' }, { address: 'homelab-compute/t4', status: 'blocked' }],
-  [{ address: 'homelab-compute/t4', status: 'idle' }, { address: 'homelab-compute/t5', status: 'working' }, { address: 'homelab-compute/t6' }, { address: 'homelab-compute/t7', status: 'error' }], stat, 5000);
-check('a row per machine in order, this computer as @local', JSON.stringify(rows.map(r => [r.key, r.online])) === '[["@local",true],["homelab-compute",true],["homelab-media",false]]', JSON.stringify(rows.map(r => [r.key, r.online])));
+const machinesList = [{ name: null, layout: 'ready' }, { name: 'hilltop-compute', layout: 'ready' }, { name: 'hilltop-media', layout: 'connecting' }];
+const stat = { '@local': { cpu: 30, memory: 55, gpu: [], at: 1000 }, 'hilltop-compute': { cpu: 80, memory: 40, gpu: ['RTX 3090|12|1|24'], at: 1000 } };
+const rows = machineRows(machinesList, [{ address: 't1', status: 'working' }, { address: 'hilltop-compute/t4', status: 'blocked' }],
+  [{ address: 'hilltop-compute/t4', status: 'idle' }, { address: 'hilltop-compute/t5', status: 'working' }, { address: 'hilltop-compute/t6' }, { address: 'hilltop-compute/t7', status: 'error' }], stat, 5000);
+check('a row per machine in order, this computer as @local', JSON.stringify(rows.map(r => [r.key, r.online])) === '[["@local",true],["hilltop-compute",true],["hilltop-media",false]]', JSON.stringify(rows.map(r => [r.key, r.online])));
 check('agents count on the machine their address names, local ones on this computer', JSON.stringify(rows.map(r => [r.agents, r.working, r.blocked])) === '[[1,1,0],[3,1,2],[0,0,0]]', JSON.stringify(rows.map(r => [r.agents, r.working, r.blocked])));
 check('a current sample gives its cpu, memory and gpu lines', rows[1].cpu === 80 && rows[1].memory === 40 && rows[1].gpu.length === 1);
 check('a machine without a sample reads unknown', rows[2].cpu === null && rows[2].memory === null && rows[2].gpu.length === 0);

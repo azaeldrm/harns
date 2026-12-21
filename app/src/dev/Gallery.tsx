@@ -54,11 +54,11 @@ export default function Gallery({ load }: { load?: boolean }) {
       {h("Type")}
       <Text style={{ color: t.c.foreground, fontSize: 19, fontWeight: "600" }}>harns — Screen title 19</Text>
       <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>Explore-effort 0.10.0 — agent title 14.5</Text>
-      <Text style={{ color: t.c.idle, fontSize: 12, fontFamily: t.font.ui }}>murmur · main · 17s · 528 tokens</Text>
+      <Text style={{ color: t.c.idle, fontSize: 12, fontFamily: t.font.ui }}>ripple · main · 17s · 528 tokens</Text>
       <Text style={{ color: t.c.foreground, fontSize: 12, fontFamily: t.font.mono }}>● Read(docs/STATE.md) ⎿ Read 214 lines</Text>
       {h("Components")}
       <View style={styles.row}>
-        <Chip icon="folder" label="murmur" /><Chip icon="branch" label="main" /><Chip icon="git-pull-request" label="#41" tone="accent" /><Chip label="Needs you" tone="needs" />
+        <Chip icon="folder" label="ripple" /><Chip icon="branch" label="main" /><Chip icon="git-pull-request" label="#41" tone="accent" /><Chip label="Needs you" tone="needs" />
       </View>
       <View style={styles.row}>
         <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={view} onChange={setView} />

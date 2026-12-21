@@ -42,7 +42,7 @@ function inFace(node: any, family: RegExp, found: string[] = []): string[] {
 
 describe("the chat's fonts", () => {
   beforeEach(() => {
-    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any] } as any);
     useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
   });
   const show = () => render(<ThemeProvider name="mono" font="Serif" chatFont="Geist"><AgentScreen /></ThemeProvider>);
@@ -52,7 +52,7 @@ describe("the chat's fonts", () => {
     await fireEvent.press(v.getByLabelText("Ran 1 command"));
     const tree = v.toJSON();
     // nothing else is in the App font, whatever rows the conversation holds
-    expect(inFace(tree, /^serif$/)).toEqual(["Fix the chart", "homelab", "harns"]);
+    expect(inFace(tree, /^serif$/)).toEqual(["Fix the chart", "hilltop", "harns"]);
     expect(inFace(tree, /^Geist_/)).toEqual(expect.arrayContaining([
       "Ran 1 command", "Checking the edge…", "528 tokens", "elevation.md", "t9 exited (signal 1)", "From worker", "Tests pass", "Reply…",
     ]));
@@ -69,7 +69,7 @@ describe("the chat's fonts", () => {
   it("the sheets opened under the header are in it too", async () => {
     const v = await show();
     await fireEvent.press(v.getByLabelText(/^Model /));
-    expect(inFace(v.toJSON(), /^serif$/)).toEqual(["Fix the chart", "homelab", "harns"]);
+    expect(inFace(v.toJSON(), /^serif$/)).toEqual(["Fix the chart", "hilltop", "harns"]);
     expect(inFace(v.toJSON(), /^Geist_/)).toEqual(expect.arrayContaining([expect.stringMatching(/^Model · /)]));
   });
 });

@@ -5,7 +5,7 @@ change. The checkout gets three commits on main, one on each branch, the chosen 
 feat/elevation-chart a README edit left uncommitted, so the sidebar, the status bar and Changes have something to show.
 
     python scripts/demo.py                                  # ~/.cache/harns-demo/trailhead here, on main
-    python scripts/demo.py --on homelab --branch fix/gpx-import
+    python scripts/demo.py --on hilltop --branch fix/gpx-import
 
 It only replaces a folder it made itself (marked inside .git), and needs git and Python 3 on the machine.
 """

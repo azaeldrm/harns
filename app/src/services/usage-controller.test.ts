@@ -25,7 +25,7 @@ const slotAt = (base: number, daysAgo: number, hour = 10) => {
   return String(Math.floor(d.getTime() / 1000));
 };
 
-const machine = { id: "mx", name: "homelab-media", user: "a", hostKey: { alg: "ssh-ed25519", key: "K", sha256: "s" } } as never;
+const machine = { id: "mx", name: "hilltop-media", user: "a", hostKey: { alg: "ssh-ed25519", key: "K", sha256: "s" } } as never;
 
 describe("usage controller", () => {
   beforeEach(() => {

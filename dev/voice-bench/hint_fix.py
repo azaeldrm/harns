@@ -1,5 +1,5 @@
 """hint_fix.py <clips.jsonl> <result.jsonl>...: writes <result>.fixed.jsonl, where a run of 1-5 words whose letters and digits
-equal a hint's is written as the hint ("Home Lab" -> "homelab"). Exact match only, nothing phonetic. Prints each change."""
+equal a hint's is written as the hint ("Hill Top" -> "hilltop"). Exact match only, nothing phonetic. Prints each change."""
 import collections, json, re, sys
 key = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
 def fix(text, hints):

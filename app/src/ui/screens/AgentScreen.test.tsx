@@ -26,7 +26,7 @@ jest.mock("@/services/use-agent-session", () => ({
 describe("sending from the chat", () => {
   beforeEach(() => {
     mockStart();
-    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any] } as any);
     useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
     useAttachments.setState({ bySession: { "m1/t7@1": [{ name: "a.png", path: "/up/a.png", uploading: false }] }, paste: {} } as any);
   });
@@ -97,7 +97,7 @@ describe("sending from the chat", () => {
 describe("the chat under E Ink", () => {
   beforeEach(() => {
     mockStart();
-    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any] } as any);
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any] } as any);
     useTerminals.setState({ byMachine: { m1: { terminals: {} } } } as any);
     useAttachments.setState({ bySession: {}, paste: {} } as any);
     jest.useFakeTimers();
@@ -154,9 +154,9 @@ describe("an agent that isn't listed", () => {
   it("is being connected to while its machine's link comes up, and gone once that is up without it", async () => {
     mockStart();
     mockGone = true;
-    useMachines.setState({ machines: [{ id: "m1", name: "homelab" } as any], states: { m1: { state: "connecting" } } } as any);
+    useMachines.setState({ machines: [{ id: "m1", name: "hilltop" } as any], states: { m1: { state: "connecting" } } } as any);
     const v = await render(<AgentScreen />);
-    expect(v.getByText("Connecting to homelab…")).toBeTruthy();
+    expect(v.getByText("Connecting to hilltop…")).toBeTruthy();
     await act(async () => { useMachines.setState({ states: { m1: { state: "connected" } } } as any); });
     expect(v.getByText("This agent is gone.")).toBeTruthy();
   });

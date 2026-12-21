@@ -5,7 +5,7 @@ import type { HcConn as Conn } from "@/services/hc";
 import { base64ToText as decode } from "@/services/base64";
 
 /**
- * A path a reply names, made absolute against the session's folder (`web/main.js` → `/srv/code/trailhead/web/main.js`),
+ * A path a reply names, made absolute against the session's folder (`web/main.js` → `/srv/work/trailhead/web/main.js`),
  * the desktop's way (core's fileLink: a line or range after it dropped, `..` kept inside the root); `~` paths as written.
  */
 export function resolvePath(cwd: string, path: string): string {

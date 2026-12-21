@@ -10,10 +10,10 @@ const meta = (m) => `PATH|x\nMETA|${encodeURIComponent(JSON.stringify(m))}\n`;
 
 test("each agent's context share from brief reads, by address, from its log's tokens of the model's window", () => {
   const targets = [
-    { address: "homelab/t1", harness: claudeCode },
-    { address: "homelab/t2", harness: codex },
-    { address: "homelab/t3", harness: claudeCode },
-    { address: "homelab/t4", harness: claudeCode },
+    { address: "hilltop/t1", harness: claudeCode },
+    { address: "hilltop/t2", harness: codex },
+    { address: "hilltop/t3", harness: claudeCode },
+    { address: "hilltop/t4", harness: claudeCode },
   ];
   const outs = [
     meta({ model: "claude-sonnet-5-5", context: 250000, window: 1000000 }),
@@ -21,7 +21,7 @@ test("each agent's context share from brief reads, by address, from its log's to
     "PATH|\nNOTE|Waiting\n",
     null,
   ];
-  assert.deepEqual(contextShares(outs, targets), { "homelab/t1": 25, "homelab/t2": 25 },
+  assert.deepEqual(contextShares(outs, targets), { "hilltop/t1": 25, "hilltop/t2": 25 },
     "an agent without a reading (no log yet, or the read failed) is left out");
 });
 

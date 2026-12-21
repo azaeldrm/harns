@@ -131,8 +131,8 @@ describe("which engine takes the mic", () => {
 
 describe("Whisper's hints", () => {
   it("counts tokens conservatively: never fewer than Whisper's tokenizer would", () => {
-    // Whisper's tokenizer: "homelab" 2-3, "-" 1, "compute" 1-2; ours rounds every piece up
-    expect(tokensIn("homelab-compute")).toBeGreaterThanOrEqual(5);
+    // Whisper's tokenizer: "hilltop" 2-3, "-" 1, "compute" 1-2; ours rounds every piece up
+    expect(tokensIn("hilltop-compute")).toBeGreaterThanOrEqual(5);
     expect(tokensIn("AgentScreen.tsx")).toBe(2 + 2 + 1 + 1);
     expect(tokensIn("v0.1.5")).toBe(6);
     expect(tokensIn("")).toBe(0);
@@ -145,20 +145,20 @@ describe("Whisper's hints", () => {
     expect(words.indexOf("voice.ts")).toBeLessThan(words.indexOf("--build"));
   });
   it("puts the machines last (most important), then the folder, names and the conversation's words before them", () => {
-    const hints = buildHints({ machines: ["homelab", "homelab-compute"], names: ["immich", "murmur"], folder: "/srv/code/harns/", recent: ["see Composer.tsx"] });
-    expect(hints).toBe("Composer.tsx, murmur, immich, harns, homelab-compute, homelab");
+    const hints = buildHints({ machines: ["hilltop", "hilltop-compute"], names: ["immich", "ripple"], folder: "/srv/work/harns/", recent: ["see Composer.tsx"] });
+    expect(hints).toBe("Composer.tsx, ripple, immich, harns, hilltop-compute, hilltop");
   });
   it("stays within Whisper's prompt budget, dropping the least important first", () => {
     const recent = [Array.from({ length: 300 }, (_, i) => `file${i}.tsx`).join(" ")];
-    const hints = buildHints({ machines: ["homelab-compute"], folder: "~/code/harns", recent });
+    const hints = buildHints({ machines: ["hilltop-compute"], folder: "~/code/harns", recent });
     expect(tokensIn(hints)).toBeLessThanOrEqual(HINT_BUDGET); // its commas counted too
-    expect(hints.endsWith("harns, homelab-compute")).toBe(true);
+    expect(hints.endsWith("harns, hilltop-compute")).toBe(true);
     // the newest conversation words are kept over older ones
     expect(hints).toContain("file299.tsx");
     expect(hints).not.toContain("file0.tsx");
   });
   it("never lets control-token text through, and drops repeats", () => {
-    expect(buildHints({ machines: ["<|endoftext|>", "homelab", "Homelab"] })).toBe("homelab, endoftext");
+    expect(buildHints({ machines: ["<|endoftext|>", "hilltop", "Hilltop"] })).toBe("hilltop, endoftext");
     expect(buildHints({})).toBe("");
   });
   it("reads the recent rows' text and the tools' targets", () => {
@@ -229,9 +229,9 @@ describe("recording in the box", () => {
     expect((HarnsVoice.stop as jest.Mock).mock.calls[2]).toEqual(["AgentScreen.tsx, --children, devbox"]);
   });
   it("Cohere Nano takes no hints, so its spelling is put right after what it heard", async () => {
-    const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, homelab");
-    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Home Lab.", "nano"));
-    expect(await rec.stop()).toBe("Open AgentScreen.tsx on homelab.");
+    const rec = phoneRecording(() => "nano", () => "AgentScreen.tsx, hilltop");
+    (HarnsVoice.stop as jest.Mock).mockResolvedValueOnce(heard("Open agent screen.tsx on Hill Top.", "nano"));
+    expect(await rec.stop()).toBe("Open AgentScreen.tsx on hilltop.");
   });
   it("a Cohere 2B dictation another model rescued is spelled as that model's: Whisper had the hints, Cohere Nano didn't", async () => {
     const rec = phoneRecording(() => "cohere2bNpu", () => "AgentScreen.tsx, devbox");

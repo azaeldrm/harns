@@ -6,7 +6,7 @@
 ╭────────────────────────────────────────────────────────────╮
 │ ⚠️  Dangerous Command                                      │
 │                                                            │
-│ rm -rf /srv/data/old-backups                               │
+│ rm -rf /srv/disk/old-backups                               │
 │                                                            │
 │ ❯ 1. Allow once                                            │
 │   2. Allow for this session                                │

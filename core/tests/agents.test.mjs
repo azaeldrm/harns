@@ -12,19 +12,19 @@ test("the program comes from the agent's status, else what runs in the terminal"
 });
 
 test("a card's title drops the agent's own prefix; plain terminals show their program", () => {
-  assert.equal(agentView({ address: "t1", status: { app: "claude-code", state: "working" }, title: "Claude Code - Visual Revamp", cwd: "/srv/code/harns" }).title, "Visual Revamp");
-  const shell = agentView({ address: "t2", foreground: { name: "lazygit", cwd: "/srv/homelab/docker" } });
+  assert.equal(agentView({ address: "t1", status: { app: "claude-code", state: "working" }, title: "Claude Code - Visual Revamp", cwd: "/srv/work/harns" }).title, "Visual Revamp");
+  const shell = agentView({ address: "t2", foreground: { name: "lazygit", cwd: "/srv/hilltop/docker" } });
   assert.deepEqual([shell.title, shell.folder, shell.state], ["lazygit", "docker", "shell"]);
 });
 
 test("a main agy session is named by the title it logged; a sub-agent by its terminal's name; a given name and a terminal title come first", () => {
-  const agy = { address: "t9", status: { app: "antigravity", state: "idle" }, name: "tbx-root", cwd: "/srv/code/tab-extreme-linux" };
+  const agy = { address: "t9", status: { app: "antigravity", state: "idle" }, name: "tbx-root", cwd: "/srv/work/tab-extreme-linux" };
   assert.equal(agentView(agy).title, "tbx-root");
   assert.equal(agentView({ ...agy, loggedTitle: "Tab Extreme Linux Orchestration Plan" }).title, "Tab Extreme Linux Orchestration Plan");
   assert.equal(agentView({ ...agy, parent: "t1", name: "tbx-source-neon", loggedTitle: "Source survey" }).title, "tbx-source-neon");
   assert.equal(agentView({ ...agy, parent: "t1", name: undefined, loggedTitle: "Source survey" }).title, "Source survey");
   assert.equal(agentView({ ...agy, loggedTitle: "Logged", labels: { "harns.title": "Mine" } }).title, "Mine");
-  const cc = { address: "t3", status: { app: "claude-code", state: "idle" }, title: "Claude Code - Visual Revamp", cwd: "/srv/code/harns", name: "vr" };
+  const cc = { address: "t3", status: { app: "claude-code", state: "idle" }, title: "Claude Code - Visual Revamp", cwd: "/srv/work/harns", name: "vr" };
   assert.equal(agentView({ ...cc, loggedTitle: "Older logged title" }).title, "Visual Revamp");
 });
 
@@ -59,7 +59,7 @@ test("finished terminals leave the tree; a live child of a finished one takes it
   const claude = { status: { app: "claude-code" } };
   const rows = machineRows([
     t({ address: "a1", ...claude, state: "live" }),
-    t({ address: "s1", state: "finished", cwd: "/srv/homelab/docker" }),
+    t({ address: "s1", state: "finished", cwd: "/srv/hilltop/docker" }),
     t({ address: "a2", ...claude, state: "finished" }, [t({ address: "a3", ...claude, state: "live" })]),
     t({ address: "s2", state: "live", foreground: { name: "bash" } }),
   ]);

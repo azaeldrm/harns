@@ -48,7 +48,7 @@ const readers = fileURLToPath(new URL('../../core/readers', import.meta.url)).re
 const program = compressProgram(Buffer.from(readers).toString('base64'));
 const run = [['python3'], ['py', '-3'], ['python']].map(([c, ...pre]) => spawnSync(c, [...pre, '-c', program])).find(r => r.status === 0 && r.stdout.length);
 const batch = batchProgram(compressedReader(run.stdout.toString().trim())).length;
-const t = { harness: { reader: 'claude-code' }, label: 'Claude Code', pid: 1234567, created: 1796578612946, cwd: '/srv/code/' + 'x'.repeat(80), remote: true };
+const t = { harness: { reader: 'claude-code' }, label: 'Claude Code', pid: 1234567, created: 1796578612946, cwd: '/srv/work/' + 'x'.repeat(80), remote: true };
 const id = 'a9ab6e35-79db-473f-bfff-350fa738b87e';
 const longest = Buffer.from(JSON.stringify([readerArgs(t, { offset: 182875779, path: `/home/a/.claude/projects/${'x'.repeat(100)}/${id}.jsonl`, hint: '1234567', peers: 40, leaf: Array(50).fill(`${id}.v`).join(',') })])).toString('base64').length;
 check(`the compressed reader (${batch}) leaves Windows' command line room for a session's longest arguments (${longest})`, readdirSync(readers).length > 0 && batch + longest < 32000, true);

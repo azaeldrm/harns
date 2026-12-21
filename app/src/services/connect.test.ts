@@ -17,10 +17,10 @@ describe("connect", () => {
 
   it("password once: pins the host key, bootstraps, checks hc, and returns the machine without the password", async () => {
     linkPrints("hc 0.1.18\n");
-    const machine = await connectWithPassword(HarnsSsh as never, "homelab-media", "azael", "s3cret");
+    const machine = await connectWithPassword(HarnsSsh as never, "hilltop-media", "amber", "s3cret");
     expect(ssh.probeHostKey).toHaveBeenCalled();
-    expect(ssh.bootstrap.mock.calls[0].slice(2, 4)).toEqual(["azael", "s3cret"]);
-    expect(machine).toMatchObject({ id: "homelab-media", user: "azael", hostKey: { alg: "ssh-ed25519" } });
+    expect(ssh.bootstrap.mock.calls[0].slice(2, 4)).toEqual(["amber", "s3cret"]);
+    expect(machine).toMatchObject({ id: "hilltop-media", user: "amber", hostKey: { alg: "ssh-ed25519" } });
     expect(JSON.stringify(machine)).not.toContain("s3cret");
   });
 
@@ -31,6 +31,6 @@ describe("connect", () => {
 
   it("a wrong password surfaces auth_failed and adds nothing", async () => {
     ssh.bootstrap.mockRejectedValueOnce(Object.assign(new Error("Wrong user or password"), { code: "auth_failed" }));
-    await expect(connectWithPassword(HarnsSsh as never, "homelab", "azael", "nope")).rejects.toMatchObject({ code: "auth_failed" });
+    await expect(connectWithPassword(HarnsSsh as never, "hilltop", "amber", "nope")).rejects.toMatchObject({ code: "auth_failed" });
   });
 });

@@ -3,8 +3,8 @@ import { ORDINARY } from "./ordinary-words";
 /**
  * Cohere nano takes no hints, and Cohere 2B's vocabulary boost doesn't settle every spelling, so names they heard right
  * but spelled their own way are put right afterwards: a run of words
- * whose letters and digits are exactly a hint's is written as the hint ("agent screen.tsx" → AgentScreen.tsx, "home
- * lab" → homelab). Nothing is matched by sound.
+ * whose letters and digits are exactly a hint's is written as the hint ("agent screen.tsx" → AgentScreen.tsx, "hill
+ * top" → hilltop). Nothing is matched by sound.
  *
  * The guard: ordinary words must never become flags, file names or symbols ("the children" is not "the --children"),
  * so a run is changed only when it shows it was a name, and left alone when in doubt (`isName`).
@@ -40,7 +40,7 @@ const LITTLE = new Set(("a an the and or but if so as at by for from in into of 
   "all any each every no not some one two this that these those it its he she we you they i me my us him her them his our your their who what when where why how " +
   "is are was were be been am do does did done has have had can could may might must shall should will would go get let then than there here now just very too more most other own same self").split(" "));
 
-/** A word written as only code and files are: useAuth.ts, HomeLab, S24. */
+/** A word written as only code and files are: useAuth.ts, HillTop, S24. */
 const technical = (w: string) => /[A-Za-z]\w+[._:@\\][A-Za-z0-9]/.test(w) || /[a-z][A-Z]/.test(w) || (/\d/.test(w) && /[A-Za-z]{2}|^[A-Z]\d/.test(w) && !/^\d/.test(w));
 
 /** Whether the words heard were the name `hint`, and not ordinary speech with the same letters. */

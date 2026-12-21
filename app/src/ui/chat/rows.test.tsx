@@ -42,12 +42,12 @@ describe("chat rows", () => {
   });
   it("file:// links, as Antigravity writes them, show their label and open in Files, in prose and in tables", async () => {
     const onFile = jest.fn();
-    const text = "Updated [ops.rs](file:///srv/code/aegon/crates/ops.rs) & main.rs.\n\n| Change | Where |\n|---|---|\n| Q4 | [vk_q4_gemv.comp](file:///srv/code/aegon/shaders/vk_q4_gemv.comp) |";
+    const text = "Updated [ops.rs](file:///srv/work/orbit/crates/ops.rs) & main.rs.\n\n| Change | Where |\n|---|---|\n| Q4 | [vk_q4_gemv.comp](file:///srv/work/orbit/shaders/vk_q4_gemv.comp) |";
     const view = await render(<Row row={{ kind: "message", role: "assistant", key: "f1", text }} onFile={onFile} />);
     expect(view.queryByText(/file:\/\//)).toBeNull();
     await fireEvent.press(view.getAllByText("ops.rs")[0]);
     await fireEvent.press(view.getAllByText("vk_q4_gemv.comp")[0]);
-    expect(onFile.mock.calls).toEqual([["/srv/code/aegon/crates/ops.rs"], ["/srv/code/aegon/shaders/vk_q4_gemv.comp"]]);
+    expect(onFile.mock.calls).toEqual([["/srv/work/orbit/crates/ops.rs"], ["/srv/work/orbit/shaders/vk_q4_gemv.comp"]]);
   });
   it("only http(s) addresses are linked bare: a file name like main.rs or README.md isn't a website", () => {
     const html = markdownParser.render("main.rs, README.md and https://x.dev/a [no](javascript:alert(1))");
@@ -161,7 +161,7 @@ describe("chat rows", () => {
   it("a message another agent sent is outlined under its sender's name, not drawn as the person's", async () => {
     const { useTerminals } = require("@/stores");
     const { ChatMachine } = require("./rows");
-    useTerminals.setState({ byMachine: { m1: { terminals: { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57 implementation", cwd: "/srv/code/murmur" } } } } });
+    useTerminals.setState({ byMachine: { m1: { terminals: { t8q: { address: "t8q", status: { app: "claude-code" }, title: "Claude Code - SDK 57 implementation", cwd: "/srv/work/ripple" } } } } });
     const named = await render(<ChatMachine.Provider value="m1"><Row row={{ kind: "message", role: "user", text: "Done", from: { address: "t8q", name: null }, key: "f0" }} /></ChatMachine.Provider>);
     expect(named.getByText("From SDK 57 implementation")).toBeTruthy(); // the session's title, not its terminal id
     // a finished plain shell names nothing ("shell"); a helper terminal an agent started takes its parent's title

@@ -4,17 +4,17 @@ import { ORDINARY } from "./ordinary-words";
 import { fixSpelling, isOrdinary } from "./spelling";
 
 // buildHints' lists for four made-up conversations, joined, and a few more that ordinary speech could match
-const HINTS = "AgentScreen.tsx, Composer.tsx, voice.ts, ModelPin.kt, HarnsWatch, operations.md, --children, EXPO_PUBLIC_COMMIT, S24, benchmarks, murmur, herdr-core, harns, macbook, " +
+const HINTS = "AgentScreen.tsx, Composer.tsx, voice.ts, ModelPin.kt, HarnsWatch, operations.md, --children, EXPO_PUBLIC_COMMIT, S24, benchmarks, ripple, herdr-core, harns, macbook, " +
   "CrashLoopBackOff, TLS, nginx.conf, gpu-power-cap.service, nvidia-smi, llama-server, site.yml, strata, grafana, traefik, docker, vps, " +
   "Next.js, useCheckout.ts, DATABASE_URL, localhost:5432, checkout.spec.ts, tsconfig.json, billing-api, storefront, " +
-  "DuckDB, stg_orders.sql, daily_rollup, BigQuery, FastAPI, reports, ClickHouse, models.py, TODO, README, api-docs, phase-2, warehouse01, eBPF, homelab";
+  "DuckDB, stg_orders.sql, daily_rollup, BigQuery, FastAPI, reports, ClickHouse, models.py, TODO, README, api-docs, phase-2, warehouse01, eBPF, hilltop";
 
 describe("a name heard right, spelled as the hint", () => {
   it.each([
     ["Open agentscreen.tsx and move the composer.", "Open AgentScreen.tsx and move the composer."],
     ["Update the hash in model pin.kt, then rerun.", "Update the hash in ModelPin.kt, then rerun."],
-    ["Ask the worker on Home Lab for its status.", "Ask the worker on homelab for its status."],
-    ["Copy it to the home lab.", "Copy it to the homelab."],
+    ["Ask the worker on Hill Top for its status.", "Ask the worker on hilltop for its status."],
+    ["Copy it to the hill top.", "Copy it to the hilltop."],
     ["Debounce it in use checkout.ts and memoize.", "Debounce it in useCheckout.ts and memoize."],
     ["Why is the pod in Crash Loop Back Off?", "Why is the pod in CrashLoopBackOff?"],
     ["Restart (Grafana), then herdr core.", "Restart (grafana), then herdr-core."],
@@ -35,7 +35,7 @@ describe("ordinary words never become flags, files or symbols", () => {
     "The site. YML is a format.", // a sentence ends inside
     "Show the GPU power cap service.", // gpu-power-cap.service
     "The llama server is down.", // llama-server
-    "Quiero todo para mis hijos en el homelab hoy mismo, por favor, Grafana.", // another language: left alone
+    "Quiero todo para mis hijos en el hilltop hoy mismo, por favor, Grafana.", // another language: left alone
   ])("%s", (text) => expect(fixSpelling(text, HINTS)).toBe(text));
 
   it("a word with a file of its own isn't swallowed by a longer name", () => {

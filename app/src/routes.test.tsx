@@ -12,7 +12,7 @@ describe("routes", () => {
     ["/settings", "Settings"],
     ["/new", "New agent"],
     ["/connect", "Connect"],
-    ["/agent/homelab-compute/t7", "Agent"],
+    ["/agent/hilltop-compute/t7", "Agent"],
   ])("%s renders %s", async (url, label) => {
     const view = await renderRouter(APP, { initialUrl: url });
     expect((await view.findAllByLabelText(label)).length).toBeGreaterThan(0);
@@ -31,7 +31,7 @@ describe("routes", () => {
     expect(view.getAllByLabelText("icon gauge").length).toBeGreaterThan(0);
   }, 20_000);
 
-  it.each([["homelab-compute", "t7"], ["azael's laptop (50%)", "t2m8"], ["nas.local/β", "t1"]])("the link to an agent on %s opens that one", async (machine, address) => {
+  it.each([["hilltop-compute", "t7"], ["amber's laptop (50%)", "t2m8"], ["nas.local/β", "t1"]])("the link to an agent on %s opens that one", async (machine, address) => {
     const view = await renderRouter(APP, { initialUrl: agentLink(machine, address).replace("harns:/", "") });
     expect((await view.findAllByLabelText("Agent")).length).toBeGreaterThan(0);
     expect(view.getSearchParams()).toMatchObject({ machine, address });

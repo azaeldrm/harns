@@ -1,37 +1,37 @@
 import { BridgeError, countSessions, folderFor, hcNameFor, listSessions, machineFor, machineNamed, parseArgs, pickSessions, pointing, programFor, recentTurns, resolve, screenText, search, turnsOf, under, type Machine } from "./bridge-model";
 
 const machines: Machine[] = [
-  { id: "azael-samsung", name: "azael-samsung", state: "connected" },
-  { id: "homelab-compute", name: "homelab-compute", state: "connected" },
+  { id: "amber-samsung", name: "amber-samsung", state: "connected" },
+  { id: "hilltop-compute", name: "hilltop-compute", state: "connected" },
 ];
-const agent = (address: string, title: string, state: string, more: object = {}) => ({ address, title, created_ms: 1, status_ms: 1, state: "live", status: { app: "claude-code", state }, cwd: "/srv/code/harns", ...more });
+const agent = (address: string, title: string, state: string, more: object = {}) => ({ address, title, created_ms: 1, status_ms: 1, state: "live", status: { app: "claude-code", state }, cwd: "/srv/work/harns", ...more });
 const by = (...lists: any[][]) => Object.fromEntries(lists.map((ts, i) => [machines[i].id, { terminals: Object.fromEntries(ts.map((t) => [t.address, t])) }]));
 const caught = (fn: () => unknown): BridgeError => { try { fn(); } catch (e) { return e as BridgeError; } throw new Error("didn't throw"); };
 const ids = (l: { s: { id: string } }[]) => l.map(({ s }) => s.id);
 
 const fleet = by(
   [agent("t1", "Fix the login page", "idle"), agent("t2", "Orchestrate release", "working", { template: "orchestrator" }), agent("t3", "", "blocked", { parent: "t2", name: "release-notes", template: "worker" }), agent("t4", "", "working", { parent: "t3", name: "spellcheck" })],
-  [agent("t1", "Login API", "working"), agent("t7", "Murmur bench", "done", { turn: 2, cwd: "/srv/code/aegon" }), { address: "t9", created_ms: 1, state: "live", foreground: { name: "bash", cwd: "/home/azael" } }, agent("t10", "Old", "idle", { state: "finished" })],
+  [agent("t1", "Login API", "working"), agent("t7", "Ripple bench", "done", { turn: 2, cwd: "/srv/work/orbit" }), { address: "t9", created_ms: 1, state: "live", foreground: { name: "bash", cwd: "/home/amber" } }, agent("t10", "Old", "idle", { state: "finished" })],
 );
-const all = listSessions(machines, fleet, "homelab-compute/t7");
+const all = listSessions(machines, fleet, "hilltop-compute/t7");
 const get = (id: string) => all.find(({ s }) => s.id === id)!.s;
 
 describe("sessions", () => {
   it("lists every live session of every machine, sub-agents too", () => {
-    expect(ids(all).sort()).toEqual(["azael-samsung/t1", "azael-samsung/t2", "azael-samsung/t3", "azael-samsung/t4", "homelab-compute/t1", "homelab-compute/t7", "homelab-compute/t9"]);
+    expect(ids(all).sort()).toEqual(["amber-samsung/t1", "amber-samsung/t2", "amber-samsung/t3", "amber-samsung/t4", "hilltop-compute/t1", "hilltop-compute/t7", "hilltop-compute/t9"]);
   });
 
   it("has the shape Hoxus reads", () => {
-    expect(get("homelab-compute/t7")).toEqual({
-      id: "homelab-compute/t7", machineId: "homelab-compute", machine: "homelab-compute", address: "t7", title: "Murmur bench", app: "claude-code", status: "done",
-      cwd: "/srv/code/aegon", active: true, deepLink: "harns://agent/homelab-compute/t7",
+    expect(get("hilltop-compute/t7")).toEqual({
+      id: "hilltop-compute/t7", machineId: "hilltop-compute", machine: "hilltop-compute", address: "t7", title: "Ripple bench", app: "claude-code", status: "done",
+      cwd: "/srv/work/orbit", active: true, deepLink: "harns://agent/hilltop-compute/t7",
     });
-    expect(get("homelab-compute/t9")).toMatchObject({ app: "bash", status: "shell", title: "bash", active: false });
+    expect(get("hilltop-compute/t9")).toMatchObject({ app: "bash", status: "shell", title: "bash", active: false });
   });
 
   it("a parent counts all its descendants and names those working or blocked", () => {
-    expect(get("azael-samsung/t2")).toMatchObject({ subAgents: 2, activeSubAgents: [{ id: "azael-samsung/t3", status: "blocked" }, { id: "azael-samsung/t4", status: "working" }] });
-    expect(get("azael-samsung/t3")).toMatchObject({ parent: "azael-samsung/t2", title: "release-notes", subAgents: 1 });
+    expect(get("amber-samsung/t2")).toMatchObject({ subAgents: 2, activeSubAgents: [{ id: "amber-samsung/t3", status: "blocked" }, { id: "amber-samsung/t4", status: "working" }] });
+    expect(get("amber-samsung/t3")).toMatchObject({ parent: "amber-samsung/t2", title: "release-notes", subAgents: 1 });
   });
 
   it("titles as the tree: the person's name for it, the conversation's, the terminal's, the program's", () => {
@@ -53,10 +53,10 @@ describe("sessions", () => {
     const of = (...ts: any[]) => listSessions(machines, by(ts), null)[0].s;
     const s = of(agent("t1", "Lead", "idle"), agent("t2", "Helper", "working", { parent: "t1" }), agent("t3", "", "idle", { parent: "t2" }),
       sh("t4", "t1", { name: "gallery-serve", foreground: { name: "python3", cwd: "/srv/www" } }), sh("t5", "t2"), sh("t6", "t1", { state: "finished" }));
-    expect(s).toMatchObject({ subAgents: 2, activeSubAgents: [{ id: "azael-samsung/t2" }], shells: 2 });
+    expect(s).toMatchObject({ subAgents: 2, activeSubAgents: [{ id: "amber-samsung/t2" }], shells: 2 });
     expect([...s.childShells!].sort((a, b) => (a.id < b.id ? -1 : 1))).toEqual([
-      { id: "azael-samsung/t4", address: "t4", name: "gallery-serve", app: "python3", cwd: "/srv/www" },
-      { id: "azael-samsung/t5", address: "t5", app: "sh", cwd: "/srv/www" },
+      { id: "amber-samsung/t4", address: "t4", name: "gallery-serve", app: "python3", cwd: "/srv/www" },
+      { id: "amber-samsung/t5", address: "t5", app: "sh", cwd: "/srv/www" },
     ]);
     const only = of(agent("t1", "Lead", "idle"), ...Array.from({ length: 12 }, (_, i) => sh(`t${i + 10}`, "t1")));
     expect(only).toMatchObject({ shells: 12 });
@@ -68,8 +68,8 @@ describe("sessions", () => {
   it("a plain terminal is only what hc says: never a harns label, a logged title or what's on its screen", () => {
     const shell = (more: object) => listSessions(machines, by([{ address: "t2c2", created_ms: 1, state: "live", status: null, argv: ["sh", "-c", "python3 serve.py"], cwd: "/srv/www", title: "screen title", loggedTitle: "Logged", labels: { "harns.title": "Mine" }, parent: "t22n", template: null, ...more }]), null)[0].s;
     expect(shell({ name: "gallery-serve", foreground: { name: "sh", cwd: "/srv/www" } })).toEqual({
-      id: "azael-samsung/t2c2", machineId: "azael-samsung", machine: "azael-samsung", address: "t2c2", title: "gallery-serve", name: "gallery-serve", app: "sh", status: "shell",
-      cwd: "/srv/www", parent: "azael-samsung/t22n", active: false, deepLink: "harns://agent/azael-samsung/t2c2",
+      id: "amber-samsung/t2c2", machineId: "amber-samsung", machine: "amber-samsung", address: "t2c2", title: "gallery-serve", name: "gallery-serve", app: "sh", status: "shell",
+      cwd: "/srv/www", parent: "amber-samsung/t22n", active: false, deepLink: "harns://agent/amber-samsung/t2c2",
     });
     const bare = shell({ name: null, foreground: { name: "bash", cwd: "/srv" } });
     expect(bare).toMatchObject({ title: "bash", app: "bash", cwd: "/srv" });
@@ -88,7 +88,7 @@ describe("sessions", () => {
 
   it("says when a machine's sessions are only what harns last saw", () => {
     expect(listSessions([{ ...machines[0], state: "offline" }], fleet, null)[0].s.stale).toBe(true);
-    expect(get("azael-samsung/t1").stale).toBeUndefined();
+    expect(get("amber-samsung/t1").stale).toBeUndefined();
   });
 
   it("counts", () => {
@@ -98,15 +98,15 @@ describe("sessions", () => {
 
 describe("list", () => {
   it("without a query: main sessions, the most urgent first, whatever their machine", () => {
-    expect(ids(pickSessions(all, {}))).toEqual(["azael-samsung/t2", "homelab-compute/t1", "homelab-compute/t7", "azael-samsung/t1"]);
+    expect(ids(pickSessions(all, {}))).toEqual(["amber-samsung/t2", "hilltop-compute/t1", "hilltop-compute/t7", "amber-samsung/t1"]);
     expect(pickSessions(all, { include_sub_agents: true })).toHaveLength(6);
   });
 
   it("a filter for work going on reaches sub-agents by itself", () => {
-    expect(ids(pickSessions(all, { status_filter: "blocked" }))).toEqual(["azael-samsung/t3"]);
+    expect(ids(pickSessions(all, { status_filter: "blocked" }))).toEqual(["amber-samsung/t3"]);
     expect(pickSessions(all, { status_filter: "working" })).toHaveLength(3);
-    expect(ids(pickSessions(all, { status_filter: "attention" }))).toEqual(["azael-samsung/t3", "homelab-compute/t7"]);
-    expect(ids(pickSessions(all, { status_filter: "working", include_sub_agents: false }))).not.toContain("azael-samsung/t4");
+    expect(ids(pickSessions(all, { status_filter: "attention" }))).toEqual(["amber-samsung/t3", "hilltop-compute/t7"]);
+    expect(ids(pickSessions(all, { status_filter: "working", include_sub_agents: false }))).not.toContain("amber-samsung/t4");
   });
 
   it("takes every filter it names and refuses the rest, saying what to use", () => {
@@ -120,11 +120,11 @@ describe("list", () => {
   });
 
   it("has plain terminals only when asked for, with a query too", () => {
-    const shell = "homelab-compute/t9";
+    const shell = "hilltop-compute/t9";
     expect(ids(pickSessions(all, { include_sub_agents: true }))).not.toContain(shell);
     expect(ids(pickSessions(all, { include_shells: true })).pop()).toBe(shell);
     expect(ids(pickSessions(all, { status_filter: "shell" }))).toEqual([shell]);
-    expect(ids(pickSessions(all, { status_filter: "idle", include_shells: true }))).toEqual(["azael-samsung/t1"]);
+    expect(ids(pickSessions(all, { status_filter: "idle", include_shells: true }))).toEqual(["amber-samsung/t1"]);
     expect(pickSessions(all, { query: "bash" })).toEqual([]);
     expect(ids(pickSessions(all, { query: "bash", include_shells: true }))).toEqual([shell]);
     expect(ids(pickSessions(all, { query: "bash", status_filter: "shell" }))).toEqual([shell]);
@@ -133,39 +133,39 @@ describe("list", () => {
   it("an agent started from a plain terminal is a main session; a terminal an agent started is still a shell", () => {
     const sh = (address: string, more: object = {}) => ({ address, created_ms: 1, state: "live", foreground: { name: "bash" }, ...more });
     const l = listSessions(machines, by([sh("t1"), agent("t2", "From a shell", "idle", { parent: "t1" }), agent("t3", "Its helper", "idle", { parent: "t2" }), sh("t4", { parent: "t2" }), agent("t5", "Through a shell", "idle", { parent: "t4" })]), null);
-    expect(ids(pickSessions(l, {}))).toEqual(["azael-samsung/t2"]);
-    expect(ids(pickSessions(l, { status_filter: "shell" }))).toEqual(["azael-samsung/t1", "azael-samsung/t4"]);
-    expect(ids(pickSessions(l, { include_shells: true })).sort()).toEqual(["azael-samsung/t1", "azael-samsung/t2", "azael-samsung/t4"]); // every shell, nested too
+    expect(ids(pickSessions(l, {}))).toEqual(["amber-samsung/t2"]);
+    expect(ids(pickSessions(l, { status_filter: "shell" }))).toEqual(["amber-samsung/t1", "amber-samsung/t4"]);
+    expect(ids(pickSessions(l, { include_shells: true })).sort()).toEqual(["amber-samsung/t1", "amber-samsung/t2", "amber-samsung/t4"]); // every shell, nested too
     expect(pickSessions(l, { include_shells: true, include_sub_agents: false })).toHaveLength(3);
     expect(countSessions(l)).toMatchObject({ total: 3, primary: 1, subAgents: 2, shells: 2 });
   });
 
   it("the sub-tree of a session is all under it, at any depth, and not itself", () => {
-    expect(ids(under(all, "azael-samsung/t2"))).toEqual(["azael-samsung/t3", "azael-samsung/t4"]);
-    expect(ids(pickSessions(under(all, "azael-samsung/t2"), { include_sub_agents: false }, true))).toEqual(["azael-samsung/t3", "azael-samsung/t4"]);
-    expect(under(all, "homelab-compute/t7")).toEqual([]);
+    expect(ids(under(all, "amber-samsung/t2"))).toEqual(["amber-samsung/t3", "amber-samsung/t4"]);
+    expect(ids(pickSessions(under(all, "amber-samsung/t2"), { include_sub_agents: false }, true))).toEqual(["amber-samsung/t3", "amber-samsung/t4"]);
+    expect(under(all, "hilltop-compute/t7")).toEqual([]);
   });
 
   it("tells an address from a name", () => {
-    for (const a of ["t7", "T2c2", "homelab-compute/t7", "Homelab Compute/t7"]) expect(pointing(a)).toEqual({ terminal: a });
+    for (const a of ["t7", "T2c2", "hilltop-compute/t7", "Hilltop Compute/t7"]) expect(pointing(a)).toEqual({ terminal: a });
     for (const q of ["release", "tests", "t shirt", "feat/tests"]) expect(pointing(q)).toEqual({ query: q });
   });
 
   it("a query searches sub-agents on every machine, even when told to leave them out", () => {
-    expect(ids(pickSessions(all, { query: "spellcheck", include_sub_agents: false }))).toEqual(["azael-samsung/t4"]);
-    expect(ids(pickSessions(all, { query: "login" }))).toEqual(["homelab-compute/t1", "azael-samsung/t1"]);
+    expect(ids(pickSessions(all, { query: "spellcheck", include_sub_agents: false }))).toEqual(["amber-samsung/t4"]);
+    expect(ids(pickSessions(all, { query: "login" }))).toEqual(["hilltop-compute/t1", "amber-samsung/t1"]);
   });
 });
 
 describe("search", () => {
   it.each([
-    ["the login agent on homelab", "homelab-compute/t1"],
-    ["fix login", "azael-samsung/t1"],
-    ["aegon", "homelab-compute/t7"],
-    ["MURMUR", "homelab-compute/t7"],
-    ["orchestrator", "azael-samsung/t2"],
-    ["release notes", "azael-samsung/t3"],
-    ["homelab-compute/t7", "homelab-compute/t7"],
+    ["the login agent on hilltop", "hilltop-compute/t1"],
+    ["fix login", "amber-samsung/t1"],
+    ["orbit", "hilltop-compute/t7"],
+    ["RIPPLE", "hilltop-compute/t7"],
+    ["orchestrator", "amber-samsung/t2"],
+    ["release notes", "amber-samsung/t3"],
+    ["hilltop-compute/t7", "hilltop-compute/t7"],
   ])("%s finds %s first", (query, id) => expect(search(all, query)[0].s.id).toBe(id));
 
   it("gives the same order whichever machine comes first", () => {
@@ -177,51 +177,51 @@ describe("search", () => {
 });
 
 describe("which session a call is about", () => {
-  it.each(["homelab-compute/t7", "Homelab Compute/T7", "t7"])("%s", (terminal) => expect(resolve(all, { terminal }, null, "act").found.s.id).toBe("homelab-compute/t7"));
+  it.each(["hilltop-compute/t7", "Hilltop Compute/T7", "t7"])("%s", (terminal) => expect(resolve(all, { terminal }, null, "act").found.s.id).toBe("hilltop-compute/t7"));
 
   it("a bare address on two machines is asked about, never guessed", () => {
     const e = caught(() => resolve(all, { terminal: "t1" }, null, "open"));
     expect(e.code).toBe("invalid_args");
-    expect((e.extra.candidates as any[]).map((c) => c.id)).toEqual(["azael-samsung/t1", "homelab-compute/t1"]);
+    expect((e.extra.candidates as any[]).map((c) => c.id)).toEqual(["amber-samsung/t1", "hilltop-compute/t1"]);
   });
 
   it("opens the best match, but won't act on one of two equals", () => {
     const twins = listSessions(machines, by([agent("t1", "Deploy", "idle")], [agent("t2", "Deploy", "working")]), null);
-    expect(resolve(twins, { query: "deploy" }, null, "open")).toMatchObject({ found: { s: { id: "homelab-compute/t2" } }, others: [{ s: { id: "azael-samsung/t1" } }] });
+    expect(resolve(twins, { query: "deploy" }, null, "open")).toMatchObject({ found: { s: { id: "hilltop-compute/t2" } }, others: [{ s: { id: "amber-samsung/t1" } }] });
     expect(caught(() => resolve(twins, { query: "deploy" }, null, "act")).code).toBe("invalid_args");
   });
 
   it.each(["open", "act"] as const)("to %s, a plain terminal is found by its address, and by a query only when asked for", (care) => {
-    for (const terminal of ["homelab-compute/t9", "Homelab Compute/t9", "t9"]) expect(resolve(all, { terminal }, null, care).found.s.id).toBe("homelab-compute/t9");
+    for (const terminal of ["hilltop-compute/t9", "Hilltop Compute/t9", "t9"]) expect(resolve(all, { terminal }, null, care).found.s.id).toBe("hilltop-compute/t9");
     const e = caught(() => resolve(all, { query: "bash" }, null, care));
     expect(e.code).toBe("not_found");
     expect(e.message).toContain("include_shells");
-    expect(resolve(all, { query: "bash", include_shells: true }, null, care).found.s.id).toBe("homelab-compute/t9");
+    expect(resolve(all, { query: "bash", include_shells: true }, null, care).found.s.id).toBe("hilltop-compute/t9");
   });
 
   it("falls back to the one open in harns, and says when none is", () => {
-    expect(resolve(all, {}, "homelab-compute/t7", "act").found.s.id).toBe("homelab-compute/t7");
+    expect(resolve(all, {}, "hilltop-compute/t7", "act").found.s.id).toBe("hilltop-compute/t7");
     expect(caught(() => resolve(all, {}, null, "act")).code).toBe("invalid_args");
-    expect(caught(() => resolve(all, { query: "nothing like it" }, "homelab-compute/t7", "act")).code).toBe("not_found");
-    expect(caught(() => resolve(all, { terminal: "t99" }, "homelab-compute/t7", "act")).code).toBe("not_found");
+    expect(caught(() => resolve(all, { query: "nothing like it" }, "hilltop-compute/t7", "act")).code).toBe("not_found");
+    expect(caught(() => resolve(all, { terminal: "t99" }, "hilltop-compute/t7", "act")).code).toBe("not_found");
   });
 });
 
 describe("new_session", () => {
   it.each([["claude", "claude-code"], ["Claude Code", "claude-code"], ["claude-code", "claude-code"], ["codex", "codex"], ["agy", "antigravity"], ["antigravity", "antigravity"], ["pi", "pi"], ["opencode", "opencode"], ["hermes", "hermes"], ["shell", null], [undefined, null]])("%s starts %s", (said, program) => expect(programFor(said)).toBe(program));
 
-  it.each(["aegon", "fish realtime", "constructor"])("%s is a session's name, not an agent", (said) => {
+  it.each(["orbit", "fish realtime", "constructor"])("%s is a session's name, not an agent", (said) => {
     const e = caught(() => programFor(said));
     expect(e.code).toBe("invalid_args");
     expect(e.message).toMatch(/focus.*list/);
   });
 
   it("starts on the machine named, the only one linked, or the one being looked at", () => {
-    expect(machineFor(machines, "homelab", null).id).toBe("homelab-compute");
-    expect(machineFor([machines[0], { ...machines[1], state: "offline" }], undefined, null).id).toBe("azael-samsung");
-    expect(machineFor(machines, undefined, "homelab-compute/t7").id).toBe("homelab-compute");
-    expect(caught(() => machineFor(machines, undefined, null))).toMatchObject({ code: "invalid_args", extra: { machines: [{ id: "azael-samsung" }, { id: "homelab-compute" }] } });
-    expect(caught(() => machineFor([{ ...machines[0], state: "offline" }], "azael-samsung", null)).code).toBe("offline");
+    expect(machineFor(machines, "hilltop", null).id).toBe("hilltop-compute");
+    expect(machineFor([machines[0], { ...machines[1], state: "offline" }], undefined, null).id).toBe("amber-samsung");
+    expect(machineFor(machines, undefined, "hilltop-compute/t7").id).toBe("hilltop-compute");
+    expect(caught(() => machineFor(machines, undefined, null))).toMatchObject({ code: "invalid_args", extra: { machines: [{ id: "amber-samsung" }, { id: "hilltop-compute" }] } });
+    expect(caught(() => machineFor([{ ...machines[0], state: "offline" }], "amber-samsung", null)).code).toBe("offline");
     expect(caught(() => machineFor([], undefined, null)).code).toBe("offline");
   });
 
@@ -234,17 +234,17 @@ describe("new_session", () => {
   });
 
   it("a machine is named by id, name or a part only it has", () => {
-    expect(machineNamed(machines, "HOMELAB COMPUTE").id).toBe("homelab-compute");
-    expect(caught(() => machineNamed(machines, "a")).code).toBe("invalid_args");
+    expect(machineNamed(machines, "HILLTOP COMPUTE").id).toBe("hilltop-compute");
+    expect(caught(() => machineNamed(machines, "m")).code).toBe("invalid_args");
     expect(caught(() => machineNamed(machines, "mars")).code).toBe("not_found");
   });
 
   it("a folder is a path, or the name of one known", () => {
-    const known = ["/srv/code/harns", "/srv/code/fish-realtime", "~"];
+    const known = ["/srv/work/harns", "/srv/work/fish-realtime", "~"];
     expect(folderFor(undefined, known)).toBe("~");
     expect(folderFor("/tmp/x", known)).toBe("/tmp/x");
     expect(folderFor("~/notes", known)).toBe("~/notes");
-    expect(folderFor("Fish Realtime", known)).toBe("/srv/code/fish-realtime");
+    expect(folderFor("Fish Realtime", known)).toBe("/srv/work/fish-realtime");
     expect(caught(() => folderFor("mars", known)).code).toBe("invalid_args");
   });
 });
