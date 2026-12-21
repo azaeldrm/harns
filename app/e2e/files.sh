@@ -1,5 +1,5 @@
 #!/bin/bash
-# Files and attach on hilltop-compute (linked by connect-debug): a scratch git repo with one change shows in Changes
+# Files and attach on the dev machine (linked by connect-debug): a scratch git repo with one change shows in Changes
 # with its diff; the attach sheet offers all four sources.
 . "$(dirname "$0")/lib.sh"
 REPO="$(mktemp -d /tmp/harns-test-repo.XXXXXX)"
@@ -8,12 +8,12 @@ printf 'one\nTWO\nthree\n' > "${REPO}/notes.md"
 ADDR="$(hc run --bg --no-parent --no-notify --cwd "${REPO}" --name harns-test-files -- bash --norc | python3 -c 'import json,sys;print(json.load(sys.stdin)["address"])')"
 trap 'hc kill "${ADDR}" >/dev/null 2>&1; sleep 0.5; hc rm "${ADDR}" >/dev/null 2>&1; rm -rf "${REPO}"' EXIT
 app_ready
-open_route "files?machine=hilltop-compute&address=${ADDR}"
+open_route "files?machine=${DEV_MACHINE}&address=${ADDR}"
 wait_for "Changes · 1" 30
 press_label "change notes.md"
 wait_for "@@ " 20
 snap | grep -qF "+TWO" || fail "the diff doesn't show the added line"
 shot "diff"
-open_route "attach?machine=hilltop-compute&address=${ADDR}"
+open_route "attach?machine=${DEV_MACHINE}&address=${ADDR}"
 for row in "Photos & screenshots" "Camera" "Files" "Paste from clipboard"; do wait_for "${row}" 15; done
 shot "attach"

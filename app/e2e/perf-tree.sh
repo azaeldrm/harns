@@ -1,5 +1,5 @@
 #!/bin/bash
-# Performance on the emulator: the tree with 30 scratch agents on hilltop-compute (linked by connect-debug), half of them
+# Performance on the emulator: the tree with 30 scratch agents on the dev machine (linked by connect-debug), half of them
 # working (they show, newest first; the plain shells fold away). Logs how long the tree takes to show them all and whether scrolling stays responsive; writes the numbers to
 # .local/perf/emulator.md.
 . "$(dirname "$0")/lib.sh"
