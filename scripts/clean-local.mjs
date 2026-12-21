@@ -3,7 +3,7 @@
  * Keeps `.local` (gitignored working files) bounded. It finds what can be made again and, with --yes, removes it:
  * - in a finished mission (`.local/missions/<name>` and `.local/scratch/<name>`): Python environments, node_modules,
  *   downloads (`dl`), build trees and screen recordings. Briefs, logs, results, sources and models stay.
- * - in `.local/out`: APKs (and their .sha256) past the newest few.
+ * - APKs (and their .sha256) in `.local/out` or loose in `.local` itself, past the newest few of them all.
  * - in `.local/worktrees`: loose logs.
  * A mission counts as finished when its log, brief or results haven't changed for --days days, or when it is named with
  * --mission (whatever its age). It never follows a link, so a mission's scratch on another disk is cleaned through
@@ -65,9 +65,9 @@ export function plan({ local, now = Date.now(), days = 3, mission, keepApks = 3 
   const finished = new Set(mission ? [mission] : missions.filter((d) => now - lastTouched(d) >= days * DAY_MS).map((d) => path.basename(d)));
   for (const d of [...missions, ...dirs(path.join(local, "scratch"))]) if (finished.has(path.basename(d))) missionWaste(d, out);
 
-  const apks = fs.existsSync(path.join(local, "out"))
-    ? fs.readdirSync(path.join(local, "out")).filter((f) => f.endsWith(".apk")).map((f) => path.join(local, "out", f))
-    : [];
+  const apks = [local, path.join(local, "out")]
+    .filter((d) => fs.existsSync(d))
+    .flatMap((d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".apk")).map((e) => path.join(d, e.name)));
   apks.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   for (const apk of apks.slice(keepApks)) {
     out.push({ path: apk, why: "old APK" });

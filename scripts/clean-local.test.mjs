@@ -55,3 +55,8 @@ test("doesn't follow links", () => {
   fs.symlinkSync(elsewhere, path.join(root, "missions/old/link"));
   assert.deepEqual(found(root), []);
 });
+
+test("loose APKs in .local count with those in out, newest kept", () => {
+  const root = local({ "old.apk": 9, "old.apk.sha256": 9, "out/a.apk": 2, "newest.apk": 1 });
+  assert.deepEqual(found(root, { keepApks: 2 }), [["old.apk", "old APK"], ["old.apk.sha256", "old APK"]]);
+});
