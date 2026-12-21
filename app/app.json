@@ -2,7 +2,7 @@
   "expo": {
     "name": "harns",
     "slug": "harns",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "scheme": "harns",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
     "backgroundColor": "#080a0b",
     "android": {
       "package": "dev.azaeldrm.harns",
-      "versionCode": 100,
+      "versionCode": 200,
       "adaptiveIcon": {
         "backgroundColor": "#080a0b",
         "foregroundImage": "./assets/android-icon-foreground.png",
