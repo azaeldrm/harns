@@ -147,10 +147,12 @@ abstract class FetchVoiceNoticesTask extends DefaultTask {
 }
 
 // Optional local model host (gitignored app/model-host.local): first non-blank, non-# line is the HTTPS base URL for
-// Cohere 2B downloads. When absent, COHERE_HOST is empty and Cohere 2B stays unconfigured (.invalid placeholder).
+// Cohere 2B downloads. Ignored when -PharnsPublicRelease=true is passed (public builds never carry a private host).
+// When absent or ignored, COHERE_HOST is empty and Cohere 2B stays unconfigured (.invalid placeholder).
+def publicRelease = findProperty("harnsPublicRelease")?.toString()?.trim()?.toLowerCase(Locale.ROOT) in ["true", "1"]
 def modelHostFile = file("../../../model-host.local")
 def cohereHost = ""
-if (modelHostFile.isFile()) {
+if (!publicRelease && modelHostFile.isFile()) {
   def line = modelHostFile.readLines("UTF-8")
     .collect { it.trim() }
     .find { it && !it.startsWith("#") }
