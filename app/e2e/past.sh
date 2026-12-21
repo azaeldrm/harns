@@ -1,5 +1,5 @@
 #!/bin/bash
-# Past sessions on homelab-compute (linked by connect-debug), SPEC AC 25-26: the list shows this machine's sessions,
+# Past sessions on the dev machine (linked by connect-debug), SPEC AC 25-26: the list shows this machine's sessions,
 # search narrows it, and tapping a Claude Code session last written over a day ago (never one still running) reopens
 # it with `claude --resume` in its chat; the resumed terminal is killed after.
 . "$(dirname "$0")/lib.sh"
@@ -21,7 +21,7 @@ trap cleanup EXIT
 app_ready
 open_route "past"
 wait_for "Past sessions" 20
-wait_for "homelab-compute" 60
+wait_for "${DEV_MACHINE}" 60
 shot "list"
 fill_label "Search sessions" "${WORD}"
 wait_for "session ${TITLE}" 20

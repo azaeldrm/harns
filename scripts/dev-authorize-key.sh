@@ -1,9 +1,9 @@
 #!/bin/bash
-# Dev only: authorizes a harns debug build's public key on the homelab machines, so the cloud emulator can link them
-# without a password; every line is tagged harns-debug-<date> and listed in .local/dev-keys.md for removal (Step 18).
+# Dev only: authorizes a harns debug build's public key on configured dev machines, so the cloud emulator can link them
+# without a password; every line is tagged harns-debug-<date> and listed in .local/dev-keys.md for removal.
 #
-#   scripts/dev-authorize-key.sh [--target T] PUBKEY_FILE     add (T: homelab | homelab-compute | homelab-media |
-#                                                             localhost:2222 for the test container; default: all three)
+#   scripts/dev-authorize-key.sh [--target T] PUBKEY_FILE     add (T: SSH host, or localhost:2222 for the test
+#                                                             container; default: hosts in HARNS_DEV_MACHINES)
 #   scripts/dev-authorize-key.sh [--target T] --remove        delete every harns-debug-* line
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RECORD="${BASE_DIR}/.local/dev-keys.md"
@@ -12,13 +12,25 @@ REMOVE=""
 KEY_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --target) TARGETS+=("$2"); shift 2 ;;
+    --target) [ $# -ge 2 ] || { echo "--target requires a host" >&2; exit 1; }; TARGETS+=("$2"); shift 2 ;;
     --remove) REMOVE=1; shift ;;
     -*) echo "unknown option $1" >&2; exit 1 ;;
     *) KEY_FILE="$1"; shift ;;
   esac
 done
-[ ${#TARGETS[@]} -gt 0 ] || TARGETS=(homelab homelab-compute homelab-media)
+if [ ${#TARGETS[@]} -eq 0 ]; then
+  IFS=',' read -r -a _raw_targets <<< "${HARNS_DEV_MACHINES:-}"
+  for _t in "${_raw_targets[@]}"; do
+    _t="${_t#"${_t%%[![:space:]]*}"}"
+    _t="${_t%"${_t##*[![:space:]]}"}"
+    [ -n "${_t}" ] && TARGETS+=("${_t}")
+  done
+  unset _raw_targets _t
+fi
+if [ ${#TARGETS[@]} -eq 0 ]; then
+  echo "no targets: pass --target <host> or set HARNS_DEV_MACHINES (comma-separated SSH host names, e.g. devbox,devbox-gpu)" >&2
+  exit 1
+fi
 [ -n "${REMOVE}" ] || [ -f "${KEY_FILE}" ] || { echo "usage: $0 [--target T] PUBKEY_FILE | --remove" >&2; exit 1; }
 
 # Runs a shell line on a target: this machine directly, the test container with its password, others over ssh.
