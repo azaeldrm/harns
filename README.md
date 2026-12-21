@@ -57,4 +57,4 @@ npm run check    # everything CI runs: lint, types, tests, the JVM modules and t
 
 ## License
 
-[MIT](harns-layout/LICENSE)
+[MIT](LICENSE)
