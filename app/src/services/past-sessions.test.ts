@@ -62,13 +62,33 @@ describe("past sessions", () => {
     expect(next.m1.items.find((s) => s.id === "x1")).toMatchObject({ title: "Benchmarks for Maya", at: 30 * H });
   });
 
+  it("a delta upsert in PastStore adds, updates and removes rows in SQLite and FTS", () => {
+    const s = store();
+    const first = keepListing({}, "m1", items, 20 * H) as KeptPast;
+    s.save(first, "m1");
+    const updated = keepListing(first, "m1", [
+      { ...items[0], title: "Renamed effort", at: 25 * H },
+      { a: "agy", id: "a1", title: "Global AGENTS check", prompt: "Check CLAUDE.md", cwd: "/srv/work", start: 24 * H, at: 26 * H, path: "/l/a1.jsonl" },
+    ], 27 * H) as KeptPast;
+    s.save(updated, "m1");
+    expect(s.load()).toEqual(updated);
+    expect(s.search("renamed")).toEqual(new Set([sessionKey("m1", items[0])]));
+    expect(s.search("explore")).toEqual(new Set());
+    expect(s.search("agents claude")).toEqual(new Set([sessionKey("m1", { a: "agy", id: "a1" })]));
+    const pruned = keepListing(updated, "m1", [items[1]], 50 * H, true) as KeptPast;
+    s.save(pruned, "m1");
+    expect(s.load()).toEqual(pruned);
+    expect(s.search("agents")).toEqual(new Set());
+    expect(s.search("maya")).toEqual(new Set([sessionKey("m1", items[1])]));
+  });
+
   it("sub-agents fold under the session that started them", () => {
     const kept = keepListing({}, "m1", items, 20 * H) as KeptPast;
     const terms = sidebarTerms({ m1: { terminals: {
       t1: { address: "t1", created_ms: 10 * H, cwd: "/srv/work/ripple", state: "live" },
       t2: { address: "t2", parent: "t1", created_ms: 3 * H, cwd: "/srv/work/ripple", state: "live" },
     } } });
-    const links = updateLinks({}, terms, kept, { [`m1/t1:${10 * H}`]: { path: items[0].path }, [`m1/t2:${3 * H}`]: { path: items[2].path } }, 20 * H);
+    const links = updateLinks({}, terms, kept, { [`m1/t1@${10 * H}`]: { path: items[0].path }, [`m1/t2@${3 * H}`]: { path: items[2].path } }, 20 * H);
     const finished = terms.map((t) => ({ ...t, state: "finished" }));
     const rows = pastView(kept, new Set(["m1"]), new Set(), links, finished, null);
     const group = rows.find((r: any) => r.kind === "group") as any;
@@ -88,7 +108,7 @@ describe("review fixes", () => {
   it("live chat views key the same session Past and sub-agent matching expect (R2)", () => {
     const byMachine = { m1: { terminals: { t1: { address: "t1", created_ms: 10 * H }, t2: { address: "t2", parent: "t1", created_ms: 3 * H } } } };
     const views = { [liveKey("m1", "t1", 10 * H)]: { path: items[0].path }, [liveKey("m1", "t2", 3 * H)]: { path: items[2].path } };
-    expect(knownPaths(views, byMachine)).toEqual({ [`m1/t1:${10 * H}`]: { path: items[0].path }, [`m1/t2:${3 * H}`]: { path: items[2].path } });
+    expect(knownPaths(views, byMachine)).toEqual({ [`m1/t1@${10 * H}`]: { path: items[0].path }, [`m1/t2@${3 * H}`]: { path: items[2].path } });
     // the running session is left out of Past
     const open = openKeys(Object.fromEntries(Object.entries(views).map(([k, v]: any) => [k, v.path])));
     expect(open.has(openKey("m1", items[0].path))).toBe(true);
@@ -131,12 +151,12 @@ describe("running agents are left out of Past (found on the S24)", () => {
     expect(rows.map((r: any) => r.s.id).sort()).toEqual(["e0", "s1"]); // the older same-titled session stays
   });
 
-  it("an opened chat's exact log wins, and plain shells claim nothing", () => {
+  it("an opened chat's exact log wins even outside the start-time window, and plain shells claim nothing", () => {
     const byMachine = { m1: { terminals: {
-      t3: term("t3", 4.9 * H, "/srv/work/ripple", "Spec review", ["claude"]),
+      t3: term("t3", 9 * H, "/srv/work/ripple", "Unrelated title", ["claude"]),
       t4: term("t4", 3 * H, "/srv/bench", "bash", ["bash"]),
     } } };
-    const live = runningLogs(kept, byMachine, { [liveKey("m1", "t3", 4.9 * H)]: { path: "/l/s1.jsonl" } });
+    const live = runningLogs(kept, byMachine, { [liveKey("m1", "t3", 9 * H)]: { path: "/l/s1.jsonl" } });
     expect(live).toEqual(new Set([openKey("m1", "/l/s1.jsonl")]));
   });
 });
