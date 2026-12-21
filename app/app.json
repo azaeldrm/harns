@@ -10,6 +10,7 @@
     "backgroundColor": "#080a0b",
     "android": {
       "package": "dev.azaeldrm.harns",
+      "versionCode": 100,
       "adaptiveIcon": {
         "backgroundColor": "#080a0b",
         "foregroundImage": "./assets/android-icon-foreground.png",
