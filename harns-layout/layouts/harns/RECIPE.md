@@ -50,10 +50,12 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     drawn before it, so a hovered band covers both and only the icon stays. The icon's centre is where the rail centres
     it, so it doesn't move as the sidebar folds. In both, machines can be dragged into an order by their bands (kept in
     the mod's localStorage, `machines.order`).
-  - **Past sessions**, below the machines: one row (a clock, "Past sessions", how many, a chevron), closed by default
-    and closed again after a reload. Open, it's a search field, then every machine's Claude Code, Codex, Pi, OpenCode,
+  - **Past sessions**, pinned below the scrollable agent list (always visible while scrolling): one row (a clock, "Past
+    sessions", how many, a chevron), closed by default and closed again after a reload. Opening it takes over the
+    sidebar from the top with its own pinned header (and a close button back to the agent list), a pinned search field,
+    and a virtualized scrollable list of every machine's Claude Code, Codex, Pi, OpenCode,
     Hermes and Antigravity sessions not open as agents now, the last written first, under Today, Yesterday, This week and
-    Earlier, 50 at first and "Show 50 more" after. Each is two lines: the harness's logo, the session's name and how long
+    Earlier. Each is two lines: the harness's logo, the session's name and how long
     ago; then a chip with the machine (its icon and name) and the folder. The name is the one its terminal was given
     while it ran (hc's `--name`, or a rename from the phone), else the harness's own title (set by hand, else its own),
     else the first typed message without hc's wrapper and a leading slash command, "Read and follow <path>" shown as the
@@ -68,12 +70,12 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     after it, within 2 minutes. Sub-agents from before this was written down stand alone. A click reopens it on its machine, in its folder,
     with the harness's resume command (`claude --resume <id>`, `codex resume <id>`, `pi --session <log>`, `opencode
     --session <id>`) after the program as that machine's `knownAgents()` starts it, as Home starts an agent: a tab in a
-    space already there, else a new space. Each machine lists its newest 100, kept in the mod's localStorage (`past`),
+    space already there, else a new space. Each machine lists its newest 2,000, kept in the mod's localStorage (`past`),
     so the list shows at once, a reload included. An agent that closes joins the list as soon as it's gone, when its
     session was already kept. Opening the row reads the lists again, and so does every 30 s and each agent closing while
     it's open: `past_sessions.py` runs on this computer and every machine that's connected (`python3 -c`, standard
-    library only, the start and end of each log), reading only the logs written since the newest one already kept;
-    the rest come back as their path and time, and keep what was read of them before. Search looks through all of
+    library only, the start and end of each log), returning only the sessions written since the newest one already kept
+    and merging them into what was kept, with a full reconcile once a day to prune deleted logs. Search looks through all of
     them, not just the ones shown. A machine that can't be reached keeps its last list, dimmed, its chip saying
     `offline`; clicking one says so. Nothing on the rail.
   - **Token usage** (shared `harness.usage`, Settings → Sidebar → Token usage, after Show token usage, shared
