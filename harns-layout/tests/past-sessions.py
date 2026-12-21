@@ -81,10 +81,10 @@ with tempfile.TemporaryDirectory() as home:
     check("each says when it started, in ms", [s.get("start") for s in whole], [base + 250, None, base + 811, base, old])
     since = whole[2]["at"]
     again = listing(home, since=since, raw=True)
-    check("since a time, logs written before it come as their path and time alone, to be filled in from the kept list",
-          [(s.get("a"), sorted(s)) for s in again if s["at"] < since and "#" not in s["path"]],
-          [(None, ["at", "path"])])
-    check("and those written since are read whole", [s["id"] for s in again if s["at"] >= since], ["c1", "c2", "x1"])
+    check("since a time, only sessions written at or after it are returned",
+          [s["id"] for s in again], ["c1", "c2", "x1"])
+    check("since after every session returns an empty delta",
+          listing(home, since=whole[0]["at"] + 1, raw=True), [])
     check("at most as many as asked", [(a, i) for a, i, _, _ in listing(home, 2)], [("claude", "c1"), ("claude", "c2")])
 
 with tempfile.TemporaryDirectory() as home:
@@ -108,6 +108,9 @@ with tempfile.TemporaryDirectory() as home:
           [(a, i) for a, i, _, _ in got], [("hermes", "h1"), ("hermes", "h2")])
     check("Hermes: its title; reopened from the home folder",
           [(t, c) for _, _, t, c in got], [("Rotate the backups", "~"), ("", "~")])
+    h_raw = listing(home, raw=True)
+    check("Hermes: since filters out older sessions",
+          [s["id"] for s in listing(home, since=h_raw[0]["at"], raw=True)], ["h1"])
 
 with tempfile.TemporaryDirectory() as home:
     root = os.path.join(home, ".gemini", "antigravity-cli")
@@ -139,6 +142,9 @@ with tempfile.TemporaryDirectory() as home:
     check("Antigravity: its first prompt without agy's metadata",
           [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a hilltop", '<hc from="hilltop/t9">Name the capital</hc>'])
     check("Antigravity: a Windows workspace URI reopens in its drive's folder", got[2][3], "C:/work/project")
+    a_raw = listing(home, raw=True)
+    check("Antigravity: since filters out older conversations",
+          [s["id"] for s in listing(home, since=a_raw[0]["at"], raw=True)], ["a1"])
 
 with tempfile.TemporaryDirectory() as home:
     log(os.path.join(home, ".claude", "projects", "-srv", "c1.jsonl"), [
