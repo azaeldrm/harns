@@ -17,13 +17,13 @@ describe("New agent as links come and go", () => {
   beforeEach(() => {
     jest.spyOn(links, "service").mockImplementation((id) => ({ a, b })[id as "a" | "b"] as never);
     useMachines.setState({ machines: [{ id: "a", name: "alpha" }, { id: "b", name: "beta" }] as never, states: { a: { state: "connected" }, b: { state: "connected" } } });
-    useTerminals.setState({ byMachine: { a: { seq: 1, terminals: { t1: { address: "t1", cwd: "/srv/code/x" } } } } } as never);
+    useTerminals.setState({ byMachine: { a: { seq: 1, terminals: { t1: { address: "t1", cwd: "/srv/work/x" } } } } } as never);
   });
 
   it("keeps the folder picked when the link drops and comes back", async () => {
     const v = await render(<NewAgentScreen />);
     await fireEvent.press(v.getByLabelText("Choose folder"));
-    await fireEvent.press(await v.findByLabelText("pick /srv/code/x"));
+    await fireEvent.press(await v.findByLabelText("pick /srv/work/x"));
     expect(v.getByLabelText("Choose folder")).toHaveTextContent("x");
     await link("a", "connecting");
     await link("a", "connected");

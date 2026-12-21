@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Stats tab on homelab-compute (linked by connect-debug): the parts that are on by default, today's tokens once the
+# The Stats tab on the dev machine (linked by connect-debug): the parts that are on by default, today's tokens once the
 # first reading lands, and a tapped column's detail.
 . "$(dirname "$0")/lib.sh"
 app_ready

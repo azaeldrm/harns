@@ -9,7 +9,7 @@ const replay = (n = fx.events.length) => fx.events.slice(0, n).reduce(applyEvent
 test("a core's remote machines' terminals never appear (no hub)", () => {
   const s = replay();
   assert.ok(Object.keys(s.terminals).every((a) => !a.includes("/")));
-  assert.equal(s.terminals["homelab/t10"], undefined);
+  assert.equal(s.terminals["hilltop/t10"], undefined);
 });
 
 test("created adds, removed deletes, other events merge their fields", () => {

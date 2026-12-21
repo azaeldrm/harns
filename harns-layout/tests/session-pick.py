@@ -46,11 +46,11 @@ check("Pi: a remembered session that is still the newest is kept", read("pi", en
 check("Pi: a known session with a newer one is still read while the screen is asked for", read("pi", env, "/work", started, known=one), (one, True))
 check("Pi: the newer one on this screen (a /new here) is followed", read("pi", env, "/work", started, known=one, screen="> a second session written here more recently")[0], two)
 check("Pi: a screen showing only the known one keeps it", read("pi", env, "/work", started, known=one, screen="> the first session in this terminal is here")[0], one)
-wrapped = lambda said: '<hc from="homelab/t1q">%s</hc>' % said
+wrapped = lambda said: '<hc from="hilltop/t1q">%s</hc>' % said
 sub_a = pi_session("/subs", "a.jsonl", wrapped("survey the inference engines for the new model"), now - 30)
 sub_b = pi_session("/subs", "b.jsonl", wrapped("compare the bridges for two graphics cards"), now - 25)
 check("Pi: sub-agents sent to by the same terminal aren't told apart by hc's wrapper, but by what was said",
-      read("pi", env, "/subs", started, peers=1, screen='> <hc from="homelab/t1q">survey the inference engines for the new model</hc>')[0], sub_a)
+      read("pi", env, "/subs", started, peers=1, screen='> <hc from="hilltop/t1q">survey the inference engines for the new model</hc>')[0], sub_a)
 moved = pi_session("/elsewhere", "resumed.jsonl", "a conversation resumed from another folder", now - 10)
 check("Pi: nothing in its folder, one elsewhere: the screen must confirm", read("pi", env, "/empty", started), ("", True))
 check("Pi: resumed from another folder, shown on the screen", read("pi", env, "/empty", started, screen="a conversation resumed from another folder")[0], moved)

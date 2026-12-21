@@ -32,7 +32,7 @@ maybe("session open timing", () => {
   it("first read and cached open of a ~20 MB session", async () => {
     // The Claude reader finds a log through its session record; a closed log gets one in a scratch config folder (the log
     // itself is only linked, never touched).
-    const sid = path.basename(LOG!, ".jsonl"), cwd = "/srv/code/perf";
+    const sid = path.basename(LOG!, ".jsonl"), cwd = "/srv/work/perf";
     const conf = mkdtempSync(path.join(os.tmpdir(), "harns-perf-"));
     mkdirSync(path.join(conf, "sessions")); mkdirSync(path.join(conf, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true });
     writeFileSync(path.join(conf, "sessions", "perf.json"), JSON.stringify({ pid: 0, sessionId: sid, cwd }));

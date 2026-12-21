@@ -17,8 +17,10 @@ const text = (f) => readFileSync(join(app, "src", f), "utf8");
 const debugScreens = ["dev/Diagnostics.tsx", "dev/Gallery.tsx"];
 const shipped = sources.filter((f) => !f.startsWith("dev/")).map(text).join("\n");
 const phrases = (s) => [...s.matchAll(/"([^"\n]{10,})"/g)].map((m) => m[1]).filter((p) => /^[\x21-\x7e]+ [\x20-\x7e]+$/.test(p) && !/[\\/{}]/.test(p));
+const devMachineSentinel = "harns-dev-machine-sentinel";
+const devUserSentinel = "harns-dev-user-sentinel";
 const debug = [
-  "10.0.2.2", "harns-test", "debugScanDataDir",
+  "10.0.2.2", "harns-test", "debugScanDataDir", devMachineSentinel, devUserSentinel,
   ...debugScreens.flatMap((f) => phrases(text(f))).filter((p) => !shipped.includes(p)),
 ];
 const kept = "Describe the task"; // NewAgentScreen's: in every release, so finding it shows the search works
@@ -29,7 +31,7 @@ try {
   const { EXPO_PUBLIC_HARNS_DEV: _dev, ...env } = process.env;
   mkdirSync(join(work, "tmp")); // Metro's cache: its own, so no other project's is touched and no stale flag is read
   const built = spawnSync("npx", ["expo", "export", "--platform", "android", "--no-bytecode", "--max-workers", String(workers()), "--output-dir", join(work, "out")],
-    { cwd: app, encoding: "utf8", maxBuffer: 1 << 26, shell: process.platform === "win32", env: { ...env, CI: "1", EXPO_NO_TELEMETRY: "1", EXPO_OFFLINE: "1", TMPDIR: join(work, "tmp"), TEMP: join(work, "tmp") } });
+    { cwd: app, encoding: "utf8", maxBuffer: 1 << 26, shell: process.platform === "win32", env: { ...env, EXPO_PUBLIC_HARNS_DEV_MACHINES: devMachineSentinel, EXPO_PUBLIC_HARNS_DEV_USER: devUserSentinel, CI: "1", EXPO_NO_TELEMETRY: "1", EXPO_OFFLINE: "1", TMPDIR: join(work, "tmp"), TEMP: join(work, "tmp") } });
   const files = built.status === 0 ? readdirSync(join(work, "out"), { recursive: true }).map(String).filter((f) => f.endsWith(".js")) : [];
   const bundle = files.map((f) => readFileSync(join(work, "out", f), "utf8")).join("\n");
   const found = debug.filter((s) => bundle.includes(s));

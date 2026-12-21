@@ -7,14 +7,14 @@ import { answer, yesNoIndex } from "./answer";
 
 const screen = readFileSync(path.join(__dirname, "../ui/chat/fixtures/claude-perm.txt"), "utf8");
 const prompt = parsePrompt(HARNESSES["claude-code"], screen);
-const term = { address: "t4", name: "claude", cwd: "/srv/code/murmur", foreground: { name: "claude", cwd: "/srv/code/murmur" }, labels: { "harns.title": "Fix the flaky test" }, status: { state: "blocked", kind: "permission", app: "claude", msg: "" } };
+const term = { address: "t4", name: "claude", cwd: "/srv/work/ripple", foreground: { name: "claude", cwd: "/srv/work/ripple" }, labels: { "harns.title": "Fix the flaky test" }, status: { state: "blocked", kind: "permission", app: "claude", msg: "" } };
 
 describe("needs-you notifications", () => {
   it("a blocked Claude Code permission prompt: title, its question as the body, Yes and No", () => {
-    const n = needsYouNotice("m1", "homelab-compute", term, prompt);
+    const n = needsYouNotice("m1", "hilltop-compute", term, prompt);
     expect(n.title).toBe("Fix the flaky test needs you");
-    expect(n.body).toContain("homelab-compute");
-    expect(n.body.length).toBeGreaterThan("homelab-compute".length + 3);
+    expect(n.body).toContain("hilltop-compute");
+    expect(n.body.length).toBeGreaterThan("hilltop-compute".length + 3);
     expect([n.yes, n.no]).toEqual(["Yes", "No"]);
     expect(n.link).toBe("harns://agent/m1/t4");
     expect(n.channel).toBe("needs-you");
@@ -52,15 +52,15 @@ describe("needs-you notifications", () => {
   });
   describe("a program harns has no prompt rules for (Hermes)", () => {
     const hermesScreen = readFileSync(path.join(__dirname, "../ui/chat/fixtures/hermes-approval.txt"), "utf8");
-    const hermes = { address: "t1b", name: "hermes", cwd: "/home/azael", foreground: { name: "docker", cwd: "/home/azael" }, labels: {}, status: { state: "blocked", kind: "permission", app: "hermes" } };
+    const hermes = { address: "t1b", name: "hermes", cwd: "/home/amber", foreground: { name: "docker", cwd: "/home/amber" }, labels: {}, status: { state: "blocked", kind: "permission", app: "hermes" } };
     const p = parsePrompt(null, hermesScreen);
     it("its boxed approval menu is read: the options, the one selected, the title and command as the question", () => {
       expect(p?.options.map((o: any) => o.label)).toEqual(["Allow once", "Allow for this session", "Add to permanent allowlist", "Deny"]);
       expect(p?.options[0].selected).toBe(true);
-      expect(p?.question.join(" ")).toContain("rm -rf /srv/data/old-backups");
+      expect(p?.question.join(" ")).toContain("rm -rf /srv/disk/old-backups");
     });
     it("its notification offers Yes (Allow once) and No (Deny)", () => {
-      const n = needsYouNotice("m1", "homelab", hermes, p);
+      const n = needsYouNotice("m1", "hilltop", hermes, p);
       expect([n.yes, n.no]).toEqual(["Yes", "No"]);
       expect([yesNoIndex(p, "yes"), yesNoIndex(p, "no")]).toEqual([0, 3]);
     });
@@ -72,7 +72,7 @@ describe("needs-you notifications", () => {
       await answer(conn, "t1b", "hermes", n0().expect!, (q) => yesNoIndex(q, "yes"));
       expect(calls.at(-1)).toEqual(["terminal.keys", { terminal: "t1b", keys: ["enter"] }]);
     });
-    const n0 = () => needsYouNotice("m1", "homelab", hermes, p);
+    const n0 = () => needsYouNotice("m1", "hilltop", hermes, p);
     it("a box with no numbered, selected list isn't a prompt", () => {
       expect(parsePrompt(null, "╭──────────╮\n│ Welcome to Hermes │\n│ 1. Read the docs │\n╰──────────╯\n")).toBeNull();
     });
@@ -89,6 +89,6 @@ describe("needs-you notifications", () => {
   });
   it("done notices say which agent finished, where", () => {
     const n = doneNotice("m1", "hc", { ...term, status: { state: "done" } });
-    expect([n.title, n.body, n.channel]).toEqual(["Fix the flaky test finished", "murmur · hc", "agent-done"]);
+    expect([n.title, n.body, n.channel]).toEqual(["Fix the flaky test finished", "ripple · hc", "agent-done"]);
   });
 });

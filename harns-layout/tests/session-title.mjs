@@ -17,7 +17,7 @@ check('a title opening with a bracket or quote keeps it, after the spinner',
   '(Skill) Visual Revamp | [WIP] the importer | "Quoted" plan | “Smart” quotes');
 check('a title that is only the agent name says nothing', sessionTitle({ program: claude, title: 'Claude Code', cwd: '/srv/app' }), '');
 check('a path says nothing', sessionTitle({ program: claude, title: '~/code/app', cwd: '/srv/app' }), '');
-check('a prompt says nothing', sessionTitle({ program: claude, title: 'azael@homelab: ~', cwd: '/srv/app' }), '');
+check('a prompt says nothing', sessionTitle({ program: claude, title: 'amber@hilltop: ~', cwd: '/srv/app' }), '');
 check('the folder after the conversation is taken off', sessionTitle({ program: claude, title: 'review the PR - app', cwd: '/srv/app' }), 'review the PR');
 check('the part after the bar in a Codex title is taken off', sessionTitle({ program: codex, title: 'plan the release | gpt', cwd: '/srv/app' }), 'plan the release');
 const agy = { name: 'Antigravity', key: 'antigravity', agent: true };
@@ -68,8 +68,8 @@ check('a sub-agent: its terminal title first', nameOfSub({ program: claude, titl
 check("a silent sub-agent: the name it was started with, before the harness's title", nameOfSub({ program: agy, title: '' }, { logged: 'Plan', name: 'maya-q4' }), 'maya-q4');
 check("a silent, unnamed sub-agent: the harness's title", nameOfSub({ program: agy, title: '' }, { logged: 'Plan', name: '' }), 'Plan');
 check('no pane, no title', sessionTitle(undefined), '');
-check('a Windows folder name', folderName('C:\\Users\\Azael\\harns\\'), 'harns');
-check('a Unix folder name', folderName('/srv/code/murmur'), 'murmur');
+check('a Windows folder name', folderName('C:\\Users\\Amber\\harns\\'), 'harns');
+check('a Unix folder name', folderName('/srv/work/ripple'), 'ripple');
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 

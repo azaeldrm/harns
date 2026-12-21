@@ -99,11 +99,11 @@ with tempfile.TemporaryDirectory() as home:
                 ("h4", "local", "h1", now - 600, None, now - 20, "A sub-session", 3),
                 ("h5", "local", None, now - 500, None, now - 10, None, 0)]:
         con.execute("insert into sessions values (?, ?, ?, ?, ?, ?, ?, ?)", row)
-    con.execute("insert into messages (session_id, role, content) values ('h2', 'user', ?)", ('<hc from="homelab/t9">Check the  disk</hc>',))
+    con.execute("insert into messages (session_id, role, content) values ('h2', 'user', ?)", ('<hc from="hilltop/t9">Check the  disk</hc>',))
     con.commit(); con.close()
     got = listing(home)
     check("Hermes: the first message as written, for the sidebar to name from",
-          [s["prompt"] for s in listing(home, raw=True)], ["", '<hc from="homelab/t9">Check the disk</hc>'])
+          [s["prompt"] for s in listing(home, raw=True)], ["", '<hc from="hilltop/t9">Check the disk</hc>'])
     check("Hermes: its terminal sessions, not its gateway's, sub-sessions' or empty ones, the last active first",
           [(a, i) for a, i, _, _ in got], [("hermes", "h1"), ("hermes", "h2")])
     check("Hermes: its title; reopened from the home folder",
@@ -118,15 +118,15 @@ with tempfile.TemporaryDirectory() as home:
     con = sqlite3.connect(os.path.join(root, "conversation_summaries.db"))
     con.execute("create table conversation_summaries (conversation_id text, title text, step_count integer, last_modified_time datetime, workspace_uris text)")
     con.execute("create table conversation_parents (conversation_id text primary key, parent_id text)")
-    for row in [("a1", "Homelab Definition", 6, "2026-12-04 19:16:02.38764124+00:00", "[]"),
-                ("a2", "", 2, "2026-12-04 19:11:06.741251095+00:00", '["file:///srv/code/my%20app"]'),
+    for row in [("a1", "Hilltop Definition", 6, "2026-12-04 19:16:02.38764124+00:00", "[]"),
+                ("a2", "", 2, "2026-12-04 19:11:06.741251095+00:00", '["file:///srv/work/my%20app"]'),
                 ("a3", "A helper", 3, "2026-12-04 19:12:00.0+00:00", "[]"),
                 ("a4", "Empty", 0, "2026-12-04 19:13:00.0+00:00", "[]"),
                 ("a5", "On Windows", 1, "2026-12-04 19:05:00.0+00:00", '[null, "file:///C:/work/project"]')]:
         con.execute("insert into conversation_summaries values (?, ?, ?, ?, ?)", row)
     con.execute("insert into conversation_parents values ('a3', 'a1')")
     con.commit(); con.close()
-    for cid, said in [("a1", "Define a homelab"), ("a2", '<hc from="homelab/t9">Name the  capital</hc>'), ("a3", "help"), ("a4", "x"), ("a5", "y")]:
+    for cid, said in [("a1", "Define a hilltop"), ("a2", '<hc from="hilltop/t9">Name the  capital</hc>'), ("a3", "help"), ("a4", "x"), ("a5", "y")]:
         logs = os.path.join(root, "brain", cid, ".system_generated", "logs")
         os.makedirs(logs)
         with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
@@ -138,9 +138,9 @@ with tempfile.TemporaryDirectory() as home:
     check("Antigravity: its conversations, not sub-conversations or empty ones, the last changed first",
           [(a, i) for a, i, _, _ in got], [("agy", "a1"), ("agy", "a2"), ("agy", "a5")])
     check("Antigravity: its title; its folder from the summary, else its prompt history",
-          [(t, c) for _, _, t, c in got][:2], [("Homelab Definition", "/srv/work"), ("", "/srv/code/my app")])
+          [(t, c) for _, _, t, c in got][:2], [("Hilltop Definition", "/srv/work"), ("", "/srv/work/my app")])
     check("Antigravity: its first prompt without agy's metadata",
-          [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a homelab", '<hc from="homelab/t9">Name the capital</hc>'])
+          [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a hilltop", '<hc from="hilltop/t9">Name the capital</hc>'])
     check("Antigravity: a Windows workspace URI reopens in its drive's folder", got[2][3], "C:/work/project")
     a_raw = listing(home, raw=True)
     check("Antigravity: since filters out older conversations",

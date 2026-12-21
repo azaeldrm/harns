@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 /** The repo root (this project lives at app/modules/harns-ssh/jvm). */
 val REPO: File = File(System.getProperty("user.dir")).resolve("../../../..").canonicalFile
 
-/** HC_TEST_HOST (e.g. homelab-compute): a real machine whose host key the tests read. */
+/** HC_TEST_HOST (e.g. hilltop-compute): a real machine whose host key the tests read. */
 fun testHost(): String = System.getenv("HC_TEST_HOST").also { assumeTrue(!it.isNullOrBlank(), "HC_TEST_HOST not set") }!!
 
 /** The dev/test-sshd container: 127.0.0.1:2222, user harnstest, password from its .env. Skips when it isn't set up. */

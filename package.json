@@ -15,6 +15,7 @@
     "lint:comments": "node scripts/lint-comments.mjs",
     "lint:js": "eslint . --max-warnings 0",
     "lint:python": "node scripts/lint-python.mjs",
+    "release": "node scripts/release.mjs",
     "test": "node scripts/test-all.mjs"
   },
   "overrides": {

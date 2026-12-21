@@ -3,8 +3,8 @@ import { MAX_IMAGE_BYTES, shrinkPlan, withAttachments } from "./uploads";
 
 describe("files", () => {
   it("resolves a reply's relative path against the session's folder", () => {
-    expect(resolvePath("/srv/code/trailhead", "web/main.js:12")).toBe("/srv/code/trailhead/web/main.js");
-    expect(resolvePath("/srv/code/trailhead/web", "../docs/x.md")).toBe("/srv/code/trailhead/docs/x.md");
+    expect(resolvePath("/srv/work/trailhead", "web/main.js:12")).toBe("/srv/work/trailhead/web/main.js");
+    expect(resolvePath("/srv/work/trailhead/web", "../docs/x.md")).toBe("/srv/work/trailhead/docs/x.md");
     expect(resolvePath("/srv/x", "/etc/hosts")).toBe("/etc/hosts");
   });
   it("lists changed files with their +/− counts", () => {

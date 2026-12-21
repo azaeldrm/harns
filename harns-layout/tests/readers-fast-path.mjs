@@ -35,16 +35,16 @@ try {
   s.cleanup();
 }
 
-const t = { address: "homelab/t7", created_ms: 1700000000000, cwd: "/work", parent: "homelab/t1", state: "live" };
-const parent = { address: "homelab/t1", created_ms: 1699999000000, cwd: "/work", state: "live" };
+const t = { address: "hilltop/t7", created_ms: 1700000000000, cwd: "/work", parent: "hilltop/t1", state: "live" };
+const parent = { address: "hilltop/t1", created_ms: 1699999000000, cwd: "/work", state: "live" };
 check("termKey matches sessionKey (@ separator)", termKey(t), sessionKey(null, t.address, t.created_ms));
 const links = noteLinks(null, [parent, t], t.created_ms + 1000);
-const kept = keepListing(null, "homelab", [], t.created_ms + 1000);
+const kept = keepListing(null, "hilltop", [], t.created_ms + 1000);
 const matchedAt = matchLinks(links, kept, { [sessionKey(null, t.address, t.created_ms)]: { path: "/logs/s1.jsonl" } });
 check("matchLinks resolves herdr-chat.paths keyed with @", matchedAt?.[termKey(t)]?.path, "/logs/s1.jsonl");
-const legacyLinks = { "homelab/t7:1700000000000": { m: "homelab", cwd: "/work", created: 1700000000000, parent: null } };
-const matchedLegacy = matchLinks(legacyLinks, kept, { "homelab/t7@1700000000000": { path: "/logs/legacy.jsonl" } });
-check("matchLinks still matches legacy colon-keyed links against @ herdr-chat.paths", matchedLegacy?.["homelab/t7:1700000000000"]?.path, "/logs/legacy.jsonl");
+const legacyLinks = { "hilltop/t7:1700000000000": { m: "hilltop", cwd: "/work", created: 1700000000000, parent: null } };
+const matchedLegacy = matchLinks(legacyLinks, kept, { "hilltop/t7@1700000000000": { path: "/logs/legacy.jsonl" } });
+check("matchLinks still matches legacy colon-keyed links against @ herdr-chat.paths", matchedLegacy?.["hilltop/t7:1700000000000"]?.path, "/logs/legacy.jsonl");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const readers = join(MOD, "readers");

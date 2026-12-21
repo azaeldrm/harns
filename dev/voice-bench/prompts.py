@@ -1,7 +1,7 @@
 """40 spoken prompts to coding agents, in 4 conversations. Each: (how it is said, how it should be written, terms).
 A conversation's `recent` text is what the app's buildHints reads: it names most, not all, of the terms."""
 CONVERSATIONS = [
- dict(name="harns", folder="/srv/code/harns", machines=["homelab", "macbook"], names=["herdr-core", "murmur", "benchmarks"],
+ dict(name="harns", folder="/srv/work/harns", machines=["hilltop", "macbook"], names=["herdr-core", "ripple", "benchmarks"],
   recent=["I changed `AgentScreen.tsx` and `Composer.tsx`; `npm run check` passes.", "Edited app/src/services/voice.ts and ModelPin.kt, then ran ./gradlew test",
           "The HarnsWatch headless task keeps the timers alive. See docs/operations.md and `hc wait --children any`.", "Rebuilt with EXPO_PUBLIC_COMMIT set; adb install worked on the S24."],
   prompts=[
@@ -14,8 +14,8 @@ CONVERSATIONS = [
   ("Commit this, but don't push yet.", "Commit this, but don't push yet.", []),
   ("Check whether the React Native Reanimated animation stutters when the list is long, and if it does, move the work off the J S thread. Then take a before and after recording on the phone so I can compare them side by side.", "Check whether the React Native Reanimated animation stutters when the list is long, and if it does, move the work off the JS thread. Then take a before and after recording on the phone so I can compare them side by side.", ["React Native", "Reanimated", "JS"]),
   ("Rename the function build hints to make hints everywhere.", "Rename the function buildHints to makeHints everywhere.", ["buildHints", "makeHints"]),
-  ("Ask the worker on homelab for its status.", "Ask the worker on homelab for its status.", ["homelab"])]),
- dict(name="web", folder="/srv/code/storefront", machines=["homelab"], names=["storefront", "billing-api"],
+  ("Ask the worker on hilltop for its status.", "Ask the worker on hilltop for its status.", ["hilltop"])]),
+ dict(name="web", folder="/srv/work/storefront", machines=["hilltop"], names=["storefront", "billing-api"],
   recent=["Next.js 16 with Tailwind and Prisma. `useCheckout.ts` calls the Stripe webhook.", "docker compose up -d postgres redis; DATABASE_URL points at localhost:5432", "Playwright fails in checkout.spec.ts; tsconfig.json has strict on. pnpm install is clean."],
   prompts=[
   ("Restart the Postgres container with docker compose and check the logs.", "Restart the Postgres container with docker compose and check the logs.", ["Postgres", "docker compose"]),
@@ -28,7 +28,7 @@ CONVERSATIONS = [
   ("Replace the inline styles with Tailwind classes, keep the dark mode variant, and make sure the buttons still pass the contrast check. If a component is only used once, don't extract it.", "Replace the inline styles with Tailwind classes, keep the dark mode variant, and make sure the buttons still pass the contrast check. If a component is only used once, don't extract it.", ["Tailwind"]),
   ("Run P N P M install and commit the lock file.", "Run pnpm install and commit the lockfile.", ["pnpm install"]),
   ("Yes, go ahead.", "Yes, go ahead.", [])]),
- dict(name="infra", folder="/srv/homelab/docker", machines=["homelab", "vps"], names=["traefik", "grafana", "strata"],
+ dict(name="infra", folder="/srv/hilltop/docker", machines=["hilltop", "vps"], names=["traefik", "grafana", "strata"],
   recent=["kubectl get pods shows CrashLoopBackOff for grafana. Traefik terminates TLS.", "nginx.conf proxies to port 8080; systemctl restart gpu-power-cap.service", "Tailscale is up on vps. nvidia-smi shows 23 GB used by llama-server. Ansible playbook in site.yml"],
   prompts=[
   ("Use kube control to find out why the Grafana pod is in crash loop back off.", "Use kubectl to find out why the Grafana pod is in CrashLoopBackOff.", ["kubectl", "Grafana", "CrashLoopBackOff"]),
@@ -41,7 +41,7 @@ CONVERSATIONS = [
   ("What's listening on port eighty eighty?", "What's listening on port 8080?", ["8080"]),
   ("Back up the volume with R sync before upgrading.", "Back up the volume with rsync before upgrading.", ["rsync"]),
   ("Stop. Don't delete anything.", "Stop. Don't delete anything.", [])]),
- dict(name="ml", folder="/srv/code/benchmarks", machines=["homelab"], names=["strata", "maya"],
+ dict(name="ml", folder="/srv/work/benchmarks", machines=["hilltop"], names=["strata", "maya"],
   recent=["PyTorch 2.11 with CUDA 13. `uv run pytest tests/test_wer.py` is green.", "Converted the checkpoint to GGUF with transcribe.cpp; ggml's OpenCL backend runs on the Adreno.", "ONNX export fails in encoder.py. Claude and Codex both reviewed it. numpy 2.4, Hugging Face revision pinned."],
   prompts=[
   ("Convert the checkpoint to G G U F and quantize it to Q eight.", "Convert the checkpoint to GGUF and quantize it to Q8.", ["GGUF", "quantize", "Q8"]),

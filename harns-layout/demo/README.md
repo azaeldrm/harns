@@ -6,7 +6,7 @@ README with a diagram. It's here as plain files; `scripts/demo.py` turns it into
 ```sh
 python scripts/demo.py                                        # this computer, on main
 python scripts/demo.py --branch feat/elevation-chart          # with its README edit left uncommitted
-python scripts/demo.py --on homelab --branch fix/gpx-import   # another machine, through hc
+python scripts/demo.py --on hilltop --branch fix/gpx-import   # another machine, through hc
 ```
 
 Each lands in `~/.cache/harns-demo/trailhead` on that machine (`--into` for elsewhere), with three commits on `main`

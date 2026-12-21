@@ -1,4 +1,4 @@
-/** The machine an agent's address names ("homelab/t8d"), or null for this computer ("t4d"). */
+/** The machine an agent's address names ("hilltop/t8d"), or null for this computer ("t4d"). */
 export const machineOf = address => address.includes("/") ? address.split("/")[0] : null;
 
 /**
@@ -79,7 +79,7 @@ export function actionOf(id, agent, { pinned = false, tabPanes = 0, folder = nul
   }
 }
 
-/** A folder's last part, as the menu names it ("/srv/code/murmur" is "murmur"). */
+/** A folder's last part, as the menu names it ("/srv/work/ripple" is "ripple"). */
 const lastPart = folder => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
 
 /**

@@ -7,7 +7,7 @@ describe("useLink", () => {
   it("gives the connection once the link comes up, and re-renders then", async () => {
     const conn = { call: jest.fn() };
     jest.spyOn(links, "service").mockReturnValue({ conn } as never);
-    useMachines.getState().add({ id: "ml", name: "homelab-media", user: "a", hostKey: { alg: "ssh-ed25519", key: "K", sha256: "s" } } as never);
+    useMachines.getState().add({ id: "ml", name: "hilltop-media", user: "a", hostKey: { alg: "ssh-ed25519", key: "K", sha256: "s" } } as never);
     useMachines.getState().setState("ml", "connecting");
     const h = await renderHook(() => useLink("ml"));
     expect(h.result.current).toBeUndefined();

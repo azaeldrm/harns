@@ -48,8 +48,9 @@ ExternalProject_Add(transcribe_src
 ExternalProject_Get_Property(transcribe_src SOURCE_DIR)
 set(TRANSCRIBE_SOURCE ${SOURCE_DIR})
 
-# Only the JNI entry points are exported; unused code is dropped.
-set(HIDDEN "-fvisibility=hidden -ffunction-sections -fdata-sections")
+# Only the JNI entry points are exported; unused code is dropped. Asserts name source files from the build folder on, so
+# the library doesn't carry the path of the computer that built it.
+set(HIDDEN "-fvisibility=hidden -ffunction-sections -fdata-sections -ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=.")
 
 # harns_engine(<library> <JNI class> CPU <GGML_CPU_ARM_ARCH> [BACKEND <ggml backend library>] [ARGS <cmake args>...]
 #              [LINK <libraries>...] [LINK_OPTIONS <linker flags>...] [DEPENDS <targets>...] [FLAGS <extra C/C++ flags>]

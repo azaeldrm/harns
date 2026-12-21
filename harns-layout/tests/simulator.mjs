@@ -78,8 +78,8 @@ check("and its error clears", sim.shares.a.error, undefined);
 {
   const { herdrClient } = await import(pathToFileURL(join(work, "mod", "linux.js")).href);
   const line = (target, extra = "") => `ssh -S /run/user/1000/herdr-core/ssh-9b45c67090ef -o ControlMaster=no -o BatchMode=yes ${extra}-T ${target} sh -c 'p=$(command -v herdr-core)'`;
-  check("herdr's client to the machine gives its socket", herdrClient(line("azael@compute"), "azael@compute"), "/run/user/1000/herdr-core/ssh-9b45c67090ef");
-  check("a client to another machine doesn't", herdrClient(line("azael@compute-2"), "azael@compute"), null);
+  check("herdr's client to the machine gives its socket", herdrClient(line("amber@compute"), "amber@compute"), "/run/user/1000/herdr-core/ssh-9b45c67090ef");
+  check("a client to another machine doesn't", herdrClient(line("amber@compute-2"), "amber@compute"), null);
   check("options with values are skipped", herdrClient(line("box", "-p 2222 "), "box"), "/run/user/1000/herdr-core/ssh-9b45c67090ef");
   check("the master itself isn't a client", herdrClient("ssh: /run/user/1000/herdr-core/ssh-9b45c67090ef [mux]", "box"), null);
   check("an ssh that isn't herdr's isn't used", herdrClient("ssh -S /tmp/mine -T box", "box"), null);

@@ -7,10 +7,10 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }
 jest.mock("@/services/links", () => ({ links: { service: () => ({ conn: { call: jest.fn(async () => ({})) } }) } }));
 let mockAddress = "t1";
 
-const agent = (address: string, extra: object = {}) => ({ address, status: { app: "claude-code", state: "idle" }, cwd: "/srv/code/harns", title: "Claude Code - Revamp", labels: {}, ...extra });
+const agent = (address: string, extra: object = {}) => ({ address, status: { app: "claude-code", state: "idle" }, cwd: "/srv/work/harns", title: "Claude Code - Revamp", labels: {}, ...extra });
 
 beforeEach(() => {
-  useMachines.setState({ machines: [{ id: "m1", name: "homelab-compute" } as any] });
+  useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any] });
   useTerminals.setState({ byMachine: { m1: { terminals: { t1: agent("t1"), t2: agent("t2", { parent: "t1" }) } } } } as any);
 });
 

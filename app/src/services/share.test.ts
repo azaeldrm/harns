@@ -12,7 +12,7 @@ const term = (address: string, app: string | null, state = "idle", created = 0) 
   ({ address, status: { state, app }, foreground: { name: app ?? "bash", cwd: "/w/harns" }, created_ms: created });
 
 describe("sharing into harns", () => {
-  const machines = [{ id: "a", name: "homelab" }, { id: "b", name: "compute" }];
+  const machines = [{ id: "a", name: "hilltop" }, { id: "b", name: "compute" }];
   const byMachine = {
     a: { seq: 1, terminals: { "1": term("1", "claude", "idle", 10), "2": term("2", null), "3": term("3", "pi", "working", 5) } },
     b: { seq: 1, terminals: { "9": term("9", "codex", "idle", 20) } },

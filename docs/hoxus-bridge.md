@@ -39,7 +39,7 @@ argument that isn't a JSON object, is `invalid_args`.
 ## Envelope
 
 ```json
-{"ok": true, "label": "Sent to Fix login on homelab", "result": { }}
+{"ok": true, "label": "Sent to Fix login on hilltop", "result": { }}
 {"ok": false, "code": "not_found", "error": "No session matches \"login\"", "notConnected": [ ]}
 ```
 
@@ -103,7 +103,7 @@ All machines count the same, and sub-agents, orchestrators and workers are sessi
    When only plain terminals match, the `not_found` says so.
 3. else the session with `active: true`, if any (not for `close_session`).
 
-`machine` limits the search to one machine: its id or name, or a part only one name has (`homelab`).
+`machine` limits the search to one machine: its id or name, or a part only one name has (`hilltop`).
 
 `focus` and `read` open the best match and give up to 4 `alternatives`. `send`, `interrupt` and `close_session` refuse to
 choose between equally good matches.

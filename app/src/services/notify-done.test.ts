@@ -5,7 +5,7 @@ import { notifier } from "./needs-you";
 import { viewing } from "./viewing";
 
 const setApp = (s: "active" | "background") => Object.defineProperty(AppState, "currentState", { value: s, configurable: true });
-const state = (address: string, s: string) => useTerminals.getState().set("m1", { seq: Date.now(), terminals: { [address]: { address, labels: { "harns.title": "Docs pass" }, cwd: "/srv/code/x", status: { state: s } } } } as never);
+const state = (address: string, s: string) => useTerminals.getState().set("m1", { seq: Date.now(), terminals: { [address]: { address, labels: { "harns.title": "Docs pass" }, cwd: "/srv/work/x", status: { state: s } } } } as never);
 const doneCalls = () => (HarnsSsh.notify as jest.Mock).mock.calls.filter((c) => c[1] === "agent-done");
 
 beforeAll(() => { jest.spyOn(AppState, "addEventListener").mockImplementation((() => ({ remove: jest.fn() })) as never); notifier.start(); });
