@@ -3,8 +3,8 @@ import { ORDINARY } from "./ordinary-words";
 /**
  * Cohere nano takes no hints, and Cohere 2B's vocabulary boost doesn't settle every spelling, so names they heard right
  * but spelled their own way are put right afterwards: a run of words
- * whose letters and digits are exactly a hint's is written as the hint ("agent screen.tsx" → AgentScreen.tsx, "home
- * lab" → hilltop). Nothing is matched by sound.
+ * whose letters and digits are exactly a hint's is written as the hint ("agent screen.tsx" → AgentScreen.tsx, "hill
+ * top" → hilltop). Nothing is matched by sound.
  *
  * The guard: ordinary words must never become flags, file names or symbols ("the children" is not "the --children"),
  * so a run is changed only when it shows it was a name, and left alone when in doubt (`isName`).

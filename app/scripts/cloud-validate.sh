@@ -6,13 +6,16 @@
 #
 # --apk installs a locally built APK (assembleDebug for the dev client) on a blank device instead of an EAS build.
 #
-# FLOW is app/e2e/<flow>.sh (or "all" for every flow listed in app/e2e/ALL). The build id defaults to the last line
-# of .local/builds.md; the Metro port to $METRO_PORT, else .local/run/metro.port. Shots go to .local/shots/<flow>/.
+# FLOW is app/e2e/<flow>.sh (or "all" for every flow listed in app/e2e/ALL). Requires HARNS_DEV_MACHINES
+# (comma-separated SSH host names, at most 20; first is linked by the flows) and optional HARNS_DEV_USER (default:
+# current user). The build id defaults to the last line of .local/builds.md; the Metro port to $METRO_PORT, else
+# .local/run/metro.port. Shots go to .local/shots/<flow>/.
+# CLOUD_DEVICE_HELPER is the script that starts and stops the device (start, exec, stop); it isn't part of this repository.
 # Every session is logged in .local/cloud-log.md; a session that would pass the 20-hour budget is refused.
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 APP_DIR="${BASE_DIR}/app"
 LOCAL="${BASE_DIR}/.local"
-CLOUD="${HOME}/.claude/skills/expo-cloud-device/scripts/cloud-device.sh"
+CLOUD="${CLOUD_DEVICE_HELPER:-${HOME}/.claude/skills/expo-cloud-device/scripts/cloud-device.sh}"
 LOG="${LOCAL}/cloud-log.md"
 MINUTES=30
 DRY_RUN=""
@@ -37,7 +40,32 @@ for f in "${FLOWS[@]}"; do [ -f "${APP_DIR}/e2e/${f}.sh" ] || { echo "no flow ap
 [ -n "${BUILD_ID}" ] || [ -n "${APK}" ] || BUILD_ID="$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "${LOCAL}/builds.md" 2>/dev/null | tail -1)"
 [ "${MINUTES}" -le 115 ] || { echo "a session can't exceed 115 minutes" >&2; exit 1; }
 
-ALLOW=(--allow localhost:2201 --allow localhost:2202 --allow localhost:2203 --allow localhost:2222)
+DEV_MACHINES=()
+IFS=',' read -r -a _raw_machines <<< "${HARNS_DEV_MACHINES:-}"
+for _m in "${_raw_machines[@]}"; do
+  _m="${_m#"${_m%%[![:space:]]*}"}"
+  _m="${_m%"${_m##*[![:space:]]}"}"
+  [ -n "${_m}" ] && DEV_MACHINES+=("${_m}")
+done
+unset _raw_machines _m
+if [ ${#DEV_MACHINES[@]} -eq 0 ]; then
+  echo "HARNS_DEV_MACHINES is not set (comma-separated SSH host names, e.g. HARNS_DEV_MACHINES=devbox,devbox-gpu)" >&2
+  exit 1
+fi
+if [ ${#DEV_MACHINES[@]} -gt 20 ]; then
+  echo "HARNS_DEV_MACHINES lists ${#DEV_MACHINES[@]} machines (at most 20)" >&2
+  exit 1
+fi
+HARNS_DEV_USER="${HARNS_DEV_USER:-$(id -un)}"
+EXPO_PUBLIC_HARNS_DEV_MACHINES="${EXPO_PUBLIC_HARNS_DEV_MACHINES:-${HARNS_DEV_MACHINES}}"
+EXPO_PUBLIC_HARNS_DEV_USER="${EXPO_PUBLIC_HARNS_DEV_USER:-${HARNS_DEV_USER}}"
+export HARNS_DEV_MACHINES HARNS_DEV_USER EXPO_PUBLIC_HARNS_DEV_MACHINES EXPO_PUBLIC_HARNS_DEV_USER
+
+ALLOW=()
+for ((i = 0; i < ${#DEV_MACHINES[@]}; i++)); do
+  ALLOW+=(--allow "localhost:$((2201 + i))")
+done
+ALLOW+=(--allow localhost:2222)
 [ -n "${METRO_PORT}" ] && ALLOW+=(--allow "localhost:${METRO_PORT}")
 BUILD=(--build-id "${BUILD_ID:-<none>}"); [ -n "${APK}" ] && BUILD=()
 START=(bash "${CLOUD}" start --platform android "${BUILD[@]}" "${ALLOW[@]}" --minutes "${MINUTES}" --name "harns: ${FLOWS[*]}")
@@ -48,6 +76,7 @@ if [ -n "${DRY_RUN}" ]; then
   echo "dry run: ${START[*]}"
   exit 0
 fi
+[ -f "${CLOUD}" ] || { echo "no cloud device helper at ${CLOUD}: set CLOUD_DEVICE_HELPER" >&2; exit 1; }
 [ -n "${BUILD_ID}" ] || [ -n "${APK}" ] || { echo "no EAS build id (record one in .local/builds.md or pass --build-id)" >&2; exit 1; }
 [ -n "${METRO_PORT}" ] || { echo "no Metro port (start Metro with expo-session, then write .local/run/metro.port)" >&2; exit 1; }
 "${BASE_DIR}/scripts/dev-forward.sh" status >/dev/null || "${BASE_DIR}/scripts/dev-forward.sh" start || exit 1
@@ -65,7 +94,7 @@ OUT="$(cd "${APP_DIR}" && "${START[@]}" 2>&1)"; echo "${OUT}" | grep -v -i "toke
 SESSION="$(echo "${OUT}" | grep -oE 'Ready: session [0-9a-f-]{36}' | awk '{print $3}')"
 [ -n "${SESSION}" ] || { RESULT="start failed"; exit 1; }
 
-export CLOUD_SESSION="${SESSION}" CLOUD_HELPER="${CLOUD}" HARNS_ROOT="${BASE_DIR}" METRO_PORT
+export CLOUD_SESSION="${SESSION}" CLOUD_HELPER="${CLOUD}" HARNS_ROOT="${BASE_DIR}" METRO_PORT HARNS_DEV_MACHINES HARNS_DEV_USER
 if [ -n "${APK}" ]; then
   echo "installing ${APK##*/}"
   bash "${CLOUD}" exec "${SESSION}" -- npx --yes agent-device@latest install dev.azaeldrm.harns "${APK}" --platform android || { RESULT="install failed"; exit 1; }

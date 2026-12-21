@@ -235,7 +235,7 @@ describe("new_session", () => {
 
   it("a machine is named by id, name or a part only it has", () => {
     expect(machineNamed(machines, "HILLTOP COMPUTE").id).toBe("hilltop-compute");
-    expect(caught(() => machineNamed(machines, "a")).code).toBe("invalid_args");
+    expect(caught(() => machineNamed(machines, "m")).code).toBe("invalid_args");
     expect(caught(() => machineNamed(machines, "mars")).code).toBe("not_found");
   });
 

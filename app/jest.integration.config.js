@@ -1,4 +1,4 @@
-// Integration tests: run against real hc on HC_TEST_HOST (e.g. hilltop-compute) and the dev/test-sshd container.
+// Integration tests: run against real hc on HC_TEST_HOST (e.g. devbox) and the dev/test-sshd container.
 // `npm run test:integration -w app`. Without HC_TEST_HOST every integration test is skipped.
 module.exports = {
   preset: "jest-expo",
