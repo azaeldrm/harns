@@ -1,4 +1,4 @@
-import { promptName, pastTitle, pastSessions, pastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, keepListing, openKey, listProgram } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
+import { promptName, pastTitle, pastSessions, pastCount, pastRows, pastListRows, displayTitle, filterPastRows, noteLinks, matchLinks, termKey, dayGroups, resumeArgv, parseListing, listingChanged, keepListing, sinceFor, PAST_FULL_MS, openKey, listProgram } from '../layouts/harns/mods/machine-sidebar/past-sessions.js';
 
 let failed = 0;
 const check = (name, got, want) => {
@@ -147,5 +147,66 @@ check('terminals started together take their harness\'s sessions in order, and n
 check('a search finds a session by its name or the title it replaced', [shownAs('w-first'), shownAs('brief two')], [[['first', 'w-first']], [['second', 'w-second']]]);
 const prompted = keepListing(null, M, [{ a: 'codex', id: 'p', title: 'Elevation', prompt: 'Add a gradient profile', cwd: DIR, at: now, path: '/l/p.jsonl' }], now);
 check('and by its first prompt', pastSessions(prompted, new Set([M]), new Set(), 'gradient').map(s => s.title), ['Elevation']);
+
+let delta = keepListing(null, M, [log('old', T0, hours(10), 'Old one'), log('mid', T0 + 1000, hours(5), 'Mid one')], now);
+check('sinceFor returns the newest time while fresh, and 0 once PAST_FULL_MS has passed', [
+  sinceFor(delta, M, now + 60000),
+  sinceFor(delta, M, now + PAST_FULL_MS),
+], [hours(5), 0]);
+delta = keepListing(delta, M, [], now + 1000);
+check('an empty delta keeps every prior session and preserves fullAt', [
+  delta[M].items.map(s => s.id), delta[M].at, delta[M].fullAt,
+], [['mid', 'old'], now + 1000, now]);
+delta = keepListing(delta, M, [log('fresh', T0 + 2000, hours(1), 'Fresh'), log('mid', T0 + 1000, hours(2), 'Mid renamed')], now + 2000);
+check('a delta upserts new and updated sessions while keeping older untouched ones',
+  delta[M].items.map(s => [s.id, s.title]), [['fresh', 'Fresh'], ['mid', 'Mid renamed'], ['old', 'Old one']]);
+delta = keepListing(delta, M, [log('fresh', T0 + 2000, hours(1), 'Fresh')], now + PAST_FULL_MS, true);
+check('a full reconcile replaces the list and advances fullAt', [
+  delta[M].items.map(s => s.id), delta[M].fullAt,
+], [['fresh'], now + PAST_FULL_MS]);
+
+const legacyLinks = {
+  [`${M}/t1:${T0}`]: { m: M, cwd: DIR, created: T0, parent: null, path: '/l/p1.jsonl' },
+  [`${M}/t2:${T0 + 1000}`]: { m: M, cwd: DIR, created: T0 + 1000, parent: `${M}/t1:${T0}`, path: '/l/p2.jsonl' },
+  [`${M}/t2@${T0 + 1000}`]: { m: M, cwd: DIR, created: T0 + 1000, parent: `${M}/t1@${T0}`, a: 'claude', name: 'm-site-design' },
+};
+const migrated = noteLinks(legacyLinks, [], now);
+check('noteLinks normalizes legacy : keys and merges duplicate : and @ entries without losing path or name',
+  Object.keys(migrated).sort(), [`${M}/t1@${T0}`, `${M}/t2@${T0 + 1000}`]);
+check('merged entry keeps both the canonical name and the legacy path, with parent normalized to @',
+  migrated[`${M}/t2@${T0 + 1000}`],
+  { m: M, cwd: DIR, created: T0 + 1000, parent: `${M}/t1@${T0}`, path: '/l/p2.jsonl', a: 'claude', name: 'm-site-design' });
+check('normalized links do not rewrite again on the next tick', noteLinks(migrated, [], now), null);
+
+const unchanged = keepListing(null, M, [log('s1', T0, hours(2), 'Session one')], now);
+check('listingChanged is false for empty or identical deltas and true for new, updated or full reads', [
+  listingChanged(unchanged, M, [], false),
+  listingChanged(unchanged, M, [log('s1', T0, hours(2), 'Session one')], false),
+  listingChanged(unchanged, M, [log('s1', T0, hours(1), 'Session one')], false),
+  listingChanged(unchanged, M, [log('s2', T0 + 1000, hours(1), 'Session two')], false),
+  listingChanged(unchanged, M, [log('s1', T0, hours(2), 'Session one')], true),
+], [false, false, true, true, true]);
+
+const groupedAll = pastRows(keptM, onlineM, new Set(), links, allClosed);
+check('filterPastRows matches pastRows with query without rebuilding groups',
+  shape(filterPastRows(groupedAll, 'ingest')),
+  shape(pastRows(keptM, onlineM, new Set(), links, allClosed, 'ingest')));
+
+check('pastCount matches pastSessions length with and without open logs', [
+  pastCount(kept, new Set()),
+  pastCount(kept, new Set([openKey(null, 'c:/users/me/.claude/projects/x/c1.jsonl')])),
+], [4, 3]);
+
+const lazyAll = pastListRows(keptM, onlineM, new Set(), links, allClosed);
+const lazyShape = rows => rows.map(r => r.kind === 'group'
+  ? [r.head ? displayTitle(r.head) : `live:${r.live.title}`, r.kids.map(displayTitle), r.running, r.opened]
+  : displayTitle(r.s));
+check('pastListRows with displayTitle and filterPastRows matches pastRows identically', [
+  lazyShape(lazyAll),
+  lazyShape(filterPastRows(lazyAll, 'ingest')),
+], [
+  shape(groupedAll),
+  shape(pastRows(keptM, onlineM, new Set(), links, allClosed, 'ingest')),
+]);
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
