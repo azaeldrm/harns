@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory() as home:
         con.execute("insert into conversation_summaries values (?, ?, ?, ?, ?)", row)
     con.execute("insert into conversation_parents values ('a3', 'a1')")
     con.commit(); con.close()
-    for cid, said in [("a1", "Define a homelab"), ("a2", '<hc from="hilltop/t9">Name the  capital</hc>'), ("a3", "help"), ("a4", "x"), ("a5", "y")]:
+    for cid, said in [("a1", "Define a hilltop"), ("a2", '<hc from="hilltop/t9">Name the  capital</hc>'), ("a3", "help"), ("a4", "x"), ("a5", "y")]:
         logs = os.path.join(root, "brain", cid, ".system_generated", "logs")
         os.makedirs(logs)
         with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory() as home:
     check("Antigravity: its title; its folder from the summary, else its prompt history",
           [(t, c) for _, _, t, c in got][:2], [("Hilltop Definition", "/srv/work"), ("", "/srv/work/my app")])
     check("Antigravity: its first prompt without agy's metadata",
-          [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a homelab", '<hc from="hilltop/t9">Name the capital</hc>'])
+          [s["prompt"] for s in listing(home, raw=True)][:2], ["Define a hilltop", '<hc from="hilltop/t9">Name the capital</hc>'])
     check("Antigravity: a Windows workspace URI reopens in its drive's folder", got[2][3], "C:/work/project")
 
 with tempfile.TemporaryDirectory() as home:

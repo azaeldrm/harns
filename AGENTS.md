@@ -20,6 +20,8 @@ to fix what they find.
 - **Hoxus**, another app, calls harns through `app/modules/harns-bridge` and `app/src/services/bridge.ts` (contract: `docs/hoxus-bridge.md`): its methods,
   fields and error codes are a contract, so only add to them. A call may start JS without a screen (`app/index.ts`).
 - `main` is published: herdr.dev lists `harns-layout/` from it. Keep each `RECIPE.md` in step with its code.
+- The repository is public. In tests, docs, commit messages and screenshots use invented names (machines `hilltop` and
+  `hilltop-compute`, user `amber`, project `ripple` in `/srv/work`), never a real machine, address, person or folder.
 - Never write the `herdr-app` or `ovis-layout` hc documents, and never keep a password.
 
 ## Working here
