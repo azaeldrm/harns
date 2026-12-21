@@ -10,12 +10,27 @@ What the code and the checks can't tell you about devices, builds and the deskto
 - Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
 - Optional Cohere 2B model host: put a single-line HTTPS base URL (e.g. `https://models.example.test/cohere-2b`) in
   `app/model-host.local` (gitignored; blank lines and `#` comments are ignored). Without it, builds still succeed and
-  don't offer Cohere 2B: no row, no download.
-- Set `EXPO_PUBLIC_COMMIT=<sha>` for a release. Stop the Gradle daemon first and `--rerun`
-  `createBundleReleaseJsAndAssets`, or the old value is kept. Then run `app/scripts/release-check.sh`.
+  don't offer Cohere 2B: no row, no download. Public releases pass `-PharnsPublicRelease=true`, which ignores that file.
+- For manual release builds outside `scripts/release.mjs`, set `EXPO_PUBLIC_COMMIT=<sha>`, stop the Gradle daemon first,
+  rerun `:app:createBundleReleaseJsAndAssets --rerun`, and run `app/scripts/release-check.sh`.
 - `app/android/` keeps the settings of its last prebuild: after `app.json` or a plugin changes, or when unsure, prebuild
   again with `--clean`. A stale one still builds, but stores native libraries uncompressed (248 MB instead of ~90) and the
   NPU can't load; `release-check.sh` fails such an APK, and one over 150 MB. Good builds: 86-96 MB arm64, 121 MB universal.
+
+### Releasing
+
+`scripts/release.mjs` (`npm run release`) builds, verifies and publishes the arm64 Android APK from a clean `origin/main`
+checkout:
+
+1. On a branch, bump versions: `npm run release -- <x.y.z> --bump` (updates `app/app.json`, `app/package.json` and
+   `package-lock.json`, computing `versionCode = major*10000 + minor*100 + patch`).
+2. Commit the version bump, open a PR and merge it into `main`.
+3. Check out `main`, pull, and run `npm run release -- <x.y.z> --dry-run`. It prebuilds `app/android/` clean, builds the
+   signed arm64 APK with `-PharnsPublicRelease=true`, runs `app/scripts/release-check.sh` plus ABI, signing, badging,
+   commit, model-host and build-path checks (`scripts/release.init.gradle` keeps this computer's folders out of the
+   native libraries), copies the APK and `.sha256` to `.local/out/`, and prints the `gh release create` command without
+   publishing.
+4. Publish: `npm run release -- <x.y.z>`.
 
 ## Tests that need a machine
 

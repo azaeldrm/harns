@@ -40,8 +40,10 @@ session for each one, and for keeping up with them from your phone when you're a
 - **Desktop:** in the Herdr app, ask your agent to add the harns layout from herdr.dev. Or, from a clone, run
   `harns-layout/install.sh` (on Windows, `python harns-layout/scripts/install.py`). See
   [harns-layout/README.md](harns-layout/README.md).
-- **Android:** build the app from [`app/`](app/) (Android 12 or newer). See [app/README.md](app/README.md) and
-  [docs/operations.md](docs/operations.md).
+- **Android:** download the APK from [Releases](https://github.com/azaeldrm/harns/releases) (Android 12+, arm64). Each
+  machine you connect to needs [herdr-core](https://herdr.dev) (`hc`), Python 3, and SSH reachable over your
+  [Tailscale](https://tailscale.com) network (which the app assumes). To build the APK yourself instead, see
+  [app/README.md](app/README.md) and [docs/operations.md](docs/operations.md).
 
 ## Development
 
