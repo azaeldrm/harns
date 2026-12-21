@@ -1,5 +1,5 @@
 #!/bin/bash
-# The background watcher and needs-you notifications on hilltop-compute (linked by connect-debug), SPEC AC 20:
+# The background watcher and needs-you notifications on the dev machine (linked by connect-debug), SPEC AC 20:
 #  1. an agent working + the app in the background → the persistent "harns · watching" notification;
 #  2. after WATCH_WAIT seconds (10 min by default) a second agent blocks on a (real Claude Code) permission prompt →
 #     a "needs you" notification with Yes / No arrives, which proves the links stayed up; the time it took is logged;
@@ -19,7 +19,7 @@ sleep 0.8; record "${W}" "state=working:app=harns-test"
 
 ad settings permission grant notifications >/dev/null 2>&1 || true
 app_ready
-wait_for "hilltop-compute" 30
+wait_for "${DEV_MACHINE}" 30
 sleep 3
 ad home >/dev/null 2>&1 || fail "couldn't go home"
 sleep 4

@@ -1,7 +1,22 @@
 #!/bin/bash
 # Helpers for agent-device flows on the Expo cloud device started by app/scripts/cloud-validate.sh.
-# Env: CLOUD_SESSION, CLOUD_HELPER, SHOTS, HARNS_ROOT, METRO_PORT.
+# Env: CLOUD_SESSION, CLOUD_HELPER, SHOTS, HARNS_ROOT, METRO_PORT, HARNS_DEV_MACHINES, HARNS_DEV_USER (optional).
 APP_ID="dev.azaeldrm.harns"
+
+# First configured dev machine from HARNS_DEV_MACHINES (comma-separated SSH host names) and SSH user.
+DEV_MACHINE=""
+IFS=',' read -r -a _harns_dev_machines <<< "${HARNS_DEV_MACHINES:-}"
+for _m in "${_harns_dev_machines[@]}"; do
+  _m="${_m#"${_m%%[![:space:]]*}"}"
+  _m="${_m%"${_m##*[![:space:]]}"}"
+  if [ -n "${_m}" ]; then DEV_MACHINE="${_m}"; break; fi
+done
+unset _harns_dev_machines _m
+if [ -z "${DEV_MACHINE}" ]; then
+  echo "HARNS_DEV_MACHINES is not set (comma-separated SSH host names, e.g. HARNS_DEV_MACHINES=devbox,devbox-gpu)" >&2
+  exit 1
+fi
+DEV_USER="${HARNS_DEV_USER:-$(id -un)}"
 
 # Runs one agent-device command on the cloud device.
 ad() { bash "${CLOUD_HELPER}" exec "${CLOUD_SESSION}" -- npx --yes agent-device@latest "$@"; }
