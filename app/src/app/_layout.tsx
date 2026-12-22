@@ -9,6 +9,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { links, setCoalesceTerminals } from "@/services/links";
+import { startKeys } from "@/services/keys";
 import { notifier } from "@/services/needs-you";
 import { startPast } from "@/services/past-controller";
 import { startShareIntake } from "@/services/share";
@@ -51,6 +52,7 @@ export default function RootLayout() {
     return () => Appearance.setColorScheme("dark");
   }, [eink]);
   useEffect(() => { migrateVoiceEngine(); links.start(); notifier.start(); watcher.start(); askWatchPermissionsOnce(); startPast(); startUsage(); const stopQueue = startQueue(); return stopQueue; }, []);
+  useEffect(startKeys, []);
   // shares wait for the fonts (the sheet draws in them), so start after they load
   useEffect(() => (fontsLoaded ? startShareIntake() : undefined), [fontsLoaded]);
   if (!fontsLoaded) return null;

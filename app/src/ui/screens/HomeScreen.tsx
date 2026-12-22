@@ -1,6 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
+import { useAgentWalk } from "@/services/agent-walk";
+import { useKeys, useTaking } from "@/services/keys";
 import { openAgent } from "@/services/open-agent";
 import { placeOf } from "@/services/session-key";
 import { useUi } from "@/stores";
@@ -19,10 +21,17 @@ import { SidebarFoot } from "@/ui/tree/SidebarFoot";
 
 const pick = (m: Machine, address: string) => useUi.getState().select(`${m.id}/${address}`);
 
+/** Android's Back: the side panes return first, then what covers a pane closes. */
+function back(): boolean {
+  if (!useUi.getState().alone) return uncover();
+  useUi.getState().setAlone(false);
+  return true;
+}
+
 /** Closes what covers a pane, the last opened first; false when nothing does. */
 function uncover(): boolean {
   const ui = useUi.getState();
-  if (ui.past) ui.setPast(false); else if (ui.middle) ui.setMiddle(null); else return false;
+  if (ui.past && !ui.alone) ui.setPast(false); else if (ui.middle) ui.setMiddle(null); else return false;
   return true;
 }
 
@@ -30,14 +39,17 @@ function uncover(): boolean {
  * The Machines tab. On a phone, the machines; on a tablet, the desktop layout's panes: the machines, the selected
  * agent's chat or terminal, and on its side Stats. The panes keep their places as it turns, so nothing starts over.
  * Settings, and Stats while it has no pane, open in the middle over the chat, and Past sessions over the machines.
+ * Ctrl+B leaves the middle alone.
  */
 export function HomeScreen() {
   const t = useTheme();
-  const panes = usePanes();
+  const full = usePanes();
+  const alone = useUi((s) => s.alone) && full !== null;
+  const panes = useMemo(() => (full && alone ? { list: 0, chat: full.list + full.chat + full.stats, stats: 0 } : full), [full, alone]);
   const selected = useUi((s) => s.selected);
   const shows = useUi((s) => s.shows);
   const past = useUi((s) => s.past);
-  const statsPane = Boolean(panes?.stats);
+  const statsPane = Boolean(full?.stats);
   const middle = useUi((s) => (s.middle === "stats" && statsPane ? null : s.middle));
   // turned to where Stats has its pane: the middle is the chat's again
   useEffect(() => { if (statsPane && useUi.getState().middle === "stats") useUi.getState().setMiddle(null); }, [statsPane]);
@@ -48,9 +60,15 @@ export function HomeScreen() {
   const tablet = Boolean(panes), was = useRef(tablet);
   useFocusEffect(useCallback(() => {
     if (!tablet) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", uncover);
+    const sub = BackHandler.addEventListener("hardwareBackPress", back);
     return () => sub.remove();
   }, [tablet]));
+  useTaking("panes", tablet);
+  useKeys((key) => {
+    if (key === "panes") { useUi.getState().setAlone(!alone); return true; }
+    return tablet && (key === "escape" || key === "swipe") && uncover();
+  }, true);
+  useAgentWalk((m, address) => { if (tablet) useUi.getState().select(`${m}/${address}`); else openAgent(m, address); });
   // narrowed to a phone's window (split screen, a folded phone): what was open goes on, in its own screen or tab
   useEffect(() => {
     if (was.current && !tablet) {
@@ -66,9 +84,9 @@ export function HomeScreen() {
   const [machine, address] = selected ? placeOf(selected) : [];
   return (
     <View style={[styles.row, panes && { paddingBottom: bottom, backgroundColor: t.c.background }]}>
-      <View testID="list-pane" style={panes ? [styles.list, line, { width: panes.list }] : styles.fill}>
+      <View testID="list-pane" style={panes ? [styles.list, line, { width: panes.list }, alone && styles.away] : styles.fill} importantForAccessibility={alone ? "no-hide-descendants" : "auto"}>
         {/* stays under Past sessions, where it was scrolled to */}
-        <View testID="machines" style={styles.fill} pointerEvents={panes && past ? "none" : "auto"} importantForAccessibility={panes && past ? "no-hide-descendants" : "auto"}>
+        <View testID="machines" style={[styles.fill, alone && { width: full.list }]} pointerEvents={panes && past ? "none" : "auto"} importantForAccessibility={panes && past ? "no-hide-descendants" : "auto"}>
           <TreeOpen.Provider value={panes ? pick : pushAgent}><MachinesScreen /></TreeOpen.Provider>
           {panes && <SidebarFoot stats={!statsPane} />}
         </View>
@@ -92,6 +110,7 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row" },
   fill: { flex: 1 },
   list: { borderRightWidth: 1 },
+  away: { borderRightWidth: 0, overflow: "hidden" }, // as wide inside as ever, so its rows and its place stay
   stats: { borderLeftWidth: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

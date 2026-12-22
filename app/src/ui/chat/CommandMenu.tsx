@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { menuFor, withItem } from "@harns/core/model/chat/skills.js";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { Pressable, type ScrollView as RNScrollView, StyleSheet, View } from "react-native";
 import { MENU_FRESH_MS, builtinItems, readMenu, type MenuItem } from "@/services/commands";
 import { HARNESSES } from "@/services/send";
 import { GUTTER } from "@/ui/Composer";
@@ -50,27 +49,26 @@ export function countOf(items: MenuItem[]): string {
 
 /**
  * The skills and commands matching what's being typed (`/`, or the harness's own `$` or `@`), above the reply box, as
- * the agent's terminal offers them and as the desktop's chat lists them. A tap puts the chosen one in the box; typing
- * past it (a space) closes the list.
+ * the agent's terminal offers them and as the desktop's chat lists them. A tap picks one, for the box; typing
+ * past it (a space) closes the list. `menu` is core's menuFor. `row`: the one a hardware keyboard's arrows are on, kept in sight.
  */
-export function CommandMenu({ program, items, text, onPick, gutter = GUTTER }: { program: string | null; items: MenuItem[]; text: string; onPick: (text: string) => void; gutter?: number }) {
+export function CommandMenu({ menu, onPick, gutter = GUTTER, row }: { menu: { items: MenuItem[] }; onPick: (item: MenuItem) => void; gutter?: number; row?: number }) {
   const t = useTheme();
-  const h = program ? HARNESSES[program] : null;
-  const v = useMemo(() => (h ? menuFor(h, items, text) : null), [h, items, text]);
-  if (!v) return null;
+  const list = useRef<ComponentRef<typeof RNScrollView>>(null);
+  useEffect(() => { if (row !== undefined) list.current?.scrollTo({ y: Math.max(0, (row - Math.floor(MENU_ROWS / 2)) * ROW), animated: false }); }, [row]);
   return (
     <View testID="command-menu" accessibilityLabel="Skills and commands" style={[styles.menu, { left: gutter, right: gutter, backgroundColor: t.c.surface, borderColor: t.c.border }, t.eink && FLAT]}>
-      <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: ROW * MENU_ROWS }} nestedScrollEnabled>
-        {v.items.map((it: MenuItem) => (
-          <Pressable key={it.text} onPress={() => onPick(withItem(text, v.token, it))} accessibilityRole="button" accessibilityLabel={it.text} accessibilityHint={it.description}
-            style={({ pressed }) => [styles.row, pressed && !t.eink && { backgroundColor: t.c.selected }]}>
+      <ScrollView ref={list} keyboardShouldPersistTaps="always" style={{ maxHeight: ROW * MENU_ROWS }} nestedScrollEnabled>
+        {menu.items.map((it, i) => (
+          <Pressable key={it.text} onPress={() => onPick(it)} accessibilityRole="button" accessibilityLabel={it.text} accessibilityHint={it.description} accessibilityState={{ selected: i === row }}
+            style={({ pressed }) => [styles.row, i === row && (t.eink ? { borderWidth: 1, borderColor: t.c.foreground } : { backgroundColor: t.c.selected }), pressed && !t.eink && { backgroundColor: t.c.selected }]}>
             <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "55%", color: t.c.foreground, fontSize: 14, fontFamily: t.font.mono }}>{it.text}</Text>
             <Text numberOfLines={1} style={{ flex: 1, color: t.c.idle, fontSize: 12.5 }}>{it.description}</Text>
             {it.source === "project" ? <Text style={{ color: t.c.dim, fontSize: 11 }}>project</Text> : null}
           </Pressable>
         ))}
       </ScrollView>
-      <Text style={[styles.foot, { color: t.c.dim }]}>{countOf(v.items)}</Text>
+      <Text style={[styles.foot, { color: t.c.dim }]}>{countOf(menu.items)}</Text>
     </View>
   );
 }

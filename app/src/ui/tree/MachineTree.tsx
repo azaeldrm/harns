@@ -697,6 +697,14 @@ function ContextBar({ percent }: { percent?: number }) {
   );
 }
 
+/** For a row's own view: brings it into sight as it becomes the selected one. */
+function useRevealed(selected: boolean) {
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const reveal = useTreeScroll()?.reveal;
+  useEffect(() => { if (selected) reveal?.(row.current); }, [selected, reveal]);
+  return row;
+}
+
 const AgentCard = memo(function AgentCard({
   machine, row, branch, context, selected, canMoveUp, canMoveDown, onMove,
 }: {
@@ -712,6 +720,7 @@ const AgentCard = memo(function AgentCard({
   const t = useTheme();
   const open = useOpen();
   const v = row.view;
+  const shown = useRevealed(selected);
   const lit = selected || v.state === "working" || v.state === "blocked";
   const a11yActions = useMemo(() => {
     const list: { name: string; label: string }[] = [];
@@ -721,6 +730,7 @@ const AgentCard = memo(function AgentCard({
   }, [canMoveUp, canMoveDown]);
   return (
     <Pressable
+      ref={shown}
       onPress={() => open(machine, v.address)}
       accessibilityLabel={`agent ${v.title}`}
       accessibilityState={{ selected }}
@@ -755,10 +765,11 @@ const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machi
   const t = useTheme();
   const open = useOpen();
   const v = row.view;
+  const shown = useRevealed(selected);
   const n = row.marks.length;
   const lit = selected || v.state === "working" || v.state === "blocked";
   return (
-    <Pressable onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} accessibilityLabel={`sub-agent ${v.title}`}
+    <Pressable ref={shown} onPress={() => open(machine, v.address)} onLongPress={() => actions(machine, v.address)} accessibilityLabel={`sub-agent ${v.title}`}
       accessibilityState={{ selected }}
       style={({ pressed }) => [styles.sub, { paddingLeft: subIconLeft(n) }, selected && { backgroundColor: t.c.selected }, pressed && !t.eink && { backgroundColor: t.c.hover }]}>
       <SubTreeLines marks={row.marks} />

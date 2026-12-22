@@ -1,4 +1,6 @@
 import { fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
+import { menuFor } from "@harns/core/model/chat/skills.js";
+import { HARNESSES } from "@/services/send";
 import { builtinItems, readMenu, type MenuItem } from "@/services/commands";
 import { CommandMenu, countOf, useMenuItems } from "./CommandMenu";
 
@@ -41,30 +43,20 @@ describe("the skills and commands menu", () => {
 
   const items: MenuItem[] = [{ name: "omarchy", description: "Bar things", source: "personal", kind: "skill", text: "$omarchy" }, ...builtinItems("codex")];
 
-  it("lists what matches what's typed and puts the chosen one in the box", async () => {
+  const menu = (text: string) => menuFor(HARNESSES.codex, items, text)!;
+
+  it("lists what matches what's typed and tells the chosen one", async () => {
     const onPick = jest.fn();
-    const v = await render(<CommandMenu program="codex" items={items} text="/revi" onPick={onPick} />);
+    const v = await render(<CommandMenu menu={menu("/revi")} onPick={onPick} />);
     await fireEvent.press(v.getByLabelText("/review"));
-    expect(onPick).toHaveBeenCalledWith("/review ");
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ text: "/review" }));
   });
 
   it("Codex's $ lists only skills", async () => {
-    const v = await render(<CommandMenu program="codex" items={items} text="fix it with $" onPick={jest.fn()} />);
+    const v = await render(<CommandMenu menu={menu("fix it with $")} onPick={jest.fn()} />);
     expect(v.getByLabelText("$omarchy")).toBeTruthy();
     expect(v.queryByLabelText("/review")).toBeNull();
     expect(v.getByText("1 skill")).toBeTruthy();
-  });
-
-  it("closes once the word is finished, mid-message slashes, and plain text", async () => {
-    for (const text of ["/review ", "look at /etc", "hello", ""]) {
-      const v = await render(<CommandMenu program="codex" items={items} text={text} onPick={jest.fn()} />);
-      expect(v.queryByTestId("command-menu")).toBeNull();
-    }
-  });
-
-  it("no harness, no menu", async () => {
-    const v = await render(<CommandMenu program={null} items={items} text="/" onPick={jest.fn()} />);
-    expect(v.queryByTestId("command-menu")).toBeNull();
   });
 
   it("counts each kind", () => {

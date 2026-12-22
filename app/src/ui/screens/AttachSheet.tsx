@@ -5,7 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
-import { attachFile, prepareImage } from "@/services/attach-files";
+import { attachFile, clipboardImage, prepareImage } from "@/services/attach-files";
 import type { Picked } from "@/services/uploads";
 import { currentSessionKey } from "@/services/session-key";
 import { useAttachments } from "@/stores/attachments";
@@ -40,11 +40,8 @@ export function AttachSheet() {
     await send(isImage ? await prepareImage(a.uri, a.name, { bytes: a.size ?? 0 }) : { name: a.name, base64: await new File(a.uri).base64(), bytes: a.size ?? 0, isImage: false });
   };
   const clipboard = async () => {
-    if (await Clipboard.hasImageAsync()) {
-      const img = await Clipboard.getImageAsync({ format: "png" });
-      if (img) await send({ name: `clipboard-${Date.now()}.png`, base64: img.data.replace(/^data:image\/\w+;base64,/, ""), bytes: Math.round(img.data.length * 0.75), isImage: true });
-      return;
-    }
+    const image = await clipboardImage();
+    if (image) return send(image);
     const text = await Clipboard.getStringAsync();
     const key = currentSessionKey(machine, address);
     if (text && key) useAttachments.getState().setPaste(key, text); // text goes into the message, not uploaded

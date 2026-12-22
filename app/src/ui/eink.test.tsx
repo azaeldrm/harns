@@ -21,6 +21,7 @@ import { ThemeProvider, themeFor } from "./theme";
 import { AgentDrawer } from "./tree/AgentDrawer";
 import { StatusMark } from "./tree/marks";
 
+jest.mock("expo-router", () => ({ ...jest.requireActual("expo-router"), useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]) }));
 // the drawer's drag, as its options: a test releases it by calling onDeactivate
 let drag: { onDeactivate: (e: { translationX: number; velocityX: number }) => void };
 jest.mock("react-native-gesture-handler", () => ({

@@ -85,6 +85,25 @@ checkout:
   recording is kept in `cacheDir/last-failed-recording.wav`. Its downloads are HTTPS only and pinned by SHA-256, and
   their client alone (`ModelTls.kt`) also trusts CA certificates the person installed on the phone.
 
+## Hardware keyboard and touchpad (`app/modules/harns-keys`)
+
+- The module stands in front of the activity window's events (a `Window.Callback`), since React Native tells neither Shift
+  on Enter nor a touchpad's gestures. JS says what is on screen (`take`), and `src/services/keys.ts` hands each to the
+  screen in front; what they do is in `src/ui/chat/keys.ts`. A key an on-screen keyboard makes up is never taken.
+- `src/services/key-table.ts` is the one table of shortcuts, with what each needs to be taken; native gets it at the start
+  and only looks presses up in it, so changing a chord is a change there alone. `app/README.md` lists them for people, and
+  a test holds the table to the desktop's `harns.keys.json`.
+- The voice key (`VOICE_KEY` in the table) is a tap of the right Ctrl with nothing else pressed, clicked or scrolled, told as it's
+  let go. Alt+Space, tried first, never started a dictation on a tablet with a keyboard cover: the system and the
+  on-screen keyboard app get a key before the app's window does, and one of them most likely keeps it.
+- Android moves the focus out of a text box when an arrow has nowhere left to go in it; the module keeps it there.
+- Two fingers left to right on a touchpad go back, unless they start over something that scrolls that way. Android sends
+  them as a touch that follows the fingers (classified a two-finger swipe from Android 14), or, for a touchpad it takes for
+  a mouse, as sideways scroll steps, negative to the right. That assumes the touchpad's natural scrolling is on: with it
+  off, both are reversed. Android's own Back on a touchpad is a three-finger swipe, which apps don't get.
+- A React Native Modal has a window of its own: it closes on Esc by itself, and `ui/still.tsx`'s Modal adds the swipe.
+- `Rules.kt` is tested without the Android SDK by `jvm/`, which `npm run check` runs; the rest compiles in an APK build.
+
 ## Cloud emulator
 
 - Read the `eas-simulator` skill (Expo plugin) first.

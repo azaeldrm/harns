@@ -13,7 +13,12 @@ export type TreeScrollController = {
   measureViewport(): void;
   /** Computes a scroll step for a finger at window `absoluteY`, applies it, and returns the new scroll offset (or null if none). */
   stepEdgeScroll(absoluteY: number): number | null;
+  /** Scrolls just enough to bring a row into sight (a tablet's list, whose agent may be chosen from the keyboard). */
+  reveal(row: ComponentRef<typeof View> | null): void;
 };
+
+/** The space left around a row brought into sight, in dp: past the faded edge. */
+const REVEAL = 36;
 
 export const TreeScrollContext = createContext<TreeScrollController | null>(null);
 export const useTreeScroll = () => useContext(TreeScrollContext);
@@ -21,11 +26,11 @@ export const useTreeScroll = () => useContext(TreeScrollContext);
 /**
  * Scrollable container for the machine tree (used by the Machines tab and the conversation's agent drawer): exposes a
  * scroll lock and edge auto-scroll controller to nested `MachineSection`s while keeping E Ink's still scroll props.
- * `fade`: its rows fade out at an edge with more past it.
+ * `pane` (a tablet's left pane): its rows fade out at an edge with more past it, and the selected one is kept in sight.
  */
-export function TreeScrollView({ children, fade = false, onScroll, onLayout, onContentSizeChange, ...rest }: ComponentProps<typeof RNScrollView> & { fade?: boolean }) {
+export function TreeScrollView({ children, pane = false, onScroll, onLayout, onContentSizeChange, ...rest }: ComponentProps<typeof RNScrollView> & { pane?: boolean }) {
   const still = useStillScroll();
-  const { edges, moved } = useEdgeFade(fade);
+  const { edges, moved } = useEdgeFade(pane);
   const [scrollEnabled, setScrollEnabledState] = useState(true);
   const scrollRef = useRef<ComponentRef<typeof RNScrollView>>(null);
   const boxRef = useRef<ComponentRef<typeof View>>(null);
@@ -57,12 +62,23 @@ export function TreeScrollView({ children, fade = false, onScroll, onLayout, onC
     return next;
   }, []);
 
+  const reveal = useCallback((row: ComponentRef<typeof View> | null) => {
+    if (!pane) return;
+    boxRef.current?.measureInWindow?.((_x, top, _w, height) => row?.measureInWindow?.((_rx, y, _rw, h) => {
+      if (!(height > 0 && h > 0)) return;
+      const above = y - top - REVEAL, below = y + h - (top + height) + REVEAL;
+      const by = above < 0 ? above : below > 0 ? Math.min(below, above) : 0;
+      if (by) scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + by), animated: true });
+    }));
+  }, [pane]);
+
   const controller = useMemo<TreeScrollController>(() => ({
     setScrollEnabled,
     getScrollY: () => scrollY.current,
     measureViewport,
     stepEdgeScroll,
-  }), [measureViewport, setScrollEnabled, stepEdgeScroll]);
+    reveal,
+  }), [measureViewport, reveal, setScrollEnabled, stepEdgeScroll]);
 
   return (
     <TreeScrollContext.Provider value={controller}>

@@ -15,8 +15,8 @@ describe("a list's faded edges", () => {
   ])("%s", (_name, y, edges) => { expect(edgesFor(y, 1000, 400)).toEqual(edges); });
   it("none when everything fits", () => { expect(edgesFor(0, 300, 400)).toEqual({ start: 0, end: 0 }); });
 
-  const scrolled = async (name: "eink" | "mono", fade: boolean) => {
-    const v = await render(<ThemeProvider name={name}><TreeScrollView fade={fade} accessibilityLabel="list"><Text>row</Text></TreeScrollView></ThemeProvider>);
+  const scrolled = async (name: "eink" | "mono", pane: boolean) => {
+    const v = await render(<ThemeProvider name={name}><TreeScrollView pane={pane} accessibilityLabel="list"><Text>row</Text></TreeScrollView></ThemeProvider>);
     const list = () => v.getByLabelText("list");
     await fireEvent(list(), "layout", { nativeEvent: { layout: { height: 400 } } });
     await fireEvent(list(), "contentSizeChange", 300, 1000);

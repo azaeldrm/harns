@@ -4,6 +4,7 @@ import { COMPOSER, Composer, DICTATION_CAP_MS, barsIn, lastLevels } from "./Comp
 import { VoiceError, type Recording } from "@/services/voice";
 import { ThemeProvider } from "./theme";
 
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]) }));
 const base = { onChangeText: () => {}, onSend: () => {}, onAttach: () => {} };
 const flat = (el: { props: Record<string, unknown> }) => StyleSheet.flatten(el.props.style as never) as Record<string, unknown>;
 

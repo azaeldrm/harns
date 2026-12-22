@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
 import { ActivityIndicator, Modal as RNModal, Pressable, ScrollView as RNScrollView, StyleSheet, View, type ModalProps } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import { SwipeToClose } from "harns-keys";
 import { Icon } from "./Icon";
 import { useTopInset } from "./insets";
 import { useTheme, type Theme } from "./theme";
@@ -29,10 +30,10 @@ export function Busy({ color, size }: { color: string; size?: "small" }) {
   return t.eink ? <StillMark size={16} color={color} label="busy" /> : <ActivityIndicator size={size} color={color} />;
 }
 
-/** A modal that, under E Ink, appears and goes at once. */
-export function Modal({ animationType, ...props }: ModalProps) {
+/** A modal that a touchpad's swipe closes too, and that under E Ink appears and goes at once. */
+export function Modal({ animationType, children, ...props }: ModalProps) {
   const t = useTheme();
-  return <RNModal {...props} animationType={t.eink ? "none" : animationType} />;
+  return <RNModal {...props} animationType={t.eink ? "none" : animationType}><SwipeToClose style={styles.page}>{children}</SwipeToClose></RNModal>;
 }
 
 const STILL_SCROLL = { overScrollMode: "never", showsVerticalScrollIndicator: false, showsHorizontalScrollIndicator: false } as const;

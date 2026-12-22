@@ -28,6 +28,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "harns-bridge": "file:./modules/harns-bridge",
+    "harns-keys": "file:./modules/harns-keys",
     "harns-share": "file:./modules/harns-share",
     "harns-ssh": "file:./modules/harns-ssh",
     "harns-terminal": "file:./modules/harns-terminal",

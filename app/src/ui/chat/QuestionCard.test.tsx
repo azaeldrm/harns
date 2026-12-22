@@ -1,7 +1,11 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { readFileSync } from "fs";
 import path from "path";
-import { QuestionCard } from "./QuestionCard";
+import { HarnsKeys } from "harns-keys";
+import { pressed } from "@/services/keys";
+import { QuestionCard, SEEN_MS } from "./QuestionCard";
+
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { canGoBack: () => true } }));
 
 const screen = readFileSync(path.join(__dirname, "fixtures", "claude-perm.txt"), "utf8"); // a real Claude Code permission prompt (harns-layout's fixture)
 
@@ -67,5 +71,49 @@ describe("QuestionCard", () => {
       expect(view.getByText("Do you want to make this edit?")).toBeTruthy();
       expect(view.getAllByLabelText(/^option /)[0].props.accessibilityState?.disabled ?? false).toBe(false);
     } finally { jest.useRealTimers(); }
+  });
+});
+
+describe("a question answered from a hardware keyboard", () => {
+  const key = (k: Parameters<typeof pressed>[0]) => act(async () => { pressed(k); });
+  const chosen = (view: any) => view.getAllByLabelText(/^option /).map((o: any) => o.props.accessibilityState.selected);
+  const sent = (conn: ReturnType<typeof connShowing>) => conn.call.mock.calls.filter((c) => c[0] === "terminal.keys").map((c) => (c[1] as { keys: string[] }).keys);
+  beforeEach(() => { jest.useFakeTimers(); jest.mocked(HarnsKeys.hasKeyboard).mockReturnValue(true); jest.mocked(HarnsKeys.take).mockClear(); });
+  afterEach(() => { jest.useRealTimers(); jest.mocked(HarnsKeys.hasKeyboard).mockReturnValue(false); });
+  const show = async (conn: ReturnType<typeof connShowing>, keys = true) => {
+    const view = await render(<QuestionCard conn={conn} terminal="t3" program="claude-code" keys={keys} />);
+    await act(async () => {});
+    return view;
+  };
+
+  it("the arrows move from the agent's own choice, round the ends, and Enter picks", async () => {
+    const conn = connShowing(screen);
+    const view = await show(conn);
+    const n = chosen(view).length;
+    expect(chosen(view)[0]).toBe(true);
+    await key("questionUp");
+    expect(chosen(view).indexOf(true)).toBe(n - 1);
+    await key("questionDown"); await key("questionDown");
+    expect(chosen(view).indexOf(true)).toBe(1);
+    await act(async () => { jest.setSystemTime(Date.now() + SEEN_MS); });
+    await key("questionPick");
+    const byKey = sent(conn);
+    const tapped = connShowing(screen);
+    const other = await show(tapped);
+    await fireEvent.press(other.getAllByLabelText(/^option /)[1]);
+    expect(byKey).toHaveLength(1);
+    expect(byKey).toEqual(sent(tapped));
+  });
+
+  it("an Enter pressed as it appears picks nothing", async () => {
+    const conn = connShowing(screen);
+    await show(conn);
+    await key("questionPick");
+    expect(sent(conn)).toEqual([]);
+  });
+
+  it("with something typed in the box, the keys are the box's", async () => {
+    await show(connShowing(screen), false);
+    expect(HarnsKeys.take).not.toHaveBeenCalledWith("question", true);
   });
 });

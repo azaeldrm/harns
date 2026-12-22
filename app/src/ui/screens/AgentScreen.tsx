@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { HarnsKeys } from "harns-keys";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
@@ -8,6 +9,10 @@ import { COMPACT_MS, compactingActive, isCompactCommand, reconcileCompacting, sc
 import { useLink } from "@/services/use-link";
 import { HARNESSES, send } from "@/services/send";
 import { useAgentSession } from "@/services/use-agent-session";
+import { useAgentWalk } from "@/services/agent-walk";
+import { attachFile, clipboardImage } from "@/services/attach-files";
+import { useKeys, useTaking } from "@/services/keys";
+import { openAgent } from "@/services/open-agent";
 import { viewing } from "@/services/viewing";
 import { AgentDrawer } from "@/ui/tree/AgentDrawer";
 import { agentMenu, renameAgent } from "@/ui/agent-menu";
@@ -16,14 +21,16 @@ import { Kept } from "@/storage/kept";
 import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, chatActivity, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
+import { chatKey } from "@/ui/chat/keys";
+import { useGlide } from "@/ui/chat/useGlide";
 import { AWAY_PX, listRows, replyRows } from "@/ui/chat/list-rows";
 import { ChatMachine, Row, StatusLine } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
-import { menuTriggers, skillToken } from "@harns/core/model/chat/skills.js";
+import { menuFor, menuTriggers, skillToken, typedInFull, withItem } from "@harns/core/model/chat/skills.js";
 import { queueMessage, queuedFor, removeQueued, useQueue } from "@/services/queue";
 import { Chip, Segmented } from "@/ui/components";
-import { Composer, GUTTER } from "@/ui/Composer";
+import { Composer, ENTER_AFTER_MS, GUTTER } from "@/ui/Composer";
 import { useAttachments, type Attachment } from "@/stores/attachments";
 import { Icon } from "@/ui/Icon";
 import { InChatFont, useTheme } from "@/ui/theme";
@@ -204,6 +211,43 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
   // its skills and commands, for the menu above the box: read when a trigger is typed (and kept fresh while it's up)
   const typing = Boolean(program && HARNESSES[program] && skillToken(text, menuTriggers(HARNESSES[program])));
   const menuItems = useMenuItems(key, linkConn, program, term?.pid, term?.foreground?.cwd ?? term?.cwd, view?.path, typing);
+  const harness = program ? HARNESSES[program] : null;
+  // Esc closes the menu until more is typed
+  const [menuOff, setMenuOff] = useState<string | null>(null);
+  const menu = useMemo(() => (mode === "chat" && menuOff !== text && harness ? menuFor(harness, menuItems, text) : null), [mode, menuOff, text, harness, menuItems]);
+  // the row a hardware keyboard's arrows are on: the first again as what's typed changes
+  const [menuAt, setMenuAt] = useState<{ for: string; row: number }>({ for: "", row: 0 });
+  const menuRow = menu && menuAt.for === menu.token.query ? Math.min(menuAt.row, menu.items.length - 1) : 0;
+  const stop = async () => {
+    setCompacting(null);
+    setScreenCompact(false);
+    await linkConn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {});
+  };
+  const { glide, endGlide, scrolled } = useGlide(list);
+  const pasteImage = async () => { const image = await clipboardImage(); if (image) await attachFile(machine, address, image); };
+  // what Enter and Tab do in the menu, once the last letters typed have reached it
+  const menuEnter = useRef((_send: boolean) => {});
+  menuEnter.current = (send) => {
+    const item = menu?.items[menuRow];
+    if (menu && item && !(send && typedInFull(text, item))) onText(withItem(text, menu.token, item));
+    else if (send && text.trim()) background(submit());
+  };
+  useKeys((k) => {
+    if (k === "menuUp" || k === "menuDown") { if (menu) setMenuAt({ for: menu.token.query, row: (menuRow + (k === "menuUp" ? -1 : 1) + menu.items.length) % menu.items.length }); return true; }
+    if (k === "menuEnter" || k === "menuPick") { setTimeout(() => menuEnter.current(k === "menuEnter"), ENTER_AFTER_MS); return true; }
+    if (k === "scrollUp" || k === "scrollDown") { glide(k === "scrollUp" ? 1 : -1); return true; }
+    if (k === "scrollEnd") { endGlide(); return true; }
+    const does = chatKey(k, { mode, readable, menu: Boolean(menu), working: working && mode === "chat", leaves: Boolean(pane) || !router.canGoBack() });
+    if (does === "closeMenu") setMenuOff(text);
+    else if (does === "stop") background(stop());
+    else if (does === "leave") leave();
+    else if (does) switchTo(does);
+    return does !== null;
+  });
+  useTaking("views", readable);
+  useTaking("scroll", mode === "chat");
+  useTaking("menu", Boolean(menu));
+  useAgentWalk((m, a) => openAgent(m, a, "replace"), !pane); // a tablet's panes walk them from the machines
   // closed while open (it and its terminal removed): the chat closes too, back to where it was opened from
   const hadTerm = useRef(false);
   useEffect(() => {
@@ -241,12 +285,7 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
   const onText = (s: string) => { setText(s); keepDraft(s || null); };
   const submit = async (said?: string) => {
     const text = said ?? textNow;
-    if (composeAction(state, text, attachments.length) === "interrupt") {
-      setCompacting(null);
-      setScreenCompact(false);
-      await conn?.call("terminal.interrupt", { terminal: address }, 30_000).catch(() => {});
-      return;
-    }
+    if (composeAction(state, text, attachments.length) === "interrupt") return stop();
     const landed = attachments.filter((a) => a.path).map((a) => a.path!);
     if (!conn || (!text.trim() && !landed.length)) return;
     if (attachments.some((a) => a.uploading)) { setError("Still sending a file: one moment."); return; }
@@ -339,7 +378,7 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
               inverted
               keyExtractor={(r: any) => r.id}
               renderItem={({ item }) => <Row row={item} onFile={onFile} />}
-              onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > AWAY_PX)}
+              onScroll={({ nativeEvent: { contentOffset: { y }, contentSize, layoutMeasurement } }) => { setAway(y > AWAY_PX); scrolled(y, Math.max(0, (contentSize?.height ?? 0) - (layoutMeasurement?.height ?? 0))); }}
               scrollEventThrottle={16}
               maintainVisibleContentPosition={away ? HOLD : undefined}
               // off (Android's default is on): holding the position skips the first row still attached, so with clipping
@@ -355,7 +394,7 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
                 <View>
                   {/* what it's doing now, as the desktop's chat says it (its status message: "Reading …", "Running tests") */}
                   <StatusLine activity={chat.activity} pending={waiting} program={program} place={place} />
-                  {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} />}
+                  {state === "blocked" && <QuestionCard conn={conn} terminal={address} program={program} message={term.status?.msg} keys={!text.trim() && !attachments.length} />}
                   {view?.note ? <Text style={{ color: t.c.dim, fontSize: 12, textAlign: "center", marginVertical: 8 }}>{view.note}</Text> : null}
                   {error ? <Text accessibilityLabel="Send error" style={{ color: t.c.blocked, fontSize: 12.5, marginTop: 6, marginBottom: fixes?.for === error ? 0 : 6 }}>{error}</Text> : null}
                   {error && fixes?.for === error ? (
@@ -370,10 +409,10 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
                 </View>
               }
             />
-            <CommandMenu program={program} items={menuItems} text={text} onPick={onText} gutter={pad} />
+            {menu && <CommandMenu menu={menu} onPick={(item) => onText(withItem(text, menu.token, item))} gutter={pad} row={HarnsKeys.hasKeyboard() ? menuRow : undefined} />}
             </View>
             </ChatMachine.Provider>
-            <Composer oneRow={landscape} gutter={pad} top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+            <Composer oneRow={landscape} gutter={pad} top={<Queued owner={key} />} onQueue={queueIt} onPasteImage={() => background(pasteImage())} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
           </View>
         </InChatFont>
       )}
