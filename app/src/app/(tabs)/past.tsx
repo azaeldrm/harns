@@ -1,5 +1,6 @@
+import { TabPage } from "@/ui/TabPage";
 import { PastScreen } from "@/ui/screens/PastScreen";
 
 export default function Past() {
-  return <PastScreen />;
+  return <TabPage page="past"><PastScreen /></TabPage>;
 }

@@ -1,5 +1,6 @@
 import { cloneElement, createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
+import { openAgent } from "@/services/open-agent";
 import { Modal } from "../still";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
@@ -17,7 +18,6 @@ import { AgentIcon } from "../tree/marks";
 import type { Program } from "../ProgramLogo";
 import { senderName } from "@harns/core/model/chat/hc-notes.js";
 import { agentView } from "@harns/core/model/agents.js";
-import { router } from "expo-router";
 import { Diagram } from "./Diagram";
 import { CopyButton } from "./CopyButton";
 
@@ -130,7 +130,7 @@ function Notice({ text, terminal }: { text: string; terminal: string | null }) {
   const machine = useContext(ChatMachine);
   const address = terminal?.split("/").pop() ?? null;
   const there = useTerminals((s) => Boolean(machine && address && s.byMachine[machine]?.terminals?.[address]));
-  const open = there ? () => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address: address! } }) : undefined;
+  const open = there ? () => openAgent(machine!, address!) : undefined;
   return (
     <Pressable onPress={open} disabled={!open} accessibilityRole={open ? "button" : "text"} accessibilityLabel={`hc: ${text}`} style={[styles.notice, { borderColor: t.c.border }]}>
       <Icon name="terminal" size={12} color={t.c.dim} />

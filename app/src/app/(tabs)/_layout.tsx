@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 import { Pressable, View, type PressableProps } from "react-native";
 import { Icon, type IconName } from "@/ui/Icon";
+import { usePanes } from "@/ui/panes";
 import { useTheme } from "@/ui/theme";
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
@@ -13,11 +14,17 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
 /** E Ink: a tab without Android's ripple. */
 const StillTab = ({ android_ripple: _ripple, ...props }: PressableProps) => <Pressable {...props} />;
 
-/** Bottom navigation: Machines · Stats · Past · Settings, in the theme's surface with harns's icons. */
+const noTabBar = () => null;
+
+/**
+ * Bottom navigation: Machines · Stats · Past · Settings, in the theme's surface with harns's icons. None on a tablet,
+ * whose panes lead to the same (ui/tree/SidebarFoot.tsx).
+ */
 export default function TabsLayout() {
   const t = useTheme();
+  const tablet = usePanes() !== null;
   return (
-    <Tabs screenOptions={{ headerShown: false, ...(t.eink ? { tabBarButton: (props) => <StillTab {...(props as PressableProps)} /> } : {}),
+    <Tabs tabBar={tablet ? noTabBar : undefined} screenOptions={{ headerShown: false, ...(t.eink ? { tabBarButton: (props) => <StillTab {...(props as PressableProps)} /> } : {}),
       tabBarStyle: { backgroundColor: t.c.surface, borderTopColor: t.eink ? t.c.border : t.c.lineSoft, height: 64 },
       tabBarActiveTintColor: t.c.foreground, tabBarInactiveTintColor: t.c.idle, tabBarLabelStyle: { fontFamily: t.font.ui, fontSize: 11.5 } }}>
       {TABS.map((tab) => (

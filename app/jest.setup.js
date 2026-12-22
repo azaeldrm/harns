@@ -38,3 +38,8 @@ jest.mock("react-native-gesture-handler", () => {
     usePanGesture: (config) => config,
   };
 });
+
+// React Native's own test window (750 x 1334) is a tablet's: tests run in a phone's unless they set another.
+const { Dimensions } = require("react-native");
+const phone = { width: 412, height: 915, scale: 2, fontScale: 1 };
+Dimensions.set({ window: phone, screen: phone });

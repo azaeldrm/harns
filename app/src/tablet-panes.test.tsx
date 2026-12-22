@@ -1,0 +1,302 @@
+import { act, fireEvent, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
+import path from "path";
+import { BackHandler, Dimensions, StyleSheet } from "react-native";
+import { refreshUsage } from "@/services/usage-controller";
+import { links } from "@/services/links";
+import { openAgent } from "@/services/open-agent";
+import { viewing } from "@/services/viewing";
+import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
+import { DEFAULT_SETTINGS } from "@/stores/settings";
+import { usePast } from "@/stores/past";
+import { useUsage } from "@/stores/usage";
+import { panesFor } from "@/ui/panes";
+
+jest.mock("@/services/usage-controller", () => ({ ...jest.requireActual("@/services/usage-controller"), refreshUsage: jest.fn(async () => {}) }));
+const mockLive = jest.fn();
+jest.mock("@/services/stats-live", () => ({
+  useAgentCounts: () => ({ working: 0, blocked: 0 }),
+  useMachineRows: (active: boolean) => { mockLive(active); return []; },
+  useContainerReads: () => [],
+}));
+jest.mock("@/ui/terminal/TerminalPane", () => {
+  const { View } = jest.requireActual("react-native");
+  return { TerminalPane: () => <View testID="terminal" /> };
+});
+
+const APP = path.join(__dirname, "app");
+const was = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+const size = (width: number, height: number) => { const d = { width, height, scale: 2, fontScale: 1 }; Dimensions.set({ window: d, screen: d }); };
+const turn = (width: number, height: number) => act(async () => { size(width, height); });
+const agent = (address: string, title: string, created_ms: number) => ({ address, created_ms, state: "live", status: { state: "idle" }, title, cwd: "/srv/work/ripple", foreground: { argv: ["claude"], name: "claude", cwd: "/srv/work/ripple" }, labels: {} });
+const open = async (url: string) => { const v = await renderRouter(APP, { initialUrl: url }); await v.findAllByLabelText(/./); return v; };
+const tabs = (v: any) => v.queryAllByLabelText(/, tab, /).map((x: any) => x.props.accessibilityLabel.split(",")[0]);
+const ALL = ["Machines", "Stats", "Past", "Settings"];
+const foot = (v: any) => within(v.getByTestId("sidebar-foot")).getAllByRole("button").map((x: any) => x.props.accessibilityLabel);
+const list = (v: any) => within(v.getByTestId("list-pane"));
+const chat = (v: any) => within(v.getByTestId("chat-pane"));
+const flat = (el: any) => StyleSheet.flatten(el.props.style);
+const LANDSCAPE = [1280, 800] as const, PORTRAIT = [800, 1280] as const, PHONE = [412, 915] as const;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.spyOn(links, "start").mockImplementation(() => {});
+  useSettings.getState().update({ ...DEFAULT_SETTINGS });
+  useUsage.setState({ at: null } as any);
+  useUi.setState({ selected: undefined, shows: 0, middle: null, past: false });
+  useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any], states: { m1: { state: "connected" } } });
+  useTerminals.setState({ byMachine: { m1: { terminals: { t7: agent("t7", "Fix the login", 1), t8: agent("t8", "Write the docs", 2) } } } } as any);
+});
+afterAll(() => { Dimensions.set(was); });
+
+describe("a tablet's panes", () => {
+  it.each([
+    [1280, 800, { list: 320, chat: 640, stats: 320 }],
+    [1472, 920, { list: 340, chat: 792, stats: 340 }],
+    [1000, 660, { list: 300, chat: 400, stats: 300 }],
+    [999, 660, { list: 300, chat: 699, stats: 0 }], // no room for Stats: it opens in the middle
+    [800, 1280, { list: 300, chat: 500, stats: 0 }],
+    [600, 960, { list: 240, chat: 360, stats: 0 }],
+    [915, 412, null],
+    [412, 915, null],
+    [420, 800, null], // a narrow split screen on a tablet
+  ])("%i x %i", (w, h, panes) => { expect(panesFor(w, h)).toEqual(panes); });
+
+  it("on its side: machines, a place for the chat, and Stats live and refreshed, with no tab bar", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    expect(within(v.getByTestId("list-pane")).getByLabelText("machine hilltop-compute")).toBeTruthy();
+    expect(chat(v).getByText("Pick an agent")).toBeTruthy();
+    expect(within(v.getByTestId("stats-pane")).getByLabelText("Stats parts")).toBeTruthy();
+    expect(tabs(v)).toEqual([]);
+    expect(foot(v)).toEqual(["Past sessions", "Settings"]);
+    expect(refreshUsage).toHaveBeenCalledTimes(1);
+    expect(mockLive).toHaveBeenLastCalledWith(true);
+  }, 20_000);
+
+  it("a tap on an agent fills the middle, in place, and marks it on the list", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    await fireEvent.press(v.getByText("Fix the login"));
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByText("Fix the login")).toBeTruthy();
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    expect(chat(v).queryByLabelText("Back")).toBeNull();
+    expect(useUi.getState().selected).toBe("m1/t7");
+    expect(viewing.get()).toBe("m1/t7");
+    await fireEvent.press(within(v.getByTestId("list-pane")).getByText("Write the docs"));
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(chat(v).queryByText("Fix the login")).toBeNull();
+    expect(viewing.get()).toBe("m1/t8");
+  }, 20_000);
+
+  it("the chat's column is the pane's, and its menu opens over the pane, not over Stats", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    expect(flat(chat(v).getByTestId("composer")).paddingHorizontal).toBe(16);
+    await fireEvent.press(chat(v).getByLabelText("More"));
+    const menu = v.getAllByLabelText("More").find((x: any) => flat(x)?.position === "absolute");
+    expect(flat(menu).right).toBe(330);
+    await turn(2000, 1200);
+    expect(flat(chat(v).getByTestId("composer")).paddingHorizontal).toBe(290);
+  }, 20_000);
+
+  it("turning it keeps the chat and what's typed; Stats and its row change places", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await fireEvent.changeText(v.getByLabelText("Message"), "half a thought");
+    await turn(...PORTRAIT);
+    expect(v.queryByTestId("stats-pane")).toBeNull();
+    expect(v.getByTestId("list-pane")).toBeTruthy();
+    expect(v.getByLabelText("Message").props.value).toBe("half a thought");
+    expect(foot(v)).toEqual(["Stats", "Past sessions", "Settings"]);
+    await turn(...LANDSCAPE);
+    expect(v.getByTestId("stats-pane")).toBeTruthy();
+    expect(v.getByLabelText("Message").props.value).toBe("half a thought");
+    expect(foot(v)).toEqual(["Past sessions", "Settings"]);
+  }, 20_000);
+
+  it("upright, Stats opens in the middle, and turned on its side it's in its pane and the chat is back", async () => {
+    size(...PORTRAIT);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await fireEvent.press(v.getByLabelText("Stats"));
+    expect(chat(v).getByLabelText("Stats parts")).toBeTruthy();
+    expect(list(v).getByLabelText("Stats").props.accessibilityState.selected).toBe(true);
+    expect(list(v).getByLabelText("agent Fix the login").props.accessibilityState.selected).toBe(false);
+    await turn(...LANDSCAPE);
+    expect(within(v.getByTestId("stats-pane")).getByLabelText("Stats parts")).toBeTruthy();
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    expect(useUi.getState().middle).toBeNull();
+  }, 20_000);
+
+  it("Settings opens in the middle in its own column, isn't the chat being looked at, and an agent brings the chat back", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await fireEvent.changeText(v.getByLabelText("Message"), "half a thought");
+    await fireEvent.press(list(v).getByLabelText("Settings"));
+    expect(v.getPathname()).toBe("/");
+    expect(flat(chat(v).getByLabelText("Settings")).flex).not.toBe(0);
+    expect(StyleSheet.flatten(chat(v).getByLabelText("Settings").props.contentContainerStyle).paddingHorizontal).toBe(16);
+    expect(viewing.get()).toBeNull();
+    await turn(2000, 1200);
+    expect(StyleSheet.flatten(chat(v).getByLabelText("Settings").props.contentContainerStyle).paddingHorizontal).toBe(290);
+    await fireEvent.press(list(v).getByText("Fix the login"));
+    expect(chat(v).getByLabelText("Message").props.value).toBe("half a thought");
+    expect(viewing.get()).toBe("m1/t7");
+  }, 20_000);
+
+  it("Past sessions covers the machines, which stay as they were under it, and closes back to them", async () => {
+    size(...LANDSCAPE);
+    usePast.setState({ kept: { m1: { at: 1, items: [{ a: "claude", id: "s1", title: "Name the hills", cwd: "/srv/work/ripple", at: Date.now(), machine: "m1" }] } } as any });
+    const v = await open("/");
+    expect(list(v).getByText("1")).toBeTruthy();
+    await fireEvent.press(list(v).getByLabelText("Past sessions"));
+    const past = within(v.getByTestId("past-pane"));
+    expect(past.getByLabelText("Search sessions")).toBeTruthy();
+    expect(v.getByTestId("machines", { includeHiddenElements: true }).props.pointerEvents).toBe("none");
+    expect(v.queryByTestId("sidebar-foot")).toBeNull();
+    await fireEvent.press(past.getByLabelText("Close past sessions"));
+    expect(v.queryByTestId("past-pane")).toBeNull();
+    expect(v.getByTestId("sidebar-foot")).toBeTruthy();
+  }, 20_000);
+
+  it("a session picked in Past sessions opens in the middle, over Settings too", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ middle: "settings", past: true });
+    const v = await open("/");
+    await act(async () => { openAgent("m1", "t8"); });
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(v.getByTestId("past-pane")).toBeTruthy();
+  }, 20_000);
+
+  it("Android's back closes Past sessions, then Settings, then is Android's", async () => {
+    size(...LANDSCAPE);
+    const added = jest.spyOn(BackHandler, "addEventListener");
+    useUi.setState({ selected: "m1/t7", middle: "settings", past: true });
+    const v = await open("/");
+    const back = added.mock.calls.filter(([, fn]) => fn.name === "uncover").at(-1)![1] as () => boolean;
+    const press = async () => { let took: any; await act(async () => { took = back(); }); return took; };
+    expect(await press()).toBe(true);
+    expect(v.queryByTestId("past-pane")).toBeNull();
+    expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+    expect(await press()).toBe(true);
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    expect(await press()).toBe(false);
+    added.mockRestore();
+  }, 20_000);
+
+  it.each([["/settings", "chat-pane", "Settings"], ["/past", "past-pane", "Search sessions"], ["/stats", "stats-pane", "Stats parts"]])("a link to %s opens it in its pane", async (url, pane, label) => {
+    size(...LANDSCAPE);
+    const v = await open(url);
+    expect(v.getPathname()).toBe("/");
+    expect(within(v.getByTestId(pane)).getByLabelText(label)).toBeTruthy();
+    expect(useUi.getState().middle).toBe(url === "/settings" ? "settings" : null);
+  }, 20_000);
+
+  it("the terminal toggle works in the pane", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await fireEvent.press(chat(v).getByLabelText("Terminal"));
+    expect(chat(v).getByTestId("terminal")).toBeTruthy();
+    await fireEvent.press(chat(v).getByLabelText("Chat"));
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+  }, 20_000);
+
+  it("a link to an agent opens it in the pane", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/agent/m1/t8");
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(router.canDismiss()).toBe(false);
+  }, 20_000);
+
+  it("opened over a sheet, it comes to the pane", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    for (const [middle, address, title] of [[null, "t8", "Write the docs"], ["settings", "t7", "Fix the login"]] as const) {
+      await act(async () => { useUi.setState({ middle }); });
+      await act(async () => { router.push({ pathname: "/agent-actions", params: { machine: "m1", address } }); });
+      expect(v.getPathname()).toBe("/agent-actions");
+      await act(async () => { openAgent("m1", address, "replace"); });
+      expect(v.getPathname()).toBe("/");
+      expect(router.canDismiss()).toBe(false);
+      expect(chat(v).getByText(title)).toBeTruthy();
+    }
+  }, 20_000);
+
+  it("under another screen the chat isn't being looked at, and Stats isn't live", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    await open("/");
+    await act(async () => { router.push("/connect"); });
+    expect(viewing.get()).toBeNull();
+    expect(mockLive).toHaveBeenLastCalledWith(false);
+    await act(async () => { router.back(); });
+    expect(viewing.get()).toBe("m1/t7");
+    expect(mockLive).toHaveBeenLastCalledWith(true);
+  }, 20_000);
+
+  it("an agent that closes leaves the pane empty", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await act(async () => { useTerminals.setState({ byMachine: { m1: { terminals: { t8: agent("t8", "Write the docs", 2) } } } } as any); });
+    expect(chat(v).getByText("Pick an agent")).toBeTruthy();
+    expect(v.getPathname()).toBe("/");
+  }, 20_000);
+
+  it("works in E Ink", async () => {
+    useSettings.getState().update({ colors: "eink" });
+    size(...LANDSCAPE);
+    const v = await open("/");
+    expect(tabs(v)).toEqual([]);
+    await fireEvent.press(v.getByText("Fix the login"));
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+  }, 20_000);
+});
+
+describe("a phone's window", () => {
+  it.each([["upright", 412, 915], ["on its side", 915, 412]])("%s: the machines alone, every tab, and an agent on its own screen", async (_name, w, h) => {
+    size(w, h);
+    const v = await open("/");
+    expect(v.queryByTestId("chat-pane")).toBeNull();
+    expect(v.queryByTestId("stats-pane")).toBeNull();
+    expect(tabs(v)).toEqual(ALL);
+    await fireEvent.press(v.getByText("Fix the login"));
+    expect(v.getPathname()).toBe("/agent/m1/t7");
+    expect(v.getByLabelText("Back")).toBeTruthy();
+    await fireEvent.press(v.getByLabelText("Back"));
+    expect(v.getPathname()).toBe("/");
+  }, 20_000);
+
+  it("grown to a tablet's it moves the conversation to the pane, and narrowed again back to its own screen", async () => {
+    size(...PHONE);
+    const v = await open("/");
+    await fireEvent.press(v.getByText("Fix the login"));
+    await turn(...PORTRAIT);
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByText("Fix the login")).toBeTruthy();
+    await turn(420, 800);
+    expect(v.getPathname()).toBe("/agent/m1/t7");
+    expect(v.getByLabelText("Back")).toBeTruthy();
+  }, 20_000);
+
+  it("narrowed with Settings open, it goes on in its tab, and grown again in the middle", async () => {
+    size(...PORTRAIT);
+    useUi.setState({ selected: "m1/t7", middle: "settings" });
+    const v = await open("/");
+    await turn(...PHONE);
+    expect(v.getPathname()).toBe("/settings");
+    expect(tabs(v)).toEqual(ALL);
+    expect(useUi.getState().middle).toBeNull();
+    await turn(...PORTRAIT);
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+  }, 20_000);
+});

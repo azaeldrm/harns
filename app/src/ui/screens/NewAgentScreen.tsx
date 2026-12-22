@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "rea
 import { Text } from "@/ui/Text";
 import { folderName } from "@harns/core/model/paths.js";
 import { Composer, GUTTER } from "@/ui/Composer";
+import { openAgent } from "@/services/open-agent";
 import { useTopInset } from "@/ui/insets";
 import { loginShell } from "@/services/launch";
 import { links } from "@/services/links";
@@ -59,7 +60,7 @@ export function NewAgentScreen() {
     setBusy(true); setError(null);
     try {
       const address = await startAgent(conn, { program, cwd: asksFolder ? folder! : "~", message: text, space: spaceFor(terms) });
-      router.replace({ pathname: "/agent/[machine]/[address]", params: { machine: machine!, address } });
+      openAgent(machine!, address, "replace");
     } catch (e) {
       setError((e as Error).message || "Couldn't start it.");
     } finally { setBusy(false); }

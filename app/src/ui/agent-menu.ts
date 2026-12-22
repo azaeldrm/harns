@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { openAgent } from "@/services/open-agent";
 import { Alert } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { agentView } from "@harns/core/model/agents.js";
@@ -34,7 +35,7 @@ export function agentMenu(machine: string, address: string, term: any, o: { inCh
   const groups = menuItems({ sub: Boolean(term.parent), shell, pinned: v.pinned, folder, canRename: true, without });
   const open = (view: "chat" | "terminal") => () => {
     views.set(sessionKey(machine, address, term.created_ms), view);
-    router.replace({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
+    openAgent(machine, address, "replace");
   };
   const doIt: Record<string, () => void> = {
     chat: open("chat"),
