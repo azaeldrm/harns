@@ -42,45 +42,23 @@ describe("settings store", () => {
     s.update({ notifyDone: false }); // turned off again afterwards: that choice stays
     expect(createSettingsStore(b).getState().notifyDone).toBe(false);
   });
-  it("the on-phone engine from before there were multiple models, the removed engine (hex) and unknown values fall back to Whisper; Whisper Small, Cohere Nano, whisperNpu and cohere2bNpu stay as chosen", () => {
+  it("maps retired voice engine ids synchronously at load and falls back to Whisper for unknown values", () => {
     const b = memoryBacking();
-    const engine = (voiceEngine?: string) => { b.set("settings", JSON.stringify({ voiceEngine })); return createSettingsStore(b).getState().voiceEngine; };
-    expect([engine(), engine("phone"), engine("hex"), engine("nano"), engine("whisperNpu"), engine("whisperSmall"), engine("cohere2bNpu"), engine("parrot")])
-      .toEqual(["whisper", "whisper", "whisper", "nano", "whisperNpu", "whisperSmall", "cohere2bNpu", "whisper"]);
-  });
-  it("runs a one-time voice engine upgrade only for the removed engine (hex), and cancels it if the user picks manually first", () => {
-    for (const old of ["hex"]) {
-      const b = memoryBacking();
-      b.set("settings", JSON.stringify({ voiceEngine: old }));
-      const store = createSettingsStore(b);
-      const choose = jest.fn(() => "whisperNpu" as const);
-      store.getState().upgradeVoiceEngine(choose);
-      expect(choose).toHaveBeenCalledTimes(1);
-      expect(store.getState().voiceEngine).toBe("whisperNpu");
-      expect(createSettingsStore(b).getState().voiceEngine).toBe("whisperNpu");
-      // idempotent: second call does nothing
-      store.getState().upgradeVoiceEngine(jest.fn(() => "whisper" as const));
-      expect(store.getState().voiceEngine).toBe("whisperNpu");
+    const load = (voiceEngine?: string) => {
+      b.set("settings", JSON.stringify({ voiceEngine }));
+      const engine = createSettingsStore(b).getState().voiceEngine;
+      const persisted = JSON.parse(b.getString("settings")!).voiceEngine;
+      return [engine, persisted];
+    };
+    expect(load(undefined)).toEqual(["whisper", undefined]);
+    expect(load("phone")).toEqual(["whisper", "whisper"]);
+    expect(load("hex")).toEqual(["whisper", "whisper"]);
+    expect(load("whisperNpu")).toEqual(["whisper", "whisper"]);
+    expect(load("cohere2bNpu")).toEqual(["cohere2b", "cohere2b"]);
+    expect(load("parrot")).toEqual(["whisper", "whisper"]);
+    for (const kept of ["whisper", "whisperSmall", "nano", "cohere2b"]) {
+      expect(load(kept)).toEqual([kept, kept]);
     }
-    // an explicit engine (including Cohere Nano and Whisper Small) is never overwritten by upgradeVoiceEngine
-    for (const kept of ["whisper", "whisperNpu", "whisperSmall", "nano"]) {
-      const b = memoryBacking();
-      b.set("settings", JSON.stringify({ voiceEngine: kept }));
-      const store = createSettingsStore(b);
-      const choose = jest.fn(() => "whisperNpu" as const);
-      store.getState().upgradeVoiceEngine(choose);
-      expect(choose).not.toHaveBeenCalled();
-      expect(store.getState().voiceEngine).toBe(kept);
-    }
-    // manual voiceEngine update before upgradeVoiceEngine cancels pending upgrade
-    const b = memoryBacking();
-    b.set("settings", JSON.stringify({ voiceEngine: "hex" }));
-    const store = createSettingsStore(b);
-    store.getState().update({ voiceEngine: "whisper" });
-    const choose = jest.fn(() => "whisperNpu" as const);
-    store.getState().upgradeVoiceEngine(choose);
-    expect(choose).not.toHaveBeenCalled();
-    expect(store.getState().voiceEngine).toBe("whisper");
   });
   it("the terminal's text size defaults to 12 sp, persists, and stays within 8..24", () => {
     const b = memoryBacking();
@@ -96,10 +74,10 @@ describe("settings store", () => {
   });
   it("ignores unknown keys, including a persisted devVoiceModels from an earlier build", () => {
     const b = memoryBacking();
-    b.set("settings", JSON.stringify({ colors: "harns", voiceEngine: "cohere2bNpu", devVoiceModels: true, jellyfish: true, animatedBackground: true, scene: "shark" }));
+    b.set("settings", JSON.stringify({ colors: "harns", voiceEngine: "cohere2b", devVoiceModels: true, jellyfish: true, animatedBackground: true, scene: "shark" }));
     const s = createSettingsStore(b).getState() as unknown as Record<string, unknown>;
     expect(s.colors).toBe("harns");
-    expect(s.voiceEngine).toBe("cohere2bNpu");
+    expect(s.voiceEngine).toBe("cohere2b");
     expect(s.devVoiceModels).toBeUndefined();
     expect(s.jellyfish).toBeUndefined();
     expect(s.scene).toBeUndefined(); // the animated backgrounds were removed; kept settings from before drop them

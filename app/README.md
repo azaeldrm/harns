@@ -60,7 +60,9 @@ keyPassword=your-key-password
 An APK signed with your own key cannot update the published release APK in place: uninstall one before installing the
 other, and keep your keystore so later builds can update yours.
 
-From the repository root, install dependencies and build the arm64 release APK:
+Voice comes from Roar, checked out beside harns and built first (`docs/operations.md`, Android builds, also for its
+Hexagon toolchain; without one, add `-ProarHexagon=false`). From the repository root, install dependencies and build the
+arm64 release APK:
 
 ```sh
 npm ci
@@ -68,7 +70,7 @@ cd app
 npx expo prebuild -p android --clean --no-install
 printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}" > android/local.properties
 cd android
-./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PharnsPublicRelease=true
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
 ./gradlew --stop
 ```
 

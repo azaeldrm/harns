@@ -1,10 +1,10 @@
 // Release builds only (scripts/release.mjs passes it with --init-script): native code names its source files in asserts
 // and logs, so the compiler writes those paths without this computer's folders. The last map that matches wins.
-// (harns-voice's CMakeLists.txt does it for transcribe.cpp, which it builds as a project of its own.)
 def maps = [
   [System.getProperty("user.home"), "/home"],
   [gradle.gradleUserHomeDir.path, "/gradle"],
   [new File(gradle.startParameter.currentDir, "../..").canonicalPath, "/harns"],
+  [new File(gradle.startParameter.currentDir, "../../node_modules/roar").canonicalPath, "/roar"],
 ].collect { "-ffile-prefix-map=${it[0]}=${it[1]}".toString() }
 
 allprojects { project ->

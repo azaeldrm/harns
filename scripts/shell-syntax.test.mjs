@@ -19,7 +19,9 @@ function findBash() {
 const bash = findBash();
 // the listings' copies (harns-layout/layouts/**/mods, harns-layout/mods) are package.py's output of harns-layout/src
 const generated = /^harns-layout\/(layouts\/[^/]+\/)?mods\//;
-const scripts = execFileSync("git", ["ls-files", "-z", "*.sh"], { cwd: root, encoding: "utf8" }).split("\0").filter((f) => f && !generated.test(f));
+const scripts = execFileSync("git", ["ls-files", "-z", "*.sh"], { cwd: root, encoding: "utf8" })
+  .split("\0")
+  .filter((f) => f && !generated.test(f) && existsSync(join(root, f)));
 for (const f of scripts) {
   test(`${f} parses`, { skip: bash ? false : "bash not found (install Git for Windows)" }, () => {
     const r = spawnSync(bash, ["-n", join(root, f)]);

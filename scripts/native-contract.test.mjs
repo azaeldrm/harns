@@ -18,7 +18,7 @@ function native(m) {
   const kt = kotlin(m);
   const fns = Object.fromEntries([...kt.matchAll(/\b(Async)?Function\("(\w+)"\)/g)].map(([, a, n]) => [n, a ? "async" : "sync"]));
   const events = [...kt.matchAll(/\bEvents\(([^)]*)\)/g)].flatMap(([, list]) => [...list.matchAll(/"(\w+)"/g)].map((x) => x[1]));
-  const codes = [...kt.matchAll(/\b(?:CodedException|SshFailure|EngineError|reject)\((?:if \([^)]*\)\s*)?"(\w+)"(?:\s*else\s*"(\w+)")?/g)].flatMap(([, a, b]) => (b ? [a, b] : [a]));
+  const codes = [...kt.matchAll(/\b(?:CodedException|SshFailure|reject)\((?:if \([^)]*\)\s*)?"(\w+)"(?:\s*else\s*"(\w+)")?/g)].flatMap(([, a, b]) => (b ? [a, b] : [a]));
   return { fns, events: sorted(events), codes: sorted(codes) };
 }
 
@@ -38,7 +38,7 @@ const mockKeys = (m) => {
   return sorted([...body.matchAll(/^ {2}(\w+):/gm)].map((x) => x[1]));
 };
 
-for (const m of ["harns-bridge", "harns-keys", "harns-share", "harns-ssh", "harns-voice"]) {
+for (const m of ["harns-bridge", "harns-keys", "harns-share", "harns-ssh"]) {
   test(`${m}: Kotlin, its TypeScript wrapper and its mock name the same functions and events`, () => {
     const k = native(m), w = wrapper(m);
     assert.deepEqual(w.fns, k.fns, "index.ts's Native lists each Function (sync) and AsyncFunction (a Promise) the module defines, and no other");

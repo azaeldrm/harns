@@ -31,7 +31,7 @@ session for each one, and for keeping up with them from your phone when you're a
 ## Stack
 
 - **Android app:** Expo SDK 58, React Native 0.88, React 19, TypeScript, Expo Router, Zustand, MMKV, expo-sqlite and
-  Skia. SSH, the terminal, voice and sharing are native Kotlin modules (`app/modules/`).
+  Skia. SSH, the terminal, sharing and the Hoxus bridge are native Kotlin modules (`app/modules/`); voice comes from `roar`.
 - **Desktop:** JavaScript mods for the Herdr app. [Pele](https://github.com/obsidianmd/pele) draws Mermaid diagrams.
 - **On each machine:** Python 3 session readers that `hc` runs to read the transcripts the agents write.
 

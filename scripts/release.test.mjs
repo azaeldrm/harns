@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   applyVersionBump,
   bufferContainsAny,
+  buildPathNeedles,
   buildReleaseEnv,
   bundleHasCommit,
   checkApkAbis,
@@ -17,17 +18,20 @@ import {
   formatShellCommand,
   ghReleaseArgs,
   gradleReleaseArgs,
-  modelHostNeedles,
+  inspectRoarGit,
   parseApksignerOutput,
   parseArgs,
   parseBadging,
   parseKeytoolSha256,
-  parseModelHost,
   parseProperties,
   parseVersion,
   resolveAndroidSdkDir,
+  resolveHexagonToolchainDir,
+  selectCodeEntries,
   sortBuildToolsVersions,
+  validateHexagonToolchain,
   validateKeystoreProperties,
+  validateRoarCheckout,
   verifyBadging,
   verifySigningInfo,
 } from "./release.mjs";
@@ -45,13 +49,16 @@ test("parseVersion rejects malformed, prefixed, zero, or out-of-range versions",
   }
 });
 
-test("parseArgs handles release, --dry-run, --bump, --help and rejects invalid combinations", () => {
-  assert.deepEqual(parseArgs(["0.2.0"]), { help: false, bump: false, dryRun: false, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
-  assert.deepEqual(parseArgs(["0.2.0", "--dry-run"]), { help: false, bump: false, dryRun: true, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
-  assert.deepEqual(parseArgs(["0.2.0", "--bump"]), { help: false, bump: true, dryRun: false, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
+test("parseArgs handles release, --dry-run, --no-hexagon, --bump, --help and rejects invalid combinations", () => {
+  assert.deepEqual(parseArgs(["0.2.0"]), { help: false, bump: false, dryRun: false, noHexagon: false, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
+  assert.deepEqual(parseArgs(["0.2.0", "--dry-run"]), { help: false, bump: false, dryRun: true, noHexagon: false, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
+  assert.deepEqual(parseArgs(["0.2.0", "--no-hexagon"]), { help: false, bump: false, dryRun: false, noHexagon: true, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
+  assert.deepEqual(parseArgs(["0.2.0", "--dry-run", "--no-hexagon"]), { help: false, bump: false, dryRun: true, noHexagon: true, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
+  assert.deepEqual(parseArgs(["0.2.0", "--bump"]), { help: false, bump: true, dryRun: false, noHexagon: false, version: "0.2.0", major: 0, minor: 2, patch: 0, versionCode: 200 });
   assert.equal(parseArgs(["--help"]).help, true);
   assert.throws(() => parseArgs([]), /missing version/);
   assert.throws(() => parseArgs(["0.2.0", "--bump", "--dry-run"]), /cannot be combined/);
+  assert.throws(() => parseArgs(["0.2.0", "--bump", "--no-hexagon"]), /cannot be combined/);
   assert.throws(() => parseArgs(["0.2.0", "--nope"]), /unknown option/);
   assert.throws(() => parseArgs(["0.2.0", "0.3.0"]), /unexpected argument/);
 });
@@ -107,6 +114,96 @@ test("parseProperties and validateKeystoreProperties handle comments, escapes an
   assert.match(missingField.error, /storePassword/);
 });
 
+test("validateRoarCheckout requires a readable roar package with dist/index.js", () => {
+  const ok = validateRoarCheckout("/srv/work/harns", {
+    realpath: () => "/srv/work/roar",
+    exists: (p) => p === "/srv/work/roar/package.json" || p === "/srv/work/roar/dist/index.js",
+    readFile: () => JSON.stringify({ name: "roar" }),
+  });
+  assert.deepEqual(ok, { ok: true, realPath: "/srv/work/roar" });
+
+  const missingLink = validateRoarCheckout("/srv/work/harns", {
+    realpath: () => { throw new Error("ENOENT"); },
+  });
+  assert.equal(missingLink.ok, false);
+  assert.match(missingLink.error, /missing or unreadable/);
+
+  const wrongPkg = validateRoarCheckout("/srv/work/harns", {
+    realpath: () => "/srv/work/other",
+    exists: () => true,
+    readFile: () => JSON.stringify({ name: "other" }),
+  });
+  assert.equal(wrongPkg.ok, false);
+  assert.match(wrongPkg.error, /not the roar package/);
+
+  const missingDist = validateRoarCheckout("/srv/work/harns", {
+    realpath: () => "/srv/work/roar",
+    exists: (p) => p === "/srv/work/roar/package.json",
+    readFile: () => JSON.stringify({ name: "roar" }),
+  });
+  assert.equal(missingDist.ok, false);
+  assert.match(missingDist.error, /no built dist/);
+});
+
+test("inspectRoarGit reads commit SHAs and detects uncommitted local changes", () => {
+  const clean = inspectRoarGit("/srv/work/roar", {
+    runGit: (args) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${"a".repeat(40)}\n`, stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "--short") return { status: 0, stdout: "aaaaaaa\n", stderr: "" };
+      return { status: 0, stdout: "", stderr: "" };
+    },
+  });
+  assert.deepEqual(clean, { fullSha: "a".repeat(40), shortSha: "aaaaaaa", dirty: false, error: null });
+
+  const dirty = inspectRoarGit("/srv/work/roar", {
+    runGit: (args) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${"b".repeat(40)}\n`, stderr: "" };
+      if (args[0] === "rev-parse" && args[1] === "--short") return { status: 0, stdout: "bbbbbbb\n", stderr: "" };
+      return { status: 0, stdout: " M core/src/engine.cpp\n", stderr: "" };
+    },
+  });
+  assert.equal(dirty.dirty, true);
+  assert.equal(dirty.shortSha, "bbbbbbb");
+
+  const notGit = inspectRoarGit("/srv/work/roar", {
+    runGit: () => ({ status: 128, stdout: "", stderr: "fatal: not a git repository" }),
+  });
+  assert.equal(notGit.fullSha, null);
+  assert.match(notGit.error, /not a git repository/);
+});
+
+test("resolveHexagonToolchainDir and validateHexagonToolchain enforce clang, ld.lld and llvm-mc", () => {
+  assert.equal(
+    resolveHexagonToolchainDir({ env: { ROAR_HEXAGON_TOOLCHAIN: "/opt/llvm-hmx/build" }, roarRealPath: "/srv/work/roar" }),
+    path.resolve("/opt/llvm-hmx/build"),
+  );
+  assert.equal(
+    resolveHexagonToolchainDir({ env: {}, roarRealPath: "/srv/work/roar" }),
+    path.join("/srv/work/roar", ".local", "toolchain", "llvm-hmx", "build"),
+  );
+  assert.equal(resolveHexagonToolchainDir({ env: {}, roarRealPath: null }), null);
+
+  const ok = validateHexagonToolchain("/opt/llvm-hmx/build", {
+    isExecutable: (p) => [
+      path.join("/opt/llvm-hmx/build", "bin", "clang"),
+      path.join("/opt/llvm-hmx/build", "bin", "ld.lld"),
+      path.join("/opt/llvm-hmx/build", "bin", "llvm-mc"),
+    ].includes(p),
+  });
+  assert.deepEqual(ok, { ok: true, dir: "/opt/llvm-hmx/build" });
+
+  const partial = validateHexagonToolchain("/opt/llvm-hmx/build", {
+    isExecutable: (p) => p.endsWith("clang"),
+  });
+  assert.equal(partial.ok, false);
+  assert.match(partial.error, /bin\/ld\.lld, bin\/llvm-mc/);
+  assert.match(partial.error, /--no-hexagon/);
+
+  const none = validateHexagonToolchain(null);
+  assert.equal(none.ok, false);
+  assert.match(none.error, /ROAR_HEXAGON_TOOLCHAIN/);
+});
+
 test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run while keeping hard checks fatal", () => {
   const base = {
     version: "0.2.0",
@@ -114,6 +211,9 @@ test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run wh
     versionMismatches: ["app/app.json expo.version is \"0.1.0\", expected \"0.2.0\""],
     dirty: { tracked: ["README.md"], untracked: ["app/new.ts"] },
     keystoreError: "app/android-keys/keystore.properties is missing",
+    roarError: "node_modules/roar has no built dist/",
+    hexagonToolchainError: "Hexagon LLVM toolchain not found at /nonexistent",
+    roarWarning: "Roar checkout has uncommitted local changes",
     fetchError: "git fetch origin failed: offline",
     headMismatch: "HEAD (aaaaaaa) is not at origin/main (bbbbbbb)",
     localTagExists: true,
@@ -126,40 +226,41 @@ test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run wh
 
   const real = evaluatePreflight(base, { dryRun: false });
   assert.equal(real.warnings.length, 0);
-  assert.equal(real.errors.length, 10);
+  assert.equal(real.errors.length, 13);
 
   const dry = evaluatePreflight(base, { dryRun: true });
-  assert.equal(dry.errors.length, 4);
-  assert.equal(dry.warnings.length, 6);
+  assert.equal(dry.errors.length, 6);
+  assert.equal(dry.warnings.length, 7);
 });
 
 test("resolveAndroidSdkDir checks ANDROID_HOME, ANDROID_SDK_ROOT, then ~/Android/Sdk", () => {
   assert.equal(
-    resolveAndroidSdkDir({ env: { ANDROID_HOME: "/sdk1", ANDROID_SDK_ROOT: "/sdk2" }, homeDir: "/home/u", exists: (p) => p === "/sdk1" }),
+    resolveAndroidSdkDir({ env: { ANDROID_HOME: "/sdk1", ANDROID_SDK_ROOT: "/sdk2" }, homeDir: "/home/amber", exists: (p) => p === "/sdk1" }),
     "/sdk1",
   );
   assert.equal(
-    resolveAndroidSdkDir({ env: { ANDROID_HOME: "/missing", ANDROID_SDK_ROOT: "/sdk2" }, homeDir: "/home/u", exists: (p) => p === "/sdk2" }),
+    resolveAndroidSdkDir({ env: { ANDROID_HOME: "/missing", ANDROID_SDK_ROOT: "/sdk2" }, homeDir: "/home/amber", exists: (p) => p === "/sdk2" }),
     "/sdk2",
   );
   assert.equal(
-    resolveAndroidSdkDir({ env: {}, homeDir: "/home/u", exists: (p) => p === path.join("/home/u", "Android", "Sdk") }),
-    path.join("/home/u", "Android", "Sdk"),
+    resolveAndroidSdkDir({ env: {}, homeDir: "/home/amber", exists: (p) => p === path.join("/home/amber", "Android", "Sdk") }),
+    path.join("/home/amber", "Android", "Sdk"),
   );
-  assert.throws(() => resolveAndroidSdkDir({ env: {}, homeDir: "/home/u", exists: () => false }), /Android SDK not found/);
+  assert.throws(() => resolveAndroidSdkDir({ env: {}, homeDir: "/home/amber", exists: () => false }), /Android SDK not found/);
 });
 
 test("formatLocalProperties, buildReleaseEnv and gradleReleaseArgs produce exact build inputs", () => {
-  assert.equal(formatLocalProperties("/home/user/Android/Sdk"), "sdk.dir=/home/user/Android/Sdk\n");
+  assert.equal(formatLocalProperties("/home/amber/Android/Sdk"), "sdk.dir=/home/amber/Android/Sdk\n");
   assert.equal(formatLocalProperties("C:\\Android\\Sdk"), "sdk.dir=C\\:\\\\Android\\\\Sdk\n");
 
   const env = buildReleaseEnv(
     { PATH: "/usr/bin", EXPO_PUBLIC_HARNS_DEV: "1", EXPO_PUBLIC_HARNS_DEV_EXTRA: "yes", KEEP: "ok" },
-    { shortSha: "abc1234", sdkDir: "/sdk" },
+    { shortSha: "abc1234", sdkDir: "/sdk", hexagonToolchainDir: "/opt/llvm-hmx/build" },
   );
   assert.equal(env.EXPO_PUBLIC_COMMIT, "abc1234");
   assert.equal(env.ANDROID_HOME, "/sdk");
   assert.equal(env.ANDROID_SDK_ROOT, "/sdk");
+  assert.equal(env.ROAR_HEXAGON_TOOLCHAIN, "/opt/llvm-hmx/build");
   assert.equal(env.KEEP, "ok");
   assert.equal("EXPO_PUBLIC_HARNS_DEV" in env, false);
   assert.equal("EXPO_PUBLIC_HARNS_DEV_EXTRA" in env, false);
@@ -171,20 +272,39 @@ test("formatLocalProperties, buildReleaseEnv and gradleReleaseArgs produce exact
   assert.equal(args[bundleIdx + 1], "--rerun");
   assert.ok(args.includes(":app:assembleRelease"));
   assert.ok(args.includes("-PreactNativeArchitectures=arm64-v8a"));
-  assert.ok(args.includes("-PharnsPublicRelease=true"));
+  assert.equal(args.includes("-ProarHexagon=false"), false);
+
+  const noHexArgs = gradleReleaseArgs("/repo/scripts/release.init.gradle", { noHexagon: true });
+  assert.ok(noHexArgs.includes("-ProarHexagon=false"));
 });
 
-test("modelHost helpers extract URL and hostname and detect leaks in dex buffers", () => {
-  const host = parseModelHost("\n# local host\n  https://models.example.test/cohere-2b  \nhttps://ignored.example.test\n");
-  assert.equal(host, "https://models.example.test/cohere-2b");
-  const needles = modelHostNeedles(host);
-  assert.ok(needles.includes("https://models.example.test/cohere-2b"));
-  assert.ok(needles.includes("models.example.test"));
+test("buildPathNeedles includes home, repo and linked Roar path; selectCodeEntries includes assets/dsp/*.so", () => {
+  const needles = buildPathNeedles({
+    homeDir: "/home/amber",
+    repoRoot: "/srv/work/harns",
+    roarRealPath: "/srv/work/roar",
+  });
+  assert.deepEqual(needles, ["/home/amber", path.resolve("/srv/work/harns"), path.resolve("/srv/work/roar")]);
+  assert.equal(bufferContainsAny(Buffer.from("clean binary bytes"), needles), false);
+  assert.equal(bufferContainsAny(Buffer.from("elf\0/srv/work/roar/core/src/roar.cpp\0"), needles), true);
+  assert.equal(bufferContainsAny(Buffer.from("/srv/work/roar", "utf16le"), needles), true);
 
-  assert.equal(bufferContainsAny(Buffer.from("clean dex bytes"), needles), false);
-  assert.equal(bufferContainsAny(Buffer.from("dex\0https://models.example.test/cohere-2b\0"), needles), true);
-  assert.equal(bufferContainsAny(Buffer.from("dex\0models.example.test\0"), needles), true);
-  assert.equal(bufferContainsAny(Buffer.from("models.example.test", "utf16le"), needles), true);
+  const selected = selectCodeEntries([
+    "classes.dex",
+    "assets/index.android.bundle",
+    "assets/dsp/libggml-htp-v75.so",
+    "assets/dsp/libggml-htp-v75.so.sha256",
+    "assets/notices/roar-NOTICE.txt",
+    "lib/arm64-v8a/libroar.so",
+    "lib/arm64-v8a/libroar_hexagon.so",
+  ]);
+  assert.deepEqual(selected, [
+    "classes.dex",
+    "assets/index.android.bundle",
+    "assets/dsp/libggml-htp-v75.so",
+    "lib/arm64-v8a/libroar.so",
+    "lib/arm64-v8a/libroar_hexagon.so",
+  ]);
 });
 
 test("checkApkAbis accepts arm64-v8a only and rejects missing or extra ABIs", () => {
