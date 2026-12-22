@@ -24,6 +24,13 @@ What the code and the checks can't tell you about devices, builds and the deskto
   again with `--clean`. A stale `app/android/` can leave native libraries uncompressed or notices missing;
   `app/scripts/release-check.sh` fails uncompressed libraries and APKs over 80 MB. A good arm64 build is 37 MB.
 
+### CI
+
+Roar is a private repository, so GitHub's runners don't have it. There, `npm run check` skips the steps that import it
+(the app's types, the app's tests and the release bundle) and says so with a warning on the run's page, and lint leaves
+out Roar's imports and types: a green check on GitHub hasn't tested the app. Run `npm run check` on a computer with Roar
+before merging; it never skips there. Once CI can fetch Roar, the steps run by themselves (`scripts/roar.mjs`).
+
 ### Releasing
 
 `scripts/release.mjs` (`npm run release`) builds, verifies and publishes the arm64 Android APK from a clean `origin/main`
