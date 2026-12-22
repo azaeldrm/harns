@@ -18,6 +18,7 @@ import { AgentIcon, StatusMark } from "./marks";
 import { useAgentOrder, useSettings, useUi } from "@/stores";
 import { rangeColor } from "@harns/core/model/tones.js";
 import { background } from "@/services/background";
+import { openAgent } from "@/services/open-agent";
 import { useTopInset } from "@/ui/insets";
 import { useMotion } from "@/ui/motion/useMotion";
 import { Busy, FLAT, Modal, stillTrack } from "@/ui/still";
@@ -52,7 +53,7 @@ export const MachineSection = memo(function MachineSection({ machine, state, ter
     [rows, machine.id],
   );
   const context = useContextUse(machine.id);
-  const selected = useUi((st) => st.selected);
+  const selected = useUi((st) => (st.middle ? undefined : st.selected));
   const s = state?.state ?? "connecting";
   const note = s === "offline" || s === "incompatible" ? (s === "incompatible" ? "hc version not supported" : "Offline") : s === "connecting" && !terminals ? "Connecting…" : rows.length ? null : "No agents";
   const folded = useUi((st) => Boolean(st.folded[machine.id]));
@@ -661,11 +662,12 @@ function Hang({ line, elbowAt, tight, children }: { line: { down: boolean; elbow
   );
 }
 
-function pushAgent(machine: Machine, address: string) {
+export function pushAgent(machine: Machine, address: string) {
   useUi.getState().select(`${machine.id}/${address}`); // back on the tree, the last chat opened stays selected
-  router.push({ pathname: "/agent/[machine]/[address]", params: { machine: machine.id, address } });
+  openAgent(machine.id, address);
 }
-/** How a tap on an agent opens it: pushed from the home screen; the drawer in a conversation swaps to it instead. */
+/** How a tap on an agent opens it: pushed from the home screen; the drawer in a conversation swaps to it instead,
+ * and a tablet's list shows it in the chat pane. */
 export const TreeOpen = createContext<(machine: Machine, address: string) => void>(pushAgent);
 const useOpen = () => useContext(TreeOpen);
 function actions(machine: Machine, address: string) {

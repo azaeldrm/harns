@@ -1,5 +1,4 @@
 import Constants from "expo-constants";
-import { router } from "expo-router";
 import { AppRegistry, AppState } from "react-native";
 import { HarnsBridge, type BridgeCall } from "harns-bridge";
 import { HarnsSsh } from "harns-ssh";
@@ -20,6 +19,7 @@ import type { HcConn } from "./hc";
 import { loginShell } from "./launch";
 import { links } from "./links";
 import { PROGRAMS_PROBE, choosesFolder, folderOptions, installedPrograms, programName, spaceFor, startAgent, startTerminal } from "./new-agent";
+import { openAgent } from "./open-agent";
 import { drain, queueMessage } from "./queue";
 import { READ, SessionReader } from "./reading";
 import { HARNESSES, send } from "./send";
@@ -228,10 +228,9 @@ const METHODS: Record<string, (json: string, clock: Clock) => Promise<Reply>> = 
 /** Opens the session's screen when harns is the app in front; otherwise Hoxus opens the deep link itself. */
 function show(s: Session): boolean {
   if (!foreground()) return false;
-  const to = { pathname: "/agent/[machine]/[address]", params: { machine: s.machineId, address: s.address } } as const;
   try {
     const open = viewing.get();
-    if (open !== s.id) (open ? router.replace : router.push)(to);
+    if (open !== s.id) openAgent(s.machineId, s.address, open ? "replace" : "push");
     return true;
   } catch { return false; } // its screens aren't up yet
 }

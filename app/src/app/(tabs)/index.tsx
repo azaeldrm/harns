@@ -1,5 +1,5 @@
-import { MachinesScreen } from "@/ui/tree/MachinesScreen";
+import { HomeScreen } from "@/ui/screens/HomeScreen";
 
 export default function Machines() {
-  return <MachinesScreen />;
+  return <HomeScreen />;
 }

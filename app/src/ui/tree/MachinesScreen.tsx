@@ -11,8 +11,9 @@ import { TreeScrollView } from "./TreeScrollView";
 import { useBranches } from "./branches";
 import { useContextReader } from "./context";
 import { useTopInset } from "@/ui/insets";
+import { usePanes } from "@/ui/panes";
 
-/** The Machines tab: every linked machine's agents, as harns's sidebar shows them, and New agent in the top bar. */
+/** The Machines tab, a tablet's left pane: every linked machine's agents, as harns's sidebar shows them, and New agent in the top bar. */
 export function MachinesScreen() {
   const t = useTheme();
   const top = useTopInset();
@@ -20,6 +21,7 @@ export function MachinesScreen() {
   const states = useMachines((s) => s.states);
   const byMachine = useTerminals((s) => s.byMachine);
   const branches = useBranches();
+  const pane = usePanes() !== null;
   useContextReader();
   const working = Object.values(byMachine).some((m) => Object.values(m.terminals).some((x: any) => x?.status?.state === "working"));
   return (
@@ -38,7 +40,7 @@ export function MachinesScreen() {
           </Pressable>
         </View>
       ) : (
-        <TreeScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
+        <TreeScrollView fade={pane} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
           {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
         </TreeScrollView>
       )}

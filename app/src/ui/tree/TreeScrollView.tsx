@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { ScrollView as RNScrollView, View } from "react-native";
 import { useStillScroll } from "@/ui/still";
+import { useEdgeFade } from "@/ui/useEdgeFade";
 import { edgeScrollStep } from "./agent-drag";
 
 export type TreeScrollController = {
@@ -20,9 +21,11 @@ export const useTreeScroll = () => useContext(TreeScrollContext);
 /**
  * Scrollable container for the machine tree (used by the Machines tab and the conversation's agent drawer): exposes a
  * scroll lock and edge auto-scroll controller to nested `MachineSection`s while keeping E Ink's still scroll props.
+ * `fade`: its rows fade out at an edge with more past it.
  */
-export function TreeScrollView({ children, onScroll, onLayout, onContentSizeChange, ...rest }: ComponentProps<typeof RNScrollView>) {
+export function TreeScrollView({ children, fade = false, onScroll, onLayout, onContentSizeChange, ...rest }: ComponentProps<typeof RNScrollView> & { fade?: boolean }) {
   const still = useStillScroll();
+  const { edges, moved } = useEdgeFade(fade);
   const [scrollEnabled, setScrollEnabledState] = useState(true);
   const scrollRef = useRef<ComponentRef<typeof RNScrollView>>(null);
   const boxRef = useRef<ComponentRef<typeof View>>(null);
@@ -76,18 +79,22 @@ export function TreeScrollView({ children, onScroll, onLayout, onContentSizeChan
           {...rest}
           {...still}
           ref={scrollRef}
+          fadingEdgeLength={edges}
           scrollEnabled={scrollEnabled}
           scrollEventThrottle={16}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;
+            moved({ y: scrollY.current });
             onScroll?.(e);
           }}
           onLayout={(e) => {
             viewportHeight.current = e.nativeEvent.layout.height;
+            moved({ viewport: viewportHeight.current });
             onLayout?.(e);
           }}
           onContentSizeChange={(w, h) => {
             contentHeight.current = h;
+            moved({ content: h });
             onContentSizeChange?.(w, h);
           }}
         >

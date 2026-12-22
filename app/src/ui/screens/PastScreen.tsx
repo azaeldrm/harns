@@ -1,4 +1,4 @@
-import { useFocusEffect, router } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
@@ -7,6 +7,7 @@ import { refreshPast, searchPast, PAST_REFRESH_MS } from "@/services/past-contro
 import { pastView, resume, runningLogs, sidebarTerms } from "@/services/past-sessions";
 import { links } from "@/services/links";
 import { spaceFor } from "@/services/new-agent";
+import { openAgent } from "@/services/open-agent";
 import { useMachines, useSessions, useTerminals } from "@/stores";
 import { usePast } from "@/stores/past";
 import { Chip } from "@/ui/components";
@@ -16,6 +17,7 @@ import { useTheme } from "@/ui/theme";
 import { Busy, useStillScroll } from "@/ui/still";
 import { useTopInset } from "@/ui/insets";
 import { folderName } from "@harns/core/model/paths.js";
+import { useEdgeFade } from "@/ui/useEdgeFade";
 import { background } from "@/services/background";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
@@ -33,11 +35,15 @@ const folder = (cwd: string) => folderName(cwd) || cwd;
 
 type Item = { kind: "head"; label: string } | { kind: "row"; r: any } | { kind: "kid"; s: any; key: string };
 
-/** Past sessions (SPEC §5.7): kept per machine and searchable offline; tap one to reopen it where it ran. */
-export function PastScreen() {
+/**
+ * Past sessions (SPEC §5.7): kept per machine and searchable offline; tap one to reopen it where it ran. `onClose`: it
+ * covers a tablet's machines, and closes back to them.
+ */
+export function PastScreen({ onClose }: { onClose?: () => void }) {
   const t = useTheme();
   const still = useStillScroll();
   const top = useTopInset();
+  const { edges, moved } = useEdgeFade(Boolean(onClose));
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,7 +84,7 @@ export function PastScreen() {
     setBusy(s.id); setNote(null);
     try {
       const address = await resume(conn, s, spaceFor(Object.values(byMachine[s.machine]?.terminals ?? {})));
-      router.push({ pathname: "/agent/[machine]/[address]", params: { machine: s.machine, address } });
+      openAgent(s.machine, address);
     } catch (e) {
       setNote(`Couldn't reopen it: ${(e as Error).message}`);
     } finally { setBusy(null); }
@@ -114,7 +120,7 @@ export function PastScreen() {
     // the session that started them is still running: tap goes to it
     const [mid, address] = String(r.live.address).split("/");
     return (
-      <Pressable onPress={() => router.push({ pathname: "/agent/[machine]/[address]", params: { machine: mid, address } })} style={styles.ps} accessibilityLabel={`running ${r.live.title}`}>
+      <Pressable onPress={() => openAgent(mid, address)} style={styles.ps} accessibilityLabel={`running ${r.live.title}`}>
         <View style={{ marginTop: 2 }}><ProgramLogo program={LOGO[r.live.a] ?? "claude-code"} size={20} /></View>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: t.c.foreground, fontSize: 14.5 }}>{r.live.title}</Text>
@@ -134,6 +140,7 @@ export function PastScreen() {
         <Pressable accessibilityLabel="Refresh" onPress={() => background(refreshPast())} style={styles.ib}>
           {anyReading ? <Busy size="small" color={t.c.idle} /> : <Icon name="restart" size={20} />}
         </Pressable>
+        {onClose && <Pressable accessibilityRole="button" accessibilityLabel="Close past sessions" onPress={onClose} style={styles.ib}><Icon name="x" size={20} /></Pressable>}
       </View>
       <View style={[styles.search, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <Icon name="search" size={18} color={t.c.idle} />
@@ -142,6 +149,8 @@ export function PastScreen() {
       </View>
       {note ? <Text style={{ color: t.c.blocked, fontSize: 12.5, marginHorizontal: 18 }}>{note}</Text> : null}
       <FlatList {...still} data={items} keyExtractor={(i, n) => (i.kind === "head" ? `h:${i.label}` : i.kind === "kid" ? i.key : `r:${i.r.kind === "group" ? i.r.key : `${i.r.s.machine}|${i.r.s.a}|${i.r.s.id}`}`) + `:${n}`}
+        fadingEdgeLength={edges} scrollEventThrottle={16} onScroll={(e) => moved({ y: e.nativeEvent.contentOffset.y })}
+        onLayout={(e) => moved({ viewport: e.nativeEvent.layout.height })} onContentSizeChange={(_w, h) => moved({ content: h })}
         renderItem={render} accessibilityLabel="Sessions" keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<Text style={{ color: t.c.idle, textAlign: "center", marginTop: 48 }}>{q ? `Nothing matches “${q}”.` : anyReading ? "Reading sessions…" : "No past sessions yet."}</Text>} />
     </View>

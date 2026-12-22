@@ -1,5 +1,5 @@
 import { File } from "expo-file-system";
-import { router } from "expo-router";
+import { openAgent } from "@/services/open-agent";
 import { AppState } from "react-native";
 import { HarnsShare, type Shared, type SharedFile } from "harns-share";
 import { agentView } from "@harns/core/model/agents.js";
@@ -49,7 +49,7 @@ export async function deliverShare(s: Shared, target: { machine: string; address
   const { machine, address } = target;
   useUi.getState().select(`${machine}/${address}`);
   // this session's paste and attachments (not the next program's, should the address be reused)
-  router.push({ pathname: "/agent/[machine]/[address]", params: { machine, address } });
+  openAgent(machine, address);
   const key = currentSessionKey(machine, address);
   if (!key) return;
   if (s.text) useAttachments.getState().setPaste(key, s.text);

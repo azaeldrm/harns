@@ -12,3 +12,9 @@ export function parseSessionKey(key: string): { machineId: string; address: stri
 /** The session at `machine/address` now (what hc lists there), or null while none is listed. */
 export const currentSessionKey = (machineId: string, address: string): string | null =>
   liveSessionKey(machineId, address, useTerminals.getState().byMachine[machineId]?.terminals);
+
+/** "<machine>/<address>" taken apart: an address has no slash, a machine's id may. */
+export function placeOf(place: string): [machine: string, address: string] {
+  const at = place.lastIndexOf("/");
+  return [place.slice(0, at), place.slice(at + 1)];
+}

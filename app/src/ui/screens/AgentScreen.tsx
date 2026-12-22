@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView, seenLabels } from "@harns/core/model/agents.js";
@@ -33,6 +33,7 @@ import { useThrottled } from "@/ui/useThrottled";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
+import { ChatPane } from "@/ui/panes";
 import { useColumnPad } from "@/ui/useColumnPad";
 import { useLandscape } from "@/ui/useLandscape";
 import { MODEL_NAMES, buildHints, downloadModel, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine } from "@/services/voice";
@@ -53,7 +54,7 @@ const HOLD = { minIndexForVisible: 0 };
 /** How long a message the log has waits for hc to say the agent is working. */
 const TAKEN_MS = 4000;
 
-export function AgentScreen() {
+export function AgentScreen({ at }: { at?: { machine: string; address: string } }) {
   const t = useTheme();
   const still = useStillScroll();
   const top = useTopInset();
@@ -61,7 +62,13 @@ export function AgentScreen() {
   // the top bar, the conversation, the skills menu and the composer share one centred column
   const pad = useColumnPad(GUTTER);
   const inset = pad - GUTTER;
-  const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
+  const params = useLocalSearchParams<{ machine: string; address: string }>();
+  const { machine, address } = at ?? params;
+  // a tablet's chat pane: no way back to draw (the machines are beside it), and leaving it empties the pane
+  const pane = useContext(ChatPane);
+  const leave = () => { if (pane) useUi.getState().select(undefined); else if (router.canGoBack()) router.back(); else router.replace("/"); };
+  const [front, setFront] = useState(true);
+  const behind = Boolean(pane) && !front; // still there under another tab, but nobody is looking at it
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
   const { term, program, key, view, readable, setActive } = useAgentSession(machine, address) as ReturnType<typeof useAgentSession> & { setActive?: (active: boolean) => void };
@@ -71,7 +78,7 @@ export function AgentScreen() {
   // queue belong to: hc reuses an address once its terminal ends, and none of that reaches the next program at it
   const place = `${machine}/${address}`;
   const [mode, switchTo] = useViewMode(key || place, readable, settings, views);
-  useEffect(() => { setActive?.(mode === "chat"); }, [mode, setActive]);
+  useEffect(() => { setActive?.(mode === "chat" && !behind); }, [mode, behind, setActive]);
   const [text, setText] = useState(() => (key && drafts.get(key)) || "");
   const keepDraft = (v: string | null) => { if (key) drafts.set(key, v); };
   useEffect(() => { if (key) setText((cur) => cur || drafts.get(key) || ""); }, [key]);
@@ -179,7 +186,7 @@ export function AgentScreen() {
   useEffect(() => { if (sends) list.current?.scrollToOffset({ offset: 0, animated: false }); }, [sends]);
   const onFile = useCallback((path: string) => router.push({ pathname: "/files", params: { machine, address, path } }), [machine, address]);
   // this conversation is on screen while it's in front: its notifications go, and none are posted for it meanwhile
-  useFocusEffect(useCallback(() => { viewing.set(place); useUi.getState().select(place); return () => { if (viewing.get() === place) viewing.set(null); }; }, [place]));
+  useFocusEffect(useCallback(() => { viewing.set(place); useUi.getState().select(place); setFront(true); return () => { setFront(false); if (viewing.get() === place) viewing.set(null); }; }, [place]));
   const attachments = useAttachments((s) => s.bySession[key]) ?? NONE;
   const pasted = useAttachments((s) => s.paste[key]);
   useEffect(() => {
@@ -191,9 +198,9 @@ export function AgentScreen() {
   // to its turn so its check goes, here and there
   const seen = term ? seenLabels(term) : null;
   useEffect(() => {
-    if (!seen || !linkConn || AppState.currentState !== "active") return;
+    if (!seen || !linkConn || behind || AppState.currentState !== "active") return;
     void linkConn.call("terminal.label", { terminal: address, labels: seen }).catch(() => {});
-  }, [seen?.["herdr.seen"], linkConn, address]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [seen?.["herdr.seen"], linkConn, address, behind]); // eslint-disable-line react-hooks/exhaustive-deps
   // its skills and commands, for the menu above the box: read when a trigger is typed (and kept fresh while it's up)
   const typing = Boolean(program && HARNESSES[program] && skillToken(text, menuTriggers(HARNESSES[program])));
   const menuItems = useMenuItems(key, linkConn, program, term?.pid, term?.foreground?.cwd ?? term?.cwd, view?.path, typing);
@@ -201,14 +208,15 @@ export function AgentScreen() {
   const hadTerm = useRef(false);
   useEffect(() => {
     if (term) { hadTerm.current = true; return; }
-    if (hadTerm.current) { hadTerm.current = false; if (router.canGoBack()) router.back(); else router.replace("/"); }
-  }, [term]);
+    if (hadTerm.current) { hadTerm.current = false; leave(); }
+  }, [term]); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = pane ? <View style={styles.noBack} /> : <Pressable accessibilityLabel="Back" onPress={leave} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>;
   if (!term || !m) return (
     // an agent that ended (or a notification for one that's gone): say so, with the way back; opened by a link before its
     // machine is up, it may well be there
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
       <View style={[styles.header, { paddingLeft: inset, paddingRight: inset + GUTTER - 12, borderBottomColor: t.c.lineSoft }]}>
-        <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+        {back}
       </View>
       <InChatFont><Text style={{ color: t.c.idle, padding: 24 }}>{m && linking ? `Connecting to ${m.name}…` : "This agent is gone."}</Text></InChatFont>
     </View>
@@ -299,10 +307,10 @@ export function AgentScreen() {
   const toggle = readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />;
 
   return (
-    <AgentDrawer enabled={mode !== "terminal"}>
+    <AgentDrawer enabled={!pane && mode !== "terminal"}>
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View testID="top-bar" style={[styles.header, { paddingLeft: inset, paddingRight: inset + GUTTER - 12, borderBottomColor: t.c.lineSoft }]}>
-        <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
+        {back}
         {/* the session's name alone, on up to two lines; its machine and folder are on the row below (at its right in landscape) */}
         <Text numberOfLines={2} style={{ flex: 1, color: t.c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{v.title}</Text>
         {landscape && <View testID="header-chips" style={styles.headerChips}>{where}{toggle}</View>}
@@ -372,7 +380,7 @@ export function AgentScreen() {
       {more && (
         <Modal transparent animationType="fade" onRequestClose={() => { setMore(false); setRenaming(null); }} statusBarTranslucent>
           <Pressable style={{ flex: 1 }} onPress={() => { setMore(false); setRenaming(null); }} accessibilityLabel="Close" />
-          <View style={[styles.menu, { top: top + 52, right: 10 + inset, backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="More">
+          <View style={[styles.menu, { top: top + 52, right: 10 + inset + (pane?.right ?? 0), backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="More">
             {renaming != null ? (
               <View style={styles.rename}>
                 <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus selectTextOnFocus style={[styles.renameInput, { color: t.c.foreground, borderColor: t.c.border }]} />
@@ -384,7 +392,7 @@ export function AgentScreen() {
               // its own pages, then what a long press on the home screen offers (core/model/agent-menu.js)
               [([["files", "files", "Files"], ["changes", "file-text", "Changes"], ["pr", "git-pull-request", "Pull request"]] as const).map(([tab, icon, label]) => ({
                 id: tab, icon, label, danger: false, onPress: () => { setMore(false); router.push({ pathname: "/files", params: { machine, address, tab } }); },
-              })), ...agentMenu(machine, address, term, { inChat: true, done: () => setMore(false), rename: setRenaming, closed: () => { setMore(false); router.back(); } })]
+              })), ...agentMenu(machine, address, term, { inChat: true, done: () => setMore(false), rename: setRenaming, closed: () => { setMore(false); leave(); } })]
                 .map((g, i) => (
                   <View key={i} style={i > 0 ? [styles.menuGroup, { borderTopColor: t.c.border }] : undefined}>
                     {g.map((r) => (
@@ -433,6 +441,8 @@ const styles = StyleSheet.create({
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 1 },
   // the title gives way first (it takes what these leave), down to about a third of the bar; then the folder is cut short
   headerChips: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0, maxWidth: "60%" },
+  // the header's gap after it makes the gutter
+  noBack: { width: GUTTER - 6 },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   menu: { position: "absolute", minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
