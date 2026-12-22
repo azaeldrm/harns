@@ -364,8 +364,38 @@ describe("what sits inside the box", () => {
     const view = await render(<Composer text="" onChangeText={() => {}} onSend={() => {}} top={<Text testID="queued-row">later</Text>} />);
     const box = view.getByTestId("composer-box");
     expect(within(box).getByTestId("queued-row")).toBeTruthy();
-    const kids = box.children as any[];
-    const order = (id: string) => kids.findIndex((k) => k?.props?.testID === id || (k?.findAllByProps && k.findAllByProps({ testID: id }).length));
-    expect(order("queued-row")).toBeLessThan(order("composer-input"));
+    const kids = (box.children as any[]).map((k) => k?.props?.testID);
+    expect(kids).toEqual(["queued-row", "composer-body"]);
+    expect(within(view.getByTestId("composer-body")).getByTestId("composer-input")).toBeTruthy();
+  });
+});
+
+describe("the box in one row (the chat in landscape)", () => {
+  const order = (n: any): string[] => [n.props?.testID, ...(n.children ?? []).flatMap((c: any) => (typeof c === "object" ? order(c) : []))].filter(Boolean);
+  it("puts the text and every button side by side, the paperclip first, one button tall", async () => {
+    const view = await render(<Composer {...base} text="hi" oneRow record={stubRecord()} />);
+    const body = view.getByTestId("composer-body");
+    expect(flat(body)).toMatchObject({ flexDirection: "row", minHeight: COMPOSER.slot });
+    const ids = order(body).filter((id) => ["composer-input", "composer-attach", "composer-mic", "composer-send"].includes(id));
+    expect(ids).toEqual(["composer-input", "composer-attach", "composer-mic", "composer-send"]);
+    // one line of text is as tall as the buttons, and it still grows to five
+    const input = flat(view.getByTestId("composer-input")) as Record<string, number>;
+    expect(COMPOSER.line + input.paddingTop + input.paddingBottom).toBe(COMPOSER.slot);
+    expect(input.maxHeight).toBe(COMPOSER.line * COMPOSER.maxLines + input.paddingTop + input.paddingBottom);
+  });
+  it("without it, the buttons stay under the text", async () => {
+    const view = await render(<Composer {...base} text="hi" />);
+    expect(flat(view.getByTestId("composer-body")) ?? {}).toEqual({});
+    expect(flat(view.getByTestId("composer-input"))).toMatchObject({ paddingTop: 2, paddingBottom: 8 });
+    expect(flat(view.getByTestId("composer-box")).paddingTop).toBe(10);
+  });
+  it("turning the phone while dictating keeps the recording", async () => {
+    const rec = stubRecord();
+    const view = await render(<Composer {...base} text="" record={rec} />);
+    await fireEvent.press(view.getByTestId("composer-mic"));
+    await view.rerender(<Composer {...base} text="" record={rec} oneRow />);
+    expect(view.getByTestId("composer-done")).toBeTruthy();
+    expect(rec.start).toHaveBeenCalledTimes(1);
+    expect(rec.cancel).not.toHaveBeenCalled();
   });
 });
