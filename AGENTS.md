@@ -30,7 +30,7 @@ to fix what they find.
   Merge one at a time, and before merging read the diff for stale code, docstrings and docs.
 - Plans live in the Knowledge Base, linked as `.kb` (gitignored): `BACKLOG.md` and a folder per effort.
 - A mission keeps its brief, log and results in `.local/missions/<name>`. Downloads, environments, builds, models and
-  screen recordings go in `.local/scratch/<name>`, which may link to a bigger disk. When it ends,
+  screen recordings go in `.local/scratch/<name>`, a plain folder rather than a link elsewhere. When it ends,
   `npm run clean:local -- --mission <name> --yes` removes its caches and recordings; without `--yes` it only lists.
 
 Building, signing, voice and GPU work, the cloud emulator and herdr's drawing quirks: `docs/operations.md`.
