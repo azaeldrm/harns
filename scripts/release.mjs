@@ -3,9 +3,9 @@
  * Builds, verifies and publishes harns's signed arm64 Android release APK, or bumps the app's versions first.
  *
  * Usage:
- *   npm run release -- <x.y.z> --bump       # update app/app.json, app/package.json and package-lock.json, then exit
- *   npm run release -- <x.y.z> --dry-run    # build, verify, stage into .local/out/ and print the gh command
- *   npm run release -- <x.y.z>              # build, verify, stage into .local/out/ and publish the GitHub release
+ *   npm run release -- <x.y.z> --bump                     # update app/app.json, app/package.json and package-lock.json
+ *   npm run release -- <x.y.z> --dry-run [--no-hexagon]   # build, verify, stage into .local/out/ and print gh command
+ *   npm run release -- <x.y.z> [--no-hexagon]             # build, verify, stage into .local/out/ and publish release
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const WATCHED_UNTRACKED_DIRS = ["app", "core", "scripts"];
 const REQUIRED_KEYSTORE_KEYS = ["storeFile", "storePassword", "keyAlias", "keyPassword"];
+const REQUIRED_HEXAGON_TOOLS = ["clang", "ld.lld", "llvm-mc"];
 const MAX_VERSION_CODE = 2_100_000_000;
 
 /** Parses strict x.y.z and computes Android's monotonic versionCode = major*10000 + minor*100 + patch. */
@@ -39,20 +40,23 @@ export function parseArgs(argv) {
   let versionRaw = null;
   let bump = false;
   let dryRun = false;
+  let noHexagon = false;
   let help = false;
   for (const arg of argv) {
     if (arg === "--help" || arg === "-h") help = true;
     else if (arg === "--bump") bump = true;
     else if (arg === "--dry-run") dryRun = true;
+    else if (arg === "--no-hexagon") noHexagon = true;
     else if (arg.startsWith("-")) throw new Error(`unknown option: ${arg}`);
     else if (versionRaw === null) versionRaw = arg;
     else throw new Error(`unexpected argument: ${arg}`);
   }
-  if (help) return { help: true, bump: false, dryRun: false, version: null, versionCode: null };
-  if (!versionRaw) throw new Error("missing version: usage: npm run release -- <x.y.z> [--dry-run | --bump]");
+  if (help) return { help: true, bump: false, dryRun: false, noHexagon: false, version: null, versionCode: null };
+  if (!versionRaw) throw new Error("missing version: usage: npm run release -- <x.y.z> [--dry-run] [--no-hexagon] | --bump");
   if (bump && dryRun) throw new Error("--bump and --dry-run cannot be combined");
+  if (bump && noHexagon) throw new Error("--bump and --no-hexagon cannot be combined");
   const parsed = parseVersion(versionRaw);
-  return { help: false, bump, dryRun, ...parsed };
+  return { help: false, bump, dryRun, noHexagon, ...parsed };
 }
 
 /** Returns updated copies of app/app.json, app/package.json and package-lock.json for the given version. */
@@ -167,6 +171,97 @@ export function validateKeystoreProperties(props, keysDir, exists = fs.existsSyn
   return { ok: true, storePath, keyAlias: props.keyAlias, storePassword: props.storePassword };
 }
 
+/** Verifies node_modules/roar resolves to a readable Roar checkout with dist/ built. */
+export function validateRoarCheckout(repoRoot, {
+  realpath = fs.realpathSync,
+  exists = fs.existsSync,
+  readFile = (p) => fs.readFileSync(p, "utf8"),
+} = {}) {
+  const linkPath = path.join(repoRoot, "node_modules", "roar");
+  let realPath;
+  try {
+    realPath = realpath(linkPath);
+  } catch {
+    return {
+      ok: false,
+      error: "node_modules/roar is missing or unreadable (clone roar beside harns, run npm ci && npm run build in it, then npm ci here)",
+    };
+  }
+  const pkgPath = path.join(realPath, "package.json");
+  if (!exists(pkgPath)) {
+    return { ok: false, error: `node_modules/roar (${realPath}) is missing package.json` };
+  }
+  let pkg;
+  try {
+    pkg = JSON.parse(readFile(pkgPath));
+  } catch {
+    return { ok: false, error: `node_modules/roar (${realPath}) has an unreadable package.json` };
+  }
+  if (pkg?.name !== "roar") {
+    return { ok: false, error: `node_modules/roar (${realPath}) is not the roar package (found ${JSON.stringify(pkg?.name)})` };
+  }
+  if (!exists(path.join(realPath, "dist", "index.js"))) {
+    return { ok: false, error: `node_modules/roar (${realPath}) has no built dist/ (run npm run build in roar)` };
+  }
+  return { ok: true, realPath };
+}
+
+/** Reads Roar's commit SHA and whether the linked checkout has uncommitted local changes. */
+export function inspectRoarGit(roarRealPath, { runGit = (args) => runQuiet("git", args, { cwd: roarRealPath }) } = {}) {
+  const fullRes = runGit(["rev-parse", "HEAD"]);
+  if (fullRes.status !== 0) {
+    return {
+      fullSha: null,
+      shortSha: null,
+      dirty: false,
+      error: `could not read Roar git commit: ${firstLine(fullRes.stderr) || `exit ${fullRes.status}`}`,
+    };
+  }
+  const fullSha = fullRes.stdout.trim();
+  const shortRes = runGit(["rev-parse", "--short", "HEAD"]);
+  const shortSha = shortRes.status === 0 && shortRes.stdout.trim() ? shortRes.stdout.trim() : fullSha.slice(0, 7);
+  const statusRes = runGit(["status", "--porcelain=v1"]);
+  const dirty = statusRes.status === 0 && statusRes.stdout.trim().length > 0;
+  const statusError = statusRes.status === 0 ? null : `could not check Roar git status: ${firstLine(statusRes.stderr) || `exit ${statusRes.status}`}`;
+  return { fullSha, shortSha, dirty, error: statusError };
+}
+
+/** Resolves the Hexagon LLVM toolchain root from ROAR_HEXAGON_TOOLCHAIN or <roar>/.local/toolchain/llvm-hmx/build. */
+export function resolveHexagonToolchainDir({ env = process.env, roarRealPath, cwd = process.cwd() } = {}) {
+  const raw = (env.ROAR_HEXAGON_TOOLCHAIN ?? "").trim();
+  if (raw) return path.resolve(cwd, raw);
+  return roarRealPath ? path.join(roarRealPath, ".local", "toolchain", "llvm-hmx", "build") : null;
+}
+
+function isExecutableFile(filePath) {
+  try {
+    if (!fs.statSync(filePath).isFile()) return false;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Verifies bin/clang, bin/ld.lld and bin/llvm-mc are executable under the Hexagon toolchain directory. */
+export function validateHexagonToolchain(toolchainDir, { isExecutable = isExecutableFile } = {}) {
+  if (!toolchainDir) {
+    return {
+      ok: false,
+      error: "Hexagon LLVM toolchain path could not be resolved (set ROAR_HEXAGON_TOOLCHAIN, or pass --no-hexagon)",
+    };
+  }
+  const binDir = path.join(toolchainDir, "bin");
+  const missing = REQUIRED_HEXAGON_TOOLS.filter((tool) => !isExecutable(path.join(binDir, tool)));
+  if (missing.length) {
+    return {
+      ok: false,
+      error: `Hexagon LLVM toolchain not found at ${toolchainDir} (missing executable ${missing.map((t) => `bin/${t}`).join(", ")}). Build it with node_modules/roar/scripts/build-hexagon-toolchain.sh and set ROAR_HEXAGON_TOOLCHAIN, or pass --no-hexagon.`,
+    };
+  }
+  return { ok: true, dir: toolchainDir };
+}
+
 /** Classifies preflight check results into blocking errors and (in --dry-run) non-blocking warnings. */
 export function evaluatePreflight(checks, { dryRun }) {
   const errors = [];
@@ -187,6 +282,9 @@ export function evaluatePreflight(checks, { dryRun }) {
     errors.push(`untracked files under app, core or scripts: ${sample}${more}`);
   }
   if (checks.keystoreError) errors.push(checks.keystoreError);
+  if (checks.roarError) errors.push(checks.roarError);
+  if (checks.hexagonToolchainError) errors.push(checks.hexagonToolchainError);
+  if (checks.roarWarning) soft.push(checks.roarWarning);
 
   if (checks.fetchError) soft.push(checks.fetchError);
   if (checks.headMismatch) soft.push(checks.headMismatch);
@@ -215,7 +313,7 @@ export function formatLocalProperties(sdkDir) {
 }
 
 /** Builds a clean release environment: sets EXPO_PUBLIC_COMMIT and strips any EXPO_PUBLIC_HARNS_DEV* variables. */
-export function buildReleaseEnv(baseEnv, { shortSha, sdkDir }) {
+export function buildReleaseEnv(baseEnv, { shortSha, sdkDir, hexagonToolchainDir } = {}) {
   const env = {};
   for (const [k, v] of Object.entries(baseEnv)) {
     if (/^EXPO_PUBLIC_HARNS_DEV/.test(k)) continue;
@@ -225,43 +323,22 @@ export function buildReleaseEnv(baseEnv, { shortSha, sdkDir }) {
   env.ANDROID_HOME = sdkDir;
   env.ANDROID_SDK_ROOT = sdkDir;
   env.EXPO_NO_TELEMETRY = "1";
+  if (hexagonToolchainDir) env.ROAR_HEXAGON_TOOLCHAIN = hexagonToolchainDir;
   return env;
 }
 
-/** Gradle arguments for a public arm64 release build, rerunning the JS bundle task with the new commit. */
-export function gradleReleaseArgs(initScript) {
-  return [
+/** Gradle arguments for an arm64 release build, rerunning the JS bundle task with the new commit. */
+export function gradleReleaseArgs(initScript, { noHexagon = false } = {}) {
+  const args = [
     "--init-script",
     initScript,
     ":app:createBundleReleaseJsAndAssets",
     "--rerun",
     ":app:assembleRelease",
     "-PreactNativeArchitectures=arm64-v8a",
-    "-PharnsPublicRelease=true",
   ];
-}
-
-/** Parses app/model-host.local using the same rule as harns-voice's build.gradle (first non-blank, non-# line). */
-export function parseModelHost(text) {
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed && !trimmed.startsWith("#")) return trimmed;
-  }
-  return "";
-}
-
-/** Derives secret strings (URL and hostname) that must not appear in a public APK's dex files. */
-export function modelHostNeedles(hostLine) {
-  if (!hostLine) return [];
-  const needles = new Set([hostLine]);
-  try {
-    const url = new URL(hostLine);
-    if (url.hostname) {
-      needles.add(url.hostname);
-      needles.add(url.hostname.toLowerCase());
-    }
-  } catch {}
-  return [...needles];
+  if (noHexagon) args.push("-ProarHexagon=false");
+  return args;
 }
 
 /** True if raw bytes contain any of the given strings in UTF-8 or UTF-16LE (never reveals which). */
@@ -271,6 +348,21 @@ export function bufferContainsAny(buf, needles) {
     if (buf.includes(Buffer.from(needle, "utf8")) || buf.includes(Buffer.from(needle, "utf16le"))) return true;
   }
   return false;
+}
+
+/** Local filesystem prefixes that must not appear in release binaries or bundles. */
+export function buildPathNeedles({ homeDir = os.homedir(), repoRoot, roarRealPath } = {}) {
+  const paths = [
+    homeDir,
+    repoRoot ? path.resolve(repoRoot) : null,
+    roarRealPath ? path.resolve(roarRealPath) : null,
+  ].filter(Boolean);
+  return [...new Set(paths)];
+}
+
+/** APK entries scanned for leaked local build paths (native libs including assets/dsp/*.so, dex and JS bundles). */
+export function selectCodeEntries(zipEntries) {
+  return zipEntries.filter((e) => /\.(so|dex|bundle)$/.test(e));
 }
 
 /** Extracts sorted unique ABI directory names from APK zip entries under lib/. */
@@ -482,7 +574,7 @@ function stopGradle(androidDir) {
   spawnSync(gradlew, ["--stop"], { cwd: androidDir, stdio: "inherit", shell: process.platform === "win32" });
 }
 
-function collectPreflight({ repoRoot, version, versionCode, tag }) {
+function collectPreflight({ repoRoot, version, versionCode, tag, noHexagon }) {
   const appJson = readJson(path.join(repoRoot, "app", "app.json"));
   const appPkg = readJson(path.join(repoRoot, "app", "package.json"));
   const lockJson = readJson(path.join(repoRoot, "package-lock.json"));
@@ -503,6 +595,32 @@ function collectPreflight({ repoRoot, version, versionCode, tag }) {
     const check = validateKeystoreProperties(props, keysDir);
     if (!check.ok) keystoreError = check.error;
     else keystore = check;
+  }
+
+  const roarCheck = validateRoarCheckout(repoRoot);
+  const roarRealPath = roarCheck.ok ? roarCheck.realPath : null;
+  const roarError = roarCheck.ok ? null : roarCheck.error;
+
+  let roarGit = null;
+  let roarWarning = null;
+  if (roarRealPath) {
+    roarGit = inspectRoarGit(roarRealPath);
+    if (roarGit.dirty) {
+      roarWarning = "Roar checkout has uncommitted local changes (a release is built from a commit)";
+    } else if (roarGit.error) {
+      roarWarning = roarGit.error;
+    }
+  }
+
+  let hexagonToolchainDir = null;
+  let hexagonToolchainError = null;
+  if (!noHexagon) {
+    const candidate = resolveHexagonToolchainDir({ env: process.env, roarRealPath });
+    if (candidate || roarCheck.ok) {
+      const check = validateHexagonToolchain(candidate);
+      if (check.ok) hexagonToolchainDir = check.dir;
+      else hexagonToolchainError = check.error;
+    }
   }
 
   const fetchRes = runQuiet("git", ["fetch", "origin"], { cwd: repoRoot });
@@ -547,12 +665,18 @@ function collectPreflight({ repoRoot, version, versionCode, tag }) {
     headSha,
     shortSha,
     keystore,
+    roarRealPath,
+    roarGit,
+    hexagonToolchainDir,
     checks: {
       version,
       tag,
       versionMismatches,
       dirty,
       keystoreError,
+      roarError,
+      roarWarning,
+      hexagonToolchainError,
       fetchError,
       headMismatch,
       localTagExists,
@@ -565,13 +689,16 @@ function collectPreflight({ repoRoot, version, versionCode, tag }) {
   };
 }
 
-function verifyBuiltApk({ repoRoot, apkPath, sdkDir, keystore, packageName, version, versionCode, shortSha }) {
+function verifyBuiltApk({ repoRoot, roarRealPath, apkPath, sdkDir, keystore, packageName, version, versionCode, shortSha, noHexagon }) {
   if (!fs.existsSync(apkPath)) throw new Error(`expected release APK not found at ${apkPath}`);
 
   console.log("\n── release-check.sh ──");
-  runInherit("bash", [path.join(repoRoot, "app", "scripts", "release-check.sh"), apkPath], { cwd: repoRoot });
+  const checkArgs = [path.join(repoRoot, "app", "scripts", "release-check.sh")];
+  if (noHexagon) checkArgs.push("--no-hexagon");
+  checkArgs.push(apkPath);
+  runInherit("bash", checkArgs, { cwd: repoRoot });
 
-  console.log("\n── checking ABIs, model host, signing, badging and commit ──");
+  console.log("\n── checking ABIs, build paths, signing, badging and commit ──");
   const zipEntries = execFileSync("unzip", ["-Z1", apkPath], { encoding: "utf8", maxBuffer: 16 << 20 })
     .split(/\r?\n/)
     .filter(Boolean);
@@ -579,26 +706,9 @@ function verifyBuiltApk({ repoRoot, apkPath, sdkDir, keystore, packageName, vers
   const abiCheck = checkApkAbis(zipEntries);
   if (!abiCheck.ok) throw new Error(abiCheck.error);
 
-  const modelHostPath = path.join(repoRoot, "app", "model-host.local");
-  if (fs.existsSync(modelHostPath)) {
-    const hostLine = parseModelHost(fs.readFileSync(modelHostPath, "utf8"));
-    const needles = modelHostNeedles(hostLine);
-    if (needles.length) {
-      const dexEntries = zipEntries.filter((e) => /^classes\d*\.dex$/.test(e));
-      if (!dexEntries.length) throw new Error("APK has no classes*.dex entries to check against app/model-host.local");
-      for (const dex of dexEntries) {
-        const dexBuf = execFileSync("unzip", ["-p", apkPath, dex], { maxBuffer: 128 << 20 });
-        if (bufferContainsAny(dexBuf, needles)) {
-          throw new Error("refusing to ship: private model host from app/model-host.local was found in the APK's dex files");
-        }
-      }
-      console.log(`Checked ${dexEntries.length} dex file(s): private model host absent.`);
-    }
-  }
-
   // scripts/release.init.gradle keeps them out; a native module that sets its own compiler flags could bring one back
-  const buildPaths = [os.homedir(), path.resolve(repoRoot)];
-  const code = zipEntries.filter((e) => /\.(so|dex|bundle)$/.test(e));
+  const buildPaths = buildPathNeedles({ homeDir: os.homedir(), repoRoot, roarRealPath });
+  const code = selectCodeEntries(zipEntries);
   const withPaths = code.filter((e) => bufferContainsAny(execFileSync("unzip", ["-p", apkPath, e], { maxBuffer: 256 << 20 }), buildPaths));
   if (withPaths.length) throw new Error(`refusing to ship: this computer's folders are named in ${withPaths.join(", ")}`);
   console.log(`Checked ${code.length} code files: none names this computer's folders.`);
@@ -636,9 +746,9 @@ function verifyBuiltApk({ repoRoot, apkPath, sdkDir, keystore, packageName, vers
 function printHelp() {
   console.log([
     "Usage:",
-    "  npm run release -- <x.y.z> --bump       Update app versions and exit",
-    "  npm run release -- <x.y.z> --dry-run    Build, verify, stage APK and print gh command",
-    "  npm run release -- <x.y.z>              Build, verify, stage APK and publish GitHub release",
+    "  npm run release -- <x.y.z> --bump                     Update app versions and exit",
+    "  npm run release -- <x.y.z> --dry-run [--no-hexagon]   Build, verify, stage APK and print gh command",
+    "  npm run release -- <x.y.z> [--no-hexagon]             Build, verify, stage APK and publish GitHub release",
   ].join("\n"));
 }
 
@@ -669,7 +779,17 @@ function main() {
   }
 
   const tag = `v${args.version}`;
-  const preflight = collectPreflight({ repoRoot, version: args.version, versionCode: args.versionCode, tag });
+  const preflight = collectPreflight({
+    repoRoot,
+    version: args.version,
+    versionCode: args.versionCode,
+    tag,
+    noHexagon: args.noHexagon,
+  });
+  if (preflight.roarGit?.shortSha) {
+    const suffix = preflight.roarGit.dirty ? " (local changes)" : "";
+    console.log(`Roar: ${preflight.roarGit.shortSha} (${preflight.roarGit.fullSha})${suffix}`);
+  }
   const { errors, warnings } = evaluatePreflight(preflight.checks, { dryRun: args.dryRun });
   for (const w of warnings) console.warn(`Warning: ${w}`);
   if (errors.length) {
@@ -679,7 +799,11 @@ function main() {
   }
 
   const sdkDir = resolveAndroidSdkDir();
-  const env = buildReleaseEnv(process.env, { shortSha: preflight.shortSha, sdkDir });
+  const env = buildReleaseEnv(process.env, {
+    shortSha: preflight.shortSha,
+    sdkDir,
+    hexagonToolchainDir: preflight.hexagonToolchainDir,
+  });
   const androidDir = path.join(appDir, "android");
   const builtApk = path.join(androidDir, "app", "build", "outputs", "apk", "release", "app-release.apk");
   const packageName = preflight.appJson.expo.android.package;
@@ -696,12 +820,17 @@ function main() {
     stopGradle(androidDir);
     fs.rmSync(builtApk, { force: true });
 
-    console.log("\n── building arm64 release APK ──");
+    console.log(`\n── building arm64 release APK${args.noHexagon ? " (--no-hexagon)" : ""} ──`);
     const gradlew = path.join(androidDir, process.platform === "win32" ? "gradlew.bat" : "gradlew");
-    runInherit(gradlew, gradleReleaseArgs(path.join(repoRoot, "scripts", "release.init.gradle")), { cwd: androidDir, env, shell: process.platform === "win32" });
+    runInherit(
+      gradlew,
+      gradleReleaseArgs(path.join(repoRoot, "scripts", "release.init.gradle"), { noHexagon: args.noHexagon }),
+      { cwd: androidDir, env, shell: process.platform === "win32" },
+    );
 
     verifyBuiltApk({
       repoRoot,
+      roarRealPath: preflight.roarRealPath,
       apkPath: builtApk,
       sdkDir,
       keystore: preflight.keystore,
@@ -709,6 +838,7 @@ function main() {
       version: args.version,
       versionCode: args.versionCode,
       shortSha: preflight.shortSha,
+      noHexagon: args.noHexagon,
     });
 
     const commonDir = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repoRoot, encoding: "utf8" }).trim();

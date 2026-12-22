@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type R
 import * as Haptics from "expo-haptics";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, { cancelAnimation, Easing, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
-import type { VoiceErrorCode } from "harns-voice";
+import { insertSaid, type Recording, type VoiceErrorCode } from "roar";
 import { Text, TextInput } from "@/ui/Text";
 import { Icon } from "./Icon";
 import { InChatFont, useTheme } from "./theme";
@@ -10,7 +10,6 @@ import { useMotion } from "./motion/useMotion";
 import { Busy, FLAT } from "./still";
 import { useKeyboardReady, useKeys, useTaking, useTakingEnter } from "@/services/keys";
 import { boxKey } from "./chat/keys";
-import { insertSaid, type Recording } from "@/services/voice";
 import { background } from "@/services/background";
 
 export type Attachment = { name: string; path?: string; uploading?: boolean; error?: string };

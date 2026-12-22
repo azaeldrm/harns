@@ -5,17 +5,24 @@ What the code and the checks can't tell you about devices, builds and the deskto
 ## Android builds
 
 - Build locally and register the dev client with `npx eas-cli upload`: EAS's cloud builders run out of memory on Skia.
+- Voice comes from `roar` (`"roar": "file:../../roar"` in `app/package.json`): clone Roar beside harns (`../roar`) and
+  run `npm ci && npm run build` in it before running `npm ci` here. For git worktrees under `.local/worktrees/`, create
+  one link from the main checkout so every worktree resolves `../../roar`:
+  `ln -s ../../../roar .local/worktrees/roar`.
 - `app/android/` is generated: `npx expo prebuild -p android --clean --no-install` in `app/`, then write `sdk.dir` to
-  `android/local.properties`.
+  `app/android/local.properties`.
 - Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
-- Optional Cohere 2B model host: put a single-line HTTPS base URL (e.g. `https://models.example.test/cohere-2b`) in
-  `app/model-host.local` (gitignored; blank lines and `#` comments are ignored). Without it, builds still succeed and
-  don't offer Cohere 2B: no row, no download. Public releases pass `-PharnsPublicRelease=true`, which ignores that file.
+- Arm64 builds enable Roar's Hexagon NPU backend by default and require the LLVM Hexagon toolchain (`ROAR_HEXAGON_TOOLCHAIN`,
+  or `<roar>/.local/toolchain/llvm-hmx/build` when unset). Opt out with `-ProarHexagon=false` (or `--no-hexagon` in
+  `scripts/release.mjs`) for a CPU + OpenCL GPU-only build.
+- Gradle compiles Roar's native code inside the Roar checkout (`android/build`, `android/.cxx`), so clean those folders
+  there if Roar's native build or patches change.
 - For manual release builds outside `scripts/release.mjs`, set `EXPO_PUBLIC_COMMIT=<sha>`, stop the Gradle daemon first,
-  rerun `:app:createBundleReleaseJsAndAssets --rerun`, and run `app/scripts/release-check.sh`.
-- `app/android/` keeps the settings of its last prebuild: after `app.json` or a plugin changes, or when unsure, prebuild
-  again with `--clean`. A stale one still builds, but stores native libraries uncompressed (248 MB instead of ~90) and the
-  NPU can't load; `release-check.sh` fails such an APK, and one over 150 MB. Good builds: 86-96 MB arm64, 121 MB universal.
+  rerun `:app:createBundleReleaseJsAndAssets --rerun`, and run `app/scripts/release-check.sh` (pass `--no-hexagon` when
+  built with `-ProarHexagon=false`).
+- `app/android/` keeps the settings and assets of its last prebuild: after `app/app.json` or a plugin changes, prebuild
+  again with `--clean`. A stale `app/android/` can leave native libraries uncompressed or notices missing;
+  `app/scripts/release-check.sh` fails uncompressed libraries and APKs over 80 MB. A good arm64 build is 37 MB.
 
 ### Releasing
 
@@ -25,65 +32,33 @@ checkout:
 1. On a branch, bump versions: `npm run release -- <x.y.z> --bump` (updates `app/app.json`, `app/package.json` and
    `package-lock.json`, computing `versionCode = major*10000 + minor*100 + patch`).
 2. Commit the version bump, open a PR and merge it into `main`.
-3. Check out `main`, pull, and run `npm run release -- <x.y.z> --dry-run`. It prebuilds `app/android/` clean, builds the
-   signed arm64 APK with `-PharnsPublicRelease=true`, runs `app/scripts/release-check.sh` plus ABI, signing, badging,
-   commit, model-host and build-path checks (`scripts/release.init.gradle` keeps this computer's folders out of the
-   native libraries), copies the APK and `.sha256` to `.local/out/`, and prints the `gh release create` command without
-   publishing.
+3. Check out `main`, pull, and run `npm run release -- <x.y.z> --dry-run` (pass `--no-hexagon` to opt out of the Hexagon
+   NPU backend). Preflight verifies `node_modules/roar` has `dist/` built, checks the Hexagon toolchain (unless
+   `--no-hexagon`), and prints Roar's commit (local changes in it stop a release and warn in a dry run). It prebuilds `app/android/` clean, builds the
+   signed arm64 APK, runs `app/scripts/release-check.sh` plus ABI, build-path (including Roar's path and
+   `assets/dsp/*.so`, stripped by `scripts/release.init.gradle`), signing, badging and commit checks, copies the APK and
+   `.sha256` to `.local/out/`, and prints the `gh release create` command without publishing.
 4. Publish: `npm run release -- <x.y.z>`.
 
 ## Tests that need a machine
 
 - `HC_TEST_HOST=<host> npm run test:integration` in `app/`: real hc.
 - `HARNS_TEST_SSHD=1 HC_TEST_HOST=<host> ./gradlew test` in `app/modules/harns-ssh/jvm`: real SSH, with `dev/test-sshd` up.
-- harns-voice's pure code (`ModelPin`, `EncoderPin`, `CohereNpu`, `ModelTls`, `Session`, `Wav`, `Speech`, `Threads`) is tested without
-  the Android SDK by `app/modules/harns-voice/jvm`, which `npm run check` runs: keep code that needs Android out of those files.
 - `hc send` from an agent wraps its text in an `<hc>` note, so a slash command doesn't run: use `hc keys`. `/effort` and
   `/model` also change Claude Code's default for new sessions.
 
-## Voice (`app/modules/harns-voice`)
+## Voice (Roar)
 
-- Needs `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"`; the first build downloads transcribe.cpp.
-- After changing a `.patch` or the patch list, delete the module's `android/.cxx` and `android/build`, or the build
-  reports "Reversed patch".
-- Test GPU changes on a phone, with the app's own parameters (timestamps off, real hints). `GGML_OPENCL_OPFILTER` bisects
-  operations. `HarnsVoice.transcribeFile(model, path, hints)` runs a 16 kHz mono WAV through the same engine, on an emulator too.
-- Whisper on the NPU (Snapdragon 8 Gen 3 only): Qualcomm's compiled encoder through ONNX Runtime's QNN provider
-  (`libharnsvoice_npu.so`, loaded only when it's chosen), our decoder on the GPU. ONNX Runtime 1.29.0 was built against QNN
-  2.42, harns packages QNN 2.52 and Qualcomm made the encoder with 2.50, so ONNX Runtime's version check is off: when a newer
-  ONNX Runtime is on Maven, move both pins together (including the notice pins in
-  `app/modules/harns-voice/android/build.gradle` and `app/scripts/release-check.sh`, which ship
-  `assets/notices/qnn-runtime-2.52.0-NOTICE.txt` and `assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt` in the APK)
-  and suspect this first if the NPU won't open. The NPU loads `libQnnHtpV75Skel.so` from a real folder, so the app
-  keeps `useLegacyPackaging` (libraries unpacked on install). Its log says `whisperNpu on the NPU` or that it fell back.
-- Long dictations go through `StreamChunker` (`Speech.kt`). Pieces are cut while recording at the first pause of 350
-  ms after 12 s (the quiet level follows the room's noise) or at 30 s (with 1 s of overlap that the join removes), and
-  transcribed meanwhile. A recording that gave no piece (under 12 s, or no such pause) is transcribed at ✓, cut the same
-  way above 30 s: Whisper with timestamps off drops whole sentences from one long input. `mergeChunkTexts` joins pieces
-  without a full stop or capital at a mid-sentence pause; Whisper keeps the first piece's language. The `harns-voice`
-  log says how many pieces were cut while recording or why none were, and each piece's times (never the words).
-- On a phone whose GPU ggml can't use (Mali: MediaTek and the like), harns skips the GPU probe and loads the CPU engine
-  directly. Settings' run-mode pill and the last-dictation line say CPU instead of a GPU that isn't there.
-- Whisper small (270 MB, Q8_0) and Cohere Transcribe 2.0-nano (528 MB, Q8_0) are the CPU engines, tagged CPU in Settings
-  and offered on every phone; the NPU Whisper encoder is offered only where `ModelPin.npuSupported` says so. Both CPU
-  models cut no background pieces before 30 s (each piece is a full encode there). Whisper small is several times faster
-  than turbo on the CPU but has a published LibriSpeech test-clean word error rate of 3.33% against turbo's 2.01%; Cohere
-  Nano takes no hints, so its names are put right afterwards by `app/src/services/spelling.ts` and the SCOWL word list.
-  Neither CPU model is chosen by itself.
-- The encoder is downloaded out of Qualcomm's zip by HTTP Range requests (`EncoderPin.kt`, `Zip.kt`). If Qualcomm moves or
-  changes it, the download says "not available": take the new release from `release_assets.json` in
-  huggingface.co/qualcomm/Whisper-Large-V3-Turbo-Quantized and pin its entries' sizes, CRC and SHA-256 again.
-- Cohere Transcribe 2.0 (2B) on the NPU (experimental, Snapdragon 8 Gen 3 only) is offered only in a build made with a
-  model host (above). Its 2.3 GB download is then compiled on the phone into QNN context binaries by
-  `libQnnHtpPrepare.so`, which adds ~37 MB to every APK (~90 MB installed). On an S24 Ultra that takes about 8 minutes
-  (498 s), writes 2.8 GB and needs up to 4.1 GB of memory, so Android may close background apps meanwhile; it won't start
-  with less than 2.9 GB free. The graphs are compiled with finalization optimization mode 3: with mode 2, QNN 2.51 and
-  later make contexts about 1.7x bigger and the four no longer load together. The binaries are cached under
-  `noBackupFilesDir/cohere-npu-ctx-*`, keyed by pin, QNN and ONNX Runtime versions, that mode and `Build.FINGERPRINT`, so a
-  change in any of them compiles again. Hints go to the decoder's phrase boost (`transcribe-cohere-hints.patch`), and `spelling.ts`
-  runs on its text too. If the NPU fails, the first of `ModelPin.fallbackOrder` on the phone transcribes; with none, the
-  recording is kept in `cacheDir/last-failed-recording.wav`. Its downloads are HTTPS only and pinned by SHA-256, and
-  their client alone (`ModelTls.kt`) also trusts CA certificates the person installed on the phone.
+- On-device speech-to-text lives in the linked `roar` checkout (`../roar`, installed as `node_modules/roar`).
+- Android native builds need `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"` and, for `arm64-v8a` with Hexagon enabled,
+  the LLVM Hexagon toolchain built via `node_modules/roar/scripts/build-hexagon-toolchain.sh` (set
+  `ROAR_HEXAGON_TOOLCHAIN` or build into `<roar>/.local/toolchain/llvm-hmx/build`). Pass `-ProarHexagon=false` to build
+  CPU + OpenCL GPU only.
+- `app/app.json` registers the `"roar"` plugin and `app/plugins/with-roar-notices.js` (copies Roar's `NOTICE` and
+  `LICENSES.md` into Android `assets/notices/` at prebuild). `app/scripts/release-check.sh` checks both notices and runs
+  `node_modules/roar/scripts/release-apk-check.sh`.
+- See Roar's `README.md` (`node_modules/roar/README.md`) for the model matrix, NPU/GPU/CPU routing, toolchain details,
+  benchmarks, and Roar's own C++ and JVM tests.
 
 ## Hardware keyboard and touchpad (`app/modules/harns-keys`)
 

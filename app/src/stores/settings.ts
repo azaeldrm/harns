@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import type { ModelId } from "harns-voice";
+import { MODELS, type ModelId } from "roar";
 import { MODEL_STYLES, STATS_PARTS, modelSpanView, modelStyle } from "@harns/core/model/stats-parts.js";
 import type { Backing } from "@/storage/backing";
 
@@ -16,9 +16,20 @@ export type ChatFont = UiFont | "default";
 export const CHAT_FONT_CHOICES: readonly ChatFont[] = ["default", ...UI_FONT_CHOICES];
 
 export type VoiceEngine = ModelId;
-export const VOICE_ENGINES: readonly VoiceEngine[] = ["whisper", "whisperNpu", "whisperSmall", "nano", "cohere2bNpu"];
-/** Engines removed from the app whose saved settings upgrade once native model state is known. */
-export const REMOVED_VOICE_ENGINES: readonly string[] = ["hex"];
+export const VOICE_ENGINES: readonly VoiceEngine[] = MODELS;
+
+const LEGACY_VOICE_ENGINES: Record<string, VoiceEngine> = {
+  whisperNpu: "whisper",
+  cohere2bNpu: "cohere2b",
+  hex: "whisper",
+};
+
+/** Maps a saved engine id (including retired ids) to a current ModelId, or null if unknown. */
+export function mapVoiceEngine(value: unknown): VoiceEngine | null {
+  if (typeof value !== "string") return null;
+  if ((VOICE_ENGINES as readonly string[]).includes(value)) return value as VoiceEngine;
+  return LEGACY_VOICE_ENGINES[value] ?? null;
+}
 
 export type Settings = {
   colors: ColorTheme;
@@ -51,7 +62,7 @@ export type Settings = {
   voiceEngine: VoiceEngine;
   /** What the mic does with the words: "box" writes them into the reply box to edit; "send" sends them at once. */
   voiceAfter: "box" | "send";
-  /** Allow downloading and updating on-phone speech models over mobile data without waiting for Wi-Fi. */
+  /** Allow downloading on-phone speech models over mobile data without waiting for Wi-Fi. */
   voiceMobileData: boolean;
   /** Which defaults the saved settings have seen (see SETTINGS_VERSION). */
   version: number;
@@ -99,8 +110,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type SettingsStore = Settings & {
   update(patch: Partial<Settings>): void;
-  /** Completes a one-time upgrade from the removed engine "hex" once native model state can be queried. */
-  upgradeVoiceEngine(choose: () => VoiceEngine): void;
 };
 const KEY = "settings";
 
@@ -112,8 +121,6 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   } catch {
     saved = {};
   }
-  const rawEngine = typeof saved.voiceEngine === "string" ? saved.voiceEngine : undefined;
-  let needsVoiceUpgrade = rawEngine !== undefined && REMOVED_VOICE_ENGINES.includes(rawEngine);
   const initial = { ...DEFAULT_SETTINGS, ...pick(saved) };
   if ((saved.version ?? 1) < 2) initial.notifyDone = true;
   initial.version = SETTINGS_VERSION;
@@ -125,17 +132,18 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   // a font this version doesn't offer falls back to the default
   if (!UI_FONT_CHOICES.includes(initial.appFont)) initial.appFont = DEFAULT_SETTINGS.appFont;
   if (!CHAT_FONT_CHOICES.includes(initial.chatFont)) initial.chatFont = DEFAULT_SETTINGS.chatFont;
-  // "phone", "hex", or anything this version doesn't offer falls back to Whisper synchronously;
-  // "hex" finishes upgrading via upgradeVoiceEngine() once native NPU/download state is read
-  if (!VOICE_ENGINES.includes(initial.voiceEngine)) initial.voiceEngine = DEFAULT_SETTINGS.voiceEngine;
+  const rawEngine = saved.voiceEngine;
+  initial.voiceEngine = mapVoiceEngine(rawEngine) ?? DEFAULT_SETTINGS.voiceEngine;
   initial.terminalFontSize = clampTerminalFontSize(initial.terminalFontSize);
   initial.statsParts = cleanStatsParts(initial.statsParts);
   initial.modelsStyle = modelStyle(initial.modelsStyle);
   initial.modelsSpan = modelSpanView(initial.modelsSpan).span;
+  if (typeof rawEngine === "string" && rawEngine !== initial.voiceEngine) {
+    backing.set(KEY, JSON.stringify(pick(initial)));
+  }
   return create<SettingsStore>((set, get) => ({
     ...initial,
     update(patch) {
-      if ("voiceEngine" in patch) needsVoiceUpgrade = false;
       const next = pick(patch);
       if ("terminalFontSize" in next) next.terminalFontSize = clampTerminalFontSize(next.terminalFontSize);
       if ("statsParts" in next) next.statsParts = cleanStatsParts(next.statsParts);
@@ -143,11 +151,6 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
       if ("modelsSpan" in next) next.modelsSpan = modelSpanView(next.modelsSpan).span;
       set(next);
       backing.set(KEY, JSON.stringify(pick(get())));
-    },
-    upgradeVoiceEngine(choose) {
-      if (!needsVoiceUpgrade) return;
-      needsVoiceUpgrade = false;
-      get().update({ voiceEngine: choose() });
     },
   }));
 }

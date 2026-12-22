@@ -13,12 +13,13 @@ export default {
   modulePathIgnorePatterns: [
     "<rootDir>/modules/[^/]+/android/(\\.cxx|build)/"
   ],
+  modulePaths: ["<rootDir>/../node_modules"],
   moduleNameMapper: {
+    "^react$": "<rootDir>/../node_modules/react",
     "^@/(.*)$": "<rootDir>/src/$1",
     "^harns-bridge$": "<rootDir>/src/testing/harns-bridge-mock.ts",
     "^harns-keys$": "<rootDir>/src/testing/harns-keys-mock.ts",
     "^harns-share$": "<rootDir>/src/testing/harns-share-mock.ts",
-    "^harns-voice$": "<rootDir>/src/testing/harns-voice-mock.ts",
     "^harns-ssh$": "<rootDir>/src/testing/harns-ssh-mock.ts",
     "^harns-terminal$": "<rootDir>/src/testing/harns-terminal-mock.tsx"
   },

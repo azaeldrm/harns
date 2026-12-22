@@ -21,6 +21,7 @@ test("nothing private or generated is tracked: the repository is public", () => 
   ];
   const found = tracked.flatMap((f) => never.filter(([p]) => p.test(f)).map(([, why]) => `${f} (${why})`));
   assert.deepEqual(found, []);
+  assert.match(read(".gitignore"), /^\/app\/model-host\.local$/m, ".gitignore keeps ignoring app/model-host.local");
 });
 
 test("the app and the layout pin the same Pele", () => {
@@ -86,34 +87,37 @@ test("the desktop's hc send passes the message after --", () => {
   for (const f of tracked.filter((x) => /^harns-layout\/src\/.*send\.ps1$/.test(x))) assert.match(read(f), /@\('--', \$Address/, `${f}: put '--' before the address and message`);
 });
 
-test("release APKs keep native libraries compressed, and release-check.sh catches one that doesn't", () => {
-  const props = JSON.parse(read("app/app.json")).expo.plugins.find((p) => p[0] === "expo-build-properties")[1];
-  assert.equal(props.android.useLegacyPackaging, true, "app.json: the NPU needs libQnnHtpV75Skel.so unpacked, and stored libraries add ~150 MB");
+test("release APKs wire up Roar, keep native libraries compressed, and release-check.sh verifies them", () => {
+  const plugins = JSON.parse(read("app/app.json")).expo.plugins;
+  const pluginName = (p) => (Array.isArray(p) ? p[0] : p);
+  assert.ok(plugins.some((p) => pluginName(p) === "roar"), "app.json includes the roar config plugin");
+  assert.ok(plugins.includes("./plugins/with-roar-notices.js"), "app.json copies Roar's third-party notices at prebuild");
+  const props = plugins.find((p) => Array.isArray(p) && p[0] === "expo-build-properties")[1];
+  assert.equal(props.android.useLegacyPackaging, true, "app.json: stored native libraries bloat the APK");
+  const roarDep = JSON.parse(read("app/package.json")).dependencies.roar;
+  assert.match(roarDep ?? "", /^file:\.\.?\//, "app/package.json links roar by a relative file: path");
   const check = read("app/scripts/release-check.sh");
   assert.match(check, /\$2 == "Stored"/, "release-check.sh rejects native libraries stored uncompressed (a stale app/android)");
-  assert.ok(check.includes("lib/arm64-v8a/libQnnHtpV75Skel.so"), "release-check.sh requires the NPU library");
-  assert.match(check, /^MAX_MB=\d+$/m, "release-check.sh caps the APK's size");
+  assert.ok(check.includes("release-apk-check.sh"), "release-check.sh runs Roar's own release APK check");
+  assert.ok(check.includes("roar-NOTICE.txt") && check.includes("roar-LICENSES.md"), "release-check.sh checks Roar's third-party notices");
+  assert.match(check, /^MAX_MB=(?:\d+|"\$\{MAX_MB:-\d+\}")$/m, "release-check.sh caps the APK's size");
 });
 
-test("every file that names the QNN runtime names the one CMakeLists.txt builds", () => {
-  const voice = "app/modules/harns-voice/";
-  const cmake = read(`${voice}android/src/main/cpp/CMakeLists.txt`), gradle = read(`${voice}android/build.gradle`);
-  const url = /https:\S+\/qnn-runtime\/([\d.]+)\/qnn-runtime-\1\.aar/;
-  const [aar, version] = url.exec(cmake);
-  const sha = new RegExp(`qnn-runtime-${version.replaceAll(".", "\\.")}\\.aar\\s+URL_HASH SHA256=([0-9a-f]{64})`).exec(cmake)[1];
-  assert.ok(gradle.includes(`qnnAarUrl.set("${aar}")`) && gradle.includes(`qnnAarSha256.set("${sha}")`), "build.gradle takes its notice from the AAR the libraries come from");
-  const notice = /qnnNoticeSha256\.set\("([0-9a-f]{64})"\)/.exec(gradle)[1], asset = `notices/qnn-runtime-${version}-NOTICE.txt`;
-  assert.ok(gradle.includes(`qnnNoticeAssetPath.set("${asset}")`), "build.gradle names the notice after the version");
-  assert.ok(read("app/scripts/release-check.sh").includes(`assets/${asset}:${notice}`), "release-check.sh checks the notice build.gradle ships");
-  assert.ok(read(`${voice}LICENSES.md`).includes(notice), "LICENSES.md gives the notice's hash");
-  const cache = read(`${voice}android/src/main/java/dev/azaeldrm/harns/voice/CohereNpu.kt`);
-  assert.equal(/QNN_RUNTIME_VERSION = "([\d.]+)"/.exec(cache)?.[1], version, "CohereNpu.QNN_RUNTIME_VERSION keys the compiled contexts: another runtime's are never read");
-  const mode = /QNN_FINALIZATION_MODE = "(\d)"/.exec(cache)?.[1];
-  assert.ok(mode && read(`${voice}android/src/main/cpp/npu_encoder.cpp`).includes(`kFinalizationMode = "${mode}";`), "CohereNpu.QNN_FINALIZATION_MODE keys the compiled contexts: it is the mode they are compiled with");
-  for (const f of [`${voice}NOTICE`, `${voice}LICENSES.md`, "docs/operations.md"]) {
-    const named = [...read(f).matchAll(/qnn-runtime[-: ](\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-    assert.ok(named.length && named.every((n) => n === version), `${f} names qnn-runtime ${version}, and no other`);
+test("no tracked file brings back QNN, ONNX Runtime or harns-voice", () => {
+  const skip = new Set([
+    "scripts/repo-policy.test.mjs",
+    "harns-layout/tests/past-sessions.mjs",
+  ]);
+  const pattern = /\bqnn\b|libqnn|onnxruntime|\bonnx\b|\bharns[-_]voice\b|\bharnsvoice\b/i;
+  const found = [];
+  for (const f of tracked) {
+    if (skip.has(f) || !existsSync(join(root, f))) continue;
+    const buf = readFileSync(join(root, f));
+    if (buf.includes(0)) continue;
+    const m = pattern.exec(buf.toString("utf8"));
+    if (m) found.push(`${f} (${m[0]})`);
   }
+  assert.deepEqual(found, [], "on-device speech lives in roar (no QNN, ONNX Runtime or harns-voice)");
 });
 
 test("commits and PR descriptions carry no assistant attribution", () => {

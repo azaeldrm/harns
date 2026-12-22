@@ -1,7 +1,7 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { COMPOSER, Composer, DICTATION_CAP_MS, barsIn, lastLevels } from "./Composer";
-import { VoiceError, type Recording } from "@/services/voice";
+import { VoiceError, type Recording } from "roar";
 import { ThemeProvider } from "./theme";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]) }));

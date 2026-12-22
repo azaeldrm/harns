@@ -5,8 +5,8 @@ import { Alert, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import { askWatchPermissions, watchPermissionsGranted } from "@/services/watch-permissions";
 import { links } from "@/services/links";
-import type { ModelId, ModelState } from "harns-voice";
-import { MODEL_NAMES, cohereHosted, deleteModel, dictationLine, downloadModel, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, npuSupported, offeredModels, setMobileDataDownloads, sizeLabel, useModelStates } from "@/services/voice";
+import { MODEL_NAMES, deleteModel, dictationLine, effectiveEngine, fallbackEngineAfterDelete, gpuSupported, modelLine, npuSupported, offeredModels, sizeLabel, type ModelId, type ModelState } from "roar";
+import { downloadModel, useModelStates } from "@/services/voice";
 import { useDictation, useMachines, useSettings } from "@/stores";
 import { MODEL_STYLES, STATS_PARTS, modelStyle, partOn } from "@harns/core/model/stats-parts.js";
 import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type StatsPartId, type VoiceEngine } from "@/stores/settings";
@@ -88,76 +88,31 @@ function FontCards<T extends string>({ label, hint, items, value, onChange, face
   );
 }
 
-/** One-line status for a speech model in Settings: ready size, progress, or failure. */
-export function modelLine(m: ModelState, includesWhisper = false): string {
-  const note = includesWhisper && m.model === "whisperNpu" ? " (includes Whisper)" : "";
-  const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}${note}`;
-  const dep = m.needs ? MODEL_NAMES[m.needs] : null;
-  switch (m.status) {
-    case "ready": return `Ready · ${sizeLabel(m.bytes)}`;
-    case "needs": return `Not downloaded · ${sizeLabel(m.size)}`;
-    case "update": return `New version · needs ${sizeLabel(m.size)}, then about 8 minutes to prepare`;
-    case "downloading": return dep ? `Downloading ${dep} ${m.percent}% · ${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}` : `Downloading ${m.percent}% · ${of}`;
-    case "preparing": return m.detail ? `Preparing · ${m.detail}` : "Preparing for this phone";
-    case "waiting": return `Waiting for Wi-Fi${m.bytes ? ` · ${of}` : ""}`;
-    case "paused": return m.detail ? `${m.detail} · ${sizeLabel(m.bytes)}` : `Paused at ${m.percent}% · ${of}`;
-    case "failed":
-      if (m.problem === "compile") return m.detail ? `Couldn't prepare for this phone: ${m.detail}` : "Couldn't prepare for this phone";
-      if (m.problem === "unavailable") {
-        if (m.model === "whisperNpu") return "Unavailable: Qualcomm moved or changed the file";
-        if (m.model === "cohere2bNpu") return "Unavailable: encoder files aren't hosted yet or changed";
-        return `Unavailable${m.bytes ? ` · ${of}` : ""}`;
-      }
-      return `Download stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
-    default: return `Not downloaded · ${sizeLabel(m.size)}${note}`;
-  }
-}
-
-/** Honest status line for Whisper's optional NPU encoder when Whisper's main file is already on the phone. */
-export function npuPartLine(m: ModelState): string | null {
-  const of = `${sizeLabel(m.bytes)} of ${sizeLabel(m.size)}`;
-  switch (m.status) {
-    case "downloading": return `NPU part downloading ${m.percent}% · ${of}`;
-    case "waiting": return `NPU part waiting for Wi-Fi${m.bytes ? ` · ${of}` : ""}`;
-    case "paused": return `NPU part paused at ${m.percent}% · ${of}`;
-    case "failed":
-      if (m.problem === "unavailable") return "NPU part unavailable: Qualcomm moved or changed the file";
-      return `NPU part stopped: ${m.problem === "space" ? "not enough space" : m.problem === "connection" ? "no connection" : "the server failed"}${m.bytes ? ` · ${of}` : ""}`;
-    default: return null;
-  }
-}
-
 /** Short chooser warning when the stored speech engine can't run right now; null when it's ready to use. */
 export function selectedEngineWarning(engine: VoiceEngine, models: Record<ModelId, ModelState> | null, npu: boolean): string | null {
   const eff = effectiveEngine(engine, npu);
   if (!models) return null;
   const m = models[eff];
   if (m.status === "ready") return null;
-  if (eff === "whisperNpu") {
-    if (models.whisper.status === "ready") {
-      if (m.status === "downloading") return "Whisper NPU part is downloading. Switch to GPU meanwhile.";
-      if (m.status === "waiting") return "Whisper NPU part is waiting for Wi-Fi. Use mobile data or switch to GPU.";
-      if (m.status === "paused") return "Whisper NPU part is paused. Resume it or switch to GPU.";
-      if (m.status === "failed") return "Whisper NPU part couldn't download. Try again or switch to GPU.";
-      return "Whisper on NPU isn't downloaded yet. Tap NPU to download or switch to GPU.";
-    }
-    if (m.status === "downloading") return "Whisper is downloading.";
-    if (m.status === "waiting") return "Whisper is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.";
-    if (m.status === "paused") return "Whisper download is paused. Resume it below.";
-    if (m.status === "failed") return "Whisper can't run. Try again below.";
-    return "Whisper isn't downloaded yet. Download it below.";
-  }
   const name = MODEL_NAMES[eff];
-  if (m.status === "update") return `${name} needs an update (${sizeLabel(m.size)}). Tap Update below.`;
   if (m.status === "downloading") return `${name} is downloading.`;
-  if (m.status === "preparing") return `${name} is preparing for this phone.`;
   if (m.status === "waiting") return `${name} is waiting for Wi-Fi. Use mobile data or wait for Wi-Fi.`;
-  if (m.status === "paused") return m.detail ? `${name} isn't prepared for this phone yet. Tap Prepare below.` : `${name} download is paused. Resume it below.`;
-  if (m.status === "failed") return m.problem === "compile" ? `${name} couldn't prepare for this phone. Try again below.` : `${name} can't run. Try again below.`;
+  if (m.status === "paused") return `${name} download is paused. Resume it below.`;
+  if (m.status === "failed") return `${name} can't run. Try again below.`;
   return `${name} isn't downloaded yet. Download it below.`;
 }
-/** The Whisper row names the exact model harns downloads (ModelPin.whisper: whisper-large-v3-turbo). */
-const WHISPER_ROW_NAME = "Whisper Large v3 Turbo";
+
+const MODEL_ORDER: readonly ModelId[] = ["whisper", "cohere2b", "whisperSmall", "nano"];
+const MODEL_TITLES: Partial<Record<ModelId, string>> = {
+  whisper: "Whisper Large v3 Turbo",
+  cohere2b: "Cohere Transcribe 2.0",
+};
+
+function runMode(model: ModelId, npu: boolean, gpu: boolean): "NPU" | "GPU" | "CPU" {
+  if (model === "whisper") return npu ? "NPU" : gpu ? "GPU" : "CPU";
+  if (model === "cohere2b" || model === "nano") return npu ? "NPU" : "CPU";
+  return "CPU";
+}
 
 /** Radio mark for a speech engine row: filled accent when active, warning mark if selected but unusable, empty otherwise. */
 function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
@@ -179,245 +134,10 @@ function Radio({ selected, canRun }: { selected: boolean; canRun: boolean }) {
   return <View style={[styles.radio, { borderColor: canRun ? t.c.idle : t.c.border, opacity: canRun || t.eink ? 1 : 0.45 }, t.eink && !canRun && styles.dashed]} />;
 }
 
-/** Merged Whisper row: one model entry with an optional NPU / GPU choice (NPU first, as on Cohere's row) on supported NPU chips. */
-function WhisperRow({
-  whisper, whisperNpu, npu, gpu, active, off, onSelectEngine, onDeleted,
-}: {
-  whisper: ModelState;
-  whisperNpu: ModelState;
-  npu: boolean;
-  gpu: boolean;
-  active: VoiceEngine;
-  off: boolean;
-  onSelectEngine: (e: VoiceEngine) => void;
-  onDeleted: (deleted: ModelId[]) => void;
-}) {
-  const t = useTheme();
-  const [pickedMode, setPickedMode] = useState<"gpu" | "npu" | null>(null);
-  const [wantNpu, setWantNpu] = useState(false);
-
-  const whisperReady = whisper.status === "ready";
-  const npuReady = npu && whisperNpu.status === "ready";
-  const selected = active === "whisper" || active === "whisperNpu";
-  const mode: "gpu" | "npu" = !npu
-    ? "gpu"
-    : active === "whisperNpu"
-      ? "npu"
-      : active === "whisper"
-        ? (whisperReady ? "gpu" : pickedMode ?? "gpu")
-        : pickedMode ?? (npuReady ? "npu" : "gpu");
-
-  useEffect(() => {
-    if (wantNpu && npuReady) {
-      setWantNpu(false);
-      onSelectEngine("whisperNpu");
-    }
-  }, [wantNpu, npuReady, onSelectEngine]);
-
-  const rowCanRun = active === "whisperNpu" ? npuReady : whisperReady;
-  const selectable = whisperReady;
-  const npuHasFiles = npu && (npuReady || whisperNpu.status === "needs" || whisperNpu.bytes > 0);
-  const npuTransferring = npu && (whisperNpu.status === "downloading" || whisperNpu.status === "waiting" || whisperNpu.status === "paused" || whisperNpu.status === "failed");
-
-  // When Whisper's file isn't ready, determine which transfer state to show on the main row
-  const primary: ModelState = !whisperReady && npuTransferring
-    ? whisperNpu
-    : !whisperReady && npu && mode === "npu" && whisper.status === "absent"
-      ? whisperNpu
-      : whisper;
-  const primaryActive = !whisperReady && (primary.status === "downloading" || primary.status === "waiting" || primary.status === "paused" || (primary.status === "failed" && primary.bytes > 0));
-  const storedBytes = (whisperReady ? whisper.bytes : 0) + (npuHasFiles ? whisperNpu.bytes : 0);
-  const canDeleteMain = whisperReady || (npu && whisperNpu.status === "needs") || primaryActive;
-
-  const deleteIds = (ids: ModelId[]) => background((async () => {
-    for (const id of ids) await deleteModel(id);
-    onDeleted(ids);
-  })());
-
-  const removeWhisper = () => {
-    if (whisperReady || (npu && whisperNpu.status === "needs")) {
-      const ids: ModelId[] = npuHasFiles ? ["whisperNpu", "whisper"] : ["whisper"];
-      const note = whisperReady && npuHasFiles
-        ? `Frees ${sizeLabel(storedBytes)} (Whisper and its NPU encoder). To use it again, download it again.`
-        : `Frees ${sizeLabel(storedBytes)}. To use it again, download it again.`;
-      Alert.alert("Delete Whisper?", note, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => { setWantNpu(false); deleteIds(ids); } },
-      ]);
-      return;
-    }
-    const ids: ModelId[] = npu && (whisperNpu.bytes > 0 || whisperNpu.status === "downloading" || whisperNpu.status === "waiting")
-      ? ["whisperNpu", "whisper"]
-      : ["whisper"];
-    Alert.alert("Stop downloading Whisper?", `What's downloaded (${sizeLabel(primary.bytes)}) is deleted.`, [
-      { text: "Keep downloading", style: "cancel" },
-      { text: "Stop", style: "destructive", onPress: () => { setWantNpu(false); deleteIds(ids); } },
-    ]);
-  };
-
-  const removeNpuPart = () => {
-    Alert.alert("Stop downloading Whisper NPU?", `What's downloaded (${sizeLabel(whisperNpu.bytes)}) is deleted. Whisper on GPU stays.`, [
-      { text: "Keep downloading", style: "cancel" },
-      { text: "Stop", style: "destructive", onPress: () => { setWantNpu(false); deleteIds(["whisperNpu"]); } },
-    ]);
-  };
-
-  const pill = (label: string, a11y: string, onPress: () => void, emphasize = false) => (
-    <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={4}
-      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }, t.eink && { backgroundColor: t.c.background, borderWidth: emphasize ? 2 : 1, borderStyle: off ? "dashed" : "solid" }]}>
-      <Text style={{ color: emphasize ? t.c.foreground : t.c.accent, fontSize: 12 }}>{label}</Text>
-    </Pressable>
-  );
-
-  const selectRow = () => {
-    if (!selectable) return;
-    onSelectEngine(mode === "npu" && npuReady ? "whisperNpu" : "whisper");
-  };
-
-  const downloadTarget: ModelId = npu && (mode === "npu" || primary.model === "whisperNpu") ? "whisperNpu" : "whisper";
-  const downloadSize = !whisperReady && npu && whisperNpu.status === "needs"
-    ? whisperNpu.size
-    : primary.size;
-  const readyLabel = `Ready · ${sizeLabel(whisper.bytes + (npuReady ? whisperNpu.bytes : 0))}`;
-  const mainLine = modelLine(primary, false);
-  const showMainBar = !whisperReady && (primary.status === "downloading" || primary.status === "paused" || (primary.status === "waiting" && primary.bytes > 0));
-  const showMainFooter = !whisperReady && (primary.status !== "absent" && primary.status !== "needs" || selected);
-  const mainWarn = primary.status === "failed" || (selected && !rowCanRun);
-  const mainFooterText = primary.status === "absent" || primary.status === "needs"
-    ? "Can't run until downloaded"
-    : selected && !rowCanRun ? `Can't run · ${mainLine}` : mainLine;
-
-  const npuSub = whisperReady && npu ? npuPartLine(whisperNpu) : null;
-  const npuSubBar = whisperReady && npu && (whisperNpu.status === "downloading" || whisperNpu.status === "paused" || (whisperNpu.status === "waiting" && whisperNpu.bytes > 0));
-  const npuSubWarn = whisperNpu.status === "failed" || (active === "whisperNpu" && !npuReady);
-  const npuCancelable = whisperNpu.status === "downloading" || whisperNpu.status === "waiting" || whisperNpu.status === "paused" || (whisperNpu.status === "failed" && whisperNpu.bytes > 0);
-
-  return (
-    <View
-      style={[styles.modelRow, selected && rowCanRun && { backgroundColor: t.c.selected }]}
-      accessibilityLabel="Whisper model"
-    >
-      <View style={styles.modelTop}>
-        <Pressable
-          style={styles.modelSelect}
-          disabled={off || !selectable}
-          onPress={selectRow}
-          onLongPress={whisperReady ? removeWhisper : undefined}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: selected && rowCanRun, disabled: off || !selectable }}
-          accessibilityLabel="Speech to text Whisper"
-        >
-          <Radio selected={selected} canRun={rowCanRun} />
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && rowCanRun ? t.font.uiMedium : t.font.ui }}>{WHISPER_ROW_NAME}</Text>
-        </Pressable>
-        <View style={styles.modelRight}>
-          {canDeleteMain ? (
-            <Pressable onPress={removeWhisper} disabled={off} accessibilityRole="button"
-              accessibilityLabel={whisperReady || (npu && whisperNpu.status === "needs") ? "Delete Whisper" : "Cancel download Whisper"} hitSlop={8} style={styles.iconBtn}>
-              <Icon name="x" size={14} color={t.c.idle} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-      <View style={styles.modelBody}>
-        <Pressable style={styles.stateSlot} accessible={false} disabled={off || !selectable} onPress={selectRow} onLongPress={whisperReady ? removeWhisper : undefined}>
-          {whisperReady ? (
-            <Text style={{ color: selected && rowCanRun ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{readyLabel}</Text>
-          ) : null}
-          {!whisperReady && (primary.status === "absent" || primary.status === "needs") ? pill(`Download · ${sizeLabel(downloadSize)}`, "Download Whisper", () => downloadModel(downloadTarget), selected) : null}
-          {!whisperReady && primary.status === "paused" ? pill("Resume", "Resume Whisper", () => downloadModel(downloadTarget), selected) : null}
-          {!whisperReady && primary.status === "waiting" ? pill("Mobile data", "Use mobile data Whisper", () => downloadModel(downloadTarget, true), selected) : null}
-          {!whisperReady && primary.status === "failed" ? pill(
-            primary.problem === "unavailable" ? "Check again" : "Try again",
-            `${primary.problem === "unavailable" ? "Check again" : "Try again"} Whisper`,
-            () => downloadModel(downloadTarget),
-            selected,
-          ) : null}
-        </Pressable>
-        {showMainFooter ? (
-          <View style={styles.modelFooter}>
-            <Text style={{ color: mainWarn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper state">{mainFooterText}</Text>
-            {showMainBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
-                <View style={{ width: `${primary.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {npu ? (
-          <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
-            <Pressable
-              disabled={off}
-              onPress={() => {
-                setPickedMode("npu");
-                if (npuReady) onSelectEngine("whisperNpu");
-                else if (whisperReady) { setWantNpu(true); downloadModel("whisperNpu", false); }
-              }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: mode === "npu", disabled: off }}
-              accessibilityLabel="Whisper on NPU"
-              style={[styles.modeChoice, { borderColor: mode === "npu" ? t.c.accent : t.c.border, backgroundColor: mode === "npu" ? (t.eink ? t.c.foreground : t.c.selected) : t.c.surface }]}
-            >
-              <Text style={{ color: mode === "npu" ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle, fontSize: 12 }}>
-                {whisperReady && whisperNpu.status === "absent" ? `NPU · +${sizeLabel(whisperNpu.size)}` : "NPU"}
-              </Text>
-            </Pressable>
-            <Pressable
-              disabled={off}
-              onPress={() => { setPickedMode("gpu"); setWantNpu(false); if (whisperReady) onSelectEngine("whisper"); }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: mode === "gpu", disabled: off }}
-              accessibilityLabel="Whisper on GPU"
-              style={[styles.modeChoice, { borderColor: mode === "gpu" ? t.c.accent : t.c.border, backgroundColor: mode === "gpu" ? (t.eink ? t.c.foreground : t.c.selected) : t.c.surface }]}
-            >
-              <Text style={{ color: mode === "gpu" ? (t.eink ? t.c.background : t.c.foreground) : t.c.idle, fontSize: 12 }}>GPU</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.modeRow} accessibilityLabel="Whisper run mode">
-            <View accessible accessibilityRole="radio" accessibilityState={{ selected: true, disabled: true }} accessibilityLabel={gpu ? "Whisper on GPU" : "Whisper on CPU"}
-              style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
-              <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>{gpu ? "GPU" : "CPU"}</Text>
-            </View>
-          </View>
-        )}
-        {npuSub ? (
-          <View style={styles.npuSub}>
-            <View style={styles.npuSubTop}>
-              <Text style={{ flex: 1, minWidth: 0, color: npuSubWarn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel="Whisper NPU state">{npuSub}</Text>
-              <View style={styles.modelRight}>
-                {whisperNpu.status === "paused" ? pill("Resume", "Resume Whisper on NPU", () => { setWantNpu(true); downloadModel("whisperNpu", false); }, active === "whisperNpu") : null}
-                {whisperNpu.status === "waiting" ? pill("Mobile data", "Use mobile data Whisper on NPU", () => { setWantNpu(true); downloadModel("whisperNpu", true); }, active === "whisperNpu") : null}
-                {whisperNpu.status === "failed" ? pill(
-                  whisperNpu.problem === "unavailable" ? "Check again" : "Try again",
-                  `${whisperNpu.problem === "unavailable" ? "Check again" : "Try again"} Whisper on NPU`,
-                  () => { setWantNpu(true); downloadModel("whisperNpu", false); },
-                  active === "whisperNpu",
-                ) : null}
-                {npuCancelable ? (
-                  <Pressable onPress={removeNpuPart} disabled={off} accessibilityRole="button" accessibilityLabel="Cancel download Whisper on NPU" hitSlop={8} style={styles.iconBtn}>
-                    <Icon name="x" size={14} color={t.c.idle} />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-            {npuSubBar ? (
-              <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
-                <View style={{ width: `${whisperNpu.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/** A speech model's row when it runs one way here: radio, state, download/delete controls, and where it runs. Whisper
- * Small and Cohere Nano run on the CPU. Cohere Transcribe 2.0 runs on the NPU (there is no GPU path for it), is a large
- * download that is then prepared for the phone, and so says more about where it stands. */
-function ModelRow({ model, active, off, onSelect, onDeleted }: {
+/** One speech model row: radio, state or download control, run-mode label, and delete/cancel action. */
+function ModelRow({ model, runsOn, active, off, onSelect, onDeleted }: {
   model: ModelState;
+  runsOn: "NPU" | "GPU" | "CPU";
   active: VoiceEngine;
   off: boolean;
   onSelect: (m: ModelId) => void;
@@ -425,17 +145,10 @@ function ModelRow({ model, active, off, onSelect, onDeleted }: {
 }) {
   const t = useTheme();
   const name = MODEL_NAMES[model.model];
-  const npuRow = model.model === "cohere2bNpu";
-  const title = npuRow ? "Cohere Transcribe 2.0" : name;
-  const runsOn = npuRow ? "NPU" : "CPU";
+  const title = MODEL_TITLES[model.model] ?? name;
   const ready = model.status === "ready";
   const selected = active === model.model;
-  const preparing = model.status === "preparing";
-  // downloaded but not usable: not prepared for this phone, or a newer version to fetch
-  const unprepared = model.status === "paused" && Boolean(model.detail);
-  const compileFailed = model.status === "failed" && model.problem === "compile";
-  const stored = ready || unprepared || compileFailed || model.status === "update";
-  const transferring = model.status === "downloading" || model.status === "waiting" || (model.status === "paused" && !unprepared) || (model.status === "failed" && !compileFailed && model.bytes > 0);
+  const transferring = model.status === "downloading" || model.status === "waiting" || model.status === "paused" || (model.status === "failed" && model.bytes > 0);
   const [want, setWant] = useState(false);
 
   useEffect(() => {
@@ -447,42 +160,34 @@ function ModelRow({ model, active, off, onSelect, onDeleted }: {
 
   const download = (mobileData = false) => { setWant(true); downloadModel(model.model, mobileData); };
   const remove = () => Alert.alert(
-    stored ? `Delete ${name}?` : preparing ? `Stop preparing ${name}?` : `Stop downloading ${name}?`,
-    stored ? `Frees ${sizeLabel(model.bytes)}${npuRow ? " (including cached NPU binaries)" : ""}. To use it again, download it again.`
-      : preparing ? `This also deletes the downloaded files (${sizeLabel(model.bytes)}).` : `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`,
+    ready ? `Delete ${name}?` : `Stop downloading ${name}?`,
+    ready ? `Frees ${sizeLabel(model.bytes)}. To use it again, download it again.` : `What's downloaded (${sizeLabel(model.bytes)}) is deleted.`,
     [
-      { text: preparing ? "Keep preparing" : "Cancel", style: "cancel" },
-      { text: stored ? "Delete" : preparing ? "Stop and delete" : "Stop", style: "destructive", onPress: () => background((async () => {
-        await deleteModel(model.model);
-        onDeleted([model.model]);
-      })()) },
+      { text: "Cancel", style: "cancel" },
+      { text: ready ? "Delete" : "Stop", style: "destructive", onPress: () => {
+        setWant(false);
+        background((async () => {
+          await deleteModel(model.model);
+          onDeleted([model.model]);
+        })());
+      } },
     ],
   );
 
   const pill = (label: string, a11y: string, onPress: () => void, emphasize = false) => (
     <Pressable onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={4}
-      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }, t.eink && { backgroundColor: t.c.background, borderWidth: emphasize ? 2 : 1 }]}>
+      style={[styles.pill, { borderColor: emphasize ? t.c.accent : t.c.border, backgroundColor: emphasize ? t.c.selected : t.c.raised }, t.eink && { backgroundColor: t.c.background, borderWidth: emphasize ? 2 : 1, borderStyle: off ? "dashed" : "solid" }]}>
       <Text style={{ color: emphasize ? t.c.foreground : t.c.accent, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );
 
-  const state = () => {
-    if (ready) return <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} ready`}>{modelLine(model)}</Text>;
-    if (model.status === "downloading") return <Text style={{ color: t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{modelLine(model)}</Text>;
-    if (preparing) return <Text style={{ color: t.c.accent, fontSize: 12 }} accessibilityLabel={`${name} prepare badge`}>Preparing</Text>;
-    if (model.status === "update") return pill(`Update · ${sizeLabel(model.size)}`, `Update ${name}`, () => download(false), selected);
-    if (model.status === "waiting") return pill("Mobile data", `Use mobile data ${name}`, () => download(true), selected);
-    if (model.status === "paused") return pill(unprepared ? "Prepare" : "Resume", `${unprepared ? "Prepare" : "Resume"} ${name}`, () => download(false), selected);
-    if (model.status === "failed") return pill(model.problem === "unavailable" ? "Check again" : "Try again", `${model.problem === "unavailable" ? "Check again" : "Try again"} ${name}`, () => download(false), selected);
-    return pill(`Download · ${sizeLabel(model.size)}`, `Download ${name}`, () => download(false), selected);
-  };
-
-  // why it isn't ready: said for the chosen model, and for the NPU's whenever its pill alone doesn't say it
-  const line = preparing && model.percent > 0 ? `${modelLine(model)} · ${model.percent}%` : modelLine(model);
-  const why = ready ? null
-    : selected && model.status !== "update" ? `Can't run · ${line}`
-      : npuRow && model.status !== "absent" && model.status !== "downloading" ? line : null;
-  const bar = npuRow && (model.status === "downloading" || preparing || (model.status === "paused" && !unprepared) || (model.status === "waiting" && model.bytes > 0));
+  const line = modelLine(model);
+  const showFooter = !ready && (model.status !== "absent" || selected);
+  const footerText = model.status === "absent"
+    ? "Can't run until downloaded"
+    : selected ? `Can't run · ${line}` : line;
+  const showBar = model.status === "downloading" || model.status === "paused" || (model.status === "waiting" && model.bytes > 0);
+  const warn = model.status === "failed" || (selected && !ready);
 
   return (
     <View style={[styles.modelRow, selected && ready && { backgroundColor: t.c.selected }]} accessibilityLabel={`${name} model`}>
@@ -493,30 +198,44 @@ function ModelRow({ model, active, off, onSelect, onDeleted }: {
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.c.foreground, fontSize: 14.5, fontFamily: selected && ready ? t.font.uiMedium : t.font.ui }}>{title}</Text>
         </Pressable>
         <View style={styles.modelRight}>
-          {stored || preparing || transferring ? (
-            <Pressable onPress={remove} disabled={off} accessibilityRole="button" accessibilityLabel={stored ? `Delete ${name}` : preparing ? `Cancel ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
+          {ready || transferring ? (
+            <Pressable onPress={remove} disabled={off} accessibilityRole="button" accessibilityLabel={ready ? `Delete ${name}` : `Cancel download ${name}`} hitSlop={8} style={styles.iconBtn}>
               <Icon name="x" size={14} color={t.c.idle} />
             </Pressable>
           ) : null}
         </View>
       </View>
       <View style={styles.modelBody}>
-        <View style={styles.stateSlot}>{state()}</View>
-        <View style={styles.modeRow} accessibilityLabel={`${name} run mode`}>
-          <View accessible accessibilityLabel={`${title} on ${runsOn}`} style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
-            <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>{runsOn}</Text>
+        {model.status !== "downloading" ? (
+          <View style={styles.stateSlot}>
+            {ready ? (
+              <Text style={{ color: selected ? t.c.accent : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{line}</Text>
+            ) : model.status === "paused" ? (
+              pill("Resume", `Resume ${name}`, () => download(false), selected)
+            ) : model.status === "waiting" ? (
+              pill("Mobile data", `Use mobile data ${name}`, () => download(true), selected)
+            ) : model.status === "failed" ? (
+              pill("Try again", `Try again ${name}`, () => download(false), selected)
+            ) : (
+              pill(`Download · ${sizeLabel(model.size)}`, `Download ${name}`, () => download(false), selected)
+            )}
           </View>
-        </View>
-        {why || bar ? (
+        ) : null}
+        {showFooter ? (
           <View style={styles.modelFooter}>
-            {why ? <Text style={{ color: selected || model.status === "failed" ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{why}</Text> : null}
-            {bar ? (
+            <Text style={{ color: warn ? t.c.blocked : t.c.idle, fontSize: 12 }} accessibilityLabel={`${name} state`}>{footerText}</Text>
+            {showBar ? (
               <View style={[styles.track, { backgroundColor: t.c.hover }, stillTrack(t)]}>
                 <View style={{ width: `${model.percent}%`, height: "100%", borderRadius: 2, backgroundColor: t.c.accent }} />
               </View>
             ) : null}
           </View>
         ) : null}
+        <View style={styles.modeRow} accessibilityLabel={`${name} run mode`}>
+          <View accessible accessibilityLabel={`${name} on ${runsOn}`} style={[styles.modeChoice, { borderColor: t.c.accent, backgroundColor: t.eink ? t.c.foreground : t.c.selected }]}>
+            <Text style={{ color: t.eink ? t.c.background : t.c.foreground, fontSize: 12 }}>{runsOn}</Text>
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -530,13 +249,12 @@ function VoiceSettings() {
   const npu = npuSupported();
   const gpu = gpuSupported();
   const availableModels = offeredModels(npu);
-  // the rows under Whisper's: the NPU's model, then the CPU's
-  const rows = (["cohere2bNpu", "whisperSmall", "nano"] as const).filter((m) => availableModels.includes(m));
+  const rows = MODEL_ORDER.filter((m) => availableModels.includes(m));
   const last = useDictation((d) => d.last);
   const off = !s.voiceInput;
   const active = effectiveEngine(s.voiceEngine, npu);
   const warning = !off ? selectedEngineWarning(s.voiceEngine, models, npu) : null;
-  const onSelectWhisper = useCallback((e: VoiceEngine) => s.update({ voiceEngine: e }), [s]);
+  const onSelect = useCallback((e: VoiceEngine) => s.update({ voiceEngine: e }), [s]);
   const onDeleted = (deleted: ModelId[]) => {
     if (!models || !deleted.includes(active)) return;
     const next = fallbackEngineAfterDelete(deleted, models, availableModels);
@@ -563,41 +281,29 @@ function VoiceSettings() {
           ) : null}
           below={
             <View style={styles.footnote}>
-              {last && (last.model !== "cohere2bNpu" || cohereHosted()) ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
+              {last ? <Text style={{ color: t.c.idle, fontSize: 12, marginTop: 8 }} accessibilityLabel="Last dictation">{`Last dictation: ${dictationLine(last)}`}</Text> : null}
               <Text style={{ color: t.c.dim, fontSize: 11.5, marginTop: 6 }}>
                 What you say stays on this phone. Models download on Wi-Fi unless mobile data is on.
               </Text>
             </View>
           }
         >
-          <WhisperRow
-            whisper={models.whisper}
-            whisperNpu={models.whisperNpu}
-            npu={npu}
-            gpu={gpu}
-            active={active}
-            off={off}
-            onSelectEngine={onSelectWhisper}
-            onDeleted={onDeleted}
-          />
           {rows.map((m) => (
             <ModelRow
               key={m}
               model={models[m]}
+              runsOn={runMode(m, npu, gpu)}
               active={active}
               off={off}
-              onSelect={onSelectWhisper}
+              onSelect={onSelect}
               onDeleted={onDeleted}
             />
           ))}
-          <Row label="Download on mobile data" hint="Download and update models without Wi-Fi">
+          <Row label="Download on mobile data" hint="Download models without Wi-Fi">
             <Toggle
               label="Download on mobile data"
               value={s.voiceMobileData}
-              onChange={(v) => {
-                s.update({ voiceMobileData: v });
-                setMobileDataDownloads(v);
-              }}
+              onChange={(v) => s.update({ voiceMobileData: v })}
             />
           </Row>
         </Group>
@@ -768,8 +474,6 @@ const styles = StyleSheet.create({
   modelFooter: { marginTop: 4 },
   modeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 7 },
   modeChoice: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  npuSub: { marginTop: 6 },
-  npuSubTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   footnote: { paddingHorizontal: 4 },
   about: { gap: 4, paddingHorizontal: 12, paddingVertical: 12 },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: "center", justifyContent: "center", flexShrink: 0 },

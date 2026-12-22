@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import { HarnsKeys } from "harns-keys";
 import { useState } from "react";
 import { pressed } from "@/services/keys";
-import type { Recording } from "@/services/voice";
+import type { Recording } from "roar";
 import { Composer, ENTER_AFTER_MS } from "./Composer";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { canGoBack: () => true } }));

@@ -43,8 +43,8 @@ import { useTopInset } from "@/ui/insets";
 import { ChatPane } from "@/ui/panes";
 import { useColumnPad } from "@/ui/useColumnPad";
 import { useLandscape } from "@/ui/useLandscape";
-import { MODEL_NAMES, buildHints, downloadModel, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine } from "@/services/voice";
-import type { ModelId, VoiceErrorCode } from "harns-voice";
+import { MODEL_NAMES, buildHints, modelState, recentTexts, sizeLabel, type ModelId, type VoiceErrorCode } from "roar";
+import { downloadModel, openSettings, phoneRecording, useVoiceEngine } from "@/services/voice";
 import { background } from "@/services/background";
 
 const drafts = new Kept<string>("drafts", 200, mmkvBacking());
@@ -271,9 +271,8 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
     if (code === "permission") setFixes({ for: line, actions: [{ label: "Open settings", run: openSettings }] });
     else if (code === "noModel") {
       const st = modelState(chatModel);
-      const upd = st?.status === "update";
       setFixes({ for: line, actions: [
-        { label: `${upd ? "Update" : "Download"} (${sizeLabel(st?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`${upd ? "Updating" : "Downloading"} ${MODEL_NAMES[chatModel]}. Settings › Speech to text shows how far.`); } },
+        { label: `Download (${sizeLabel(st?.size ?? 0)})`, run: () => { downloadModel(chatModel); setError(`Downloading ${MODEL_NAMES[chatModel]}. Settings › Speech to text shows how far.`); } },
       ] });
     }
     else setFixes(null);

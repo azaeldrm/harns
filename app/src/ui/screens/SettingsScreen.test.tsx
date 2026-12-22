@@ -1,5 +1,6 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { Dimensions, StyleSheet } from "react-native";
+import { installRoarMock, uninstallRoarMock } from "roar/testing";
 import { useSettings } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { SettingsScreen } from "./SettingsScreen";
@@ -8,7 +9,11 @@ jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), router: { push: jes
 jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn(async () => {}), watchPermissionsGranted: jest.fn(async () => true) }));
 const perms = jest.requireMock("@/services/watch-permissions");
 
-beforeEach(() => useSettings.getState().update({ ...DEFAULT_SETTINGS }));
+beforeEach(() => {
+  installRoarMock();
+  useSettings.getState().update({ ...DEFAULT_SETTINGS });
+});
+afterEach(() => uninstallRoarMock());
 const press = async (v: any, label: string) => act(async () => fireEvent.press(v.getByLabelText(label)));
 
 describe("Settings", () => {

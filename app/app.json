@@ -60,6 +60,8 @@
           }
         }
       ],
+      "roar",
+      "./plugins/with-roar-notices.js",
       "./plugins/with-gradle-memory.js",
       "./plugins/with-release-signing.js",
       "./plugins/with-share-target.js",

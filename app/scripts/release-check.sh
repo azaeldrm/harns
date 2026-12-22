@@ -1,48 +1,105 @@
 #!/bin/bash
-# Checks a release APK carries none of harns's debug paths (SPEC §8, TASKS Step 17): the emulator endpoint map, the
-# diagnostics and gallery screens, the debug data scan. Also checks R8 kept sshlib's reflectively loaded ciphers, and that
-# QNN's and ONNX Runtime's third-party notices are shipped unaltered in assets/notices/, and that native libraries are
-# compressed, the NPU's is there and the APK stays under MAX_MB. Exits 1 naming what it found.
-#   app/scripts/release-check.sh [path/to/app-release.apk]
-APK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/android/app/build/outputs/apk/release/app-release.apk}"
+# Checks a release APK carries none of harns's debug paths (emulator endpoints, diagnostics and gallery screens, debug
+# data scan), keeps sshlib's reflectively loaded ciphers, ships Roar's third-party notices unaltered in assets/notices/,
+# keeps native libraries compressed, passes Roar's release APK check, and stays under MAX_MB. Exits 1 naming what failed.
+#   app/scripts/release-check.sh [--no-hexagon] [path/to/app-release.apk]
+set -euo pipefail
+
+HEXAGON=1
+APK=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-hexagon)
+      HEXAGON=0
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--no-hexagon] [path/to/app-release.apk]"
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      echo "Usage: $0 [--no-hexagon] [path/to/app-release.apk]" >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "${APK}" ]; then
+        echo "Unexpected argument: $1" >&2
+        echo "Usage: $0 [--no-hexagon] [path/to/app-release.apk]" >&2
+        exit 1
+      fi
+      APK="$1"
+      shift
+      ;;
+  esac
+done
+
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "${APP_DIR}/.." && pwd)"
+APK="${APK:-${APP_DIR}/android/app/build/outputs/apk/release/app-release.apk}"
 [ -f "${APK}" ] || { echo "no APK at ${APK}" >&2; exit 1; }
+
+ROAR_DIR="${REPO_ROOT}/node_modules/roar"
+if [ ! -d "${ROAR_DIR}" ] && [ -d "${APP_DIR}/node_modules/roar" ]; then
+  ROAR_DIR="${APP_DIR}/node_modules/roar"
+fi
+[ -f "${ROAR_DIR}/scripts/release-apk-check.sh" ] || { echo "missing Roar release check at ${ROAR_DIR}/scripts/release-apk-check.sh" >&2; exit 1; }
+[ -f "${ROAR_DIR}/NOTICE" ] || { echo "missing Roar NOTICE at ${ROAR_DIR}/NOTICE" >&2; exit 1; }
+[ -f "${ROAR_DIR}/LICENSES.md" ] || { echo "missing Roar LICENSES.md at ${ROAR_DIR}/LICENSES.md" >&2; exit 1; }
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
+
 unzip -p "${APK}" assets/index.android.bundle > "${WORK}/bundle" || { echo "no JS bundle in ${APK}" >&2; exit 1; }
+strings -n 6 "${WORK}/bundle" > "${WORK}/bundle.ascii"
+strings -el -n 6 "${WORK}/bundle" > "${WORK}/bundle.utf16"
 FOUND=""
 for s in "10.0.2.2" "Bootstrap test container" "Scan app data" "Link dev machine" "debugScanDataDir" "harns-test" "Show public key" "Screen title"; do
-  if strings -n 6 "${WORK}/bundle" | grep -qF -- "${s}" || strings -el -n 6 "${WORK}/bundle" | grep -qF -- "${s}"; then FOUND="${FOUND}\n  ${s}"; fi
+  if grep -qF -- "${s}" "${WORK}/bundle.ascii" || grep -qF -- "${s}" "${WORK}/bundle.utf16"; then FOUND="${FOUND}\n  ${s}"; fi
 done
-if [ -n "${FOUND}" ]; then echo -e "debug strings in the release bundle:${FOUND}"; exit 1; fi
+if [ -n "${FOUND}" ]; then echo -e "debug strings in the release bundle:${FOUND}" >&2; exit 1; fi
+
 # R8 must keep sshlib's crypto under its own names (loaded by Class.forName): without it every sign-in fails.
+unzip -p "${APK}" 'classes*.dex' > "${WORK}/classes.dex" || { echo "no dex files in ${APK}" >&2; exit 1; }
 for c in "Lcom/trilead/ssh2/crypto/cipher/ChaCha20Poly1305;" "Lcom/trilead/ssh2/crypto/cipher/AesGcm\$AES256;" "Lcom/trilead/ssh2/crypto/cipher/AES\$CTR;"; do
-  unzip -p "${APK}" 'classes*.dex' | grep -aqF -- "${c}" || { echo "release APK lost sshlib's ${c} (R8 keep rules missing)"; exit 1; }
+  grep -aqF -- "${c}" "${WORK}/classes.dex" || { echo "release APK lost sshlib's ${c} (R8 keep rules missing)" >&2; exit 1; }
 done
-# Third-party notices required alongside the NPU native libraries (QNN AI Stack License §2.b/§10.h, ONNX Runtime).
+
+# Third-party notices copied by app/plugins/with-roar-notices.js must match the linked Roar checkout byte-for-byte.
 for pair in \
-  "assets/notices/qnn-runtime-2.52.0-NOTICE.txt:0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924" \
-  "assets/notices/onnxruntime-1.29.0-ThirdPartyNotices.txt:53d3fa5821ac016ac24dd35775c996efec86e2ae0841e9a3a5e146c0ae916845"; do
+  "assets/notices/roar-NOTICE.txt:${ROAR_DIR}/NOTICE" \
+  "assets/notices/roar-LICENSES.md:${ROAR_DIR}/LICENSES.md"; do
   asset="${pair%%:*}"
-  want="${pair#*:}"
+  src="${pair#*:}"
   unzip -p "${APK}" "${asset}" > "${WORK}/notice" 2>/dev/null || { echo "release APK is missing ${asset}" >&2; exit 1; }
-  got="$(sha256sum "${WORK}/notice" | awk '{print $1}')"
-  if [ "${got}" != "${want}" ]; then
-    echo "release APK has altered ${asset} (got ${got}, want ${want})" >&2
+  if ! cmp -s "${WORK}/notice" "${src}"; then
+    echo "release APK has altered ${asset} (does not match ${src})" >&2
     exit 1
   fi
 done
-# Native libraries must be compressed (app.json's useLegacyPackaging): stored ones add ~150 MB, and the NPU needs
-# libQnnHtpV75Skel.so unpacked on install. A stale app/android (generated, so it keeps an old setting) is the usual cause.
+
+# Native libraries must be compressed (expo.useLegacyPackaging=true). A stale app/android is the usual cause.
 STORED="$(unzip -v "${APK}" | awk '$NF ~ /^lib\/.*\.so$/ && $2 == "Stored" { print "  " $NF }')"
 if [ -n "${STORED}" ]; then
-  echo "release APK stores $(echo "${STORED}" | wc -l) native libraries uncompressed, e.g.:" >&2
+  echo "release APK stores $(echo "${STORED}" | wc -l | tr -d '[:space:]') native libraries uncompressed, e.g.:" >&2
   echo "${STORED}" | head -3 >&2
   echo "app/android is stale (expo.useLegacyPackaging=false): in app/, run npx expo prebuild -p android --clean --no-install, then rebuild" >&2
   exit 1
 fi
-unzip -l "${APK}" lib/arm64-v8a/libQnnHtpV75Skel.so > /dev/null 2>&1 || { echo "release APK is missing lib/arm64-v8a/libQnnHtpV75Skel.so (the NPU)" >&2; exit 1; }
-# Good builds (December 2026): 86-96 MB for arm64, 121 MB with x86_64 too. A stale app/android gave 248 MB.
-MAX_MB=150
-SIZE_MB=$(( $(wc -c < "${APK}") / 1048576 ))
-if [ "${SIZE_MB}" -gt "${MAX_MB}" ]; then echo "release APK is ${SIZE_MB} MB, over ${MAX_MB} MB: find what grew (unzip -lv) before shipping it" >&2; exit 1; fi
+
+# A good arm64 build is 37 MB (December 2026); a second ABI adds its own native libraries.
+MAX_MB="${MAX_MB:-80}"
+if [ "${HEXAGON}" -eq 0 ]; then
+  MAX_MB="${MAX_MB}" bash "${ROAR_DIR}/scripts/release-apk-check.sh" --no-hexagon "${APK}"
+else
+  MAX_MB="${MAX_MB}" bash "${ROAR_DIR}/scripts/release-apk-check.sh" "${APK}"
+fi
+
+SIZE_BYTES="$(wc -c < "${APK}" | tr -d '[:space:]')"
+MAX_BYTES=$(( MAX_MB * 1048576 ))
+SIZE_MB=$(( SIZE_BYTES / 1048576 ))
+if [ "${SIZE_BYTES}" -gt "${MAX_BYTES}" ]; then
+  echo "release APK is ${SIZE_MB} MB (${SIZE_BYTES} bytes), over ${MAX_MB} MB: find what grew (unzip -lv) before shipping it" >&2
+  exit 1
+fi
 echo "release bundle clean: no debug paths, notices verified ($(du -h "${WORK}/bundle" | cut -f1) bundle); APK ${SIZE_MB} MB, native libraries compressed"
