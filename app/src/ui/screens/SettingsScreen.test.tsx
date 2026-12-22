@@ -1,5 +1,5 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import { useSettings } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { SettingsScreen } from "./SettingsScreen";
@@ -12,6 +12,20 @@ beforeEach(() => useSettings.getState().update({ ...DEFAULT_SETTINGS }));
 const press = async (v: any, label: string) => act(async () => fireEvent.press(v.getByLabelText(label)));
 
 describe("Settings", () => {
+  it("is one centred column in a wide window, and keeps its gutters on a phone", async () => {
+    const was = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+    const size = (width: number, height: number) => { const d = { width, height, scale: 2, fontScale: 1 }; Dimensions.set({ window: d, screen: d }); };
+    size(412, 915);
+    const v = await render(<SettingsScreen />);
+    const pad = () => StyleSheet.flatten(v.getByLabelText("Settings").props.contentContainerStyle).paddingHorizontal;
+    expect(pad()).toBe(16);
+    await act(async () => size(1280, 800));
+    expect(pad()).toBe(270);
+    await act(async () => size(800, 1280));
+    expect(pad()).toBe(30);
+    await act(async () => Dimensions.set(was));
+  });
+
   it.each([
     ["harns", { colors: "harns" }],
     ["Lively", { colors: "lively" }],
