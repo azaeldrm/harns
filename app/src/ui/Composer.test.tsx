@@ -1,6 +1,6 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
-import { COMPOSER, Composer, DICTATION_CAP_MS } from "./Composer";
+import { COMPOSER, Composer, DICTATION_CAP_MS, barsIn, lastLevels } from "./Composer";
 import { VoiceError, type Recording } from "@/services/voice";
 import { ThemeProvider } from "./theme";
 
@@ -134,6 +134,19 @@ describe("Composer dictating in the box (on this phone)", () => {
     expect(v.queryByText("Opus 5.5")).toBeNull();
     expect(v.queryByTestId("composer-send")).toBeNull();
     expect(flat(v.getByTestId("composer-done")).backgroundColor).toBeTruthy();
+  });
+  it("the waveform fills its width with bars, again when that changes, and keeps the newest levels at the right", async () => {
+    const v = await render(<Composer {...base} text="" record={recorder()} />);
+    await press(v, "composer-mic");
+    const wave = () => v.getByTestId("composer-wave");
+    for (const [width, bars] of [[598, 120], [201, 40]]) {
+      await fireEvent(wave(), "layout", { nativeEvent: { layout: { width } } });
+      expect(wave().children).toHaveLength(bars);
+    }
+    expect(barsIn(0)).toBe(0);
+    expect(lastLevels([0.2, 0.4, 0.6], 2)).toEqual([0.4, 0.6]);
+    expect(lastLevels([0.2, 0.4], 4)).toEqual([0, 0, 0.2, 0.4]);
+    expect(lastLevels([0.2], 0)).toEqual([]);
   });
   it("the timer follows the recording", async () => {
     const rec = recorder();

@@ -6,7 +6,7 @@ import { ICONS } from "../common.js";
 import { brandIcons, isOpenCodeIcon } from "../tones.js";
 import { ring } from "../working.js";
 
-export const COLUMN = 740;
+export { COLUMN_MAX as COLUMN } from "../chat-column.js";
 
 export function icon(name, size, color) { return svg(`${ICONS}/${name}.svg`).size(size).flex_none().text_color(color); }
 export function mono() { return settings().font_family || settings().font || "JetBrains Mono"; }

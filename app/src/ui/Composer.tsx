@@ -22,7 +22,7 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * (design deck, Voice, 2026-12-03); the box itself listens (design deck, Voice in the box): the paperclip becomes ✕,
  * the session's icons a pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words where the cursor
  * was (never sent unless `sendSaid` is on); then a spinner in ✓'s place while the model writes them, ✕ still cancelling.
- * With `oneRow` (the chat on its side) the buttons, paperclip first, sit at the text's right instead of under it.
+ * With `oneRow` (a phone on its side) the buttons, paperclip first, sit at the text's right instead of under it.
  */
 /**
  * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
@@ -37,10 +37,14 @@ export const QUEUE_REACH = 44;
 
 /** The longest dictation in the box: the recorder stops at 1:00 and ✓ comes by itself. */
 export const DICTATION_CAP_MS = 60_000;
-const BARS = 30;
+/** The waveform's bars and the space between them: as many as fit its width. */
+const BAR = 3, BAR_GAP = 2;
+export const barsIn = (width: number) => Math.max(0, Math.floor((width + BAR_GAP) / (BAR + BAR_GAP)));
+/** The last `n` levels, silence before the first. */
+export const lastLevels = (levels: number[], n: number) => (n > 0 ? [...new Array<number>(n).fill(0), ...levels].slice(-n) : []);
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow, gutter = GUTTER }: {
   text: string; onChangeText: (s: string) => void; onSend: (text?: string) => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
@@ -63,6 +67,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   sendSaid?: boolean;
   /** The text and its buttons side by side, for a window with little height. */
   oneRow?: boolean;
+  /** The space at each side of the box: more than GUTTER where the chat is a centred column. */
+  gutter?: number;
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
@@ -120,7 +126,11 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const setPhase = (p: typeof phase) => { phaseRef.current = p; setPhaseState(p); };
   const round = useRef(0);
   const [sec, setSec] = useState(0);
-  const levels = useSharedValue<number[]>(new Array(BARS).fill(0));
+  // one level a bar, kept to as many as the waveform has room for
+  const levels = useSharedValue<number[]>([]);
+  const [bars, setBars] = useState(0);
+  const barsRef = useRef(0);
+  const fitWave = (width: number) => { const n = barsIn(width); barsRef.current = n; setBars(n); levels.value = lastLevels(levels.value, n); };
   const unlisten = useRef<(() => void) | null>(null);
   const quiet = () => { unlisten.current?.(); unlisten.current = null; };
   // the recorder in use, for cleanup after the prop changed; and the start under way, which ✓ waits for (until it's
@@ -143,10 +153,10 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const begin = async () => {
     if (!record || phaseRef.current !== "idle") return;
     const mine = ++round.current;
-    levels.value = new Array(BARS).fill(0); setSec(0);
+    levels.value = lastLevels([], barsRef.current); setSec(0);
     setPhase("recording");
     unlisten.current = record.onLevel((level, ms) => {
-      levels.value = [...levels.value.slice(1), level];
+      levels.value = lastLevels([...levels.value, level], barsRef.current);
       setSec(Math.floor(ms / 1000));
       if (ms >= DICTATION_CAP_MS) background(finish());
     });
@@ -179,11 +189,11 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   );
   const hasMic = Boolean(record) && !busy;
   return (
-    <View ref={wrap} testID="composer" style={[styles.wrap, oneRow && styles.give, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+    <View ref={wrap} testID="composer" style={[styles.wrap, oneRow && styles.give, { paddingHorizontal: gutter, backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {slide && (
         <Animated.View testID="composer-queue-target" pointerEvents="none" entering={motion ? FadeInDown.duration(140) : undefined} exiting={motion ? FadeOut.duration(100) : undefined}
           accessibilityLabel={slide.near ? "Let go to queue" : "Slide up to queue"}
-          style={[styles.queueTarget, { backgroundColor: slide.near ? t.c.accent : t.c.raised, borderColor: slide.near ? t.c.accent : t.c.border }, t.eink && FLAT]}>
+          style={[styles.queueTarget, { right: gutter + 6, backgroundColor: slide.near ? t.c.accent : t.c.raised, borderColor: slide.near ? t.c.accent : t.c.border }, t.eink && FLAT]}>
           <Icon name="clock" size={16} color={slide.near ? t.c.onAccent : t.c.foreground} />
           <Text numberOfLines={1} style={{ color: slide.near ? t.c.onAccent : t.c.foreground, fontSize: 13.5, fontWeight: "500" }}>{slide.near ? "Let go to queue" : "Slide up to queue"}</Text>
         </Animated.View>
@@ -230,7 +240,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
                 ) : (
                   <>
                     {phase === "recording" ? <Pulse color={t.c.blocked} /> : null}
-                    <Wave levels={levels} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
+                    <Wave levels={levels} bars={bars} onWidth={fitWave} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
                     <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
                   </>
                 )}
@@ -324,11 +334,11 @@ function Pulse({ color }: { color: string }) {
   return <Animated.View testID="composer-dot" style={[styles.dot, { backgroundColor: color }, style]} />;
 }
 
-/** The last 30 levels as bars, newest at the right, moved by the recorder's level (~20 a second) on the UI thread. */
-function Wave({ levels, still, color, flat }: { levels: SharedValue<number[]>; still: boolean; color: string; flat: string }) {
+/** The last levels as bars across all the width there is, newest at the right, moved by the recorder's level (~20 a second) on the UI thread. */
+function Wave({ levels, bars, onWidth, still, color, flat }: { levels: SharedValue<number[]>; bars: number; onWidth: (width: number) => void; still: boolean; color: string; flat: string }) {
   return (
-    <View style={styles.wave}>
-      {Array.from({ length: BARS }, (_, i) => <Bar key={i} i={i} levels={levels} still={still} color={still ? flat : color} />)}
+    <View testID="composer-wave" onLayout={(e) => onWidth(e.nativeEvent.layout.width)} style={styles.wave}>
+      {Array.from({ length: bars }, (_, i) => <Bar key={i} i={i} levels={levels} still={still} color={still ? flat : color} />)}
     </View>
   );
 }
@@ -339,7 +349,7 @@ function Bar({ i, levels, still, color }: { i: number; levels: SharedValue<numbe
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
+  wrap: { paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
   atts: { flexDirection: "row", gap: 8, paddingBottom: 8 },
   att: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1 },
   box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
@@ -355,12 +365,12 @@ const styles = StyleSheet.create({
   recOneRow: { alignSelf: "flex-end", flex: 1 },
   clear: { backgroundColor: "transparent" },
   // held send's Queue target: a pill just above the composer, its right edge on send's (the gutter, the box's padding)
-  queueTarget: { position: "absolute", right: GUTTER + 6, bottom: "100%", marginBottom: 10, minWidth: 176, flexDirection: "row", alignItems: "center", gap: 8, height: 36,
+  queueTarget: { position: "absolute", bottom: "100%", marginBottom: 10, minWidth: 176, flexDirection: "row", alignItems: "center", gap: 8, height: 36,
     paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, elevation: 6 },
   rec: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", gap: 2, overflow: "hidden" },
-  bar: { flex: 1, maxWidth: 3, height: "100%", borderRadius: 2 },
+  wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", overflow: "hidden" },
+  bar: { width: BAR, height: "100%", borderRadius: 2 },
   slide: { height: COMPOSER.slot, overflow: "hidden", flexShrink: 0 },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });
