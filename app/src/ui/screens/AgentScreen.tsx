@@ -33,6 +33,7 @@ import { useThrottled } from "@/ui/useThrottled";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
+import { useLandscape } from "@/ui/useLandscape";
 import { MODEL_NAMES, buildHints, downloadModel, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine } from "@/services/voice";
 import type { ModelId, VoiceErrorCode } from "harns-voice";
 import { background } from "@/services/background";
@@ -55,6 +56,7 @@ export function AgentScreen() {
   const t = useTheme();
   const still = useStillScroll();
   const top = useTopInset();
+  const landscape = useLandscape();
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
@@ -281,23 +283,35 @@ export function AgentScreen() {
     useAttachments.getState().clear(key);
   };
 
+  // where it runs and the chat/terminal toggle: a row under the header, or on its side in the header, which is then the
+  // only bar
+  const where = (
+    <>
+      <Chip icon="server" label={m.name} a11y={`machine ${m.name}`} />
+      {HARNESSES[program ?? ""]?.folder !== false && <Chip icon="folder" label={v.folder} shrink />}
+      {state === "blocked" && <Chip label="Needs you" tone="needs" />}
+    </>
+  );
+  const toggle = readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />;
+
   return (
     <AgentDrawer enabled={mode !== "terminal"}>
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
       <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
-        {/* the session's name alone, on up to two lines; its machine and folder are on the row below */}
+        {/* the session's name alone, on up to two lines; its machine and folder are on the row below (at its right in landscape) */}
         <Text numberOfLines={2} style={{ flex: 1, color: t.c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{v.title}</Text>
+        {landscape && <View testID="header-chips" style={styles.headerChips}>{where}{toggle}</View>}
         <Pressable accessibilityLabel="More" onPress={() => setMore(true)} style={styles.ib}><Icon name="more" size={22} /></Pressable>
       </View>
-      <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
-        <Chip icon="server" label={m.name} a11y={`machine ${m.name}`} />
-        {HARNESSES[program ?? ""]?.folder !== false && <Chip icon="folder" label={v.folder} shrink />}
-        {state === "blocked" && <Chip label="Needs you" tone="needs" />}
-        <View style={{ flex: 1 }} />
-        {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}
-        {readable && <Segmented items={[{ key: "chat", icon: "message", label: "Chat" }, { key: "terminal", icon: "terminal", label: "Terminal" }]} value={mode} onChange={switchTo} />}
-      </View>
+      {!landscape && (
+        <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
+          {where}
+          <View style={{ flex: 1 }} />
+          {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}
+          {toggle}
+        </View>
+      )}
       {mode === "terminal" ? (
         <TerminalPane machine={machine} address={address} />
       ) : (
@@ -347,7 +361,7 @@ export function AgentScreen() {
             <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
             </View>
             </ChatMachine.Provider>
-            <Composer top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+            <Composer oneRow={landscape} top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
           </View>
         </InChatFont>
       )}
@@ -413,6 +427,8 @@ const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
   header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
+  // the title gives way first (it takes what these leave), down to about a third of the bar; then the folder is cut short
+  headerChips: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0, maxWidth: "60%" },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
