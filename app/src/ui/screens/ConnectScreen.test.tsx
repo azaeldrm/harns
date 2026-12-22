@@ -1,4 +1,5 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import { HarnsSsh } from "harns-ssh";
 import { mmkvBacking } from "@/storage/mmkv";
 import { useMachines } from "@/stores";
@@ -44,4 +45,16 @@ describe("a machine's password is used once and kept nowhere", () => {
     expect(v.getByText(/Wrong user or password/)).toBeTruthy();
     expect(v.queryByText(new RegExp(PASSWORD))).toBeNull();
   });
+});
+
+it("adding a machine is the same centred column as Settings in a wide window", async () => {
+  const was = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+  const size = (width: number, height: number) => { const d = { width, height, scale: 2, fontScale: 1 }; Dimensions.set({ window: d, screen: d }); };
+  size(412, 915);
+  const v = await render(<ConnectScreen />);
+  const pad = () => StyleSheet.flatten(v.getByLabelText("Connect").props.contentContainerStyle).paddingHorizontal;
+  expect(pad()).toBe(20);
+  await act(async () => size(1280, 800));
+  expect(pad()).toBe(270);
+  await act(async () => Dimensions.set(was));
 });

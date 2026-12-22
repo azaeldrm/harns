@@ -17,6 +17,7 @@ import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
 import { ScrollView, stillTrack } from "@/ui/still";
 import { useTopInset } from "@/ui/insets";
+import { useColumnPad } from "@/ui/useColumnPad";
 import { background } from "@/services/background";
 
 const COLOURS: { key: Settings["colors"]; label: string }[] = [{ key: "harns", label: "harns" }, { key: "mono", label: "Monochrome" }, { key: "lively", label: "Lively" }, { key: "eink", label: "E Ink" }];
@@ -613,6 +614,7 @@ function VoiceSettings() {
 export function SettingsScreen() {
   const t = useTheme();
   const top = useTopInset();
+  const pad = useColumnPad();
   // the prompts are offered only while one of them is missing; checked again whenever harns comes back to the front
   const [granted, setGranted] = useState(true);
   const recheck = useCallback(async () => setGranted(await watchPermissionsGranted()), []);
@@ -629,7 +631,7 @@ export function SettingsScreen() {
   const section = (text: string) => <Text accessibilityRole="header" style={[styles.section, { color: t.c.foreground }]}>{text}</Text>;
   return (
     <View style={{ flex: 1, backgroundColor: t.c.background, paddingTop: top }}>
-    <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={styles.body} accessibilityLabel="Settings">
+    <ScrollView style={{ backgroundColor: t.c.background }} contentContainerStyle={[styles.body, { paddingHorizontal: pad }]} accessibilityLabel="Settings">
       <Text style={[styles.title, { color: t.c.foreground, fontWeight: "600" }]}>Settings</Text>
 
       {section("General")}
@@ -736,7 +738,7 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 40 },
+  body: { paddingTop: 22, paddingBottom: 40 },
   title: { fontSize: 24, marginBottom: 2 },
   // clearly above a Group's 14 px title
   section: { marginTop: 32, fontSize: 19, fontWeight: "600", paddingHorizontal: 4 },
