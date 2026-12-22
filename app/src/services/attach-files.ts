@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { links } from "@/services/links";
@@ -39,4 +40,11 @@ export async function attachFile(machine: string, address: string, p: Picked): P
   } catch (e) {
     update(key, p.name, { uploading: false, error: (e as Error).message });
   }
+}
+
+/** The clipboard's image, or null when it holds none. */
+export async function clipboardImage(): Promise<Picked | null> {
+  if (!(await Clipboard.hasImageAsync())) return null;
+  const img = await Clipboard.getImageAsync({ format: "png" });
+  return img && { name: `clipboard-${Date.now()}.png`, base64: img.data.replace(/^data:image\/\w+;base64,/, ""), bytes: Math.round(img.data.length * 0.75), isImage: true };
 }

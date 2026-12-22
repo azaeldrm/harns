@@ -1,13 +1,15 @@
 import { act, fireEvent, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { HarnsKeys } from "harns-keys";
 import { renderRouter } from "expo-router/testing-library";
 import path from "path";
 import { BackHandler, Dimensions, StyleSheet } from "react-native";
 import { refreshUsage } from "@/services/usage-controller";
+import { pressed } from "@/services/keys";
 import { links } from "@/services/links";
 import { openAgent } from "@/services/open-agent";
 import { viewing } from "@/services/viewing";
-import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
+import { useAgentOrder, useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { usePast } from "@/stores/past";
 import { useUsage } from "@/stores/usage";
@@ -44,7 +46,7 @@ beforeEach(() => {
   jest.spyOn(links, "start").mockImplementation(() => {});
   useSettings.getState().update({ ...DEFAULT_SETTINGS });
   useUsage.setState({ at: null } as any);
-  useUi.setState({ selected: undefined, shows: 0, middle: null, past: false });
+  useUi.setState({ selected: undefined, shows: 0, middle: null, past: false, alone: false });
   useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any], states: { m1: { state: "connected" } } });
   useTerminals.setState({ byMachine: { m1: { terminals: { t7: agent("t7", "Fix the login", 1), t8: agent("t8", "Write the docs", 2) } } } } as any);
 });
@@ -179,7 +181,7 @@ describe("a tablet's panes", () => {
     const added = jest.spyOn(BackHandler, "addEventListener");
     useUi.setState({ selected: "m1/t7", middle: "settings", past: true });
     const v = await open("/");
-    const back = added.mock.calls.filter(([, fn]) => fn.name === "uncover").at(-1)![1] as () => boolean;
+    const back = added.mock.calls.filter(([, fn]) => fn.name === "back").at(-1)![1] as () => boolean;
     const press = async () => { let took: any; await act(async () => { took = back(); }); return took; };
     expect(await press()).toBe(true);
     expect(v.queryByTestId("past-pane")).toBeNull();
@@ -298,5 +300,110 @@ describe("a phone's window", () => {
     await turn(...PORTRAIT);
     expect(v.getPathname()).toBe("/");
     expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+  }, 20_000);
+});
+
+describe("Esc, the swipe and Alt+arrows", () => {
+  const key = (k: Parameters<typeof pressed>[0]) => act(async () => { pressed(k); });
+
+  it("in a tablet's pane, back empties it, and with nothing left it stays in harns", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await key("terminal");
+    expect(chat(v).getByTestId("terminal")).toBeTruthy();
+    await key("chat");
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    await key("escape");
+    expect(chat(v).getByText("Pick an agent")).toBeTruthy();
+    await key("escape");
+    await key("swipe");
+    expect(HarnsKeys.back).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("Esc closes Past sessions, then Settings, before it's the chat's", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7", middle: "settings", past: true });
+    await open("/");
+    await key("escape");
+    expect(useUi.getState()).toMatchObject({ past: false, middle: "settings" });
+    await key("escape");
+    expect(useUi.getState()).toMatchObject({ middle: null, selected: "m1/t7" });
+    await key("escape");
+    expect(useUi.getState().selected).toBeUndefined();
+    expect(HarnsKeys.back).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("Alt+Down and Alt+Up walk the agents in the pane, Settings giving way", async () => {
+    size(...LANDSCAPE);
+    useAgentOrder.setState({ order: ["m1/t8@2", "m1/t7@1"] });
+    useUi.setState({ middle: "settings" });
+    const v = await open("/");
+    await key("agentDown");
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(list(v).getByLabelText("agent Write the docs").props.accessibilityState.selected).toBe(true);
+    await key("agentDown");
+    expect(chat(v).getByText("Fix the login")).toBeTruthy();
+    await key("agentUp");
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(v.getPathname()).toBe("/");
+  }, 20_000);
+
+  it("on a phone they open the agent's screen, in place of the one shown", async () => {
+    size(...PHONE);
+    useAgentOrder.setState({ order: ["m1/t8@2", "m1/t7@1"] });
+    const v = await open("/");
+    await key("agentDown");
+    expect(v.getPathname()).toBe("/agent/m1/t8");
+    await key("agentDown");
+    expect(v.getPathname()).toBe("/agent/m1/t7");
+    await act(async () => { router.back(); });
+    expect(v.getPathname()).toBe("/");
+  }, 20_000);
+
+  it("Ctrl+B leaves the chat alone and brings the panes back, as does Android's back, or an empty chat", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await fireEvent.changeText(v.getByLabelText("Message"), "half a thought");
+    await key("panes");
+    expect(v.queryByTestId("stats-pane")).toBeNull();
+    expect(flat(v.getByTestId("list-pane", { includeHiddenElements: true })).width).toBe(0);
+    expect(v.getByLabelText("Message").props.value).toBe("half a thought");
+    expect(flat(chat(v).getByTestId("composer")).paddingHorizontal).toBe(270);
+    await key("panes");
+    expect(v.getByTestId("stats-pane")).toBeTruthy();
+    expect(flat(v.getByTestId("list-pane")).width).toBe(320);
+    await key("panes");
+    await key("escape");
+    expect(useUi.getState()).toMatchObject({ alone: false, selected: undefined });
+    expect(v.getByTestId("stats-pane")).toBeTruthy();
+  }, 20_000);
+
+  it("on a phone, back is Android's from an agent's screen, and nothing on the first one", async () => {
+    size(...PHONE);
+    const v = await open("/");
+    await key("escape");
+    expect(HarnsKeys.back).not.toHaveBeenCalled();
+    await fireEvent.press(v.getByText("Fix the login"));
+    await key("swipe");
+    expect(HarnsKeys.back).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it("Esc stops a working agent and stays; the swipe leaves it working", async () => {
+    size(...LANDSCAPE);
+    const call = jest.fn(async () => ({}));
+    jest.spyOn(links, "service").mockReturnValue({ conn: { call } } as any);
+    useTerminals.setState({ byMachine: { m1: { terminals: { t7: { ...agent("t7", "Fix the login", 1), status: { state: "working" } } } } } } as any);
+    useUi.setState({ selected: "m1/t7" });
+    const v = await open("/");
+    await key("escape");
+    expect(call).toHaveBeenCalledWith("terminal.interrupt", { terminal: "t7" }, 30_000);
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    call.mockClear();
+    await key("swipe");
+    expect(call).not.toHaveBeenCalledWith("terminal.interrupt", expect.anything(), expect.anything());
+    expect(chat(v).getByText("Pick an agent")).toBeTruthy();
+    jest.mocked(links.service).mockRestore();
   }, 20_000);
 });

@@ -2,7 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { NewAgentScreen } from "./NewAgentScreen";
 
-jest.mock("expo-router", () => ({ router: { back: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({}) }));
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({}) }));
 
 describe("New agent", () => {
   it("uses the chat's own box, at the bottom, with only the text and send in it", async () => {

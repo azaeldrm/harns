@@ -40,7 +40,7 @@ export function MachinesScreen() {
           </Pressable>
         </View>
       ) : (
-        <TreeScrollView fade={pane} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
+        <TreeScrollView pane={pane} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
           {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
         </TreeScrollView>
       )}

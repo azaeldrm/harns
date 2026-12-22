@@ -3,7 +3,7 @@ import { links } from "@/services/links";
 import { useMachines, useTerminals } from "@/stores";
 import { NewAgentScreen } from "./NewAgentScreen";
 
-jest.mock("expo-router", () => ({ router: { back: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ machine: "a" }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]), router: { back: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ machine: "a" }) }));
 
 /** A machine whose program probe answers when the test says so. */
 const machine = () => {

@@ -16,6 +16,7 @@ export default {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^harns-bridge$": "<rootDir>/src/testing/harns-bridge-mock.ts",
+    "^harns-keys$": "<rootDir>/src/testing/harns-keys-mock.ts",
     "^harns-share$": "<rootDir>/src/testing/harns-share-mock.ts",
     "^harns-voice$": "<rootDir>/src/testing/harns-voice-mock.ts",
     "^harns-ssh$": "<rootDir>/src/testing/harns-ssh-mock.ts",

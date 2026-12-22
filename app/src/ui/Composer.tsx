@@ -8,6 +8,8 @@ import { Icon } from "./Icon";
 import { InChatFont, useTheme } from "./theme";
 import { useMotion } from "./motion/useMotion";
 import { Busy, FLAT } from "./still";
+import { useKeyboardReady, useKeys, useTaking, useTakingEnter } from "@/services/keys";
+import { boxKey } from "./chat/keys";
 import { insertSaid, type Recording } from "@/services/voice";
 import { background } from "@/services/background";
 
@@ -37,6 +39,8 @@ export const QUEUE_REACH = 44;
 
 /** The longest dictation in the box: the recorder stops at 1:00 and ✓ comes by itself. */
 export const DICTATION_CAP_MS = 60_000;
+/** How long Enter waits for the text typed just before it. */
+export const ENTER_AFTER_MS = 30;
 /** The waveform's bars and the space between them: as many as fit its width. */
 const BAR = 3, BAR_GAP = 2;
 export const barsIn = (width: number) => Math.max(0, Math.floor((width + BAR_GAP) / (BAR + BAR_GAP)));
@@ -44,12 +48,14 @@ export const barsIn = (width: number) => Math.max(0, Math.floor((width + BAR_GAP
 export const lastLevels = (levels: number[], n: number) => (n > 0 ? [...new Array<number>(n).fill(0), ...levels].slice(-n) : []);
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow, gutter = GUTTER }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onPasteImage, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow, gutter = GUTTER }: {
   text: string; onChangeText: (s: string) => void; onSend: (text?: string) => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
   line?: ReactNode;
-  /** Holding send and sliding up holds the message until the agent's turn ends (the desktop's Alt+Enter). */
+  /** Attaches the clipboard's image (Ctrl+V while it holds one). */
+  onPasteImage?: () => void;
+  /** Holding send and sliding up, or Alt+Enter as on the desktop, holds the message until the agent's turn ends. */
   onQueue?: () => void;
   /** Whether send is allowed, when more than text decides it (New agent also needs a folder). */
   ready?: boolean;
@@ -105,7 +111,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   };
   // the text when what was said comes back
   const latest = useRef(text); latest.current = text;
-  const mic = record && !busy ? (working || canSend ? "beside" : "instead") : null;
+  const hasMic = Boolean(record) && !busy;
+  const mic = hasMic ? (working || canSend ? "beside" : "instead") : null;
   // where the cursor is, and was when the mic was tapped: what was said goes in there
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const selection = useRef<{ start: number; end: number } | undefined>(undefined);
@@ -113,10 +120,12 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   // what the screen handed over last: words come back long after ✓ was tapped (attachments may have changed meanwhile)
   const live = useRef({ onChangeText, onSend, sendSaid });
   useLayoutEffect(() => { live.current = { onChangeText, onSend, sendSaid }; });
+  // how the keyboard ended this dictation, whatever the setting says: Enter sends it, Shift+Enter keeps it to edit
+  const then = useRef<"send" | "keep" | null>(null);
   const put = (said: string) => {
     const { text: next, cursor } = insertSaid(latest.current, said, at.current);
     live.current.onChangeText(next);
-    if (live.current.sendSaid) return void live.current.onSend(next);
+    if (then.current ? then.current === "send" : live.current.sendSaid) return void live.current.onSend(next);
     selection.current = { start: cursor, end: cursor };
     setTimeout(() => input.current?.setSelection?.(cursor, cursor), 0);
   };
@@ -153,6 +162,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const begin = async () => {
     if (!record || phaseRef.current !== "idle") return;
     const mine = ++round.current;
+    then.current = null;
     levels.value = lastLevels([], barsRef.current); setSec(0);
     setPhase("recording");
     unlisten.current = record.onLevel((level, ms) => {
@@ -180,6 +190,27 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
     at.current = selection.current && selection.current.end <= latest.current.length ? selection.current : undefined;
     if (record) background(begin());
   };
+  // a hardware keyboard: the box is ready to type in when its screen comes up (without one, that would bring up the
+  // on-screen keyboard), the keys do what its buttons do (Enter never what Stop does)
+  useKeyboardReady(() => input.current?.focus());
+  useTaking("voice", hasMic);
+  useTaking("paste", Boolean(onPasteImage));
+  useTaking("recording", phase !== "idle");
+  const boxFocused = useTakingEnter();
+  const now = useRef({ send: () => {}, queue: () => {} });
+  now.current = { send: () => { if (canSend) onSend(); }, queue: () => { if (canSend) onQueue?.(); } };
+  useKeys((key) => {
+    const does = boxKey(key, { phase: phaseRef.current, canSend });
+    switch (does) {
+      // the last letters typed reach JS on their own way, maybe just after the key
+      case "send": case "queue": setTimeout(() => now.current[does](), ENTER_AFTER_MS); break;
+      case "paste": onPasteImage?.(); break;
+      case "record": listen(); break;
+      case "endAndSend": case "endAndKeep": then.current = does === "endAndSend" ? "send" : "keep"; background(finish()); break;
+      case "cancel": cancel(); break;
+    }
+    return does !== null;
+  }, true);
   const micButton = (instead: boolean) => (
     <Pressable testID="composer-mic" onPress={listen} accessibilityRole="button" accessibilityLabel="Dictate"
       style={[styles.slot, instead && { backgroundColor: t.c.accent }]}>
@@ -187,7 +218,6 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
       <Icon name="mic" size={20} color={instead ? t.c.onAccent : t.c.idle} />
     </Pressable>
   );
-  const hasMic = Boolean(record) && !busy;
   return (
     <View ref={wrap} testID="composer" style={[styles.wrap, oneRow && styles.give, { paddingHorizontal: gutter, backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {slide && (
@@ -223,7 +253,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
           {/* New agent's box too, outside a chat: what's typed is in the Chat font there as well */}
           <InChatFont>
             <TextInput ref={input} testID="composer-input" value={text} onSelectionChange={(e) => { selection.current = e.nativeEvent.selection; }} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={t.c.dim}
-              multiline style={[styles.input, oneRow && styles.inputOneRow, { color: t.c.foreground }]} accessibilityLabel={inputLabel} />
+              multiline onFocus={() => boxFocused(true)} onBlur={() => boxFocused(false)} style={[styles.input, oneRow && styles.inputOneRow, { color: t.c.foreground }]} accessibilityLabel={inputLabel} />
           </InChatFont>
           {phase !== "idle" ? (
             <View testID="composer-row" style={[styles.row, oneRow && styles.recOneRow]}>

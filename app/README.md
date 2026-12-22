@@ -12,6 +12,29 @@ Download `harns-<version>-arm64.apk` from [Releases](https://github.com/azaeldrm
 open it on your phone. Each machine you add needs [herdr-core](https://herdr.dev) (`hc`), Python 3, and SSH reachable
 over Tailscale.
 
+## Keyboard
+
+With a hardware keyboard, on a phone or a tablet, the keys are the desktop layout's:
+
+| Keys | What they do |
+| --- | --- |
+| Enter, Shift+Enter | Send; a new line |
+| Alt+Enter | Queue the message for when the turn ends |
+| Esc | Close what's open, else stop a working agent, else go back |
+| Alt+Up, Alt+Down | The agent before or after, as the machines list them |
+| Alt+Shift+Up, Alt+Shift+Down | The first agent of the machine before or after |
+| Ctrl+Alt+Up, Ctrl+Alt+Down | The agent and its sub-agents, in turn |
+| Alt+Left, Alt+Right | The agent's chat; its terminal |
+| Ctrl+Up, Ctrl+Down | Scroll the chat by a few lines, or on while held |
+| Ctrl+B | On a tablet, hide both side panes, or bring them back |
+| Up, Down, then Enter or Tab | Choose in the skills menu |
+| Up, Down, then Enter | Answer an agent's question, while the box is empty |
+| Ctrl+V | Attach the image on the clipboard |
+| Right Ctrl, tapped alone | Dictate; tapped again, or Enter, sends it. Shift+Enter keeps it to edit, Esc drops it |
+
+In a focused terminal every key goes to the program but Alt+arrows, Alt+Shift+arrows and Ctrl+Alt+arrows. On a touchpad,
+two fingers from left to right go back.
+
 ## Build it yourself
 
 You need Node.js, JDK 17+, and the Android SDK with `cmake;3.22.1` and `ndk;27.1.12297006` (see
