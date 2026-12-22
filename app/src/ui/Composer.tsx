@@ -37,7 +37,11 @@ export const QUEUE_REACH = 44;
 
 /** The longest dictation in the box: the recorder stops at 1:00 and ✓ comes by itself. */
 export const DICTATION_CAP_MS = 60_000;
-const BARS = 30;
+/** The waveform's bars and the space between them: as many as fit its width. */
+const BAR = 3, BAR_GAP = 2;
+export const barsIn = (width: number) => Math.max(0, Math.floor((width + BAR_GAP) / (BAR + BAR_GAP)));
+/** The last `n` levels, silence before the first. */
+export const lastLevels = (levels: number[], n: number) => (n > 0 ? [...new Array<number>(n).fill(0), ...levels].slice(-n) : []);
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow, gutter = GUTTER }: {
@@ -122,7 +126,11 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const setPhase = (p: typeof phase) => { phaseRef.current = p; setPhaseState(p); };
   const round = useRef(0);
   const [sec, setSec] = useState(0);
-  const levels = useSharedValue<number[]>(new Array(BARS).fill(0));
+  // one level a bar, kept to as many as the waveform has room for
+  const levels = useSharedValue<number[]>([]);
+  const [bars, setBars] = useState(0);
+  const barsRef = useRef(0);
+  const fitWave = (width: number) => { const n = barsIn(width); barsRef.current = n; setBars(n); levels.value = lastLevels(levels.value, n); };
   const unlisten = useRef<(() => void) | null>(null);
   const quiet = () => { unlisten.current?.(); unlisten.current = null; };
   // the recorder in use, for cleanup after the prop changed; and the start under way, which ✓ waits for (until it's
@@ -145,10 +153,10 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   const begin = async () => {
     if (!record || phaseRef.current !== "idle") return;
     const mine = ++round.current;
-    levels.value = new Array(BARS).fill(0); setSec(0);
+    levels.value = lastLevels([], barsRef.current); setSec(0);
     setPhase("recording");
     unlisten.current = record.onLevel((level, ms) => {
-      levels.value = [...levels.value.slice(1), level];
+      levels.value = lastLevels([...levels.value, level], barsRef.current);
       setSec(Math.floor(ms / 1000));
       if (ms >= DICTATION_CAP_MS) background(finish());
     });
@@ -232,7 +240,7 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
                 ) : (
                   <>
                     {phase === "recording" ? <Pulse color={t.c.blocked} /> : null}
-                    <Wave levels={levels} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
+                    <Wave levels={levels} bars={bars} onWidth={fitWave} still={phase === "transcribing"} color={t.c.barHigh} flat={t.c.border} />
                     <Text testID="composer-timer" style={{ color: t.c.foreground, fontSize: 12.5, fontVariant: ["tabular-nums"] }}>{clock(sec)}</Text>
                   </>
                 )}
@@ -326,11 +334,11 @@ function Pulse({ color }: { color: string }) {
   return <Animated.View testID="composer-dot" style={[styles.dot, { backgroundColor: color }, style]} />;
 }
 
-/** The last 30 levels as bars, newest at the right, moved by the recorder's level (~20 a second) on the UI thread. */
-function Wave({ levels, still, color, flat }: { levels: SharedValue<number[]>; still: boolean; color: string; flat: string }) {
+/** The last levels as bars across all the width there is, newest at the right, moved by the recorder's level (~20 a second) on the UI thread. */
+function Wave({ levels, bars, onWidth, still, color, flat }: { levels: SharedValue<number[]>; bars: number; onWidth: (width: number) => void; still: boolean; color: string; flat: string }) {
   return (
-    <View style={styles.wave}>
-      {Array.from({ length: BARS }, (_, i) => <Bar key={i} i={i} levels={levels} still={still} color={still ? flat : color} />)}
+    <View testID="composer-wave" onLayout={(e) => onWidth(e.nativeEvent.layout.width)} style={styles.wave}>
+      {Array.from({ length: bars }, (_, i) => <Bar key={i} i={i} levels={levels} still={still} color={still ? flat : color} />)}
     </View>
   );
 }
@@ -361,8 +369,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, elevation: 6 },
   rec: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", gap: 2, overflow: "hidden" },
-  bar: { flex: 1, maxWidth: 3, height: "100%", borderRadius: 2 },
+  wave: { flex: 1, minWidth: 0, height: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", overflow: "hidden" },
+  bar: { width: BAR, height: "100%", borderRadius: 2 },
   slide: { height: COMPOSER.slot, overflow: "hidden", flexShrink: 0 },
   slot: { width: COMPOSER.slot, height: COMPOSER.slot, borderRadius: COMPOSER.slot / 2, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });
