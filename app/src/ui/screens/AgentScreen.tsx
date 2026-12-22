@@ -33,6 +33,7 @@ import { useThrottled } from "@/ui/useThrottled";
 import { useViewMode } from "@/ui/terminal/useViewMode";
 import { views } from "@/ui/terminal/views";
 import { useTopInset } from "@/ui/insets";
+import { useColumnPad } from "@/ui/useColumnPad";
 import { useLandscape } from "@/ui/useLandscape";
 import { MODEL_NAMES, buildHints, downloadModel, modelState, sizeLabel, openSettings, phoneRecording, recentTexts, useVoiceEngine } from "@/services/voice";
 import type { ModelId, VoiceErrorCode } from "harns-voice";
@@ -57,6 +58,9 @@ export function AgentScreen() {
   const still = useStillScroll();
   const top = useTopInset();
   const landscape = useLandscape();
+  // the top bar, the conversation, the skills menu and the composer share one centred column
+  const pad = useColumnPad(GUTTER);
+  const inset = pad - GUTTER;
   const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const settings = useSettings();
@@ -203,7 +207,7 @@ export function AgentScreen() {
     // an agent that ended (or a notification for one that's gone): say so, with the way back; opened by a link before its
     // machine is up, it may well be there
     <View style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} accessibilityLabel="Agent">
-      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+      <View style={[styles.header, { paddingLeft: inset, paddingRight: inset + GUTTER - 12, borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
       </View>
       <InChatFont><Text style={{ color: t.c.idle, padding: 24 }}>{m && linking ? `Connecting to ${m.name}…` : "This agent is gone."}</Text></InChatFont>
@@ -297,7 +301,7 @@ export function AgentScreen() {
   return (
     <AgentDrawer enabled={mode !== "terminal"}>
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: t.c.background, paddingTop: top }]} behavior={Platform.OS === "android" ? "height" : "padding"} accessibilityLabel="Agent">
-      <View style={[styles.header, { borderBottomColor: t.c.lineSoft }]}>
+      <View testID="top-bar" style={[styles.header, { paddingLeft: inset, paddingRight: inset + GUTTER - 12, borderBottomColor: t.c.lineSoft }]}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={styles.ib}><View style={{ transform: [{ rotate: "180deg" }] }}><Icon name="chevron-right" size={22} /></View></Pressable>
         {/* the session's name alone, on up to two lines; its machine and folder are on the row below (at its right in landscape) */}
         <Text numberOfLines={2} style={{ flex: 1, color: t.c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" }}>{v.title}</Text>
@@ -305,7 +309,7 @@ export function AgentScreen() {
         <Pressable accessibilityLabel="More" onPress={() => setMore(true)} style={styles.ib}><Icon name="more" size={22} /></Pressable>
       </View>
       {!landscape && (
-        <View style={[styles.chips, { borderBottomColor: t.c.lineSoft }]}>
+        <View testID="chip-row" style={[styles.chips, { paddingHorizontal: pad, borderBottomColor: t.c.lineSoft }]}>
           {where}
           <View style={{ flex: 1 }} />
           {/* chat or terminal, at the row's end: the header keeps only the title and ⋯ */}
@@ -337,7 +341,7 @@ export function AgentScreen() {
               initialNumToRender={10}
               maxToRenderPerBatch={6}
               windowSize={9}
-              contentContainerStyle={styles.list}
+              contentContainerStyle={[styles.list, { paddingHorizontal: pad }]}
               accessibilityLabel="Conversation"
               ListHeaderComponent={
                 <View>
@@ -358,17 +362,17 @@ export function AgentScreen() {
                 </View>
               }
             />
-            <CommandMenu program={program} items={menuItems} text={text} onPick={onText} />
+            <CommandMenu program={program} items={menuItems} text={text} onPick={onText} gutter={pad} />
             </View>
             </ChatMachine.Provider>
-            <Composer oneRow={landscape} top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
+            <Composer oneRow={landscape} gutter={pad} top={<Queued owner={key} />} onQueue={queueIt} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
           </View>
         </InChatFont>
       )}
       {more && (
         <Modal transparent animationType="fade" onRequestClose={() => { setMore(false); setRenaming(null); }} statusBarTranslucent>
           <Pressable style={{ flex: 1 }} onPress={() => { setMore(false); setRenaming(null); }} accessibilityLabel="Close" />
-          <View style={[styles.menu, { top: top + 52, backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="More">
+          <View style={[styles.menu, { top: top + 52, right: 10 + inset, backgroundColor: t.c.raised, borderColor: t.c.border }, t.eink && FLAT]} accessibilityLabel="More">
             {renaming != null ? (
               <View style={styles.rename}>
                 <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus selectTextOnFocus style={[styles.renameInput, { color: t.c.foreground, borderColor: t.c.border }]} />
@@ -426,11 +430,11 @@ const styles = StyleSheet.create({
   // E Ink's accent is the text's black, so a text button is underlined
   link: { textDecorationLine: "underline" },
   // the 40 px icon buttons put the back arrow's visible edge 16 px in with no padding, and ⋯'s 16 px from the right with 4
-  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: GUTTER - 12, borderBottomWidth: 1 },
+  header: { height: 58, flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 1 },
   // the title gives way first (it takes what these leave), down to about a third of the bar; then the folder is cut short
   headerChips: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0, maxWidth: "60%" },
   ib: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  menu: { position: "absolute", right: 10, minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
+  menu: { position: "absolute", minWidth: 210, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },
   menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 16 },
   menuGroup: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4, paddingTop: 4 },
   rename: { flexDirection: "row", gap: 8, padding: 10, width: 280 },
@@ -439,7 +443,7 @@ const styles = StyleSheet.create({
   // inside the box, above the text: rows inset like its buttons, rounded to sit inside its corners
   queued: { gap: 6, paddingBottom: 8 },
   queuedItem: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, height: 36, borderRadius: 18 },
-  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingVertical: 6, borderBottomWidth: 1 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, borderBottomWidth: 1 },
   chat: { flex: 1 },
-  list: { paddingHorizontal: 16, paddingVertical: 12 },
+  list: { paddingVertical: 12 },
 });

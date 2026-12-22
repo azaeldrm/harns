@@ -22,7 +22,7 @@ export type Attachment = { name: string; path?: string; uploading?: boolean; err
  * (design deck, Voice, 2026-12-03); the box itself listens (design deck, Voice in the box): the paperclip becomes ✕,
  * the session's icons a pulsing dot, waveform and timer (1:00 at most), send a ✓ that puts the words where the cursor
  * was (never sent unless `sendSaid` is on); then a spinner in ✓'s place while the model writes them, ✕ still cancelling.
- * With `oneRow` (the chat on its side) the buttons, paperclip first, sit at the text's right instead of under it.
+ * With `oneRow` (a phone on its side) the buttons, paperclip first, sit at the text's right instead of under it.
  */
 /**
  * The chat screen's side gutter: the back arrow's and ⋯'s visible edges, the chip row and this box all line up on it.
@@ -40,7 +40,7 @@ export const DICTATION_CAP_MS = 60_000;
 const BARS = 30;
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow }: {
+export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemove, working, attachments = [], placeholder = "Reply…", line, ready, busy, sendLabel = "Send", inputLabel = "Message", top, record, onError, sendSaid, oneRow, gutter = GUTTER }: {
   text: string; onChangeText: (s: string) => void; onSend: (text?: string) => void; onAttach?: () => void; onRemove?: (name: string) => void; working?: boolean;
   attachments?: Attachment[]; placeholder?: string;
   /** The session's line between the paperclip and send (SessionRow). */
@@ -63,6 +63,8 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   sendSaid?: boolean;
   /** The text and its buttons side by side, for a window with little height. */
   oneRow?: boolean;
+  /** The space at each side of the box: more than GUTTER where the chat is a centred column. */
+  gutter?: number;
 }) {
   const t = useTheme();
   const canSend = !busy && (ready ?? (text.trim().length > 0 || attachments.some((a) => a.path)));
@@ -179,11 +181,11 @@ export function Composer({ text, onChangeText, onSend, onQueue, onAttach, onRemo
   );
   const hasMic = Boolean(record) && !busy;
   return (
-    <View ref={wrap} testID="composer" style={[styles.wrap, oneRow && styles.give, { backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
+    <View ref={wrap} testID="composer" style={[styles.wrap, oneRow && styles.give, { paddingHorizontal: gutter, backgroundColor: t.c.background, borderTopColor: t.c.lineSoft }]}>
       {slide && (
         <Animated.View testID="composer-queue-target" pointerEvents="none" entering={motion ? FadeInDown.duration(140) : undefined} exiting={motion ? FadeOut.duration(100) : undefined}
           accessibilityLabel={slide.near ? "Let go to queue" : "Slide up to queue"}
-          style={[styles.queueTarget, { backgroundColor: slide.near ? t.c.accent : t.c.raised, borderColor: slide.near ? t.c.accent : t.c.border }, t.eink && FLAT]}>
+          style={[styles.queueTarget, { right: gutter + 6, backgroundColor: slide.near ? t.c.accent : t.c.raised, borderColor: slide.near ? t.c.accent : t.c.border }, t.eink && FLAT]}>
           <Icon name="clock" size={16} color={slide.near ? t.c.onAccent : t.c.foreground} />
           <Text numberOfLines={1} style={{ color: slide.near ? t.c.onAccent : t.c.foreground, fontSize: 13.5, fontWeight: "500" }}>{slide.near ? "Let go to queue" : "Slide up to queue"}</Text>
         </Animated.View>
@@ -339,7 +341,7 @@ function Bar({ i, levels, still, color }: { i: number; levels: SharedValue<numbe
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
+  wrap: { paddingTop: 10, paddingBottom: 10, borderTopWidth: 1 },
   atts: { flexDirection: "row", gap: 8, paddingBottom: 8 },
   att: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: 12, borderWidth: 1 },
   box: { borderRadius: 26, borderWidth: 1, paddingTop: 10, paddingHorizontal: 6, paddingBottom: 6 },
@@ -355,7 +357,7 @@ const styles = StyleSheet.create({
   recOneRow: { alignSelf: "flex-end", flex: 1 },
   clear: { backgroundColor: "transparent" },
   // held send's Queue target: a pill just above the composer, its right edge on send's (the gutter, the box's padding)
-  queueTarget: { position: "absolute", right: GUTTER + 6, bottom: "100%", marginBottom: 10, minWidth: 176, flexDirection: "row", alignItems: "center", gap: 8, height: 36,
+  queueTarget: { position: "absolute", bottom: "100%", marginBottom: 10, minWidth: 176, flexDirection: "row", alignItems: "center", gap: 8, height: 36,
     paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, elevation: 6 },
   rec: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },

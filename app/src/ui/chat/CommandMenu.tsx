@@ -53,13 +53,13 @@ export function countOf(items: MenuItem[]): string {
  * the agent's terminal offers them and as the desktop's chat lists them. A tap puts the chosen one in the box; typing
  * past it (a space) closes the list.
  */
-export function CommandMenu({ program, items, text, onPick }: { program: string | null; items: MenuItem[]; text: string; onPick: (text: string) => void }) {
+export function CommandMenu({ program, items, text, onPick, gutter = GUTTER }: { program: string | null; items: MenuItem[]; text: string; onPick: (text: string) => void; gutter?: number }) {
   const t = useTheme();
   const h = program ? HARNESSES[program] : null;
   const v = useMemo(() => (h ? menuFor(h, items, text) : null), [h, items, text]);
   if (!v) return null;
   return (
-    <View testID="command-menu" accessibilityLabel="Skills and commands" style={[styles.menu, { backgroundColor: t.c.surface, borderColor: t.c.border }, t.eink && FLAT]}>
+    <View testID="command-menu" accessibilityLabel="Skills and commands" style={[styles.menu, { left: gutter, right: gutter, backgroundColor: t.c.surface, borderColor: t.c.border }, t.eink && FLAT]}>
       <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: ROW * MENU_ROWS }} nestedScrollEnabled>
         {v.items.map((it: MenuItem) => (
           <Pressable key={it.text} onPress={() => onPick(withItem(text, v.token, it))} accessibilityRole="button" accessibilityLabel={it.text} accessibilityHint={it.description}
@@ -76,8 +76,8 @@ export function CommandMenu({ program, items, text, onPick }: { program: string 
 }
 
 const styles = StyleSheet.create({
-  // over the conversation's bottom edge, just above the reply box, inset on the chat's gutter
-  menu: { position: "absolute", left: GUTTER, right: GUTTER, bottom: 6, borderRadius: 16, borderWidth: 1, paddingTop: 4, elevation: 8 },
+  // over the conversation's bottom edge, just above the reply box, inset as the box is
+  menu: { position: "absolute", bottom: 6, borderRadius: 16, borderWidth: 1, paddingTop: 4, elevation: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, height: ROW, paddingHorizontal: 14, borderRadius: 12, marginHorizontal: 4 },
   foot: { fontSize: 11, paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
 });

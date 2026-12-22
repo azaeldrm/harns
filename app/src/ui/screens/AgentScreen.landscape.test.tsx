@@ -66,6 +66,54 @@ describe("the agent screen on its side", () => {
     expect(v.getByLabelText("Message").props.value).toBe("half a thought");
   });
 
+  const flat = (el: any) => StyleSheet.flatten(el.props.style);
+  /** The side padding of the conversation and of the composer: one column. */
+  const pads = (v: any) => [StyleSheet.flatten(v.getByLabelText("Conversation").props.contentContainerStyle).paddingHorizontal, flat(v.getByTestId("composer")).paddingHorizontal];
+
+  it("an upright phone keeps its 16 px gutters", async () => {
+    size(412, 915);
+    const v = await render(<AgentScreen />);
+    expect(pads(v)).toEqual([16, 16]);
+  });
+
+  it("a tablet, either way up, centres the conversation and the composer in one 740 px column", async () => {
+    size(1280, 800);
+    const v = await render(<AgentScreen />);
+    expect(pads(v)).toEqual([270, 270]);
+    await turn(800, 1280);
+    expect(pads(v)).toEqual([30, 30]);
+    // a narrow split screen on it is a phone's width
+    await turn(420, 800);
+    expect(pads(v)).toEqual([16, 16]);
+  });
+
+  it("a tablet on its side keeps the chips' own row and the composer's two", async () => {
+    size(1280, 800);
+    const v = await render(<AgentScreen />);
+    expect(v.queryByTestId("header-chips")).toBeNull();
+    expect(v.getByLabelText("machine hilltop-compute")).toBeTruthy();
+    expect(oneRow(v)).toBe(false);
+  });
+
+  it("the top bar, its chips and its menu keep to the column, the chat's or the terminal's", async () => {
+    size(1280, 800);
+    const v = await render(<AgentScreen />);
+    const bar = () => { const { paddingLeft, paddingRight } = flat(v.getByTestId("top-bar")); return [paddingLeft, paddingRight]; };
+    // the back arrow's and ⋯'s icons, inset in their buttons, line up with the column's 270
+    expect(bar()).toEqual([254, 258]);
+    expect(flat(v.getByTestId("chip-row")).paddingHorizontal).toBe(270);
+    await fireEvent.press(v.getByLabelText("Terminal"));
+    expect(bar()).toEqual([254, 258]);
+    await fireEvent.press(v.getByLabelText("Chat")); // the view is remembered
+    await fireEvent.press(v.getByLabelText("More"));
+    expect(flat(v.getAllByLabelText("More").find((x: any) => flat(x)?.position === "absolute")).right).toBe(264);
+    await turn(915, 412);
+    expect(bar()).toEqual([71.5, 75.5]);
+    await turn(412, 915);
+    expect(bar()).toEqual([0, 4]);
+    expect(flat(v.getByTestId("chip-row")).paddingHorizontal).toBe(16);
+  });
+
   it("an upright phone's split screen, wider than tall but narrow, keeps the upright layout", async () => {
     size(412, 400);
     const v = await render(<AgentScreen />);

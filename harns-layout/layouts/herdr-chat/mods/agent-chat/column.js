@@ -3,7 +3,9 @@
  * row measurement, left offset for click hit-testing, and generic horizontal line packing so narrow panes (< 360 px)
  * never collide rows or footer controls.
  */
-export const COLUMN_MAX = 740;
+import { COLUMN_MAX } from "./chat-column.js";
+
+export { COLUMN_MAX };
 export const MIN_PANE_WIDTH = 80;
 export const WIDTH_SETTLE_PX = 2;
 
