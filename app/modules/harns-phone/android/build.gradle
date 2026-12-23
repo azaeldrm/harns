@@ -17,6 +17,10 @@ android {
     versionName '0.1.0'
   }
   if (phoneMachine) {
+    // the phone's agents can read harns's files, so its chat cache is encrypted (src/storage/db.ts)
+    if (findProperty('expo.sqlite.useSQLCipher') != 'true') {
+      throw new GradleException("harnsPhoneMachine: also pass -Pexpo.sqlite.useSQLCipher=true")
+    }
     if (!new File(toolset, 'assets/phone/version').exists()) {
       throw new GradleException("harnsPhoneMachine: no toolset. Run: node scripts/phone-toolset.mjs")
     }
@@ -25,4 +29,9 @@ android {
       assets.srcDir new File(toolset, 'assets')
     }
   }
+}
+
+dependencies {
+  // SQLCipher's crypto: expo-sqlite only compiles against it
+  if (phoneMachine) implementation 'io.github.ronickg:openssl:3.3.2-1'
 }

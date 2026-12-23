@@ -21,11 +21,14 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.system.exitProcess
 
 /** harns's SSH for JS: the phone's key, host-key probing, password-once bootstrap and exec links (bytes as Base64). */
 class HarnsSshModule : Module() {
   private val links = ConcurrentHashMap<String, Link>()
   private val vault by lazy { Vault(appContext.reactContext ?: throw CodedException("no_context", "No Android context", null)) }
+
+  private val dataKey by lazy { DataKey(ctx) }
 
   @Volatile private var headlessTask: Int? = null
   private val ctx get() = appContext.reactContext ?: throw CodedException("no_context", "No Android context", null)
@@ -64,6 +67,17 @@ class HarnsSshModule : Module() {
     AsyncFunction("ensureKey") { comment: String ->
       coded { mapOf("publicKey" to PhoneKey.line(vault.phoneKey().second, comment)) }
     }
+
+    Function("dataKey") { dataKey.get() }
+    Function("renewDataKey") { dataKey.renew() }
+    Function("isDataMoved") { dataKey.isMoved }
+    Function("setDataMoved") { moved: Boolean -> dataKey.isMoved = moved }
+    Function("isDataFresh") { dataKey.isFresh }
+    Function("setDataFresh") { fresh: Boolean -> dataKey.isFresh = fresh }
+    Function("deleteStore") { id: String -> dataKey.deleteStore(id) }
+    Function("copyStore") { id: String, to: String -> dataKey.copyStore(id, to) }
+    Function("setAside") { paths: List<String> -> dataKey.setAside(paths) }
+    Function("quit") { exitProcess(0) }
 
     AsyncFunction("probeHostKey") { host: String, port: Int ->
       coded { SshCore.probeHostKey(host, port).let { mapOf("alg" to it.alg, "key" to it.key, "sha256" to it.sha256) } }

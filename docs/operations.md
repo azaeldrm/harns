@@ -83,7 +83,8 @@ add about 60 MB:
 
 ```sh
 node scripts/phone-toolset.mjs   # once, and after a change to toolset.json or jail.c; needs the NDK
-cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PharnsPhoneMachine=true
+cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+  -PharnsPhoneMachine=true -Pexpo.sqlite.useSQLCipher=true
 ```
 
 - `scripts/phone-toolset.mjs` downloads the packages pinned in `toolset.json` (Termux's arm64 builds, hc and Pi), checks
@@ -92,15 +93,24 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - Android runs programs only from the app's native library folder, so every program is a `lib*.so` there and
   `files/phone/usr/bin` holds links to them, made again at each start because an install moves that folder.
 - An agent may still run `./script.sh` it wrote: `termux-exec`, preloaded into every program, starts it through Android's
-  linker. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
+  linker. Only from the home folder, `TMPDIR` included (`TERMUX_APP__DATA_DIR`): hc can't start that way, and Node would
+  take the linker for itself. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
   through the login shell and isn't affected.
 - hc is started with `hc server start`, never by `hc connect`: an hc that starts itself makes up its own environment,
   without the preload and with a `/tmp` that Android lacks.
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
   must start through `Toolset.hc`.
+- They can still read and write harns's files, so these builds encrypt the settings (`src/storage/sealed.ts`) and the chat
+  cache (`src/storage/db.ts`) with a key only harns can get from the Keystore. The first start moves the settings into the
+  encrypted store; a build without This phone moves them back, and either starts the chat cache over. Other files (sent
+  pictures' previews, voice models) stay readable to an agent on the phone: keep new private data in one of those two.
+- An agent can also damage them. Encrypted settings that don't open are never replaced by empty ones: harns shows
+  `DamagedScreen`, starts nothing and answers Hoxus with an error until the person starts over, which moves the files and
+  their sealed key to `files/damaged/<time>`. A chat cache that doesn't open is set aside there too, with a message.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
+- The tools have no `ssh`, so hc on the phone can't reach other machines yet.
 
 ## Cloud emulator
 
