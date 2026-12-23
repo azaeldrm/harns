@@ -119,6 +119,21 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 - The tools have no `ssh`, so hc on the phone can't reach other machines yet.
 
+## harns's state over adb
+
+```sh
+adb shell dumpsys activity provider dev.azaeldrm.harns/.bridge.BridgeProvider
+```
+
+prints JSON after Android's own lines: version and commit, whether the build has This phone, the settings, the machines in
+their order (a machine's name is its address) with their connection, how many drafts, queued messages and cached chats
+there are, and which agents This phone has. Use it to check what harns is set to instead of driving the screen.
+
+- harns must be running, in front or in the background; the dump doesn't start it. "No providers match" means it isn't.
+- Android gives it only to holders of the `DUMP` permission: adb's shell, not other apps or the agents on the phone.
+- `app/src/services/state-dump.ts` lists what may be in it. A new setting or machine field doesn't compile until it's marked
+  there. Never add texts, keys or tokens: the dump ends up in agents' chats.
+
 ## Cloud emulator
 
 - Read the `eas-simulator` skill (Expo plugin) first.

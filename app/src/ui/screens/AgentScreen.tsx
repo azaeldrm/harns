@@ -16,8 +16,7 @@ import { openAgent } from "@/services/open-agent";
 import { viewing } from "@/services/viewing";
 import { AgentDrawer } from "@/ui/tree/AgentDrawer";
 import { agentMenu, renameAgent } from "@/ui/agent-menu";
-import { mmkvBacking } from "@/storage/mmkv";
-import { Kept } from "@/storage/kept";
+import { drafts } from "@/services/drafts";
 import { useMachines, useSettings, useTerminals, useUi } from "@/stores";
 import { QuestionCard } from "@/ui/chat/QuestionCard";
 import { PENDING_ON_PHONE_MS, chatActivity, composeAction, restoreAfterFailure, shouldShowPending } from "@/ui/chat/compose";
@@ -47,7 +46,6 @@ import { MODEL_NAMES, buildHints, modelState, recentTexts, sizeLabel, type Model
 import { downloadModel, openSettings, phoneRecording, useVoiceEngine } from "@/services/voice";
 import { background } from "@/services/background";
 
-const drafts = new Kept<string>("drafts", 200, mmkvBacking());
 // on-phone dictation in the chat on screen; the hints are read when a dictation stops: the machines, the other
 // agents' folders, this one's, and the conversation (set by the chat on screen)
 let chatHints = () => "";

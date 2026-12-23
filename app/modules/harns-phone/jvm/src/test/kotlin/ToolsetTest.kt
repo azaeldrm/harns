@@ -44,4 +44,14 @@ class ToolsetTest {
     val holder = File(toolset.environment(emptyMap())["XDG_RUNTIME_DIR"], "herdr-core/default.holder.8cf3c2c4.sock")
     assertTrue(holder.path.length <= 107, "${holder.path.length}")
   }
+
+  @Test fun `status says what's unpacked and which commands are there`() {
+    val at = java.nio.file.Files.createTempDirectory("harns-phone").toFile()
+    try {
+      val tools = Toolset(at, at)
+      assertEquals(mapOf("unpacked" to false, "commands" to emptyList<String>()), tools.status(listOf("pi", "codex")))
+      for (file in listOf("version", "usr/bin/pi", "home/.local/bin/codex")) File(at, file).apply { parentFile.mkdirs(); writeText("") }
+      assertEquals(mapOf("unpacked" to true, "commands" to listOf("pi", "codex")), tools.status(listOf("claude", "pi", "codex")))
+    } finally { at.deleteRecursively() }
+  }
 }

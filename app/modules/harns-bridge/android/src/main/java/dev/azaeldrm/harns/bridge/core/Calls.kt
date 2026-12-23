@@ -11,6 +11,9 @@ val TIMEOUTS_MS = mapOf(
   "send" to 35_000L, "interrupt" to 35_000L, "new_session" to 35_000L, "close_session" to 35_000L,
 )
 
+/** The one call of the state dump. Short: Android waits for it on the main thread. */
+val DUMP_TIMEOUTS_MS = mapOf("dump" to 2_000L)
+
 /** Calls waiting at once; each holds one of the process's few Binder threads. */
 const val MAX_WAITING = 8
 

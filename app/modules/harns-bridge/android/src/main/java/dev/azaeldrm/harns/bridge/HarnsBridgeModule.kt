@@ -16,12 +16,14 @@ class HarnsBridgeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("HarnsBridge")
-    Events("onCall")
+    Events("onCall", "onDump")
 
     Function("listen") {
       Bridge.calls.listen { c -> sendEvent("onCall", mapOf("id" to c.id, "method" to c.method, "args" to c.args, "timeoutMs" to c.leftMs.toDouble())) }
     }
     Function("respond") { id: String, json: String -> Bridge.calls.answer(id, json) }
+    Function("listenForDumps") { Bridge.dumps.listen { c -> sendEvent("onDump", mapOf("id" to c.id)) } }
+    Function("respondToDump") { id: String, json: String -> Bridge.dumps.answer(id, json) }
     Function("hold") {
       UiThreadUtil.runOnUiThread {
         val rc = appContext.reactContext as? ReactContext ?: return@runOnUiThread
@@ -36,6 +38,6 @@ class HarnsBridgeModule : Module() {
     }
     Function("revoke") { auth.revoke(); access() }
 
-    OnDestroy { Bridge.calls.unlisten() }
+    OnDestroy { Bridge.calls.unlisten(); Bridge.dumps.unlisten() }
   }
 }

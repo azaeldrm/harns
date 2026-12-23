@@ -9,10 +9,13 @@ import android.os.Handler
 import android.os.Looper
 import com.facebook.react.ReactApplication
 import dev.azaeldrm.harns.bridge.core.failure
+import java.io.FileDescriptor
+import java.io.PrintWriter
 
 /**
  * The way in for Hoxus: `call(method, JSON)` at content://dev.azaeldrm.harns.bridge answers with a Bundle whose "json" is
- * the envelope (src/services/bridge.ts). It holds no data: everything else a provider can do does nothing.
+ * the envelope (src/services/bridge.ts). It holds no data: everything else a provider can do
+ * does nothing, but for the state dump.
  */
 class BridgeProvider : ContentProvider() {
   override fun onCreate() = true
@@ -30,6 +33,13 @@ class BridgeProvider : ContentProvider() {
       Binder.restoreCallingIdentity(identity)
     }
   }
+
+  /**
+   * `adb shell dumpsys activity provider dev.azaeldrm.harns/.bridge.BridgeProvider`: harns's state as JSON, from
+   * src/services/state-dump.ts. Android runs it only for a caller with the DUMP permission (adb's shell, not an app). It
+   * comes on the main thread, which starting JS needs too, so it doesn't start it.
+   */
+  override fun dump(fd: FileDescriptor?, writer: PrintWriter, args: Array<String>?) = writer.println(Bridge.dumps.run("dump", "{}") {})
 
   /** Starts JS without a screen, as a headless task does; nothing when it's already starting. index.ts then listens. */
   private fun boot() {
