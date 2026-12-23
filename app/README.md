@@ -37,8 +37,7 @@ two fingers from left to right go back.
 
 ## Build it yourself
 
-You need Node.js, JDK 17+, and the Android SDK with `cmake;3.22.1` and `ndk;27.1.12297006` (see
-`../docs/operations.md`).
+You need Node.js, JDK 17+, and the Android SDK (see `../docs/operations.md`).
 
 Release builds require a signing key in `app/android-keys/` (gitignored). Create your own keystore:
 
@@ -60,9 +59,9 @@ keyPassword=your-key-password
 An APK signed with your own key cannot update the published release APK in place: uninstall one before installing the
 other, and keep your keystore so later builds can update yours.
 
-Voice comes from Roar, checked out beside harns and built first (`docs/operations.md`, Android builds, also for its
-Hexagon toolchain; without one, add `-ProarHexagon=false`). From the repository root, install dependencies and build the
-arm64 release APK:
+Voice comes from Roar's `v0.1.0` GitHub release tarball, installed by `npm ci` with prebuilt Android native libraries
+(pass `-ProarHexagon=false` to omit the Hexagon NPU backend). From the repository root, install dependencies and build
+the arm64 release APK:
 
 ```sh
 npm ci
