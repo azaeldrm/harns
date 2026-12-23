@@ -54,4 +54,20 @@ class ToolsetTest {
       assertEquals(mapOf("unpacked" to true, "commands" to listOf("pi", "codex")), tools.status(listOf("claude", "pi", "codex")))
     } finally { at.deleteRecursively() }
   }
+
+  @Test fun `toolsVersion and piVersion read what harns unpacked on disk`() {
+    val at = java.nio.file.Files.createTempDirectory("harns-phone").toFile()
+    try {
+      val tools = Toolset(at, at)
+      assertEquals(null, tools.toolsVersion())
+      assertEquals(null, tools.piVersion())
+      File(at, "version").writeText("a1b2c3d4e5f60718\n")
+      File(at, "home/.local/lib/node_modules/@earendil-works/pi-coding-agent/package.json").apply {
+        parentFile.mkdirs()
+        writeText("""{"name":"@earendil-works/pi-coding-agent","version":"1.11.0"}""")
+      }
+      assertEquals("a1b2c3d4e5f60718", tools.toolsVersion())
+      assertEquals("1.11.0", tools.piVersion())
+    } finally { at.deleteRecursively() }
+  }
 }

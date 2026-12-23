@@ -118,6 +118,10 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 - The tools have no `ssh`, so hc on the phone can't reach other machines yet.
+- Long-pressing This phone opens its machine card backed by `HarnsPhone.deviceInfo()` rather than the Linux shell probes
+  (Android blocks `/proc/stat` and `/proc/loadavg` for apps and has no `/etc/os-release`): it shows maker/model, Android
+  version, uptime, CPU cores (and load/usage if readable), RAM, internal storage, battery level and charging, plus
+  harns's unpacked tools version, hc status, and installed harnesses (with Pi's version).
 
 ## harns's state over adb
 

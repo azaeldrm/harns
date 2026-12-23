@@ -1,8 +1,17 @@
 package dev.azaeldrm.harns.phone
 
+import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.os.SystemClock
 import android.system.Os
 import android.util.Log
+import dev.azaeldrm.harns.phone.core.PhoneStats
 import dev.azaeldrm.harns.phone.core.Toolset
 import java.io.File
 import java.io.IOException
@@ -17,9 +26,61 @@ class Phone(private val context: Context) {
   private val root = File(context.filesDir, "phone")
   private val toolset = Toolset(root, native)
   private var prepared = false
+  private val cpuLock = Any()
+  private var lastCpu: Pair<Long, Long>? = null
 
   val hasToolset: Boolean by lazy { File(native, "libhc.so").exists() }
   fun status(commands: List<String>) = toolset.status(commands)
+
+  /** Hardware, Android and toolset readings for the "This phone" card, read natively without the jailed shell. */
+  fun deviceInfo(): Map<String, Any?> {
+    val am = context.getSystemService(ActivityManager::class.java)
+    val mem = ActivityManager.MemoryInfo()
+    val hasMem = if (am != null) { am.getMemoryInfo(mem); mem.totalMem > 0L } else false
+
+    val stat = try { StatFs(Environment.getDataDirectory().path) } catch (_: Exception) { null }
+    val storageTotal = stat?.totalBytes?.takeIf { it > 0L }?.toDouble()
+    val storageAvailable = if (storageTotal != null) stat?.availableBytes?.toDouble() else null
+
+    val battery = try { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (_: Exception) { null }
+    val batteryLevel = battery?.let {
+      PhoneStats.batteryLevel(it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), it.getIntExtra(BatteryManager.EXTRA_SCALE, -1))
+    }
+    val batteryCharging = battery?.let {
+      PhoneStats.batteryCharging(it.getIntExtra(BatteryManager.EXTRA_STATUS, -1), it.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0))
+    }
+
+    val socMaker = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER else null
+    val socModel = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else null
+    val cpuLoad = PhoneStats.parseLoadAvg(try { File("/proc/loadavg").readText() } catch (_: Exception) { null })
+
+    return mapOf(
+      "manufacturer" to Build.MANUFACTURER,
+      "model" to Build.MODEL,
+      "androidVersion" to Build.VERSION.RELEASE,
+      "sdkInt" to Build.VERSION.SDK_INT,
+      "cpuModel" to PhoneStats.cpuModel(socMaker, socModel, Build.HARDWARE),
+      "cpuCores" to Runtime.getRuntime().availableProcessors(),
+      "cpuLoad" to cpuLoad,
+      "cpuPercent" to readCpuPercent(),
+      "memoryTotal" to if (hasMem) mem.totalMem.toDouble() else null,
+      "memoryAvailable" to if (hasMem) mem.availMem.toDouble() else null,
+      "storageTotal" to storageTotal,
+      "storageAvailable" to storageAvailable,
+      "batteryLevel" to batteryLevel,
+      "batteryCharging" to batteryCharging,
+      "uptimeSec" to SystemClock.elapsedRealtime() / 1000.0,
+      "toolsVersion" to toolset.toolsVersion(),
+      "piVersion" to toolset.piVersion(),
+    )
+  }
+
+  private fun readCpuPercent(): Double? {
+    val line = try { File("/proc/stat").bufferedReader().use { it.readLine() } } catch (_: Exception) { null }
+    val curr = PhoneStats.parseCpuTimes(line) ?: return null
+    val prev = synchronized(cpuLock) { lastCpu.also { lastCpu = curr } }
+    return PhoneStats.cpuPercent(prev, curr)
+  }
 
   /**
    * Closes this process's memory to other programs of the same user, which the phone's agents are: harns opens its SSH

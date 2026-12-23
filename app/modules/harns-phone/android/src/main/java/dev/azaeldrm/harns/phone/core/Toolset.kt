@@ -37,6 +37,17 @@ class Toolset(private val root: File, private val native: File) {
     "commands" to commands.filter { name -> listOf(File(home, ".local/bin"), File(usr, "bin")).any { File(it, name).exists() } },
   )
 
+  /** The unpacked tools' version hash (`files/phone/version`), or null before the first unpack. */
+  fun toolsVersion(): String? = try {
+    File(root, "version").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+  } catch (_: Exception) { null }
+
+  /** The installed Pi package's version from the person's `~/.local` npm prefix, or null if absent or unreadable. */
+  fun piVersion(): String? = try {
+    val pkg = File(own, "lib/node_modules/@earendil-works/pi-coding-agent/package.json")
+    if (pkg.isFile) PhoneStats.jsonString(pkg.readText(), "version") else null
+  } catch (_: Exception) { null }
+
   /** The links file (`usr/bin/node libnode.so` a line) as links to make: where, and to what. */
   fun links(text: String): List<Pair<File, File>> = text.lines().filter { it.isNotBlank() }.map { line ->
     val (at, library) = line.split(" ", limit = 2)

@@ -1,8 +1,7 @@
 import Constants from "expo-constants";
 import { HarnsBridge } from "harns-bridge";
-import { HarnsPhone } from "harns-phone";
 import { drafts } from "@/services/drafts";
-import { COMMAND, STARTABLE } from "@/services/new-agent";
+import { thisPhoneStatus } from "@/services/phone-details";
 import { queue } from "@/services/queue";
 import { database } from "@/storage/db";
 import { useMachines, useSettings } from "@/stores";
@@ -30,10 +29,9 @@ function count(read: () => number): number | null { try { return read(); } catch
 /** harns's state for `dumpsys` (docs/operations.md): what it's set to and connected to, and how much it holds, never the texts. */
 export function stateDump() {
   const { machines, states } = useMachines.getState();
-  const phone = HarnsPhone.hasToolset(), local = machines.find((m) => m.local);
-  const status = phone ? HarnsPhone.status(STARTABLE.map((p) => COMMAND[p])) : null;
+  const thisPhone = thisPhoneStatus();
   return {
-    app: { version: Constants.expoConfig?.version ?? null, commit: process.env.EXPO_PUBLIC_COMMIT ?? null, thisPhone: phone },
+    app: { version: Constants.expoConfig?.version ?? null, commit: process.env.EXPO_PUBLIC_COMMIT ?? null, thisPhone: thisPhone !== null },
     settings: only<Settings>(useSettings.getState(), SETTINGS),
     /** In the person's order; `name` is also the address. */
     machines: machines.map((m) => ({ ...only(m, MACHINE), state: states[m.id]?.state ?? null })),
@@ -42,11 +40,7 @@ export function stateDump() {
       queuedMessages: count(() => queue.owners().reduce((n: number, owner: string) => n + queue.list(owner).length, 0)),
       cachedChats: count(() => database().getFirstSync<{ n: number }>("SELECT count(*) AS n FROM transcripts")?.n ?? 0),
     },
-    thisPhone: status && {
-      toolsUnpacked: status.unpacked,
-      hcConnected: local !== undefined && states[local.id]?.state === "connected",
-      harnesses: STARTABLE.filter((p) => status.commands.includes(COMMAND[p])),
-    },
+    thisPhone,
   };
 }
 
