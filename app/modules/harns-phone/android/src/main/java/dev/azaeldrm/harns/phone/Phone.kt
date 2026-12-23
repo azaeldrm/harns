@@ -4,8 +4,8 @@ import android.content.Context
 import android.system.Os
 import dev.azaeldrm.harns.phone.core.Toolset
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.TimeUnit
 
 class PhoneFailure(message: String) : Exception(message)
@@ -21,7 +21,7 @@ class Phone(private val context: Context) {
 
   /**
    * Closes this process's memory to other programs of the same user, which the phone's agents are: harns opens its SSH
-   * key in it. An hc from before a restart may be running already, so this comes first of all.
+   * key in it. An hc from before a restart may be running already, so this runs as the app starts (HarnsPhonePackage).
    */
   fun guardMemory() { if (hasToolset) Os.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) }
 
@@ -63,14 +63,15 @@ class Phone(private val context: Context) {
     if (version.exists() && version.readText() == asset("version")) return
     version.delete()
     for (folder in listOf("usr", "pi")) File(root, folder).deleteRecursively()
-    val archive = File(context.cacheDir, "phone-files.tar")
-    context.assets.open("phone/files.tar").use { Files.copy(it, archive.toPath(), REPLACE_EXISTING) }
-    val code = ProcessBuilder("/system/bin/tar", "xf", archive.path, "-C", root.path).redirectErrorStream(true).start().run {
-      inputStream.readBytes()
-      waitFor()
-    }
-    archive.delete()
-    if (code != 0) throw PhoneFailure("couldn't unpack the phone's tools (tar $code)")
+    // straight from the APK: a copy on disk could be swapped by an agent still running before it's unpacked
+    val nowhere = File("/dev/null")
+    val tar = ProcessBuilder("/system/bin/tar", "xf", "-", "-C", root.path).redirectOutput(nowhere).redirectError(nowhere).start()
+    val cut = try {
+      context.assets.open("phone/files.tar").use { files -> tar.outputStream.use { files.copyTo(it, 64 * 1024) } }
+      null
+    } catch (e: IOException) { e } // tar ended early: its exit code says so too
+    val code = tar.waitFor()
+    if (code != 0 || cut != null) throw PhoneFailure("couldn't unpack the phone's tools (tar $code)")
     version.writeText(asset("version"))
   }
 

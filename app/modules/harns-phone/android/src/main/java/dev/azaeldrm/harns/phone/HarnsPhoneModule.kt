@@ -17,8 +17,6 @@ class HarnsPhoneModule : Module() {
     Name("HarnsPhone")
     Events("onData", "onClosed")
 
-    OnCreate { phone.guardMemory() }
-
     Function("hasToolset") { phone.hasToolset }
 
     AsyncFunction("openLink") { id: String -> open(id) }
