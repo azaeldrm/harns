@@ -19,6 +19,8 @@ class HarnsPhoneModule : Module() {
 
     Function("hasToolset") { phone.hasToolset }
 
+    Function("status") { commands: List<String> -> phone.status(commands) }
+
     AsyncFunction("openLink") { id: String -> open(id) }
 
     Function("write") { id: String, base64: String ->

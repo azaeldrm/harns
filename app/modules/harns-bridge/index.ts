@@ -12,6 +12,9 @@ type Native = {
   listen(): void;
   /** Answers call `id` with the whole JSON envelope; one that already timed out is ignored. */
   respond(id: string, json: string): void;
+  /** From now on `dumpsys` asks for harns's state as onDump (src/services/state-dump.ts). */
+  listenForDumps(): void;
+  respondToDump(id: string, json: string): void;
   /** Starts the headless task "HarnsBridge", which keeps JS timers running in the background until its promise ends. */
   hold(): void;
   access(): BridgeAccess;
@@ -20,6 +23,7 @@ type Native = {
   /** Forgets the pinned certificate: every call is refused again. */
   revoke(): BridgeAccess;
   addListener(event: "onCall", fn: (e: BridgeCall) => void): EventSubscription;
+  addListener(event: "onDump", fn: (e: { id: string }) => void): EventSubscription;
 };
 
 /** The content provider Hoxus Android calls harns through, and who may. */

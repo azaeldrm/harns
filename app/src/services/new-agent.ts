@@ -6,7 +6,7 @@ import type { HcConn as Conn } from "@/services/hc";
 /** Every program harns knows (core/model/agents.js) can be started: a new one there needs its command here. */
 export type Startable = keyof typeof PROGRAMS;
 export const STARTABLE = Object.keys(PROGRAMS) as Startable[];
-const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
+export const COMMAND: Record<Startable, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" };
 /** Whether a program works where it's started, so New agent asks for a folder: not Hermes, which works in its own (a container's). */
 export const choosesFolder = (program: Startable) => HARNESSES[program]?.folder !== false;
 /** Programs that take the first message on their command line, with the flags that go before it (agy reads a starting
