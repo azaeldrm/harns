@@ -65,7 +65,7 @@ for c in "Lcom/trilead/ssh2/crypto/cipher/ChaCha20Poly1305;" "Lcom/trilead/ssh2/
   grep -aqF -- "${c}" "${WORK}/classes.dex" || { echo "release APK lost sshlib's ${c} (R8 keep rules missing)" >&2; exit 1; }
 done
 
-# Third-party notices copied by app/plugins/with-roar-notices.js must match the linked Roar checkout byte-for-byte.
+# Third-party notices copied by app/plugins/with-roar-notices.js must match the installed Roar package byte-for-byte.
 for pair in \
   "assets/notices/roar-NOTICE.txt:${ROAR_DIR}/NOTICE" \
   "assets/notices/roar-LICENSES.md:${ROAR_DIR}/LICENSES.md"; do

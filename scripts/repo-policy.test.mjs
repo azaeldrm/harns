@@ -95,7 +95,7 @@ test("release APKs wire up Roar, keep native libraries compressed, and release-c
   const props = plugins.find((p) => Array.isArray(p) && p[0] === "expo-build-properties")[1];
   assert.equal(props.android.useLegacyPackaging, true, "app.json: stored native libraries bloat the APK");
   const roarDep = JSON.parse(read("app/package.json")).dependencies.roar;
-  assert.match(roarDep ?? "", /^file:\.\.?\//, "app/package.json links roar by a relative file: path");
+  assert.match(roarDep ?? "", /^https:\/\/github\.com\/azaeldrm\/roar\/releases\/download\/v\d+\.\d+\.\d+\/roar-v\d+\.\d+\.\d+\.tgz$/, "app/package.json pins roar to a GitHub release tarball");
   const check = read("app/scripts/release-check.sh");
   assert.match(check, /\$2 == "Stored"/, "release-check.sh rejects native libraries stored uncompressed (a stale app/android)");
   assert.ok(check.includes("release-apk-check.sh"), "release-check.sh runs Roar's own release APK check");
