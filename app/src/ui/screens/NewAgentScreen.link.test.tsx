@@ -45,4 +45,13 @@ describe("New agent as links come and go", () => {
     expect(await v.findByLabelText("pick Codex")).toBeEnabled();
     expect(v.getByLabelText("pick Pi")).toBeDisabled();
   });
+
+  it("starts with Pi on This phone, and doesn't keep it for another machine", async () => {
+    useMachines.setState({ machines: [{ id: "a", name: "This phone", local: true }, { id: "b", name: "beta" }] as never });
+    const v = await render(<NewAgentScreen />);
+    expect(v.getByLabelText("Choose agent")).toHaveTextContent("Pi");
+    await fireEvent.press(v.getByLabelText("Choose machine"));
+    await fireEvent.press(await v.findByLabelText("pick beta"));
+    expect(v.getByLabelText("Choose agent")).toHaveTextContent("Claude Code");
+  });
 });

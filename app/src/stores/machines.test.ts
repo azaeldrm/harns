@@ -1,5 +1,5 @@
 import { memoryBacking } from "@/storage/backing";
-import { createMachinesStore, type Machine } from "./machines";
+import { createMachinesStore, THIS_PHONE, type Machine } from "./machines";
 
 const m = (id: string): Machine => ({ id, name: id, user: "amber", hostKey: { alg: "ssh-ed25519", key: "AAAA", sha256: "SHA256:x" }, hcPath: "~/.local/bin/hc", addedMs: 1 });
 
@@ -24,5 +24,14 @@ describe("machines store", () => {
     store.getState().add(m("hilltop")); store.getState().add(m("hilltop-media"));
     store.getState().repin("hilltop", { alg: "ssh-ed25519", key: "BBBB", sha256: "SHA256:y" });
     expect(store.getState().machines.map((x) => x.hostKey.key)).toEqual(["BBBB", "AAAA"]);
+  });
+  it("lists This phone in builds with its tools, where the person put it, and in no other", () => {
+    const b = memoryBacking();
+    createMachinesStore(b).getState().add(m("hilltop"));
+    const ids = (phone: boolean) => createMachinesStore(b, phone).getState().machines.map((x) => x.id);
+    expect(ids(true)).toEqual(["hilltop", THIS_PHONE.id]);
+    createMachinesStore(b, true).getState().move(THIS_PHONE.id, -1);
+    expect(ids(true)).toEqual([THIS_PHONE.id, "hilltop"]);
+    expect(ids(false)).toEqual(["hilltop"]);
   });
 });

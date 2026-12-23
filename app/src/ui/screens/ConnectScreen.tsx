@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { HarnsSsh } from "harns-ssh";
@@ -21,7 +21,8 @@ export function ConnectScreen() {
   const t = useTheme();
   const top = useTopInset();
   const pad = useColumnPad(20);
-  const machines = useMachines((s) => s.machines);
+  const all = useMachines((s) => s.machines);
+  const machines = useMemo(() => all.filter((m) => !m.local), [all]);
   const add = useMachines((s) => s.add);
   const [name, setName] = useState("");
   const [user, setUser] = useState(machines[0]?.user ?? "");

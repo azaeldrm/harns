@@ -12,6 +12,11 @@ Download `harns-<version>-arm64.apk` from [Releases](https://github.com/azaeldrm
 open it on your phone. Each machine you add needs [herdr-core](https://herdr.dev) (`hc`), Python 3, and SSH reachable
 over Tailscale.
 
+## Agents on the phone itself
+
+A build made with `-PharnsPhoneMachine=true` also lists **This phone** among the machines and runs Pi there, with a
+terminal, git and Python, no computer needed. Released APKs don't include it. See `../docs/operations.md`, "This phone".
+
 ## Keyboard
 
 With a hardware keyboard, on a phone or a tablet, the keys are the desktop layout's:

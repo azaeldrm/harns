@@ -12,6 +12,8 @@ export type Machine = {
   hostKey: HostKey;
   hcPath: string;
   coreId?: string;
+  /** The phone itself: no SSH, so its user, host key and hc path are empty. */
+  local?: true;
   addedMs: number;
 };
 
@@ -28,10 +30,18 @@ export type MachinesStore = {
 
 const KEY = "machines";
 
-/** Saved machines (name, user, pinned host key, hc path), in the person's order; link states are not persisted. */
-export function createMachinesStore(backing: Backing): UseBoundStore<StoreApi<MachinesStore>> {
+/** "This phone" as a machine: in the list of every build that carries its tools (harns-phone), and of no other. */
+export const THIS_PHONE: Machine = { id: "this-phone", name: "This phone", user: "", hostKey: { alg: "", key: "", sha256: "" }, hcPath: "", local: true, addedMs: 0 };
+
+/**
+ * Saved machines (name, user, pinned host key, hc path), in the person's order; link states are not persisted. With
+ * `phone`, This phone is among them: last, until it's moved.
+ */
+export function createMachinesStore(backing: Backing, phone = false): UseBoundStore<StoreApi<MachinesStore>> {
   let saved: Machine[] = [];
   try { saved = JSON.parse(backing.getString(KEY) ?? "[]"); } catch { saved = []; }
+  if (!phone) saved = saved.filter((m) => !m.local);
+  else if (!saved.some((m) => m.local)) saved = [...saved, THIS_PHONE];
   return create<MachinesStore>((set, get) => {
     const save = (machines: Machine[]) => { backing.set(KEY, JSON.stringify(machines)); set({ machines }); };
     return {

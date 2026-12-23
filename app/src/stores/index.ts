@@ -1,3 +1,4 @@
+import { HarnsPhone } from "harns-phone";
 import { mmkvBacking } from "@/storage/mmkv";
 import { createAgentOrderStore } from "./agent-order";
 import { createDictationStore } from "./dictation";
@@ -7,7 +8,7 @@ import { useTerminals } from "./terminals";
 
 /** The app's settings, saved machines, agent order and last dictation's numbers, persisted in MMKV. */
 export const useSettings = createSettingsStore(mmkvBacking());
-export const useMachines = createMachinesStore(mmkvBacking());
+export const useMachines = createMachinesStore(mmkvBacking(), HarnsPhone.hasToolset());
 export const useDictation = createDictationStore(mmkvBacking());
 export const useAgentOrder = createAgentOrderStore(mmkvBacking());
 export { useTerminals } from "./terminals";
