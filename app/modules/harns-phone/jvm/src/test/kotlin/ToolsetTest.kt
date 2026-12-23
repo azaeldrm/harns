@@ -10,8 +10,9 @@ class ToolsetTest {
   private val native = File("/data/app/~~x==/dev.azaeldrm.harns-y==/lib/arm64")
   private val toolset = Toolset(root, native)
 
-  @Test fun `every hc command starts through the jail`() {
+  @Test fun `everything on the phone starts through the jail`() {
     assertEquals(listOf("$native/libjail.so", "$native/libhc.so", "server", "start"), toolset.hc("server", "start"))
+    assertEquals("$native/libjail.so", toolset.tar().first())
   }
 
   @Test fun `Pi is installed from the same jail, by the phone's own Node`() {

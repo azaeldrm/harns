@@ -31,13 +31,15 @@ class Phone(private val context: Context) {
   fun connect(): Process {
     if (!prepared) prepare()
     // An explicit start keeps this environment for everything hc runs; one started by `connect` would make up its own.
-    val start = process(toolset.hc("server", "start")).redirectErrorStream(true).start()
+    // What it says goes to a file: reading it from the process would wait for as long as anything it started keeps it open.
+    val said = File(root, "hc-start.log")
+    val start = process(toolset.hc("server", "start")).redirectErrorStream(true).redirectOutput(said).start()
     start.outputStream.close()
-    val said = start.inputStream.bufferedReader().readText()
-    if (!start.waitFor(START_SECONDS, TimeUnit.SECONDS) || start.exitValue() != 0) {
-      start.destroy()
-      throw PhoneFailure("hc didn't start: ${said.lines().lastOrNull { it.isNotBlank() } ?: "no reason given"}")
+    if (!start.waitFor(START_SECONDS, TimeUnit.SECONDS)) {
+      start.destroyForcibly()
+      throw PhoneFailure("hc didn't start in $START_SECONDS seconds")
     }
+    if (start.exitValue() != 0) throw PhoneFailure("hc didn't start: ${said.readLines().lastOrNull { it.isNotBlank() } ?: "no reason given"}")
     return process(toolset.hc("connect")).redirectError(File("/dev/null")).start()
   }
 
@@ -67,7 +69,7 @@ class Phone(private val context: Context) {
     File(root, "usr").deleteRecursively()
     // straight from the APK: a copy on disk could be swapped by an agent still running before it's unpacked
     val nowhere = File("/dev/null")
-    val tar = ProcessBuilder("/system/bin/tar", "xf", "-", "-C", root.path).redirectOutput(nowhere).redirectError(nowhere).start()
+    val tar = ProcessBuilder(toolset.tar()).redirectOutput(nowhere).redirectError(nowhere).start()
     val cut = try {
       context.assets.open("phone/files.tar").use { files -> tar.outputStream.use { files.copyTo(it, 64 * 1024) } }
       null

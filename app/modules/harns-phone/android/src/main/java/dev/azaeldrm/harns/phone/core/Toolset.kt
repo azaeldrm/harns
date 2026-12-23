@@ -20,13 +20,16 @@ class Toolset(private val root: File, private val native: File) {
   val folders get() = listOf(home, runtime, tmp, File(usr, "bin"), File(own, "bin"))
 
   /** `hc <args>`, unable to reach the Keystore or harns's memory (cpp/jail.c), as is everything hc starts. */
-  fun hc(vararg args: String): List<String> = jailed(File(native, "libhc.so"), *args)
+  fun hc(vararg args: String): List<String> = jailed(File(native, "libhc.so").path, *args)
+
+  /** Unpacks an archive given on stdin into `root`; jailed too, since a program outside the jail could be taken over by one in it. */
+  fun tar(): List<String> = jailed("/system/bin/tar", "xf", "-", "-C", root.path)
 
   /** Set to "done" once the person was given their Pi (pi/give.mjs). */
   val piGiven = File(root, "pi-given")
-  fun givePi(): List<String> = jailed(File(usr, "bin/node"), File(usr, "share/harns-pi/give.mjs").path, piGiven.path)
+  fun givePi(): List<String> = jailed(File(usr, "bin/node").path, File(usr, "share/harns-pi/give.mjs").path, piGiven.path)
 
-  private fun jailed(program: File, vararg args: String) = listOf(File(native, "libjail.so").path, program.path, *args)
+  private fun jailed(vararg command: String) = listOf(File(native, "libjail.so").path, *command)
 
   /** The links file (`usr/bin/node libnode.so` a line) as links to make: where, and to what. */
   fun links(text: String): List<Pair<File, File>> = text.lines().filter { it.isNotBlank() }.map { line ->
