@@ -8,10 +8,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const here = path.dirname(fileURLToPath(import.meta.url)), record = process.argv[2];
+const record = process.argv[2];
 const { HOME, PREFIX, npm_config_prefix: own } = process.env;
+const here = path.join(PREFIX, "share/harns-pi"); // not from this file: Node resolves the folder's other name, and the path below gets odd
 const read = (file) => { try { return fs.readFileSync(file, "utf8"); } catch { return null; } };
 const present = (file) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
 
@@ -27,7 +27,7 @@ function addLook() {
   const folder = path.join(HOME, ".pi/agent"), file = path.join(folder, "settings.json"), text = read(file);
   let settings = {};
   try { if (text?.trim()) settings = JSON.parse(text); } catch { return; } // Pi says what's wrong with it; it isn't ours to repair
-  const source = path.relative(folder, here); // the app's folder has two names: relative is right under both
+  const source = path.relative(folder, here);
   const packages = settings.packages ?? [];
   if (!packages.some((p) => (p.source ?? p) === source)) settings.packages = [...packages, source];
   settings.theme ??= "harns";
