@@ -112,8 +112,7 @@ prints JSON after Android's own lines: version and commit, whether the build has
 their order (a machine's name is its address) with their connection, how many drafts, queued messages and cached chats
 there are, and which agents This phone has. Use it to check what harns is set to instead of driving the screen.
 
-- harns must be running, with a screen or in the background; the dump doesn't start it. While Android holds it frozen in
-  the background, open it first.
+- harns must be running, in front or in the background; the dump doesn't start it. "No providers match" means it isn't.
 - Android gives it only to holders of the `DUMP` permission: adb's shell, not other apps or the agents on the phone.
 - `app/src/services/state-dump.ts` lists what may be in it. A new setting or machine field doesn't compile until it's marked
   there. Never add texts, keys or tokens: the dump ends up in agents' chats.
