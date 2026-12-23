@@ -1,10 +1,13 @@
-/** Pi's startup header with the harns logo: which Pi this is and its keys beside it, or alone where both don't fit. */
+/**
+ * Pi's startup header with the harns logo: which Pi this is and its keys beside it, or alone where both don't fit.
+ * On a wide terminal the two are centred together.
+ */
 /* eslint-disable import/no-unresolved -- Pi gives extensions these two */
 import { VERSION, keyText, rawKeyHint } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { logo } from "../logo.js";
 
-const LOGO = 20, GAP = 2, TEXT = 16;
+const LOGO = 20, GAP = 2, TEXT = 16, WIDE = 60;
 
 function header(theme) {
   const art = logo(LOGO);
@@ -22,8 +25,10 @@ function header(theme) {
     render(width) {
       const lines = text();
       if (width < 1 + LOGO + GAP + TEXT) return lines.map((line) => truncateToWidth(` ${line}`, width));
+      const block = LOGO + GAP + Math.max(...lines.map((line) => visibleWidth(line)));
+      const left = " ".repeat(width < WIDE ? 1 : Math.floor((width - block) / 2));
       const above = Math.floor((art.length - lines.length) / 2);
-      return art.map((row, i) => truncateToWidth(` ${row}${" ".repeat(GAP)}${lines[i - above] ?? ""}`, width));
+      return art.map((row, i) => truncateToWidth(`${left}${row}${" ".repeat(GAP)}${lines[i - above] ?? ""}`, width));
     },
     invalidate() {},
   };
