@@ -34,4 +34,40 @@ describe("machines store", () => {
     expect(ids(true)).toEqual([THIS_PHONE.id, "hilltop"]);
     expect(ids(false)).toEqual(["hilltop"]);
   });
+  it("moveTo reorders any machine to a target index, persists it, and ignores no-ops", () => {
+    const b = memoryBacking();
+    const store = createMachinesStore(b, true);
+    store.getState().add(m("hilltop"));
+    store.getState().add(m("hilltop-compute"));
+    store.getState().add(m("hilltop-media"));
+    const ids = () => store.getState().machines.map((x) => x.id);
+    expect(ids()).toEqual([THIS_PHONE.id, "hilltop", "hilltop-compute", "hilltop-media"]);
+
+    // move down across several slots
+    store.getState().moveTo(THIS_PHONE.id, 2);
+    expect(ids()).toEqual(["hilltop", "hilltop-compute", THIS_PHONE.id, "hilltop-media"]);
+    expect(createMachinesStore(b, true).getState().machines.map((x) => x.id)).toEqual(ids());
+
+    // move up to the top
+    store.getState().moveTo("hilltop-media", 0);
+    expect(ids()).toEqual(["hilltop-media", "hilltop", "hilltop-compute", THIS_PHONE.id]);
+
+    // out-of-range targets clamp to the ends
+    store.getState().moveTo(THIS_PHONE.id, -5);
+    expect(ids()).toEqual([THIS_PHONE.id, "hilltop-media", "hilltop", "hilltop-compute"]);
+    store.getState().moveTo(THIS_PHONE.id, 99);
+    expect(ids()).toEqual(["hilltop-media", "hilltop", "hilltop-compute", THIS_PHONE.id]);
+
+    // same index, unknown id, and non-finite targets are no-ops
+    const before = store.getState().machines;
+    store.getState().moveTo("hilltop", 1);
+    store.getState().moveTo("unknown", 0);
+    store.getState().moveTo("hilltop", Number.NaN);
+    expect(store.getState().machines).toBe(before);
+
+    // step arrows (move) keep working on the same stored order
+    store.getState().move("hilltop-compute", -1);
+    expect(ids()).toEqual(["hilltop-media", "hilltop-compute", "hilltop", THIS_PHONE.id]);
+    expect(createMachinesStore(b, true).getState().machines.map((x) => x.id)).toEqual(ids());
+  });
 });
