@@ -1,0 +1,41 @@
+import dev.azaeldrm.harns.phone.core.Toolset
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ToolsetTest {
+  private val root = File("/data/user/0/dev.azaeldrm.harns/files/phone")
+  private val native = File("/data/app/~~x==/dev.azaeldrm.harns-y==/lib/arm64")
+  private val toolset = Toolset(root, native)
+
+  @Test fun `every hc command starts through the jail`() {
+    assertEquals(listOf("$native/libjail.so", "$native/libhc.so", "server", "start"), toolset.hc("server", "start"))
+  }
+
+  @Test fun `links lead from the tools' folder to the library folder`() {
+    assertEquals(listOf(File(root, "usr/bin/node") to File(native, "libnode.so"), File(root, "usr/bin/sh") to File(native, "libbash.so")),
+      toolset.links("usr/bin/node libnode.so\nusr/bin/sh libbash.so\n"))
+  }
+
+  @Test fun `programs get their own home and none of the app's environment`() {
+    val env = toolset.environment(mapOf("ANDROID_ROOT" to "/system", "ANDROID_SOCKET_zygote" to "12", "PATH" to "/app"))
+    assertEquals("$root/home", env["HOME"])
+    assertEquals("$root/usr/bin:/system/bin", env["PATH"])
+    assertEquals("/system", env["ANDROID_ROOT"])
+    assertFalse("ANDROID_SOCKET_zygote" in env)
+  }
+
+  @Test fun `only programs in the home folder start through the system's linker`() {
+    val env = toolset.environment(emptyMap())
+    assertEquals(env["HOME"], env["TERMUX_APP__DATA_DIR"])
+    assertTrue(File(env["TMPDIR"]!!).startsWith(toolset.home))
+    assertFalse(File(env["PREFIX"]!!).startsWith(toolset.home))
+  }
+
+  @Test fun `hc's longest socket path fits`() {
+    val holder = File(toolset.environment(emptyMap())["XDG_RUNTIME_DIR"], "herdr-core/default.holder.8cf3c2c4.sock")
+    assertTrue(holder.path.length <= 107, "${holder.path.length}")
+  }
+}

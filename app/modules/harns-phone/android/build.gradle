@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.azaeldrm.harns'
+version = '0.1.0'
+
+// The tools that run agents on the phone itself go in only when asked for: they add about 60 MB (docs/operations.md).
+def phoneMachine = (findProperty('harnsPhoneMachine') ?: 'false').toBoolean()
+def toolset = file('../toolset')
+
+android {
+  namespace "dev.azaeldrm.harns.phone"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  if (phoneMachine) {
+    if (!new File(toolset, 'assets/phone/version').exists()) {
+      throw new GradleException("harnsPhoneMachine: no toolset. Run: node scripts/phone-toolset.mjs")
+    }
+    sourceSets.main {
+      jniLibs.srcDir new File(toolset, 'jniLibs')
+      assets.srcDir new File(toolset, 'assets')
+    }
+  }
+}

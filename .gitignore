@@ -14,6 +14,7 @@ __pycache__/
 app/modules/*/android/build/
 app/modules/*/android/.gradle/
 app/modules/*/android/.cxx/
+app/modules/harns-phone/toolset/
 
 # ─── Signing & local build config ───
 /app/android-keys/

@@ -19,6 +19,7 @@ export default {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^harns-bridge$": "<rootDir>/src/testing/harns-bridge-mock.ts",
     "^harns-keys$": "<rootDir>/src/testing/harns-keys-mock.ts",
+    "^harns-phone$": "<rootDir>/src/testing/harns-phone-mock.ts",
     "^harns-share$": "<rootDir>/src/testing/harns-share-mock.ts",
     "^harns-ssh$": "<rootDir>/src/testing/harns-ssh-mock.ts",
     "^harns-terminal$": "<rootDir>/src/testing/harns-terminal-mock.tsx"
