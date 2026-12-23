@@ -76,6 +76,32 @@ checkout:
 - A React Native Modal has a window of its own: it closes on Esc by itself, and `ui/still.tsx`'s Modal adds the swipe.
 - `Rules.kt` is tested without the Android SDK by `jvm/`, which `npm run check` runs; the rest compiles in an APK build.
 
+## This phone (`app/modules/harns-phone`)
+
+harns can list the phone itself as a machine and run Pi on it. It is off in every build unless asked for, since the tools
+add about 60 MB:
+
+```sh
+node scripts/phone-toolset.mjs   # once, and after a change to toolset.json or jail.c; needs the NDK
+cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PharnsPhoneMachine=true
+```
+
+- `scripts/phone-toolset.mjs` downloads the packages pinned in `toolset.json` (Termux's arm64 builds, hc and Pi), checks
+  their checksums and writes `app/modules/harns-phone/toolset/` (gitignored). Termux deletes a package's old version when
+  it publishes a new one: a 404 means running it with `--update`, which pins the current ones. Commit the new pins.
+- Android runs programs only from the app's native library folder, so every program is a `lib*.so` there and
+  `files/phone/usr/bin` holds links to them, made again at each start because an install moves that folder.
+- An agent may still run `./script.sh` it wrote: `termux-exec`, preloaded into every program, starts it through Android's
+  linker. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
+  through the login shell and isn't affected.
+- hc is started with `hc server start`, never by `hc connect`: an hc that starts itself makes up its own environment,
+  without the preload and with a `/tmp` that Android lacks.
+- The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
+  SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
+  must start through `Toolset.hc`.
+- `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
+- hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
+
 ## Cloud emulator
 
 - Read the `eas-simulator` skill (Expo plugin) first.
