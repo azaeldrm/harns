@@ -9,11 +9,11 @@ export type AgentBlock = {
   subs: TreeRow[];
 };
 
-/** Long-press duration before an agent row activates for actions or drag (matches the rest of the tree). */
+/** Long-press duration before a machine or agent row activates for details/actions or drag (matches the rest of the tree). */
 export const HOLD_MS = 350;
-/** Movement in px after a 350 ms hold that turns a long press into a drag instead of opening the actions sheet. */
+/** Movement in px after a 350 ms hold that turns a long press into a drag instead of opening its sheet. */
 export const DRAG_SLOP = 8;
-/** Fallback height for an agent block before `onLayout` reports its measured height. */
+/** Fallback height for a draggable block before `onLayout` reports its measured height. */
 export const DEFAULT_BLOCK_HEIGHT = 64;
 /** Distance from the top or bottom edge of the list that starts auto-scrolling during a drag. */
 export const EDGE_ZONE = 64;

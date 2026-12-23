@@ -5,10 +5,11 @@ import { router } from "expo-router";
 import * as Reanimated from "react-native-reanimated";
 import { topStatus } from "@harns/core/model/agents.js";
 import { links } from "@/services/links";
-import { useAgentOrder, useUi } from "@/stores";
+import { useAgentOrder, useMachines, useUi } from "@/stores";
+import { THIS_PHONE } from "@/stores/machines";
 import { ThemeProvider } from "@/ui/theme";
 import { MACHINE_PLUS_ITEMS } from "./machine-plus";
-import { MachineSection } from "./MachineTree";
+import { MachineList, MachineSection } from "./MachineTree";
 import { TreeScrollView } from "./TreeScrollView";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
@@ -296,5 +297,212 @@ describe("agent ordering, drag and accessibility", () => {
       pan.onDeactivate({ canceled: false });
     });
     expect(agentTitles(v)).toEqual(["Pinned One", "Beta", "Alpha"]);
+  });
+});
+
+describe("machine ordering, drag and accessibility", () => {
+  const m1 = { id: "hilltop", name: "hilltop" } as any;
+  const m2 = { id: "hilltop-compute", name: "hilltop-compute" } as any;
+  const m3 = { ...THIS_PHONE };
+  const states = {
+    hilltop: { state: "connected" as const },
+    "hilltop-compute": { state: "connected" as const },
+    [THIS_PHONE.id]: { state: "connected" as const },
+  };
+  const byMachine = {
+    hilltop: {
+      seq: 1,
+      terminals: {
+        t1: { address: "t1", created_ms: 100, state: "live", status: { app: "claude-code", state: "idle" }, title: "Ripple", cwd: "/srv/work/ripple" },
+      },
+    },
+    "hilltop-compute": {
+      seq: 1,
+      terminals: {
+        t2: { address: "t2", created_ms: 200, state: "live", status: { app: "claude-code", state: "idle" }, title: "Bench", cwd: "/srv/work/benchmarks" },
+      },
+    },
+  } as any;
+
+  const machineNames = (v: Awaited<ReturnType<typeof render>>) =>
+    v.getAllByLabelText(/^machine /).map((n) => String(n.props.accessibilityLabel).replace(/^machine /, ""));
+
+  function LiveMachineList() {
+    const machines = useMachines((s) => s.machines);
+    return <MachineList machines={machines} states={states} byMachine={byMachine} />;
+  }
+
+  beforeEach(async () => {
+    (router.push as jest.Mock).mockClear();
+    (Haptics.impactAsync as jest.Mock).mockClear();
+    await act(async () => {
+      useUi.setState({ folded: {} });
+      useMachines.setState({ machines: [m1, m2, m3], states });
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("opens machine details on hold-release without moving, and tap still folds", async () => {
+    const v = await render(<LiveMachineList />);
+    expect(machineNames(v)).toEqual(["hilltop", "hilltop-compute", "This phone"]);
+    expect(v.getByLabelText("hilltop").props.accessibilityHint).toBe(
+      "Tap to fold its agents, hold for its details, or hold and drag to reorder",
+    );
+
+    const pan = panOf(v.getByLabelText("hilltop"));
+    expect(pan.activateAfterLongPress).toBe(350);
+    await act(async () => {
+      pan.onActivate();
+      pan.onUpdate({ translationX: 0, translationY: 3, absoluteY: 100 });
+      pan.onDeactivate({ canceled: false });
+    });
+
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/machine-card", params: { machine: "hilltop" } });
+    expect(useMachines.getState().machines.map((m) => m.id)).toEqual(["hilltop", "hilltop-compute", THIS_PHONE.id]);
+
+    // tap still folds and unfolds
+    await fireEvent.press(v.getByLabelText("hilltop"));
+    expect(v.queryByText("Ripple")).toBeNull();
+    await fireEvent.press(v.getByLabelText("hilltop"));
+    expect(v.getByText("Ripple")).toBeTruthy();
+  });
+
+  it("drags a machine with its agents, locks scrolling, ticks haptics, and keeps the dropped order", async () => {
+    const v = await render(
+      <TreeScrollView testID="tree-scroll">
+        <LiveMachineList />
+      </TreeScrollView>,
+    );
+    expect(machineNames(v)).toEqual(["hilltop", "hilltop-compute", "This phone"]);
+    expect(v.getByTestId("tree-scroll").props.scrollEnabled).toBe(true);
+
+    const pan = panOf(v.getByLabelText("hilltop"));
+    await act(async () => {
+      pan.onActivate();
+    });
+    expect(v.getByTestId("tree-scroll").props.scrollEnabled).toBe(false);
+
+    await act(async () => {
+      pan.onUpdate({ translationX: 0, translationY: 140, absoluteY: 260 });
+    });
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pan.onDeactivate({ canceled: false });
+    });
+    expect(v.getByTestId("tree-scroll").props.scrollEnabled).toBe(true);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useMachines.getState().machines.map((m) => m.id)).toEqual(["hilltop-compute", THIS_PHONE.id, "hilltop"]);
+    expect(machineNames(v)).toEqual(["hilltop-compute", "This phone", "hilltop"]);
+    expect(v.getByLabelText("agent Ripple")).toBeTruthy();
+  });
+
+  it("moves This phone like any machine", async () => {
+    const v = await render(<LiveMachineList />);
+    const pan = panOf(v.getByLabelText("This phone"));
+    await act(async () => {
+      pan.onActivate();
+      pan.onUpdate({ translationX: 0, translationY: -140, absoluteY: 40 });
+      pan.onDeactivate({ canceled: false });
+    });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useMachines.getState().machines.map((m) => m.id)).toEqual([THIS_PHONE.id, "hilltop", "hilltop-compute"]);
+    expect(machineNames(v)).toEqual(["This phone", "hilltop", "hilltop-compute"]);
+  });
+
+  it("with a single machine, dragging cancels without opening details while hold-release still opens details", async () => {
+    await act(async () => {
+      useMachines.setState({ machines: [m1], states });
+    });
+    const v = await render(<LiveMachineList />);
+    const pan = panOf(v.getByLabelText("hilltop"));
+
+    await act(async () => {
+      pan.onActivate();
+      pan.onUpdate({ translationX: 0, translationY: 40, absoluteY: 140 });
+      pan.onDeactivate({ canceled: false });
+    });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      pan.onActivate();
+      pan.onDeactivate({ canceled: false });
+    });
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/machine-card", params: { machine: "hilltop" } });
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses zero Reanimated motion under E Ink and Remove animations, and still moves or opens details", async () => {
+    const moving = ["useAnimatedStyle", "useFrameCallback", "useDerivedValue", "withTiming", "withRepeat"] as const;
+    const spies = moving.map((name) => jest.spyOn(Reanimated as unknown as Record<string, () => unknown>, name));
+
+    const v = await render(
+      <ThemeProvider name="eink">
+        <LiveMachineList />
+      </ThemeProvider>,
+    );
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+
+    // hold-release opens details under E Ink
+    const holdPan = panOf(v.getByLabelText("hilltop"));
+    await act(async () => {
+      holdPan.onActivate();
+      holdPan.onDeactivate({ canceled: false });
+    });
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/machine-card", params: { machine: "hilltop" } });
+    (router.push as jest.Mock).mockClear();
+
+    // hold-drag reorders on drop under E Ink
+    const dragPan = panOf(v.getByLabelText("This phone"));
+    await act(async () => {
+      dragPan.onActivate();
+      dragPan.onUpdate({ translationX: 0, translationY: -140, absoluteY: 80 });
+      dragPan.onDeactivate({ canceled: false });
+    });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useMachines.getState().machines.map((m) => m.id)).toEqual([THIS_PHONE.id, "hilltop", "hilltop-compute"]);
+    expect(machineNames(v)).toEqual(["This phone", "hilltop", "hilltop-compute"]);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+
+    // Remove animations on a non-E Ink theme also stays still
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const reduced = await render(
+      <ThemeProvider name="mono">
+        <LiveMachineList />
+      </ThemeProvider>,
+    );
+    const rPan = panOf(reduced.getByLabelText("hilltop-compute"));
+    await act(async () => {
+      rPan.onActivate();
+      rPan.onUpdate({ translationX: 0, translationY: -80, absoluteY: 100 });
+      rPan.onDeactivate({ canceled: false });
+    });
+    expect(useMachines.getState().machines.map((m) => m.id)).toEqual([THIS_PHONE.id, "hilltop-compute", "hilltop"]);
+    expect(machineNames(reduced)).toEqual(["This phone", "hilltop-compute", "hilltop"]);
+  });
+
+  it("exposes Move up and Move down accessibility actions on machine headers", async () => {
+    const v = await render(<LiveMachineList />);
+    expect(v.getByLabelText("hilltop").props.accessibilityActions).toEqual([{ name: "moveDown", label: "Move down" }]);
+    expect(v.getByLabelText("hilltop-compute").props.accessibilityActions).toEqual([
+      { name: "moveUp", label: "Move up" },
+      { name: "moveDown", label: "Move down" },
+    ]);
+    expect(v.getByLabelText("This phone").props.accessibilityActions).toEqual([{ name: "moveUp", label: "Move up" }]);
+
+    await act(async () => {
+      await fireEvent(v.getByLabelText("hilltop"), "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+    });
+    expect(machineNames(v)).toEqual(["hilltop-compute", "hilltop", "This phone"]);
+
+    await act(async () => {
+      await fireEvent(v.getByLabelText("This phone"), "accessibilityAction", { nativeEvent: { actionName: "moveUp" } });
+    });
+    expect(machineNames(v)).toEqual(["hilltop-compute", "This phone", "hilltop"]);
   });
 });

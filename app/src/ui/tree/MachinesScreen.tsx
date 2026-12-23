@@ -6,7 +6,7 @@ import { Icon } from "../Icon";
 import { Logo } from "../motion/Logo";
 import { Orb } from "../motion/Orb";
 import { useTheme } from "../theme";
-import { MachineSection } from "./MachineTree";
+import { MachineList } from "./MachineTree";
 import { TreeScrollView } from "./TreeScrollView";
 import { useBranches } from "./branches";
 import { useContextReader } from "./context";
@@ -41,7 +41,7 @@ export function MachinesScreen() {
         </View>
       ) : (
         <TreeScrollView pane={pane} contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Machine list">
-          {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
+          <MachineList machines={machines} states={states} byMachine={byMachine} branches={branches} />
         </TreeScrollView>
       )}
     </View>

@@ -5,7 +5,7 @@ import { useEdgeFade } from "@/ui/useEdgeFade";
 import { edgeScrollStep } from "./agent-drag";
 
 export type TreeScrollController = {
-  /** Locks or unlocks scrolling while an agent row is being held/dragged. */
+  /** Locks or unlocks scrolling while a machine or agent row is being held/dragged. */
   setScrollEnabled(enabled: boolean): void;
   /** Reads the list's current vertical scroll offset. */
   getScrollY(): number;
@@ -25,7 +25,7 @@ export const useTreeScroll = () => useContext(TreeScrollContext);
 
 /**
  * Scrollable container for the machine tree (used by the Machines tab and the conversation's agent drawer): exposes a
- * scroll lock and edge auto-scroll controller to nested `MachineSection`s while keeping E Ink's still scroll props.
+ * scroll lock and edge auto-scroll controller to nested `MachineList` and `MachineSection`s while keeping E Ink's still scroll props.
  * `pane` (a tablet's left pane): its rows fade out at an edge with more past it, and the selected one is kept in sight.
  */
 export function TreeScrollView({ children, pane = false, onScroll, onLayout, onContentSizeChange, ...rest }: ComponentProps<typeof RNScrollView> & { pane?: boolean }) {

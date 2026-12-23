@@ -23,6 +23,7 @@ export type MachinesStore = {
   add(m: Machine): void;
   forget(id: string): void;
   move(id: string, by: -1 | 1): void;
+  moveTo(id: string, to: number): void;
   repin(id: string, hostKey: HostKey): void;
   setCoreId(id: string, coreId: string): void;
   setState(id: string, state: MachineState, detail?: string): void;
@@ -54,6 +55,17 @@ export function createMachinesStore(backing: Backing, phone = false): UseBoundSt
         const i = list.findIndex((x) => x.id === id), j = i + by;
         if (i < 0 || j < 0 || j >= list.length) return;
         [list[i], list[j]] = [list[j], list[i]];
+        save(list);
+      },
+      moveTo: (id, to) => {
+        if (!Number.isFinite(to)) return;
+        const list = [...get().machines];
+        const from = list.findIndex((x) => x.id === id);
+        if (from < 0) return;
+        const dest = Math.max(0, Math.min(list.length - 1, Math.trunc(to)));
+        if (from === dest) return;
+        const [item] = list.splice(from, 1);
+        list.splice(dest, 0, item);
         save(list);
       },
       repin: (id, hostKey) => save(get().machines.map((x) => (x.id === id ? { ...x, hostKey } : x))),

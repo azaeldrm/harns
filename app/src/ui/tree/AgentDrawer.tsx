@@ -10,7 +10,7 @@ import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import { useTopInset } from "@/ui/insets";
 import { FLAT } from "@/ui/still";
-import { MachineSection, TreeOpen } from "./MachineTree";
+import { MachineList, TreeOpen } from "./MachineTree";
 import { TreeScrollView } from "./TreeScrollView";
 import { useBranches } from "./branches";
 
@@ -161,7 +161,7 @@ function DrawerTree({ onNew }: { onNew: () => void }) {
         <Pressable accessibilityLabel="New agent" onPress={onNew} style={styles.ib}><Icon name="plus" size={22} color={t.c.foreground} /></Pressable>
       </View>
       <TreeScrollView contentContainerStyle={{ paddingBottom: 20 }} accessibilityLabel="Agent list">
-        {machines.map((m) => <MachineSection key={m.id} machine={m} state={states[m.id]} terminals={byMachine[m.id]} branches={branches[m.id]} />)}
+        <MachineList machines={machines} states={states} byMachine={byMachine} branches={branches} />
       </TreeScrollView>
     </>
   );
