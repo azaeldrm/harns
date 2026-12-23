@@ -104,6 +104,8 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
   terminal there: `npm install -g <package>`, or a program built for Android put in `~/.local/bin`. That folder comes
   first in `PATH` and stays through updates, so a newer Pi installed this way is the one used. New agent lists the agents
   found (`PHONE_PROBE`); one harns doesn't know opens as a plain terminal.
+- Not every program made for Android runs there: Android starts those in the home folder through its linker, which Go
+  programs see as an extra argument (Crush 1.1.0 stops at once), and Bun takes for its own file. Node's run (Pi and Qwen Code were tried).
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 - The tools have no `ssh`, so hc on the phone can't reach other machines yet.

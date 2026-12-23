@@ -30,10 +30,17 @@ describe("new agent", () => {
       expect(installedPrograms(probe()).has("pi")).toBe(true);
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
-  it("an agent harns doesn't know starts by its name in the folder, through the login shell", async () => {
-    const conn = { call: jest.fn(async () => ({ address: "t9" })) };
-    expect(await startOther(conn as never, { command: "crush", cwd: "/srv/work", space: "sp1" })).toBe("t9");
-    expect(conn.call).toHaveBeenCalledWith("terminal.run", expect.objectContaining({ line: expect.stringContaining("exec '\\''crush'\\''"), cwd: "/srv/work", labels: { "herdr.space": "sp1" } }));
+  it("an agent harns doesn't know runs in the folder under its own name, and a shell keeps its last words on screen", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "harns-own-"));
+    try {
+      writeFileSync(path.join(home, "my agent"), "#!/bin/sh\necho failed in $PWD; exit 1\n", { mode: 0o755 });
+      const conn = { call: jest.fn(async (_m: string, _p: any) => ({ address: "t9" })) };
+      expect(await startOther(conn as never, { command: "my agent", cwd: home, space: "sp1" })).toBe("t9");
+      const { line, cwd, labels } = conn.call.mock.calls[0][1];
+      expect([cwd, labels]).toEqual([home, { "herdr.space": "sp1", "harns.title": "my agent" }]);
+      const out = execFileSync("/bin/sh", ["-c", line], { cwd, env: { ...process.env, HOME: home, SHELL: "/bin/sh", PATH: `${home}:/usr/bin:/bin` }, input: "echo then a shell\n", encoding: "utf8" });
+      expect(out).toBe(`failed in ${home}\nthen a shell\n`);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
   it("Claude Code and Codex take the first message as an argument; Pi gets it typed", () => {
     expect(startArgv("claude-code", " Add a dark-mode toggle ")).toEqual(["claude", "Add a dark-mode toggle"]);

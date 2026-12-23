@@ -78,9 +78,12 @@ function shellIn(cwd: string): { line: string; cwd?: string } {
   return cwd.startsWith("~/") ? { line: `cd ~/${shellQuote(cwd.slice(2))} && ${shell}` } : { line: shell, cwd };
 }
 
-/** Starts a program harns doesn't know in a terminal of its own. */
+/**
+ * Starts a program harns doesn't know in a terminal named after it (its process may show as anything: Node's as
+ * "MainThread"). A shell follows it, so what it said as it failed or ended stays on screen.
+ */
 export async function startOther(conn: Conn, o: { command: string; cwd: string; space: string }): Promise<string> {
-  const run = await conn.call("terminal.run", { ...startIn(o.cwd, [o.command]), labels: { "herdr.space": o.space }, no_parent: true });
+  const run = await conn.call("terminal.run", { ...startIn(o.cwd, ["sh", "-c", '"$0"; exec "${SHELL:-/bin/sh}" -l', o.command]), labels: { "herdr.space": o.space, "harns.title": o.command }, no_parent: true });
   return run.address as string;
 }
 
