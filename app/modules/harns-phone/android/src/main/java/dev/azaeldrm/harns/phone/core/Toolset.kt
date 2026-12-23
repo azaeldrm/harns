@@ -1,6 +1,8 @@
 package dev.azaeldrm.harns.phone.core
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 /**
  * Where the phone's tools are and what they run with. `root` holds everything an agent on the phone sees: its home,
@@ -18,6 +20,30 @@ class Toolset(private val root: File, private val native: File) {
   private val own = File(home, ".local")
 
   val folders get() = listOf(home, runtime, tmp, File(usr, "bin"), File(own, "bin"))
+
+  /**
+   * Gives the person the Pi this build brings, once, as `npm install -g` would have installed it: from then on it's theirs
+   * to update (`pi update`), pin or remove, so one that's there is never replaced and one they removed doesn't come back.
+   * `unpack` puts the package's files in the folder it's given. The move is what counts: cut short before it, it's done again.
+   */
+  fun givePi(unpack: (File) -> Unit) {
+    val given = File(root, "pi-given")
+    if (given.exists()) return
+    val folder = File(own, "lib/node_modules/$PI")
+    val command = File(own, "bin/pi").toPath()
+    val target = File("../lib/node_modules/$PI/dist/bundle/cli.js").toPath()
+    val ours = Files.isSymbolicLink(command) && Files.readSymbolicLink(command) == target
+    val incoming = File(root, "pi")
+    incoming.deleteRecursively()
+    if (!folder.exists() && (ours || !Files.exists(command, NOFOLLOW_LINKS))) {
+      incoming.mkdirs()
+      unpack(incoming)
+      folder.parentFile?.mkdirs()
+      if (!ours) Files.createSymbolicLink(command, target)
+      Files.move(incoming.toPath(), folder.toPath())
+    }
+    given.createNewFile()
+  }
 
   /** `hc <args>`, unable to reach the Keystore or harns's memory (cpp/jail.c), as is everything hc starts. */
   fun hc(vararg args: String): List<String> = listOf(File(native, "libjail.so").path, File(native, "libhc.so").path, *args)
@@ -57,6 +83,7 @@ class Toolset(private val root: File, private val native: File) {
   )
 
   private companion object {
+    const val PI = "@earendil-works/pi-coding-agent"
     /** What Android's own programs need of the environment every app starts with. */
     val FROM_SYSTEM = setOf("ANDROID_ROOT", "ANDROID_DATA", "ANDROID_ART_ROOT", "ANDROID_I18N_ROOT", "ANDROID_TZDATA_ROOT", "BOOTCLASSPATH")
   }

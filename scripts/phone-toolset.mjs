@@ -38,8 +38,8 @@ const PROGRAMS = {
   xargs: "bin/xargs", python3: "bin/python3.14",
 };
 /** Loaded by name while running, so no program lists them as needed. */
-/** What Node runs by name, from `usr`. npm is for the agents a person adds; those go in the home folder, before these. */
-const SCRIPTS = { pi: "../pi/dist/bundle/cli.js", npm: "lib/node_modules/npm/bin/npm-cli.js", npx: "lib/node_modules/npm/bin/npx-cli.js" };
+/** What Node runs by name, from `usr`. npm is for the agents a person adds, which go in the home folder. */
+const SCRIPTS = { npm: "lib/node_modules/npm/bin/npm-cli.js", npx: "lib/node_modules/npm/bin/npx-cli.js" };
 const PRELOAD = { termuxexec: "lib/libtermux-exec-linker-ld-preload.so" };
 const COREUTILS = ("basename cat chmod comm cp cut date df dirname du echo env expr false head id install join ln ls md5sum mkdir "
   + "mktemp mv nl nohup nproc od paste printenv printf pwd readlink realpath rm rmdir seq sha1sum sha256sum shuf sleep sort split "
@@ -203,7 +203,8 @@ async function build(pins) {
   const cache = cacheDir(), work = fs.mkdtempSync(path.join(os.tmpdir(), "phone-toolset-"));
   fs.mkdirSync(cache, { recursive: true });
   try {
-    const [hc, pi, npm, ...debs] = await fetchAll(cache, [pins.hc, pins.pi, pins.npm, ...pins.termux]);
+    const [hc, pi, npm, ...rest] = await fetchAll(cache, [pins.hc, pins.pi, pins.npm, ...pins.piNeeds, ...pins.termux]);
+    const debs = rest.splice(pins.piNeeds.length);
     for (const deb of debs) untar(readAr(deb)["data.tar.xz"], work, "-J");
     untar(hc, path.join(work, "hc"), "-z");
     untar(pi, path.join(work, "pi"), "-z");
@@ -232,7 +233,15 @@ async function build(pins) {
     fs.copyFileSync(path.join(work, "hc/herdr-core"), path.join(jni, "libhc.so"));
     execFileSync(compiler(), ["-O2", "-Wall", "-Werror", "-s", "-o", path.join(jni, "libjail.so"), "jail.c"], { cwd: path.join(module, "android/src/main/cpp"), stdio: "inherit" });
 
-    copy(path.join(work, "pi/package"), path.join(files, "pi"), (f) => !/\.map$|\/package\/(examples|docs\/images|CHANGELOG\.md)/.test(f));
+    const ownPi = path.join(work, "own-pi"); // apart from the tools: it becomes the person's (Toolset.givePi)
+    copy(path.join(work, "pi/package"), ownPi, (f) => !/\.map$|\/package\/(examples|docs\/images|CHANGELOG\.md)/.test(f));
+    // The packages Pi's bundle still loads by name: jiti for extensions, quickjs-wasi for its code mode, photon for pictures.
+    const asked = JSON.parse(fs.readFileSync(path.join(ownPi, "package.json"), "utf8")).dependencies;
+    for (const [i, { name, version }] of pins.piNeeds.entries()) {
+      if (asked[name] !== version) throw new Error(`Pi ${pins.pi.version} needs ${name} ${asked[name]}, not ${version}: change piNeeds in toolset.json`);
+      untar(rest[i], path.join(work, name), "-z");
+      copy(path.join(work, name, "package"), path.join(ownPi, "node_modules", name), (f) => !f.endsWith(".map"));
+    }
     copy(path.join(usr, "share/git-core/templates"), path.join(files, "usr/share/git-core/templates"));
     copy(path.join(usr, "etc/tls/cert.pem"), path.join(files, "usr/etc/tls/cert.pem"));
     for (const entry of ["x/xterm-256color", "x/xterm", "g/ghostty", "x/xterm-ghostty", "d/dumb", "s/screen-256color", "t/tmux-256color"]) {
@@ -241,15 +250,16 @@ async function build(pins) {
     }
     copy(path.join(usr, PYTHON), path.join(files, "usr", PYTHON), (f) => !/\/(lib-dynload|config-3|test|tests|idlelib|tkinter|turtledemo|ensurepip|pydoc_data|__pycache__)/.test(f.slice(usr.length)));
     copy(path.join(work, "npm/package"), path.join(files, "usr/lib/node_modules/npm"), (f) => !/\/npm\/package\/(docs|man|tap-snapshots|test)(\/|$)/.test(f));
-    // Pi and npm by name, the way their own installers put them on a computer's PATH
+    // npm by name, the way its own installer puts it on a computer's PATH
     fs.mkdirSync(path.join(files, "usr/bin"), { recursive: true });
     for (const [name, script] of Object.entries(SCRIPTS)) fs.writeFileSync(path.join(files, "usr/bin", name), `#!/system/bin/sh\nexec node "$PREFIX/${script}" "$@"\n`, { mode: 0o755 });
 
     fs.writeFileSync(path.join(assets, "links.txt"), `${linksFor(pythonModules).join("\n")}\n`);
-    execFileSync("tar", ["-c", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-f", path.join(assets, "files.tar"), "-C", files, "."]);
+    for (const [name, from] of [["files.tar", files], ["pi.tar", ownPi]])
+      execFileSync("tar", ["-c", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-f", path.join(assets, name), "-C", from, "."]);
     fs.writeFileSync(path.join(assets, "version"), digest("sha256", fs.readFileSync(path.join(assets, "files.tar")), "hex").slice(0, 16));
     const size = fs.readdirSync(jni).reduce((n, f) => n + fs.statSync(path.join(jni, f)).size, 0);
-    console.log(`${done.size + 2} native files (${(size / 1e6).toFixed(1)} MB) and ${(fs.statSync(path.join(assets, "files.tar")).size / 1e6).toFixed(1)} MB of files in ${path.relative(root, OUT)}`);
+    console.log(`${done.size + 2} native files (${(size / 1e6).toFixed(1)} MB) and ${(["files.tar", "pi.tar"].reduce((n, f) => n + fs.statSync(path.join(assets, f)).size, 0) / 1e6).toFixed(1)} MB of files in ${path.relative(root, OUT)}`);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

@@ -1,5 +1,6 @@
 import dev.azaeldrm.harns.phone.core.Toolset
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,5 +39,69 @@ class ToolsetTest {
   @Test fun `hc's longest socket path fits`() {
     val holder = File(toolset.environment(emptyMap())["XDG_RUNTIME_DIR"], "herdr-core/default.holder.8cf3c2c4.sock")
     assertTrue(holder.path.length <= 107, "${holder.path.length}")
+  }
+
+  /** A phone's folder after the tools were unpacked, and what giving Pi does to it. */
+  private class Given {
+    val root: File = Files.createTempDirectory("toolset").toFile()
+    val toolset = Toolset(root, root)
+    val command = File(root, "home/.local/bin/pi")
+    val folder = File(root, "home/.local/lib/node_modules/@earendil-works/pi-coding-agent")
+    var unpacked = 0
+    init { toolset.folders.forEach { it.mkdirs() } }
+    fun give(text: String = "harns's", fail: Boolean = false) = toolset.givePi {
+      unpacked++
+      File(it, "dist/bundle").mkdirs()
+      File(it, "dist/bundle/cli.js").writeText(text)
+      if (fail) throw IllegalStateException("cut short")
+    }
+  }
+
+  @Test fun `Pi is given where npm would have installed it, once`() {
+    val p = Given()
+    p.give()
+    assertEquals("harns's", p.command.readText())
+    assertEquals(File(p.folder, "dist/bundle/cli.js").canonicalPath, p.command.canonicalPath)
+    p.command.writeText("updated by pi update")
+    p.give("a newer harns's")
+    assertEquals("updated by pi update", p.command.readText())
+    assertEquals(1, p.unpacked)
+  }
+
+  @Test fun `a Pi the person removed doesn't come back`() {
+    val p = Given()
+    p.give()
+    p.command.delete()
+    p.folder.deleteRecursively()
+    p.give()
+    assertFalse(Files.isSymbolicLink(p.command.toPath()) || p.folder.exists())
+  }
+
+  @Test fun `a Pi the person installed first is left alone, whichever way`() {
+    val npm = Given()
+    npm.folder.mkdirs()
+    File(npm.folder, "package.json").writeText("theirs")
+    npm.give()
+    assertEquals(listOf("package.json"), npm.folder.list()!!.toList())
+    val own = Given()
+    own.command.writeText("theirs")
+    own.give()
+    assertEquals("theirs", own.command.readText())
+    assertFalse(own.folder.exists())
+    assertEquals(0, npm.unpacked + own.unpacked)
+  }
+
+  @Test fun `one cut short is given again, and nothing half unpacked is left`() {
+    val p = Given()
+    runCatching { p.give(fail = true) }
+    assertFalse(p.command.exists() || p.folder.exists())
+    p.give()
+    assertEquals("harns's", p.command.readText())
+    assertFalse(File(p.root, "pi").exists())
+    // or cut short between the link and the move
+    val q = Given()
+    Files.createSymbolicLink(q.command.toPath(), File("../lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js").toPath())
+    q.give()
+    assertEquals("harns's", q.command.readText())
   }
 }

@@ -100,10 +100,13 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
   must start through `Toolset.hc`.
-- The tools include Pi, so This phone works at once and without a network, and `npm`. A person adds other agents in a
-  terminal there: `npm install -g <package>`, or a program built for Android put in `~/.local/bin`. That folder comes
-  first in `PATH` and stays through updates, so a newer Pi installed this way is the one used. New agent lists the agents
+- The tools include `npm`. A person adds agents in a terminal there: `npm install -g <package>`, or a program built for
+  Android put in `~/.local/bin`, which comes first in `PATH` and stays through updates of harns. New agent lists the agents
   found (`PHONE_PROBE`); one harns doesn't know opens as a plain terminal.
+- Pi comes with harns, so This phone works at once and without a network, but only the first start gives it
+  (`Toolset.givePi`), laid out as `npm install -g` does. `pi update` and npm then manage it: a later harns brings no newer
+  Pi, replaces none and doesn't bring back a removed one. Of its npm dependencies it
+  has only those its bundle loads by name (`piNeeds` in `toolset.json`); the first real `pi update` adds the rest, about 140 MB.
 - Not every program made for Android runs there: Android starts those in the home folder through its linker, which Go
   programs see as an extra argument (Crush 1.1.0 stops at once), and Bun takes for its own file. Node's run (Pi and Qwen Code were tried).
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.

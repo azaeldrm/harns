@@ -54,6 +54,7 @@ class Phone(private val context: Context) {
       Files.deleteIfExists(link.toPath())
       Os.symlink(target.path, link.path)
     }
+    toolset.givePi { untar("pi.tar", it) }
     prepared = true
   }
 
@@ -62,17 +63,21 @@ class Phone(private val context: Context) {
     val version = File(root, "version")
     if (version.exists() && version.readText() == asset("version")) return
     version.delete()
-    for (folder in listOf("usr", "pi")) File(root, folder).deleteRecursively()
+    File(root, "usr").deleteRecursively()
+    untar("files.tar", root)
+    version.writeText(asset("version"))
+  }
+
+  private fun untar(name: String, folder: File) {
     // straight from the APK: a copy on disk could be swapped by an agent still running before it's unpacked
     val nowhere = File("/dev/null")
-    val tar = ProcessBuilder("/system/bin/tar", "xf", "-", "-C", root.path).redirectOutput(nowhere).redirectError(nowhere).start()
+    val tar = ProcessBuilder("/system/bin/tar", "xf", "-", "-C", folder.path).redirectOutput(nowhere).redirectError(nowhere).start()
     val cut = try {
-      context.assets.open("phone/files.tar").use { files -> tar.outputStream.use { files.copyTo(it, 64 * 1024) } }
+      context.assets.open("phone/$name").use { files -> tar.outputStream.use { files.copyTo(it, 64 * 1024) } }
       null
     } catch (e: IOException) { e } // tar ended early: its exit code says so too
     val code = tar.waitFor()
     if (code != 0 || cut != null) throw PhoneFailure("couldn't unpack the phone's tools (tar $code)")
-    version.writeText(asset("version"))
   }
 
   private fun asset(name: String) = context.assets.open("phone/$name").use { it.readBytes().decodeToString() }
