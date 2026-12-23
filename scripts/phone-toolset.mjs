@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the Linux tools that "This phone" runs agents with (Node, Pi, bash, git, hc, Python and a few more) from
+ * Builds the Linux tools that "This phone" runs agents with (Node, npm, Pi, bash, git, hc, Python and a few more) from
  * pinned upstream packages, for a build made with -PharnsPhoneMachine=true. The result is ignored by git.
  *
  * Usage:
@@ -38,6 +38,8 @@ const PROGRAMS = {
   xargs: "bin/xargs", python3: "bin/python3.14",
 };
 /** Loaded by name while running, so no program lists them as needed. */
+/** What Node runs by name, from `usr`. npm is for the agents a person adds; those go in the home folder, before these. */
+const SCRIPTS = { pi: "../pi/dist/bundle/cli.js", npm: "lib/node_modules/npm/bin/npm-cli.js", npx: "lib/node_modules/npm/bin/npx-cli.js" };
 const PRELOAD = { termuxexec: "lib/libtermux-exec-linker-ld-preload.so" };
 const COREUTILS = ("basename cat chmod comm cp cut date df dirname du echo env expr false head id install join ln ls md5sum mkdir "
   + "mktemp mv nl nohup nproc od paste printenv printf pwd readlink realpath rm rmdir seq sha1sum sha256sum shuf sleep sort split "
@@ -201,10 +203,11 @@ async function build(pins) {
   const cache = cacheDir(), work = fs.mkdtempSync(path.join(os.tmpdir(), "phone-toolset-"));
   fs.mkdirSync(cache, { recursive: true });
   try {
-    const [hc, pi, ...debs] = await fetchAll(cache, [pins.hc, pins.pi, ...pins.termux]);
+    const [hc, pi, npm, ...debs] = await fetchAll(cache, [pins.hc, pins.pi, pins.npm, ...pins.termux]);
     for (const deb of debs) untar(readAr(deb)["data.tar.xz"], work, "-J");
     untar(hc, path.join(work, "hc"), "-z");
     untar(pi, path.join(work, "pi"), "-z");
+    untar(npm, path.join(work, "npm"), "-z");
 
     const usr = path.join(work, USR), lib = path.join(usr, "lib"), dynload = path.join(usr, PYTHON, "lib-dynload");
     const libraries = fs.readdirSync(lib).filter((f) => /\.so(\.\d+)*$/.test(f));
@@ -237,9 +240,10 @@ async function build(pins) {
       if (fs.existsSync(from)) copy(from, path.join(files, "usr/share/terminfo", entry));
     }
     copy(path.join(usr, PYTHON), path.join(files, "usr", PYTHON), (f) => !/\/(lib-dynload|config-3|test|tests|idlelib|tkinter|turtledemo|ensurepip|pydoc_data|__pycache__)/.test(f.slice(usr.length)));
-    // Pi by name, the way the agents' own installers put it on a computer's PATH
+    copy(path.join(work, "npm/package"), path.join(files, "usr/lib/node_modules/npm"), (f) => !/\/npm\/package\/(docs|man|tap-snapshots|test)(\/|$)/.test(f));
+    // Pi and npm by name, the way their own installers put them on a computer's PATH
     fs.mkdirSync(path.join(files, "usr/bin"), { recursive: true });
-    fs.writeFileSync(path.join(files, "usr/bin/pi"), '#!/system/bin/sh\nexec node "$PREFIX/../pi/dist/bundle/cli.js" "$@"\n', { mode: 0o755 });
+    for (const [name, script] of Object.entries(SCRIPTS)) fs.writeFileSync(path.join(files, "usr/bin", name), `#!/system/bin/sh\nexec node "$PREFIX/${script}" "$@"\n`, { mode: 0o755 });
 
     fs.writeFileSync(path.join(assets, "links.txt"), `${linksFor(pythonModules).join("\n")}\n`);
     execFileSync("tar", ["-c", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-f", path.join(assets, "files.tar"), "-C", files, "."]);

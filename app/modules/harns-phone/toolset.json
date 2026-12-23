@@ -9,6 +9,11 @@
     "url": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.4.0.tgz",
     "sum": "sha512-Z41LpZ3yYHSC/UUps6Mr39UMFPwH8elhJBG9DY1P7kuzsE5qSK/6eMj2EHzO5evJRQWLbKSqUMw+4nCNtIyiQg=="
   },
+  "npm": {
+    "version": "12.2.3",
+    "url": "https://registry.npmjs.org/npm/-/npm-12.2.3.tgz",
+    "sum": "sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q=="
+  },
   "termux": [
     {
       "name": "nodejs-lts",

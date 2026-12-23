@@ -100,6 +100,10 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
   must start through `Toolset.hc`.
+- The tools include Pi, so This phone works at once and without a network, and `npm`. A person adds other agents in a
+  terminal there: `npm install -g <package>`, or a program built for Android put in `~/.local/bin`. That folder comes
+  first in `PATH` and stays through updates, so a newer Pi installed this way is the one used. New agent lists the agents
+  found (`PHONE_PROBE`); one harns doesn't know opens as a plain terminal.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 - The tools have no `ssh`, so hc on the phone can't reach other machines yet.

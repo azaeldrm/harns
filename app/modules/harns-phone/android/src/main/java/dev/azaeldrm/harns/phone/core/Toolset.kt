@@ -14,8 +14,10 @@ class Toolset(private val root: File, private val native: File) {
   /** In the home folder, the part of `root` where termux-exec starts programs an agent wrote or downloaded. */
   private val tmp = File(home, ".tmp")
   private val usr = File(root, "usr")
+  /** Where a person installs more agents (`npm install -g`, or a program put in its `bin`); updates of harns keep it. */
+  private val own = File(home, ".local")
 
-  val folders get() = listOf(home, runtime, tmp, File(usr, "bin"))
+  val folders get() = listOf(home, runtime, tmp, File(usr, "bin"), File(own, "bin"))
 
   /** `hc <args>`, unable to reach the Keystore or harns's memory (cpp/jail.c), as is everything hc starts. */
   fun hc(vararg args: String): List<String> = listOf(File(native, "libjail.so").path, File(native, "libhc.so").path, *args)
@@ -37,7 +39,8 @@ class Toolset(private val root: File, private val native: File) {
     "TMPDIR" to tmp.path,
     "XDG_RUNTIME_DIR" to runtime.path,
     "PREFIX" to usr.path,
-    "PATH" to "${usr.path}/bin:/system/bin",
+    "PATH" to "${own.path}/bin:${usr.path}/bin:/system/bin",
+    "npm_config_prefix" to own.path,
     "SHELL" to "${usr.path}/bin/bash",
     "LANG" to "C.UTF-8",
     "TERMINFO" to "${usr.path}/share/terminfo",

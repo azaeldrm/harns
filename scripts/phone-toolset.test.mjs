@@ -55,7 +55,7 @@ test("a .deb's members and Termux's index are read", () => {
 
 test("every download is pinned over https, and every link leads to a lib*.so", () => {
   const pins = JSON.parse(readFileSync(new URL("../app/modules/harns-phone/toolset.json", import.meta.url), "utf8"));
-  for (const p of [pins.hc, pins.pi, ...pins.termux]) {
+  for (const p of [pins.hc, pins.pi, pins.npm, ...pins.termux]) {
     assert.match(p.url, /^https:\/\//);
     assert.match(p.sum, /^([0-9a-f]{64}|sha512-\S{88})$/);
   }

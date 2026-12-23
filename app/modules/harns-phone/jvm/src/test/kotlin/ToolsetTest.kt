@@ -22,7 +22,8 @@ class ToolsetTest {
   @Test fun `programs get their own home and none of the app's environment`() {
     val env = toolset.environment(mapOf("ANDROID_ROOT" to "/system", "ANDROID_SOCKET_zygote" to "12", "PATH" to "/app"))
     assertEquals("$root/home", env["HOME"])
-    assertEquals("$root/usr/bin:/system/bin", env["PATH"])
+    assertEquals("$root/home/.local/bin:$root/usr/bin:/system/bin", env["PATH"])
+    assertEquals("$root/home/.local", env["npm_config_prefix"]) // or npm would install into PREFIX, which an update replaces
     assertEquals("/system", env["ANDROID_ROOT"])
     assertFalse("ANDROID_SOCKET_zygote" in env)
   }

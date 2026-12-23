@@ -45,4 +45,23 @@ describe("New agent as links come and go", () => {
     expect(await v.findByLabelText("pick Codex")).toBeEnabled();
     expect(v.getByLabelText("pick Pi")).toBeDisabled();
   });
+
+  it("on This phone lists only what's installed, and opens an agent harns doesn't know in a terminal, without a task", async () => {
+    useMachines.setState({ machines: [{ id: "a", name: "This phone", local: true }] as never, states: { a: { state: "connected" } } });
+    const phone = machine();
+    jest.spyOn(links, "service").mockImplementation(() => phone as never);
+    const v = await render(<NewAgentScreen />);
+    await phone.answer("pi\nown:crush\nown:npm\n");
+    await fireEvent.press(v.getByLabelText("Choose agent"));
+    expect(await v.findByLabelText("pick Pi")).toBeEnabled();
+    expect(v.queryByLabelText("pick Codex")).toBeNull();
+    expect(v.queryByLabelText("pick npm")).toBeNull();
+    await fireEvent.press(v.getByLabelText("pick crush"));
+    expect(v.queryByTestId("composer-box")).toBeNull();
+    expect(v.getByLabelText("Open crush")).toBeDisabled(); // no folder yet
+    await fireEvent.press(v.getByLabelText("Choose folder"));
+    await fireEvent.press(await v.findByLabelText("pick ~"));
+    await fireEvent.press(v.getByLabelText("Open crush"));
+    expect(phone.conn.call).toHaveBeenLastCalledWith("terminal.run", expect.objectContaining({ line: expect.stringContaining("crush") }));
+  });
 });

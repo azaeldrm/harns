@@ -1,4 +1,8 @@
-import { choosesFolder, folderOptions, installedPrograms, spaceFor, startArgv, startAgent } from "./new-agent";
+import { execFileSync } from "child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import os from "os";
+import path from "path";
+import { PHONE_PROBE, choosesFolder, folderOptions, installedPrograms, otherPrograms, spaceFor, startArgv, startAgent, startOther } from "./new-agent";
 
 describe("new agent", () => {
   it("folders: deduplicated, most recent first, ~ last", () => {
@@ -12,6 +16,24 @@ describe("new agent", () => {
   it("installed programs from `command -v`; missing ones are absent", () => {
     expect([...installedPrograms("claude\npi\n")]).toEqual(["claude-code", "pi"]);
     expect([...installedPrograms("agy\n")]).toEqual(["antigravity"]);
+  });
+  it("This phone's own folder is searched for agents harns doesn't know; tools and files that aren't programs don't count", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "harns-own-")), bin = path.join(home, ".local/bin");
+    try {
+      const probe = () => execFileSync("/bin/sh", ["-c", PHONE_PROBE], { env: { ...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: "utf8" });
+      expect(otherPrograms(probe())).toEqual([]); // no such folder yet
+      mkdirSync(bin, { recursive: true });
+      for (const f of ["crush", "pi", "npm"]) writeFileSync(path.join(bin, f), "#!/bin/sh\n", { mode: 0o755 });
+      writeFileSync(path.join(bin, "notes"), "", { mode: 0o644 });
+      symlinkSync("crush", path.join(bin, "a b")); // npm installs links
+      expect(otherPrograms(probe())).toEqual(["a b", "crush"]);
+      expect(installedPrograms(probe()).has("pi")).toBe(true);
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+  it("an agent harns doesn't know starts by its name in the folder, through the login shell", async () => {
+    const conn = { call: jest.fn(async () => ({ address: "t9" })) };
+    expect(await startOther(conn as never, { command: "crush", cwd: "/srv/work", space: "sp1" })).toBe("t9");
+    expect(conn.call).toHaveBeenCalledWith("terminal.run", expect.objectContaining({ line: expect.stringContaining("exec '\\''crush'\\''"), cwd: "/srv/work", labels: { "herdr.space": "sp1" } }));
   });
   it("Claude Code and Codex take the first message as an argument; Pi gets it typed", () => {
     expect(startArgv("claude-code", " Add a dark-mode toggle ")).toEqual(["claude", "Add a dark-mode toggle"]);
