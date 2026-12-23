@@ -17,8 +17,10 @@ import { startQueue } from "@/services/queue";
 import { startUsage } from "@/services/usage-controller";
 import { askWatchPermissionsOnce } from "@/services/watch-permissions";
 import { watcher } from "@/services/watcher";
+import { settingsDamaged } from "@/storage/mmkv";
 import { useSettings } from "@/stores";
 import { Splash } from "@/ui/motion/Splash";
+import { DamagedScreen } from "@/ui/screens/DamagedScreen";
 import { ShareSheet } from "@/ui/screens/ShareSheet";
 import { sheetOptions, stackOptions } from "@/ui/still";
 import { ThemeProvider, themeFor } from "@/ui/theme";
@@ -31,8 +33,11 @@ const hideNativeSplash = () => {
   SplashScreen.hide();
 };
 
+/** Harns, unless its settings are damaged: nothing may start on empty ones. */
+export default function RootLayout() { return settingsDamaged() ? <DamagedScreen onShown={hideNativeSplash} /> : <App />; }
+
 /** The root stack: tabs, an agent's chat/terminal, New agent, Connect, and the sheets as modals; themed from settings. */
-export default function RootLayout() {
+function App() {
   const colors = useSettings((s) => s.colors);
   const font = useSettings((s) => s.appFont);
   const chatFont = useSettings((s) => s.chatFont);

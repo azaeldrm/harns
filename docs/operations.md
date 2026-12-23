@@ -105,6 +105,9 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
   cache (`src/storage/db.ts`) with a key only harns can get from the Keystore. The first start moves the settings into the
   encrypted store; a build without This phone moves them back, and either starts the chat cache over. Other files (sent
   pictures' previews, voice models) stay readable to an agent on the phone: keep new private data in one of those two.
+- An agent can also damage them. Encrypted settings that don't open are never replaced by empty ones: harns shows
+  `DamagedScreen`, starts nothing and answers Hoxus with an error until the person starts over, which moves the files and
+  their sealed key to `files/damaged/<time>`. A chat cache that doesn't open is set aside there too, with a message.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 - The tools have no `ssh`, so hc on the phone can't reach other machines yet.

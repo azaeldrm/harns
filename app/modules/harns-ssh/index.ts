@@ -10,13 +10,24 @@ type Native = {
   /** Whether Tailscale's VPN is up on this phone (an interface holds a Tailscale address). */
   isTailscaleUp(): boolean;
   ensureKey(comment: string): Promise<{ publicKey: string }>;
-  /** The key that encrypts harns's own data in builds that run agents on the phone (src/storage/sealed.ts). */
-  dataKey(): string;
-  /** Deletes an MMKV store's files, even while it's open (MMKV's own delete would crash it). */
-  deleteStore(id: string): void;
-  /** Whether the settings are in the encrypted store; saying they no longer are deletes the key. */
+  /** The key that encrypts harns's own data in builds that run agents on the phone (src/storage/sealed.ts); null when missing or damaged. */
+  dataKey(): string | null;
+  /** Makes a new one, for a store about to be made. */
+  renewDataKey(): void;
+  /** Whether the settings are in the encrypted store; saying they no longer are forgets the key. */
   isDataMoved(): boolean;
   setDataMoved(moved: boolean): void;
+  /** Whether the person chose to start over, so an empty encrypted store isn't damage. */
+  isDataFresh(): boolean;
+  setDataFresh(fresh: boolean): void;
+  /** Deletes an MMKV store's files, even while it's open (MMKV's own delete would crash it). */
+  deleteStore(id: string): void;
+  /** Copies an MMKV store's files before it's opened, unless an earlier copy still waits. */
+  copyStore(id: string, to: string): void;
+  /** Moves files of harns's folder, with their sealed key, into `damaged/<time>`, for recovery. */
+  setAside(paths: string[]): void;
+  /** Ends harns's process: MMKV keeps an opened store for as long as it runs. */
+  quit(): void;
   probeHostKey(host: string, port: number): Promise<HostKey>;
   bootstrap(host: string, port: number, user: string, password: string, alg: string, key: string, comment: string): Promise<void>;
   openLink(id: string, host: string, port: number, user: string, alg: string, key: string, command: string): Promise<void>;

@@ -6,6 +6,7 @@ import { isLive, programOf } from "@harns/core/model/agents.js";
 import { recordedSessions } from "@harns/core/model/chat/session.js";
 import { viaDaemon } from "@harns/core/model/harnesses/routing.js";
 import { database } from "@/storage/db";
+import { settingsDamaged } from "@/storage/mmkv";
 import { useMachines, useSessions, useTerminals } from "@/stores";
 import { agentActions, closeSession, descendants } from "./agent-actions";
 import { readPrompt } from "./answer";
@@ -304,6 +305,7 @@ export async function handle(method: string, json: string, timeoutMs: number): P
   const run = async () => {
     const m = Object.hasOwn(METHODS, method) ? METHODS[method] : undefined;
     if (!m) throw new BridgeError("invalid_args", `Unknown method: ${method}`);
+    if (settingsDamaged()) throw new BridgeError("error", "harns can't read its settings: open harns to see what to do");
     return { ok: true, ...(await m(json, clock)) };
   };
   try {

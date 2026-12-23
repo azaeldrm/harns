@@ -86,24 +86,27 @@ describe("the database a build opens", () => {
     };
     return { files, openDatabaseSync: jest.fn(open), deleteDatabaseSync: jest.fn((name: string) => { if (!(name in files)) throw new Error("not found"); delete files[name]; }) } as any;
   }
+  const never = () => { throw new Error("nothing was damaged"); };
   it("is harns.db without a key, and an encrypted one left by another build goes", () => {
     const s = sqlite({ "harns-sealed.db": "k" });
-    expect(migrate(openDatabase(s, null))).toBe(SCHEMA_VERSION);
+    expect(migrate(openDatabase(s, null, never))).toBe(SCHEMA_VERSION);
     expect(Object.keys(s.files)).toEqual(["harns.db"]);
   });
   it("is encrypted with a key, and the plain one goes", () => {
     const s = sqlite({ "harns.db": "" });
-    openDatabase(s, "k");
+    openDatabase(s, "k", never);
     expect(s.files).toEqual({ "harns-sealed.db": "k" });
   });
-  it("starts over when the encrypted one doesn't open with this key", () => {
+  it("is set aside before an empty one takes its place, when it doesn't open with this key", () => {
     const s = sqlite({ "harns-sealed.db": "another" });
-    openDatabase(s, "k");
+    const aside = jest.fn(() => { delete s.files["harns-sealed.db"]; });
+    openDatabase(s, "k", aside);
+    expect(aside).toHaveBeenCalledTimes(1);
     expect(s.files).toEqual({ "harns-sealed.db": "k" });
   });
   it("is never written in the clear by a build whose SQLite can't encrypt", () => {
     const s = sqlite({}, false);
-    expect(() => openDatabase(s, "k")).toThrow();
+    expect(() => openDatabase(s, "k", jest.fn())).toThrow();
     expect(s.files).toEqual({});
   });
 });

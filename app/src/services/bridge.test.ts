@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 import { router } from "expo-router";
 import { HarnsBridge, type BridgeCall } from "harns-bridge";
+import { settingsDamaged } from "@/storage/mmkv";
 import { useMachines, useTerminals } from "@/stores";
 import { LINGER_MS, LINKS_WAIT_MS, STALE_MS, handle, startBridge } from "./bridge";
 import { links } from "./links";
@@ -9,6 +10,7 @@ import { viewing } from "./viewing";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock("@/storage/db", () => ({ database: () => { throw new Error("no database here"); } }));
+jest.mock("@/storage/mmkv", () => ({ mmkvBacking: jest.requireActual("@/storage/backing").memoryBacking, settingsDamaged: jest.fn(() => false) }));
 jest.mock("./links", () => ({ links: { service: jest.fn(), wake: jest.fn(), rest: jest.fn() } }));
 
 const call = jest.fn();
@@ -158,6 +160,13 @@ describe("the bridge's methods", () => {
     expect(asked("terminal.run")).toEqual([]);
   });
 
+  it("nothing is answered from empty settings while the saved ones are damaged", async () => {
+    jest.mocked(settingsDamaged).mockReturnValue(true);
+    try {
+      expect(await handle("ping", "{}", 15_000)).toMatchObject({ ok: false, code: "error", error: expect.stringContaining("open harns") });
+      expect(links.wake).not.toHaveBeenCalled();
+    } finally { jest.mocked(settingsDamaged).mockReturnValue(false); }
+  });
   it("a failure is an envelope whatever fails", async () => {
     expect(await handle("toString", "{}", 15_000)).toMatchObject({ ok: false, code: "invalid_args" });
     expect(await handle("list", "{", 15_000)).toMatchObject({ ok: false, code: "invalid_args" });
