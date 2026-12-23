@@ -38,7 +38,7 @@ const mockKeys = (m) => {
   return sorted([...body.matchAll(/^ {2}(\w+):/gm)].map((x) => x[1]));
 };
 
-for (const m of ["harns-bridge", "harns-keys", "harns-share", "harns-ssh"]) {
+for (const m of ["harns-bridge", "harns-keys", "harns-phone", "harns-share", "harns-ssh"]) {
   test(`${m}: Kotlin, its TypeScript wrapper and its mock name the same functions and events`, () => {
     const k = native(m), w = wrapper(m);
     assert.deepEqual(w.fns, k.fns, "index.ts's Native lists each Function (sync) and AsyncFunction (a Promise) the module defines, and no other");
