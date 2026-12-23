@@ -1,11 +1,12 @@
 import { AppState, type AppStateStatus } from "react-native";
 import { trace } from "@/dev/trace";
+import { HarnsPhone } from "harns-phone";
 import { HarnsSsh } from "harns-ssh";
 import { endpointFor } from "@/dev/endpoints";
 import type { Machine } from "@/stores/machines";
 import { useMachines, useTerminals } from "@/stores";
 import { MachineService, type TerminalsState } from "./machine-service";
-import { sshTransport } from "./transport";
+import { phoneTransport, sshTransport } from "./transport";
 
 /** While coalescing, the terminals store changes at most this often for each machine. */
 export const COALESCE_MS = 1000;
@@ -92,7 +93,7 @@ class LinkManager {
       had?.svc.stop();
       const ep = endpointFor(m.name);
       const svc = new MachineService(
-        sshTransport(HarnsSsh, { id: m.id, host: ep.host, port: ep.port, user: m.user, alg: m.hostKey.alg, key: m.hostKey.key, hcPath: m.hcPath }),
+        m.local ? phoneTransport(HarnsPhone, m.id) : sshTransport(HarnsSsh, { id: m.id, host: ep.host, port: ep.port, user: m.user, alg: m.hostKey.alg, key: m.hostKey.key, hcPath: m.hcPath }),
         {
           onState: (state, detail) => {
             if (__DEV__ || process.env.EXPO_PUBLIC_HARNS_DEV === "1") trace(`link ${m.name} ${state}${detail ? ` (${detail})` : ""}`);
