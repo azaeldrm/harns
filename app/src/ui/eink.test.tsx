@@ -16,6 +16,7 @@ import { Spinner } from "./motion/Spinner";
 import { Splash } from "./motion/Splash";
 import { useMotion } from "./motion/useMotion";
 import { TextInput } from "./Text";
+import { PaneSheet } from "./PaneSheet";
 import { Busy, sheetOptions, ScrollView, stackOptions } from "./still";
 import { ThemeProvider, themeFor } from "./theme";
 import { AgentDrawer } from "./tree/AgentDrawer";
@@ -97,6 +98,7 @@ describe("E Ink: nothing moves", () => {
     ["busy mark", <Busy key="b" color="#000000" />],
     ["composer with a mic", <Composer key="c" text="hi" onChangeText={() => {}} onSend={() => {}} record={{ start: async () => {}, stop: async () => null, cancel: () => {}, onLevel: () => () => {} }} />],
     ["drawer", <AgentDrawer key="d" ><View /></AgentDrawer>],
+    ["pane sheet", <PaneSheet key="p" contentKey="m1" label="machine card" onClose={() => {}}><View /></PaneSheet>],
   ];
   it.each(STILL)("the %s starts no animation", async (_name, ui) => {
     const spies = watchMotion();

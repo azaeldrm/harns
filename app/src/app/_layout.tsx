@@ -64,6 +64,7 @@ export default function RootLayout() {
           <Stack.Screen name="agent/[machine]/[address]" />
           <Stack.Screen name="new" />
           <Stack.Screen name="connect" />
+          {/* phone sheets (on a tablet both open as a bottom panel inside the middle pane instead) */}
           <Stack.Screen name="agent-actions" options={sheetOptions(eink, { sheetAllowedDetents: "fitToContents" as const, sheetGrabberVisible: true })} />
           {/* full height, not fitToContents: its details arrive after it opens, and the sheet doesn't always grow with them */}
           <Stack.Screen name="machine-card" options={sheetOptions(eink, { sheetAllowedDetents: [1], sheetGrabberVisible: true })} />
