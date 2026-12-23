@@ -30,6 +30,19 @@ export function installedPrograms(out: string): Set<Startable> {
   return new Set(STARTABLE.filter((p) => found.has(COMMAND[p])));
 }
 
+/**
+ * One line for This phone, where a person adds agents to ~/.local/bin: names every program there, after the ones harns
+ * knows. An agent harns doesn't know is still one to start, in a plain terminal.
+ */
+export const PHONE_PROBE = `${PROGRAMS_PROBE.replace(/; true$/, "")}; for f in "$HOME"/.local/bin/*; do [ -f "$f" ] && [ -x "$f" ] && echo "own:\${f##*/}"; done; true`;
+
+/** What the person's own folder on This phone holds besides the agents harns knows and what comes with installing them. */
+export function otherPrograms(out: string): string[] {
+  const known = new Set([...Object.values(COMMAND), ...TOOLS]);
+  return out.split("\n").filter((l) => l.startsWith("own:")).map((l) => l.slice(4).trim()).filter((name) => name && !known.has(name)).sort();
+}
+const TOOLS = ["node", "npm", "npx", "corepack", "pnpm", "pnpx", "yarn", "bun", "bunx", "uv", "uvx"];
+
 /** The command that starts a program, with the first message when it takes one on its command line. */
 export function startArgv(program: Startable, message: string): string[] {
   const m = message.trim();
@@ -63,6 +76,15 @@ function shellIn(cwd: string): { line: string; cwd?: string } {
   const shell = 'exec "${SHELL:-/bin/sh}" -l';
   if (cwd === "~") return { line: `cd && ${shell}` };
   return cwd.startsWith("~/") ? { line: `cd ~/${shellQuote(cwd.slice(2))} && ${shell}` } : { line: shell, cwd };
+}
+
+/**
+ * Starts a program harns doesn't know in a terminal named after it (its process may show as anything: Node's as
+ * "MainThread"). A shell follows it, so what it said as it failed or ended stays on screen.
+ */
+export async function startOther(conn: Conn, o: { command: string; cwd: string; space: string }): Promise<string> {
+  const run = await conn.call("terminal.run", { ...startIn(o.cwd, ["sh", "-c", '"$0"; exec "${SHELL:-/bin/sh}" -l', o.command]), labels: { "herdr.space": o.space, "harns.title": o.command }, no_parent: true });
+  return run.address as string;
 }
 
 /** Opens a plain terminal in `cwd` (the person's home folder), in their login shell, with `name` as its hc name; returns its address. */

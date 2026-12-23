@@ -1,0 +1,10 @@
+{
+  "name": "harns-pi",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "harns's header and colours for the Pi on This phone",
+  "keywords": ["pi-package"],
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
+  "pi": { "extensions": ["./extensions/harns.js"], "themes": ["./themes/harns.json"] }
+}

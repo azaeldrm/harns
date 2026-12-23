@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the Linux tools that "This phone" runs agents with (Node, Pi, bash, git, hc, Python and a few more) from
+ * Builds the Linux tools that "This phone" runs agents with (Node, npm, Pi, bash, git, hc, Python and a few more) from
  * pinned upstream packages, for a build made with -PharnsPhoneMachine=true. The result is ignored by git.
  *
  * Usage:
@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000); // Node gives a connection 250 ms by default
 
@@ -37,6 +38,8 @@ const PROGRAMS = {
   coreutils: "bin/coreutils", rg: "bin/rg", fd: "bin/fd", grep: "bin/grep", sed: "bin/sed", find: "bin/find",
   xargs: "bin/xargs", python3: "bin/python3.14",
 };
+/** What Node runs by name, from `usr`. npm is for the agents a person adds, which go in the home folder. */
+const SCRIPTS = { npm: "lib/node_modules/npm/bin/npm-cli.js", npx: "lib/node_modules/npm/bin/npx-cli.js" };
 /** Loaded by name while running, so no program lists them as needed. */
 const PRELOAD = { termuxexec: "lib/libtermux-exec-linker-ld-preload.so" };
 const COREUTILS = ("basename cat chmod comm cp cut date df dirname du echo env expr false head id install join ln ls md5sum mkdir "
@@ -197,14 +200,37 @@ function untar(buf, dir, ...args) {
 /** Copies a file or folder of the packages into the app's files, links followed. */
 const copy = (from, to, filter = () => true) => fs.cpSync(from, to, { recursive: true, dereference: true, filter });
 
+/** The same files give the same archive, whoever builds it and when. */
+const SAME_EVERY_TIME = ["--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"];
+
+/**
+ * Pi's npm package as one `npm install -g` takes without a network (pi/give.mjs): with the packages its bundle still loads
+ * by name inside it (jiti for extensions, quickjs-wasi for its code mode, photon for pictures), and only those asked for.
+ */
+function packPi(from, { pi, piNeeds }, archives, to) {
+  const file = path.join(from, "package.json"), info = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [i, { name, version }] of piNeeds.entries()) {
+    if (info.dependencies[name] !== version) throw new Error(`Pi ${pi.version} needs ${name} ${info.dependencies[name]}, not ${version}: change piNeeds in toolset.json`);
+    untar(archives[i], path.join(from, "node_modules", name), "-z", "--strip-components=1");
+  }
+  info.dependencies = Object.fromEntries(piNeeds.map(({ name, version }) => [name, version]));
+  info.bundleDependencies = Object.keys(info.dependencies);
+  fs.writeFileSync(file, JSON.stringify(info, null, 2));
+  const leftOut = ["*.map", "package/examples", "package/docs/images", "package/CHANGELOG.md"].map((f) => `--exclude=${f}`);
+  const tar = execFileSync("tar", ["-c", ...SAME_EVERY_TIME, ...leftOut, "-C", path.dirname(from), "package"], { maxBuffer: 1 << 28 });
+  fs.writeFileSync(to, gzipSync(tar, { level: 9 }));
+}
+
 async function build(pins) {
   const cache = cacheDir(), work = fs.mkdtempSync(path.join(os.tmpdir(), "phone-toolset-"));
   fs.mkdirSync(cache, { recursive: true });
   try {
-    const [hc, pi, ...debs] = await fetchAll(cache, [pins.hc, pins.pi, ...pins.termux]);
+    const [hc, pi, npm, ...rest] = await fetchAll(cache, [pins.hc, pins.pi, pins.npm, ...pins.piNeeds, ...pins.termux]);
+    const debs = rest.splice(pins.piNeeds.length);
     for (const deb of debs) untar(readAr(deb)["data.tar.xz"], work, "-J");
     untar(hc, path.join(work, "hc"), "-z");
     untar(pi, path.join(work, "pi"), "-z");
+    untar(npm, path.join(work, "npm"), "-z");
 
     const usr = path.join(work, USR), lib = path.join(usr, "lib"), dynload = path.join(usr, PYTHON, "lib-dynload");
     const libraries = fs.readdirSync(lib).filter((f) => /\.so(\.\d+)*$/.test(f));
@@ -229,7 +255,9 @@ async function build(pins) {
     fs.copyFileSync(path.join(work, "hc/herdr-core"), path.join(jni, "libhc.so"));
     execFileSync(compiler(), ["-O2", "-Wall", "-Werror", "-s", "-o", path.join(jni, "libjail.so"), "jail.c"], { cwd: path.join(module, "android/src/main/cpp"), stdio: "inherit" });
 
-    copy(path.join(work, "pi/package"), path.join(files, "pi"), (f) => !/\.map$|\/package\/(examples|docs\/images|CHANGELOG\.md)/.test(f));
+    const look = path.join(files, "usr/share/harns-pi");
+    copy(path.join(module, "pi"), look, (f) => !f.endsWith(".test.mjs"));
+    packPi(path.join(work, "pi/package"), pins, rest, path.join(look, "pi.tgz"));
     copy(path.join(usr, "share/git-core/templates"), path.join(files, "usr/share/git-core/templates"));
     copy(path.join(usr, "etc/tls/cert.pem"), path.join(files, "usr/etc/tls/cert.pem"));
     for (const entry of ["x/xterm-256color", "x/xterm", "g/ghostty", "x/xterm-ghostty", "d/dumb", "s/screen-256color", "t/tmux-256color"]) {
@@ -237,12 +265,13 @@ async function build(pins) {
       if (fs.existsSync(from)) copy(from, path.join(files, "usr/share/terminfo", entry));
     }
     copy(path.join(usr, PYTHON), path.join(files, "usr", PYTHON), (f) => !/\/(lib-dynload|config-3|test|tests|idlelib|tkinter|turtledemo|ensurepip|pydoc_data|__pycache__)/.test(f.slice(usr.length)));
-    // Pi by name, the way the agents' own installers put it on a computer's PATH
+    copy(path.join(work, "npm/package"), path.join(files, "usr/lib/node_modules/npm"), (f) => !/\/npm\/package\/(docs|man|tap-snapshots|test)(\/|$)/.test(f));
+    // npm by name, the way its own installer puts it on a computer's PATH
     fs.mkdirSync(path.join(files, "usr/bin"), { recursive: true });
-    fs.writeFileSync(path.join(files, "usr/bin/pi"), '#!/system/bin/sh\nexec node "$PREFIX/../pi/dist/bundle/cli.js" "$@"\n', { mode: 0o755 });
+    for (const [name, script] of Object.entries(SCRIPTS)) fs.writeFileSync(path.join(files, "usr/bin", name), `#!/system/bin/sh\nexec node "$PREFIX/${script}" "$@"\n`, { mode: 0o755 });
 
     fs.writeFileSync(path.join(assets, "links.txt"), `${linksFor(pythonModules).join("\n")}\n`);
-    execFileSync("tar", ["-c", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-f", path.join(assets, "files.tar"), "-C", files, "."]);
+    execFileSync("tar", ["-c", ...SAME_EVERY_TIME, "-f", path.join(assets, "files.tar"), "-C", files, "."]);
     fs.writeFileSync(path.join(assets, "version"), digest("sha256", fs.readFileSync(path.join(assets, "files.tar")), "hex").slice(0, 16));
     const size = fs.readdirSync(jni).reduce((n, f) => n + fs.statSync(path.join(jni, f)).size, 0);
     console.log(`${done.size + 2} native files (${(size / 1e6).toFixed(1)} MB) and ${(fs.statSync(path.join(assets, "files.tar")).size / 1e6).toFixed(1)} MB of files in ${path.relative(root, OUT)}`);

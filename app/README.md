@@ -14,8 +14,8 @@ over Tailscale.
 
 ## Agents on the phone itself
 
-A build made with `-PharnsPhoneMachine=true` also lists **This phone** among the machines and runs Pi there, with a
-terminal, git and Python, no computer needed. Released APKs don't include it. See `../docs/operations.md`, "This phone".
+A build made for it also lists **This phone** among the machines and runs Pi there, with a terminal, git, Python and
+`npm` for installing other agents, no computer needed. Released APKs don't include it. See `../docs/operations.md`, "This phone".
 
 ## Keyboard
 

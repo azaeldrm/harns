@@ -92,15 +92,32 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - Android runs programs only from the app's native library folder, so every program is a `lib*.so` there and
   `files/phone/usr/bin` holds links to them, made again at each start because an install moves that folder.
 - An agent may still run `./script.sh` it wrote: `termux-exec`, preloaded into every program, starts it through Android's
-  linker. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
-  through the login shell and isn't affected.
+  linker. It does so only in the home folder, `TMPDIR` included (`TERMUX_APP__DATA_DIR`), because hc can't start that way
+  and Node would take the linker for itself.
+- hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents through
+  the login shell and isn't affected.
 - hc is started with `hc server start`, never by `hc connect`: an hc that starts itself makes up its own environment,
   without the preload and with a `/tmp` that Android lacks.
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
-  must start through `libjail.so`, as `Toolset.hc` and `Toolset.tar` do.
+  must start through `libjail.so`, as everything in `Toolset` does.
+- They can still read and change harns's files: machine names and addresses, drafts, queued messages and saved chats are not
+  encrypted. The SSH key is sealed, so they can't sign in to other machines with it. Run only agents you trust there.
+- The tools include `npm`. A person adds agents in a terminal there: `npm install -g <package>`, or a program built for
+  Android put in `~/.local/bin`, which comes first in `PATH` and stays through updates of harns. New agent lists the agents
+  found (`PHONE_PROBE`); one harns doesn't know opens as a plain terminal.
+- Pi comes with harns, so This phone works at once and without a network, but it's the person's: `pi/give.mjs` runs once, on
+  the first start, and installs it with `npm install -g` from the package in the APK. `pi update` and npm then manage it; a
+  later harns brings no newer Pi, replaces none and doesn't bring back a removed one. The package has only the npm
+  dependencies its bundle loads by name (`piNeeds` in `toolset.json`); the first real `pi update` adds the rest, about 140 MB.
+- The same script turns on `app/modules/harns-phone/pi` in Pi's settings, a Pi package with harns's logo as the header and its
+  colours as a theme (kept only if no theme was chosen). `pi remove` or Pi's settings undo it, and it doesn't come back. It's
+  part of the tools, so it's updated with harns.
+- Not every program made for Android runs there: Android starts those in the home folder through its linker, which Go
+  programs see as an extra argument (Crush 1.1.0 stops at once), and Bun takes for its own file. Node's run (Pi and Qwen Code were tried).
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
+- The tools have no `ssh`, so hc on the phone can't reach other machines yet.
 
 ## harns's state over adb
 

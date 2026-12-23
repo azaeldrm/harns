@@ -1,4 +1,8 @@
-import { choosesFolder, folderOptions, installedPrograms, spaceFor, startArgv, startAgent } from "./new-agent";
+import { execFileSync } from "child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import os from "os";
+import path from "path";
+import { PHONE_PROBE, choosesFolder, folderOptions, installedPrograms, otherPrograms, spaceFor, startArgv, startAgent, startOther } from "./new-agent";
 
 describe("new agent", () => {
   it("folders: deduplicated, most recent first, ~ last", () => {
@@ -12,6 +16,31 @@ describe("new agent", () => {
   it("installed programs from `command -v`; missing ones are absent", () => {
     expect([...installedPrograms("claude\npi\n")]).toEqual(["claude-code", "pi"]);
     expect([...installedPrograms("agy\n")]).toEqual(["antigravity"]);
+  });
+  it("This phone's own folder is searched for agents harns doesn't know; tools and files that aren't programs don't count", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "harns-own-")), bin = path.join(home, ".local/bin");
+    try {
+      const probe = () => execFileSync("/bin/sh", ["-c", PHONE_PROBE], { env: { ...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: "utf8" });
+      expect(otherPrograms(probe())).toEqual([]); // no such folder yet
+      mkdirSync(bin, { recursive: true });
+      for (const f of ["crush", "pi", "npm"]) writeFileSync(path.join(bin, f), "#!/bin/sh\n", { mode: 0o755 });
+      writeFileSync(path.join(bin, "notes"), "", { mode: 0o644 });
+      symlinkSync("crush", path.join(bin, "a b")); // npm installs links
+      expect(otherPrograms(probe())).toEqual(["a b", "crush"]);
+      expect(installedPrograms(probe()).has("pi")).toBe(true);
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+  it("an agent harns doesn't know runs in the folder under its own name, and a shell keeps its last words on screen", async () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "harns-own-"));
+    try {
+      writeFileSync(path.join(home, "my agent"), "#!/bin/sh\necho failed in $PWD; exit 1\n", { mode: 0o755 });
+      const conn = { call: jest.fn(async (_m: string, _p: any) => ({ address: "t9" })) };
+      expect(await startOther(conn as never, { command: "my agent", cwd: home, space: "sp1" })).toBe("t9");
+      const { line, cwd, labels } = conn.call.mock.calls[0][1];
+      expect([cwd, labels]).toEqual([home, { "herdr.space": "sp1", "harns.title": "my agent" }]);
+      const out = execFileSync("/bin/sh", ["-c", line], { cwd, env: { ...process.env, HOME: home, SHELL: "/bin/sh", PATH: `${home}:/usr/bin:/bin` }, input: "echo then a shell\n", encoding: "utf8" });
+      expect(out).toBe(`failed in ${home}\nthen a shell\n`);
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
   it("Claude Code and Codex take the first message as an argument; Pi gets it typed", () => {
     expect(startArgv("claude-code", " Add a dark-mode toggle ")).toEqual(["claude", "Add a dark-mode toggle"]);
