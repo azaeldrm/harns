@@ -92,7 +92,8 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - Android runs programs only from the app's native library folder, so every program is a `lib*.so` there and
   `files/phone/usr/bin` holds links to them, made again at each start because an install moves that folder.
 - An agent may still run `./script.sh` it wrote: `termux-exec`, preloaded into every program, starts it through Android's
-  linker. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
+  linker. Only from the home folder, `TMPDIR` included (`TERMUX_APP__DATA_DIR`): hc can't start that way, and Node would
+  take the linker for itself. hc is static and ignores the preload, so `hc run pi` fails where `hc run bash -lc pi` works. harns starts agents
   through the login shell and isn't affected.
 - hc is started with `hc server start`, never by `hc connect`: an hc that starts itself makes up its own environment,
   without the preload and with a `/tmp` that Android lacks.
@@ -101,6 +102,7 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
   must start through `Toolset.hc`.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
+- The tools have no `ssh`, so hc on the phone can't reach other machines yet.
 
 ## Cloud emulator
 
