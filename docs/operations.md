@@ -103,10 +103,13 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - The tools include `npm`. A person adds agents in a terminal there: `npm install -g <package>`, or a program built for
   Android put in `~/.local/bin`, which comes first in `PATH` and stays through updates of harns. New agent lists the agents
   found (`PHONE_PROBE`); one harns doesn't know opens as a plain terminal.
-- Pi comes with harns, so This phone works at once and without a network, but only the first start gives it
-  (`Toolset.givePi`), laid out as `npm install -g` does. `pi update` and npm then manage it: a later harns brings no newer
-  Pi, replaces none and doesn't bring back a removed one. Of its npm dependencies it
-  has only those its bundle loads by name (`piNeeds` in `toolset.json`); the first real `pi update` adds the rest, about 140 MB.
+- Pi comes with harns, so This phone works at once and without a network, but it's the person's: `pi/give.mjs` runs once, on
+  the first start, and installs it with `npm install -g` from the package in the APK. `pi update` and npm then manage it; a
+  later harns brings no newer Pi, replaces none and doesn't bring back a removed one. The package has only the npm
+  dependencies its bundle loads by name (`piNeeds` in `toolset.json`); the first real `pi update` adds the rest, about 140 MB.
+- The same script turns on `app/modules/harns-phone/pi` in Pi's settings, a Pi package with harns's logo as the header and its
+  colours as a theme (kept only if no theme was chosen). `pi remove` or Pi's settings undo it, and it doesn't come back. It's
+  part of the tools, so it's updated with harns.
 - Not every program made for Android runs there: Android starts those in the home folder through its linker, which Go
   programs see as an extra argument (Crush 1.1.0 stops at once), and Bun takes for its own file. Node's run (Pi and Qwen Code were tried).
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.

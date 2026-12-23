@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000); // Node gives a connection 250 ms by default
 
@@ -37,9 +38,9 @@ const PROGRAMS = {
   coreutils: "bin/coreutils", rg: "bin/rg", fd: "bin/fd", grep: "bin/grep", sed: "bin/sed", find: "bin/find",
   xargs: "bin/xargs", python3: "bin/python3.14",
 };
-/** Loaded by name while running, so no program lists them as needed. */
 /** What Node runs by name, from `usr`. npm is for the agents a person adds, which go in the home folder. */
 const SCRIPTS = { npm: "lib/node_modules/npm/bin/npm-cli.js", npx: "lib/node_modules/npm/bin/npx-cli.js" };
+/** Loaded by name while running, so no program lists them as needed. */
 const PRELOAD = { termuxexec: "lib/libtermux-exec-linker-ld-preload.so" };
 const COREUTILS = ("basename cat chmod comm cp cut date df dirname du echo env expr false head id install join ln ls md5sum mkdir "
   + "mktemp mv nl nohup nproc od paste printenv printf pwd readlink realpath rm rmdir seq sha1sum sha256sum shuf sleep sort split "
@@ -199,6 +200,27 @@ function untar(buf, dir, ...args) {
 /** Copies a file or folder of the packages into the app's files, links followed. */
 const copy = (from, to, filter = () => true) => fs.cpSync(from, to, { recursive: true, dereference: true, filter });
 
+/** The same files give the same archive, whoever builds it and when. */
+const SAME_EVERY_TIME = ["--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"];
+
+/**
+ * Pi's npm package as one `npm install -g` takes without a network (pi/give.mjs): with the packages its bundle still loads
+ * by name inside it (jiti for extensions, quickjs-wasi for its code mode, photon for pictures), and only those asked for.
+ */
+function packPi(from, { pi, piNeeds }, archives, to) {
+  const file = path.join(from, "package.json"), info = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [i, { name, version }] of piNeeds.entries()) {
+    if (info.dependencies[name] !== version) throw new Error(`Pi ${pi.version} needs ${name} ${info.dependencies[name]}, not ${version}: change piNeeds in toolset.json`);
+    untar(archives[i], path.join(from, "node_modules", name), "-z", "--strip-components=1");
+  }
+  info.dependencies = Object.fromEntries(piNeeds.map(({ name, version }) => [name, version]));
+  info.bundleDependencies = Object.keys(info.dependencies);
+  fs.writeFileSync(file, JSON.stringify(info, null, 2));
+  const leftOut = ["*.map", "package/examples", "package/docs/images", "package/CHANGELOG.md"].map((f) => `--exclude=${f}`);
+  const tar = execFileSync("tar", ["-c", ...SAME_EVERY_TIME, ...leftOut, "-C", path.dirname(from), "package"], { maxBuffer: 1 << 28 });
+  fs.writeFileSync(to, gzipSync(tar, { level: 9 }));
+}
+
 async function build(pins) {
   const cache = cacheDir(), work = fs.mkdtempSync(path.join(os.tmpdir(), "phone-toolset-"));
   fs.mkdirSync(cache, { recursive: true });
@@ -233,15 +255,9 @@ async function build(pins) {
     fs.copyFileSync(path.join(work, "hc/herdr-core"), path.join(jni, "libhc.so"));
     execFileSync(compiler(), ["-O2", "-Wall", "-Werror", "-s", "-o", path.join(jni, "libjail.so"), "jail.c"], { cwd: path.join(module, "android/src/main/cpp"), stdio: "inherit" });
 
-    const ownPi = path.join(work, "own-pi"); // apart from the tools: it becomes the person's (Toolset.givePi)
-    copy(path.join(work, "pi/package"), ownPi, (f) => !/\.map$|\/package\/(examples|docs\/images|CHANGELOG\.md)/.test(f));
-    // The packages Pi's bundle still loads by name: jiti for extensions, quickjs-wasi for its code mode, photon for pictures.
-    const asked = JSON.parse(fs.readFileSync(path.join(ownPi, "package.json"), "utf8")).dependencies;
-    for (const [i, { name, version }] of pins.piNeeds.entries()) {
-      if (asked[name] !== version) throw new Error(`Pi ${pins.pi.version} needs ${name} ${asked[name]}, not ${version}: change piNeeds in toolset.json`);
-      untar(rest[i], path.join(work, name), "-z");
-      copy(path.join(work, name, "package"), path.join(ownPi, "node_modules", name), (f) => !f.endsWith(".map"));
-    }
+    const look = path.join(files, "usr/share/harns-pi");
+    copy(path.join(module, "pi"), look, (f) => !f.endsWith(".test.mjs"));
+    packPi(path.join(work, "pi/package"), pins, rest, path.join(look, "pi.tgz"));
     copy(path.join(usr, "share/git-core/templates"), path.join(files, "usr/share/git-core/templates"));
     copy(path.join(usr, "etc/tls/cert.pem"), path.join(files, "usr/etc/tls/cert.pem"));
     for (const entry of ["x/xterm-256color", "x/xterm", "g/ghostty", "x/xterm-ghostty", "d/dumb", "s/screen-256color", "t/tmux-256color"]) {
@@ -255,11 +271,10 @@ async function build(pins) {
     for (const [name, script] of Object.entries(SCRIPTS)) fs.writeFileSync(path.join(files, "usr/bin", name), `#!/system/bin/sh\nexec node "$PREFIX/${script}" "$@"\n`, { mode: 0o755 });
 
     fs.writeFileSync(path.join(assets, "links.txt"), `${linksFor(pythonModules).join("\n")}\n`);
-    for (const [name, from] of [["files.tar", files], ["pi.tar", ownPi]])
-      execFileSync("tar", ["-c", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-f", path.join(assets, name), "-C", from, "."]);
+    execFileSync("tar", ["-c", ...SAME_EVERY_TIME, "-f", path.join(assets, "files.tar"), "-C", files, "."]);
     fs.writeFileSync(path.join(assets, "version"), digest("sha256", fs.readFileSync(path.join(assets, "files.tar")), "hex").slice(0, 16));
     const size = fs.readdirSync(jni).reduce((n, f) => n + fs.statSync(path.join(jni, f)).size, 0);
-    console.log(`${done.size + 2} native files (${(size / 1e6).toFixed(1)} MB) and ${(["files.tar", "pi.tar"].reduce((n, f) => n + fs.statSync(path.join(assets, f)).size, 0) / 1e6).toFixed(1)} MB of files in ${path.relative(root, OUT)}`);
+    console.log(`${done.size + 2} native files (${(size / 1e6).toFixed(1)} MB) and ${(fs.statSync(path.join(assets, "files.tar")).size / 1e6).toFixed(1)} MB of files in ${path.relative(root, OUT)}`);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
