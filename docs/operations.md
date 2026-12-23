@@ -83,7 +83,8 @@ add about 60 MB:
 
 ```sh
 node scripts/phone-toolset.mjs   # once, and after a change to toolset.json or jail.c; needs the NDK
-cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PharnsPhoneMachine=true
+cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+  -PharnsPhoneMachine=true -Pexpo.sqlite.useSQLCipher=true
 ```
 
 - `scripts/phone-toolset.mjs` downloads the packages pinned in `toolset.json` (Termux's arm64 builds, hc and Pi), checks
@@ -99,6 +100,10 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
   must start through `Toolset.hc`.
+- They can still read and write harns's files, so these builds encrypt the settings (`src/storage/sealed.ts`) and the chat
+  cache (`src/storage/db.ts`) with a key only harns can get from the Keystore. The first start moves the settings into the
+  encrypted store; a build without This phone moves them back, and either starts the chat cache over. Other files (sent
+  pictures' previews, voice models) stay readable to an agent on the phone: keep new private data in one of those two.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 

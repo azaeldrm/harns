@@ -10,6 +10,13 @@ type Native = {
   /** Whether Tailscale's VPN is up on this phone (an interface holds a Tailscale address). */
   isTailscaleUp(): boolean;
   ensureKey(comment: string): Promise<{ publicKey: string }>;
+  /** The key that encrypts harns's own data in builds that run agents on the phone (src/storage/sealed.ts). */
+  dataKey(): string;
+  /** Deletes an MMKV store's files, even while it's open (MMKV's own delete would crash it). */
+  deleteStore(id: string): void;
+  /** Whether the settings are in the encrypted store; saying they no longer are deletes the key. */
+  isDataMoved(): boolean;
+  setDataMoved(moved: boolean): void;
   probeHostKey(host: string, port: number): Promise<HostKey>;
   bootstrap(host: string, port: number, user: string, password: string, alg: string, key: string, comment: string): Promise<void>;
   openLink(id: string, host: string, port: number, user: string, alg: string, key: string, command: string): Promise<void>;

@@ -2,6 +2,10 @@
 export const HarnsSsh = {
   isTailscaleUp: jest.fn(() => true),
   ensureKey: jest.fn(async () => ({ publicKey: "ssh-ed25519 AAAATEST harns-test" })),
+  dataKey: jest.fn(() => "0123456789abcdef0123456789abcdef"),
+  deleteStore: jest.fn(),
+  isDataMoved: jest.fn(() => false),
+  setDataMoved: jest.fn(),
   probeHostKey: jest.fn(async () => ({ alg: "ssh-ed25519", key: "AAAA", sha256: "SHA256:test" })),
   bootstrap: jest.fn(async () => {}),
   openLink: jest.fn(async () => {}),

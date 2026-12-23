@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "fs";
 import os from "os";
 import path from "path";
-import { configureDb, migrate, type Driver } from "./db";
+import { configureDb, migrate, openDatabase, type Driver } from "./db";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema";
 
 /** node:sqlite behind the expo-sqlite shape, so migrations run for real in tests. */
@@ -64,5 +64,46 @@ describe("harns.db migrations", () => {
       db.close?.();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the database a build opens", () => {
+  /** expo-sqlite over files that only open with the key they were made with, like SQLCipher's. */
+  function sqlite(files: Record<string, string>, cipher = true) {
+    const open = (name: string) => {
+      const db = nodeDriver();
+      let key = "";
+      return {
+        ...db, closeSync: () => {},
+        execSync: (sql: string) => { const k = /^PRAGMA key = '(.*)'$/.exec(sql)?.[1]; if (k) key = k; else db.execSync(sql); },
+        getFirstSync: (sql: string, ...p: unknown[]) => {
+          if (sql === "PRAGMA cipher_version") return cipher ? { cipher_version: "4" } : null;
+          files[name] ??= key;
+          if (files[name] !== key) throw new Error("file is not a database");
+          return db.getFirstSync(sql, ...p);
+        },
+      };
+    };
+    return { files, openDatabaseSync: jest.fn(open), deleteDatabaseSync: jest.fn((name: string) => { if (!(name in files)) throw new Error("not found"); delete files[name]; }) } as any;
+  }
+  it("is harns.db without a key, and an encrypted one left by another build goes", () => {
+    const s = sqlite({ "harns-sealed.db": "k" });
+    expect(migrate(openDatabase(s, null))).toBe(SCHEMA_VERSION);
+    expect(Object.keys(s.files)).toEqual(["harns.db"]);
+  });
+  it("is encrypted with a key, and the plain one goes", () => {
+    const s = sqlite({ "harns.db": "" });
+    openDatabase(s, "k");
+    expect(s.files).toEqual({ "harns-sealed.db": "k" });
+  });
+  it("starts over when the encrypted one doesn't open with this key", () => {
+    const s = sqlite({ "harns-sealed.db": "another" });
+    openDatabase(s, "k");
+    expect(s.files).toEqual({ "harns-sealed.db": "k" });
+  });
+  it("is never written in the clear by a build whose SQLite can't encrypt", () => {
+    const s = sqlite({}, false);
+    expect(() => openDatabase(s, "k")).toThrow();
+    expect(s.files).toEqual({});
   });
 });
