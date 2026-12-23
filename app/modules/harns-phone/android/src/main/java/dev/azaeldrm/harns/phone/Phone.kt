@@ -18,6 +18,7 @@ class Phone(private val context: Context) {
   private var prepared = false
 
   val hasToolset: Boolean by lazy { File(native, "libhc.so").exists() }
+  fun status(commands: List<String>) = toolset.status(commands)
 
   /**
    * Closes this process's memory to other programs of the same user, which the phone's agents are: harns opens its SSH

@@ -25,6 +25,12 @@ class Toolset(private val root: File, private val native: File) {
 
   private fun jailed(vararg command: String) = listOf(File(native, "libjail.so").path, *command)
 
+  /** Whether the tools were unpacked, and which of these commands a program on the phone would find. */
+  fun status(commands: List<String>): Map<String, Any> = mapOf(
+    "unpacked" to File(root, "version").exists(),
+    "commands" to commands.filter { name -> listOf(File(home, ".local/bin"), File(usr, "bin")).any { File(it, name).exists() } },
+  )
+
   /** The links file (`usr/bin/node libnode.so` a line) as links to make: where, and to what. */
   fun links(text: String): List<Pair<File, File>> = text.lines().filter { it.isNotBlank() }.map { line ->
     val (at, library) = line.split(" ", limit = 2)

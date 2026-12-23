@@ -66,4 +66,10 @@ class CallsTest {
   @Test fun `a failure is JSON whatever its message holds`() {
     assertEquals("""{"ok":false,"code":"error","error":"a \"b\" \\ c\nd\u0001é"}""", failure("error", "a \"b\" \\ c\nd\u0001é"))
   }
+
+  @Test fun `Hoxus can't ask for the state dump, and it fails at once or soon when JS isn't there`() {
+    assertContains(calls().run("dump", "{}") {}, "Unknown method")
+    assertContains(Calls({ System.nanoTime() / 1_000_000 }, DUMP_TIMEOUTS_MS.mapValues { 50 }).run("dump", "{}") {}, "\"timeout\"")
+    assertTrue(DUMP_TIMEOUTS_MS.values.all { it < 5_000 }) // Android calls an app that keeps its main thread that long stuck
+  }
 }

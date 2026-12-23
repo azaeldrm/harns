@@ -6,6 +6,8 @@ export type PhoneErrorCode = "no_context" | "no_toolset" | "phone_failed" | "clo
 type Native = {
   /** Whether this build carries the tools that run agents on the phone itself (-PharnsPhoneMachine=true). */
   hasToolset(): boolean;
+  /** Whether the tools were unpacked (at the first link), and which of `commands` are installed on the phone. */
+  status(commands: string[]): { unpacked: boolean; commands: string[] };
   /** Prepares the tools, starts the phone's own hc if it isn't running, and connects to it. Bytes come as onData. */
   openLink(id: string): Promise<void>;
   write(id: string, base64: string): void;
