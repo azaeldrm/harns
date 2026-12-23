@@ -52,7 +52,7 @@ export function NewAgentScreen() {
 
   const m = machines.find((x) => x.id === machine);
   const onPhone = m?.local === true;
-  useEffect(() => { if (onPhone) setProgram("pi"); }, [onPhone]); // the one agent the phone's tools come with
+  useEffect(() => setProgram(onPhone ? "pi" : "claude-code"), [onPhone]); // the one agent the phone's tools come with
   // a program that works in its own folder (Hermes) is started in the home folder, and no folder is asked for
   const asksFolder = choosesFolder(program);
   const ready = Boolean(text.trim() && m && (folder || !asksFolder) && (!installed || installed.has(program)));

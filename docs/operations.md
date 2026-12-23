@@ -87,7 +87,7 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
 ```
 
 - `scripts/phone-toolset.mjs` downloads the packages pinned in `toolset.json` (Termux's arm64 builds, hc and Pi), checks
-  their checksums and writes `app/modules/harns-phone/toolset/` (gitignored). Termux deletes a package's old version when
+  their checksums and writes `toolset/` in that module (gitignored). Termux deletes a package's old version when
   it publishes a new one: a 404 means running it with `--update`, which pins the current ones. Commit the new pins.
 - Android runs programs only from the app's native library folder, so every program is a `lib*.so` there and
   `files/phone/usr/bin` holds links to them, made again at each start because an install moves that folder.
@@ -98,7 +98,7 @@ cd app/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm6
   without the preload and with a `/tmp` that Android lacks.
 - The phone's programs run as harns's own Android user. `cpp/jail.c` keeps them from the Keystore, which would open harns's
   SSH key for them, and harns keeps its memory closed to them (`Phone.guardMemory`). Anything new that runs on the phone
-  must start through `Toolset.hc`.
+  must start through `libjail.so`, as `Toolset.hc` and `Toolset.tar` do.
 - `app/scripts/release-check.sh` refuses such a build for its size: pass `MAX_MB=120`.
 - hc and the agents stop when Android stops harns: nothing keeps them running in the background yet.
 

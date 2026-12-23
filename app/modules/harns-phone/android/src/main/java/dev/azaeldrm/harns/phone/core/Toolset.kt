@@ -18,7 +18,12 @@ class Toolset(private val root: File, private val native: File) {
   val folders get() = listOf(home, runtime, tmp, File(usr, "bin"))
 
   /** `hc <args>`, unable to reach the Keystore or harns's memory (cpp/jail.c), as is everything hc starts. */
-  fun hc(vararg args: String): List<String> = listOf(File(native, "libjail.so").path, File(native, "libhc.so").path, *args)
+  fun hc(vararg args: String): List<String> = jailed(File(native, "libhc.so").path, *args)
+
+  /** Unpacks an archive given on stdin into `root`; jailed too, since a program outside the jail could be taken over by one in it. */
+  fun tar(): List<String> = jailed("/system/bin/tar", "xf", "-", "-C", root.path)
+
+  private fun jailed(vararg command: String) = listOf(File(native, "libjail.so").path, *command)
 
   /** The links file (`usr/bin/node libnode.so` a line) as links to make: where, and to what. */
   fun links(text: String): List<Pair<File, File>> = text.lines().filter { it.isNotBlank() }.map { line ->

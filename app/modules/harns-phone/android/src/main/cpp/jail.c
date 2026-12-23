@@ -1,8 +1,12 @@
 /*
- * jail <program> [args]: runs a program that can't reach Android's Keystore or another process's memory, nor can
- * anything it starts. The agent's shell runs as harns's own user, so the Keystore would open harns's sealed SSH key for
- * it. The Keystore is only reached over binder, whose every request is an ioctl of type 'b': those fail here with EPERM,
- * and so do reading another process's memory, taking its file descriptors, and io_uring. The filter can't be undone.
+ * jail <program> [args]: runs a program that can't reach Android's Keystore, nor can anything it starts. The agent's
+ * shell runs as harns's own user, so the Keystore would open harns's sealed SSH key for it. The Keystore is only reached
+ * over binder, whose every request is an ioctl of type 'b': those fail here with EPERM, and so do ptrace,
+ * process_vm_readv and _writev, taking another process's file descriptors, and io_uring. The filter can't be undone.
+ *
+ * It doesn't cover /proc/<pid>/mem, which is only a file. The kernel refuses that one for a process that isn't dumpable:
+ * harns makes itself so (Phone.guardMemory), and so does this program until its filter is in place. Between its start and
+ * that first call an agent could still write into it, and get out of the jail.
  */
 #include <errno.h>
 #include <linux/audit.h>
@@ -40,6 +44,7 @@ int main(int argc, char **argv) {
   };
   struct sock_fprog program = { sizeof filter / sizeof *filter, filter };
   if (argc < 2) return 2;
+  prctl(PR_SET_DUMPABLE, 0, 0, 0, 0); // until execv, which undoes it for the jailed program
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program)) {
     perror("jail");
     return 126;
