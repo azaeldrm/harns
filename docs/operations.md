@@ -5,31 +5,21 @@ What the code and the checks can't tell you about devices, builds and the deskto
 ## Android builds
 
 - Build locally and register the dev client with `npx eas-cli upload`: EAS's cloud builders run out of memory on Skia.
-- Voice comes from `roar` (`"roar": "file:../../roar"` in `app/package.json`): clone Roar beside harns (`../roar`) and
-  run `npm ci && npm run build` in it before running `npm ci` here. For git worktrees under `.local/worktrees/`, create
-  one link from the main checkout so every worktree resolves `../../roar`:
-  `ln -s ../../../roar .local/worktrees/roar`.
+- Voice comes from Roar's `v0.1.0` GitHub release (`app/package.json` pins the prebuilt `roar-v0.1.0.tgz` tarball,
+  including arm64-v8a CPU/OpenCL/Hexagon and x86_64 CPU libraries plus the DSP asset): `npm ci` installs it with no
+  local checkout or Hexagon toolchain. To update Roar, change the URL in `app/package.json` to a new tag and run
+  `npm install`.
 - `app/android/` is generated: `npx expo prebuild -p android --clean --no-install` in `app/`, then write `sdk.dir` to
   `app/android/local.properties`.
 - Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
-- Arm64 builds enable Roar's Hexagon NPU backend by default and require the LLVM Hexagon toolchain (`ROAR_HEXAGON_TOOLCHAIN`,
-  or `<roar>/.local/toolchain/llvm-hmx/build` when unset). Opt out with `-ProarHexagon=false` (or `--no-hexagon` in
-  `scripts/release.mjs`) for a CPU + OpenCL GPU-only build.
-- Gradle compiles Roar's native code inside the Roar checkout (`android/build`, `android/.cxx`), so clean those folders
-  there if Roar's native build or patches change.
+- Arm64 builds include Roar's prebuilt Hexagon NPU backend by default. Opt out with `-ProarHexagon=false` (or
+  `--no-hexagon` in `scripts/release.mjs`) for a CPU + OpenCL GPU-only build.
 - For manual release builds outside `scripts/release.mjs`, set `EXPO_PUBLIC_COMMIT=<sha>`, stop the Gradle daemon first,
   rerun `:app:createBundleReleaseJsAndAssets --rerun`, and run `app/scripts/release-check.sh` (pass `--no-hexagon` when
   built with `-ProarHexagon=false`).
 - `app/android/` keeps the settings and assets of its last prebuild: after `app/app.json` or a plugin changes, prebuild
   again with `--clean`. A stale `app/android/` can leave native libraries uncompressed or notices missing;
   `app/scripts/release-check.sh` fails uncompressed libraries and APKs over 80 MB. A good arm64 build is 37 MB.
-
-### CI
-
-Roar is a private repository, so GitHub's runners don't have it. There, `npm run check` skips the steps that import it
-(the app's types, the app's tests and the release bundle) and says so with a warning on the run's page, and lint leaves
-out Roar's imports and types: a green check on GitHub hasn't tested the app. Run `npm run check` on a computer with Roar
-before merging; it never skips there. Once CI can fetch Roar, the steps run by themselves (`scripts/roar.mjs`).
 
 ### Releasing
 
@@ -40,11 +30,10 @@ checkout:
    `package-lock.json`, computing `versionCode = major*10000 + minor*100 + patch`).
 2. Commit the version bump, open a PR and merge it into `main`.
 3. Check out `main`, pull, and run `npm run release -- <x.y.z> --dry-run` (pass `--no-hexagon` to opt out of the Hexagon
-   NPU backend). Preflight verifies `node_modules/roar` has `dist/` built, checks the Hexagon toolchain (unless
-   `--no-hexagon`), and prints Roar's commit (local changes in it stop a release and warn in a dry run). It prebuilds `app/android/` clean, builds the
-   signed arm64 APK, runs `app/scripts/release-check.sh` plus ABI, build-path (including Roar's path and
-   `assets/dsp/*.so`, stripped by `scripts/release.init.gradle`), signing, badging and commit checks, copies the APK and
-   `.sha256` to `.local/out/`, and prints the `gh release create` command without publishing.
+   NPU backend). Preflight verifies `node_modules/roar` is installed with its prebuilt native libraries. It prebuilds
+   `app/android/` clean, builds the signed arm64 APK, runs `app/scripts/release-check.sh` plus ABI, build-path
+   (including `assets/dsp/*.so`, stripped by `scripts/release.init.gradle`), signing, badging and commit checks, copies
+   the APK and `.sha256` to `.local/out/`, and prints the `gh release create` command without publishing.
 4. Publish: `npm run release -- <x.y.z>`.
 
 ## Tests that need a machine
@@ -56,16 +45,17 @@ checkout:
 
 ## Voice (Roar)
 
-- On-device speech-to-text lives in the linked `roar` checkout (`../roar`, installed as `node_modules/roar`).
-- Android native builds need `sdkmanager "cmake;3.22.1" "ndk;27.1.12297006"` and, for `arm64-v8a` with Hexagon enabled,
-  the LLVM Hexagon toolchain built via `node_modules/roar/scripts/build-hexagon-toolchain.sh` (set
-  `ROAR_HEXAGON_TOOLCHAIN` or build into `<roar>/.local/toolchain/llvm-hmx/build`). Pass `-ProarHexagon=false` to build
-  CPU + OpenCL GPU only.
+- On-device speech-to-text comes from Roar's `v0.1.0` GitHub release tarball (`app/package.json`, installed as
+  `node_modules/roar` with prebuilt native libraries in `android-core/prebuilt/`). To update, change the URL to a new
+  release tag and run `npm install`.
+- In prebuilt mode Roar needs no NDK, CMake or Hexagon toolchain of its own (Expo and React Native still use the Android
+  SDK's NDK and CMake). Pass `-ProarHexagon=false` (or `--no-hexagon` in `scripts/release.mjs`) to omit the Hexagon NPU
+  backend and ship CPU + OpenCL GPU only.
 - `app/app.json` registers the `"roar"` plugin and `app/plugins/with-roar-notices.js` (copies Roar's `NOTICE` and
   `LICENSES.md` into Android `assets/notices/` at prebuild). `app/scripts/release-check.sh` checks both notices and runs
   `node_modules/roar/scripts/release-apk-check.sh`.
-- See Roar's `README.md` (`node_modules/roar/README.md`) for the model matrix, NPU/GPU/CPU routing, toolchain details,
-  benchmarks, and Roar's own C++ and JVM tests.
+- See Roar's `README.md` (`node_modules/roar/README.md`) for the model matrix, NPU/GPU/CPU routing, benchmarks, and
+  building Roar from source.
 
 ## Hardware keyboard and touchpad (`app/modules/harns-keys`)
 

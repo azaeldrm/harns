@@ -18,7 +18,6 @@ import {
   formatShellCommand,
   ghReleaseArgs,
   gradleReleaseArgs,
-  inspectRoarGit,
   parseApksignerOutput,
   parseArgs,
   parseBadging,
@@ -26,12 +25,10 @@ import {
   parseProperties,
   parseVersion,
   resolveAndroidSdkDir,
-  resolveHexagonToolchainDir,
   selectCodeEntries,
   sortBuildToolsVersions,
-  validateHexagonToolchain,
   validateKeystoreProperties,
-  validateRoarCheckout,
+  validateRoarPackage,
   verifyBadging,
   verifySigningInfo,
 } from "./release.mjs";
@@ -114,94 +111,41 @@ test("parseProperties and validateKeystoreProperties handle comments, escapes an
   assert.match(missingField.error, /storePassword/);
 });
 
-test("validateRoarCheckout requires a readable roar package with dist/index.js", () => {
-  const ok = validateRoarCheckout("/srv/work/harns", {
-    realpath: () => "/srv/work/roar",
-    exists: (p) => p === "/srv/work/roar/package.json" || p === "/srv/work/roar/dist/index.js",
-    readFile: () => JSON.stringify({ name: "roar" }),
-  });
-  assert.deepEqual(ok, { ok: true, realPath: "/srv/work/roar" });
+test("validateRoarPackage requires installed roar with dist/index.js and android-core/prebuilt/", () => {
+  const pkgPath = path.join("/srv/work/harns", "node_modules", "roar", "package.json");
+  const distPath = path.join("/srv/work/harns", "node_modules", "roar", "dist", "index.js");
+  const prebuiltPath = path.join("/srv/work/harns", "node_modules", "roar", "android-core", "prebuilt");
 
-  const missingLink = validateRoarCheckout("/srv/work/harns", {
-    realpath: () => { throw new Error("ENOENT"); },
+  const ok = validateRoarPackage("/srv/work/harns", {
+    exists: (p) => [pkgPath, distPath, prebuiltPath].includes(p),
+    readFile: () => JSON.stringify({ name: "roar", version: "0.1.0" }),
   });
-  assert.equal(missingLink.ok, false);
-  assert.match(missingLink.error, /missing or unreadable/);
+  assert.deepEqual(ok, { ok: true, version: "0.1.0" });
 
-  const wrongPkg = validateRoarCheckout("/srv/work/harns", {
-    realpath: () => "/srv/work/other",
+  const missingPkg = validateRoarPackage("/srv/work/harns", { exists: () => false });
+  assert.equal(missingPkg.ok, false);
+  assert.match(missingPkg.error, /missing/);
+
+  const wrongPkg = validateRoarPackage("/srv/work/harns", {
     exists: () => true,
     readFile: () => JSON.stringify({ name: "other" }),
   });
   assert.equal(wrongPkg.ok, false);
   assert.match(wrongPkg.error, /not the roar package/);
 
-  const missingDist = validateRoarCheckout("/srv/work/harns", {
-    realpath: () => "/srv/work/roar",
-    exists: (p) => p === "/srv/work/roar/package.json",
-    readFile: () => JSON.stringify({ name: "roar" }),
+  const missingDist = validateRoarPackage("/srv/work/harns", {
+    exists: (p) => p === pkgPath || p === prebuiltPath,
+    readFile: () => JSON.stringify({ name: "roar", version: "0.1.0" }),
   });
   assert.equal(missingDist.ok, false);
   assert.match(missingDist.error, /no built dist/);
-});
 
-test("inspectRoarGit reads commit SHAs and detects uncommitted local changes", () => {
-  const clean = inspectRoarGit("/srv/work/roar", {
-    runGit: (args) => {
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${"a".repeat(40)}\n`, stderr: "" };
-      if (args[0] === "rev-parse" && args[1] === "--short") return { status: 0, stdout: "aaaaaaa\n", stderr: "" };
-      return { status: 0, stdout: "", stderr: "" };
-    },
+  const missingPrebuilt = validateRoarPackage("/srv/work/harns", {
+    exists: (p) => p === pkgPath || p === distPath,
+    readFile: () => JSON.stringify({ name: "roar", version: "0.1.0" }),
   });
-  assert.deepEqual(clean, { fullSha: "a".repeat(40), shortSha: "aaaaaaa", dirty: false, error: null });
-
-  const dirty = inspectRoarGit("/srv/work/roar", {
-    runGit: (args) => {
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return { status: 0, stdout: `${"b".repeat(40)}\n`, stderr: "" };
-      if (args[0] === "rev-parse" && args[1] === "--short") return { status: 0, stdout: "bbbbbbb\n", stderr: "" };
-      return { status: 0, stdout: " M core/src/engine.cpp\n", stderr: "" };
-    },
-  });
-  assert.equal(dirty.dirty, true);
-  assert.equal(dirty.shortSha, "bbbbbbb");
-
-  const notGit = inspectRoarGit("/srv/work/roar", {
-    runGit: () => ({ status: 128, stdout: "", stderr: "fatal: not a git repository" }),
-  });
-  assert.equal(notGit.fullSha, null);
-  assert.match(notGit.error, /not a git repository/);
-});
-
-test("resolveHexagonToolchainDir and validateHexagonToolchain enforce clang, ld.lld and llvm-mc", () => {
-  assert.equal(
-    resolveHexagonToolchainDir({ env: { ROAR_HEXAGON_TOOLCHAIN: "/opt/llvm-hmx/build" }, roarRealPath: "/srv/work/roar" }),
-    path.resolve("/opt/llvm-hmx/build"),
-  );
-  assert.equal(
-    resolveHexagonToolchainDir({ env: {}, roarRealPath: "/srv/work/roar" }),
-    path.join("/srv/work/roar", ".local", "toolchain", "llvm-hmx", "build"),
-  );
-  assert.equal(resolveHexagonToolchainDir({ env: {}, roarRealPath: null }), null);
-
-  const ok = validateHexagonToolchain("/opt/llvm-hmx/build", {
-    isExecutable: (p) => [
-      path.join("/opt/llvm-hmx/build", "bin", "clang"),
-      path.join("/opt/llvm-hmx/build", "bin", "ld.lld"),
-      path.join("/opt/llvm-hmx/build", "bin", "llvm-mc"),
-    ].includes(p),
-  });
-  assert.deepEqual(ok, { ok: true, dir: "/opt/llvm-hmx/build" });
-
-  const partial = validateHexagonToolchain("/opt/llvm-hmx/build", {
-    isExecutable: (p) => p.endsWith("clang"),
-  });
-  assert.equal(partial.ok, false);
-  assert.match(partial.error, /bin\/ld\.lld, bin\/llvm-mc/);
-  assert.match(partial.error, /--no-hexagon/);
-
-  const none = validateHexagonToolchain(null);
-  assert.equal(none.ok, false);
-  assert.match(none.error, /ROAR_HEXAGON_TOOLCHAIN/);
+  assert.equal(missingPrebuilt.ok, false);
+  assert.match(missingPrebuilt.error, /android-core\/prebuilt/);
 });
 
 test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run while keeping hard checks fatal", () => {
@@ -211,9 +155,7 @@ test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run wh
     versionMismatches: ["app/app.json expo.version is \"0.1.0\", expected \"0.2.0\""],
     dirty: { tracked: ["README.md"], untracked: ["app/new.ts"] },
     keystoreError: "app/android-keys/keystore.properties is missing",
-    roarError: "node_modules/roar has no built dist/",
-    hexagonToolchainError: "Hexagon LLVM toolchain not found at /nonexistent",
-    roarWarning: "Roar checkout has uncommitted local changes",
+    roarError: "node_modules/roar has no android-core/prebuilt/",
     fetchError: "git fetch origin failed: offline",
     headMismatch: "HEAD (aaaaaaa) is not at origin/main (bbbbbbb)",
     localTagExists: true,
@@ -226,11 +168,11 @@ test("evaluatePreflight turns tag/HEAD/gh failures into warnings in --dry-run wh
 
   const real = evaluatePreflight(base, { dryRun: false });
   assert.equal(real.warnings.length, 0);
-  assert.equal(real.errors.length, 13);
+  assert.equal(real.errors.length, 11);
 
   const dry = evaluatePreflight(base, { dryRun: true });
-  assert.equal(dry.errors.length, 6);
-  assert.equal(dry.warnings.length, 7);
+  assert.equal(dry.errors.length, 5);
+  assert.equal(dry.warnings.length, 6);
 });
 
 test("resolveAndroidSdkDir checks ANDROID_HOME, ANDROID_SDK_ROOT, then ~/Android/Sdk", () => {
@@ -255,12 +197,11 @@ test("formatLocalProperties, buildReleaseEnv and gradleReleaseArgs produce exact
 
   const env = buildReleaseEnv(
     { PATH: "/usr/bin", EXPO_PUBLIC_HARNS_DEV: "1", EXPO_PUBLIC_HARNS_DEV_EXTRA: "yes", KEEP: "ok" },
-    { shortSha: "abc1234", sdkDir: "/sdk", hexagonToolchainDir: "/opt/llvm-hmx/build" },
+    { shortSha: "abc1234", sdkDir: "/sdk" },
   );
   assert.equal(env.EXPO_PUBLIC_COMMIT, "abc1234");
   assert.equal(env.ANDROID_HOME, "/sdk");
   assert.equal(env.ANDROID_SDK_ROOT, "/sdk");
-  assert.equal(env.ROAR_HEXAGON_TOOLCHAIN, "/opt/llvm-hmx/build");
   assert.equal(env.KEEP, "ok");
   assert.equal("EXPO_PUBLIC_HARNS_DEV" in env, false);
   assert.equal("EXPO_PUBLIC_HARNS_DEV_EXTRA" in env, false);
@@ -278,16 +219,15 @@ test("formatLocalProperties, buildReleaseEnv and gradleReleaseArgs produce exact
   assert.ok(noHexArgs.includes("-ProarHexagon=false"));
 });
 
-test("buildPathNeedles includes home, repo and linked Roar path; selectCodeEntries includes assets/dsp/*.so", () => {
+test("buildPathNeedles includes home and repo path; selectCodeEntries includes assets/dsp/*.so", () => {
   const needles = buildPathNeedles({
     homeDir: "/home/amber",
     repoRoot: "/srv/work/harns",
-    roarRealPath: "/srv/work/roar",
   });
-  assert.deepEqual(needles, ["/home/amber", path.resolve("/srv/work/harns"), path.resolve("/srv/work/roar")]);
+  assert.deepEqual(needles, ["/home/amber", path.resolve("/srv/work/harns")]);
   assert.equal(bufferContainsAny(Buffer.from("clean binary bytes"), needles), false);
-  assert.equal(bufferContainsAny(Buffer.from("elf\0/srv/work/roar/core/src/roar.cpp\0"), needles), true);
-  assert.equal(bufferContainsAny(Buffer.from("/srv/work/roar", "utf16le"), needles), true);
+  assert.equal(bufferContainsAny(Buffer.from("elf\0/srv/work/harns/app/modules/harns-ssh/x.c\0"), needles), true);
+  assert.equal(bufferContainsAny(Buffer.from("/home/amber", "utf16le"), needles), true);
 
   const selected = selectCodeEntries([
     "classes.dex",

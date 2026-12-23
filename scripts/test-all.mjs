@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { guard } from "./guard.mjs";
-import { skipNote, withoutRoar } from "./roar.mjs";
 
 await guard();
 
@@ -18,7 +17,6 @@ for (const ws of workspaces) {
   const pkg = `${root}${ws}/package.json`;
   if (!existsSync(pkg)) continue;
   if (!JSON.parse(readFileSync(pkg, "utf8")).scripts?.test) continue;
-  if (ws === "app" && withoutRoar()) { console.log(skipNote("the app's tests")); continue; }
   suites.push({ name: ws, cmd: "npm", args: ["test", "-w", ws] });
 }
 // Repo tooling tests (cloud budget log, dev scripts), outside any workspace's own suite.
