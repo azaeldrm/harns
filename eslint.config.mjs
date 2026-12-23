@@ -3,7 +3,6 @@ import expo from "eslint-config-expo/flat.js";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
-import { withoutRoar } from "./scripts/roar.mjs";
 
 const unused = ["error", { args: "after-used", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^_", argsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }];
 
@@ -106,9 +105,4 @@ export default defineConfig([
       "@typescript-eslint/unbound-method": "off",
     },
   },
-  // CI has no Roar: its imports don't resolve there and its types read as any
-  ...(withoutRoar() ? [{
-    files: ["app/src/**/*.{ts,tsx}"],
-    rules: { "import/no-unresolved": ["error", { ignore: ["^roar(/|$)"] }], "@typescript-eslint/no-redundant-type-constituents": "off" },
-  }] : []),
 ]);
