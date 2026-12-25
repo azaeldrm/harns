@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/ui/Text";
 import { agentView } from "@harns/core/model/agents.js";
 import { age } from "@harns/core/model/time.js";
 import { useMachines, useTerminals } from "@/stores";
 import { Icon } from "@/ui/Icon";
+import { PaneSheetScroll } from "@/ui/PaneSheet";
 import { agentMenu, renameAgent } from "@/ui/agent-menu";
 import { useTheme } from "@/ui/theme";
 import { ScrollView } from "@/ui/still";
@@ -17,17 +18,32 @@ const since = (ms?: number | null) => (ms ? age(Date.now() - ms) : "");
 
 export { PHONE_WITHOUT } from "@/ui/agent-menu";
 
-/** Long-press an agent: its card (status, space, folder, branch) and what you can do to it. */
-export function AgentActionsSheet() {
+/** Long-press an agent: its card (status, space, folder, branch) and what you can do to it. Opens as a native sheet on phones and inside `PaneSheet` in the middle pane on tablets. */
+export function AgentActionsSheet({
+  machine: machineProp,
+  address: addressProp,
+  onClose,
+  inPane,
+}: {
+  machine?: string;
+  address?: string;
+  onClose?: () => void;
+  inPane?: boolean;
+} = {}) {
   const t = useTheme();
-  const { machine, address } = useLocalSearchParams<{ machine: string; address: string }>();
+  const params = useLocalSearchParams<{ machine: string; address: string }>();
+  const machine = machineProp ?? params.machine;
+  const address = addressProp ?? params.address;
+  const reportScroll = useContext(PaneSheetScroll);
+  const pane = inPane ?? Boolean(reportScroll);
+  const close = onClose ?? (() => router.back());
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const term = useTerminals((s) => s.byMachine[machine]?.terminals?.[address]);
   const [renaming, setRenaming] = useState<string | null>(null);
-  if (!term || !m) return <View style={[styles.sheet, { backgroundColor: t.c.raised }]}><Text style={{ color: t.c.idle }}>This agent is gone.</Text></View>;
+  if (!term || !m) return <View style={[styles.sheet, pane && styles.inPaneSheet, styles.gone, { backgroundColor: t.c.raised }]}><Text style={{ color: t.c.idle }}>This agent is gone.</Text></View>;
   const v = agentView(term);
   const shell = !v.program;
-  const rows = agentMenu(machine, address, term, { done: () => router.back(), rename: setRenaming });
+  const rows = agentMenu(machine, address, term, { done: close, rename: setRenaming });
   const kv: [string, string][] = [
     ["Status", shell ? `Running ${v.title}` : `${v.state === "blocked" ? "Needs you" : v.state[0].toUpperCase() + v.state.slice(1)}${term.status_ms ? ` · ${since(term.status_ms)}` : ""} · turn ${v.turn}`],
     ["Space", term.labels?.where ?? term.labels?.["herdr.space"] ?? "—"],
@@ -35,7 +51,13 @@ export function AgentActionsSheet() {
     ["Machine", m.name],
   ];
   return (
-    <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} accessibilityLabel="Agent actions">
+    <ScrollView
+      style={[styles.sheet, pane && styles.inPaneSheet, { backgroundColor: t.c.raised }]}
+      contentContainerStyle={pane ? { paddingBottom: 24 } : undefined}
+      onScroll={reportScroll ? (e) => reportScroll(e.nativeEvent.contentOffset.y) : undefined}
+      scrollEventThrottle={reportScroll ? 16 : undefined}
+      accessibilityLabel="Agent actions"
+    >
       <View style={[styles.card, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <View style={styles.hd}>
           <AgentIcon program={v.program as Program} state={v.state} keyFor={`${machine}/${address}`} />
@@ -54,7 +76,7 @@ export function AgentActionsSheet() {
       {renaming != null ? (
         <View style={styles.rename}>
           <TextInput accessibilityLabel="New name" value={renaming} onChangeText={setRenaming} autoFocus style={[styles.input, { color: t.c.foreground, borderColor: t.c.border }]} />
-          <Pressable accessibilityLabel="Save name" onPress={async () => { await renameAgent(machine, address, renaming); router.back(); }} style={[styles.save, { backgroundColor: t.c.accent }]}><Text style={{ color: t.c.onAccent }}>Save</Text></Pressable>
+          <Pressable accessibilityLabel="Save name" onPress={async () => { await renameAgent(machine, address, renaming); close(); }} style={[styles.save, { backgroundColor: t.c.accent }]}><Text style={{ color: t.c.onAccent }}>Save</Text></Pressable>
         </View>
       ) : rows.map((g: any[], i: number) => (
         <View key={i} style={i > 0 ? [styles.group, { borderTopColor: t.c.lineSoft }] : undefined}>
@@ -72,6 +94,8 @@ export function AgentActionsSheet() {
 
 const styles = StyleSheet.create({
   sheet: { paddingTop: 16, paddingBottom: 24 },
+  inPaneSheet: { flexGrow: 0, flexShrink: 1, paddingTop: 6, paddingBottom: 0 },
+  gone: { paddingHorizontal: 20, paddingBottom: 24 },
   card: { margin: 16, marginTop: 0, padding: 14, borderRadius: 14, borderWidth: 1, gap: 7 },
   hd: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
   kv: { flexDirection: "row" },

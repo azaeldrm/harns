@@ -14,6 +14,7 @@ import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { usePast } from "@/stores/past";
 import { useUsage } from "@/stores/usage";
 import { panesFor } from "@/ui/panes";
+import { PANEL_MAX_WIDTH } from "@/ui/PaneSheet";
 
 jest.mock("@/services/usage-controller", () => ({ ...jest.requireActual("@/services/usage-controller"), refreshUsage: jest.fn(async () => {}) }));
 const mockLive = jest.fn();
@@ -39,6 +40,19 @@ const foot = (v: any) => within(v.getByTestId("sidebar-foot")).getAllByRole("but
 const list = (v: any) => within(v.getByTestId("list-pane"));
 const chat = (v: any) => within(v.getByTestId("chat-pane"));
 const flat = (el: any) => StyleSheet.flatten(el.props.style);
+const panOf = (node: any) => {
+  let cur = node;
+  while (cur && !cur.props?.__pan) cur = cur.parent;
+  return cur?.props?.__pan;
+};
+const hold = async (node: any) => {
+  const pan = panOf(node);
+  await act(async () => {
+    pan.onActivate?.();
+    pan.onUpdate?.({ translationX: 0, translationY: 2, absoluteY: 100 });
+    pan.onDeactivate({ translationX: 0, translationY: 2, velocityY: 0, canceled: false });
+  });
+};
 const LANDSCAPE = [1280, 800] as const, PORTRAIT = [800, 1280] as const, PHONE = [412, 915] as const;
 
 beforeEach(() => {
@@ -46,7 +60,7 @@ beforeEach(() => {
   jest.spyOn(links, "start").mockImplementation(() => {});
   useSettings.getState().update({ ...DEFAULT_SETTINGS });
   useUsage.setState({ at: null } as any);
-  useUi.setState({ selected: undefined, shows: 0, middle: null, past: false, alone: false });
+  useUi.setState({ selected: undefined, shows: 0, middle: null, panel: null, past: false, alone: false });
   useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any], states: { m1: { state: "connected" } } });
   useTerminals.setState({ byMachine: { m1: { terminals: { t7: agent("t7", "Fix the login", 1), t8: agent("t8", "Write the docs", 2) } } } } as any);
 });
@@ -223,8 +237,8 @@ describe("a tablet's panes", () => {
     const v = await open("/");
     for (const [middle, address, title] of [[null, "t8", "Write the docs"], ["settings", "t7", "Fix the login"]] as const) {
       await act(async () => { useUi.setState({ middle }); });
-      await act(async () => { router.push({ pathname: "/agent-actions", params: { machine: "m1", address } }); });
-      expect(v.getPathname()).toBe("/agent-actions");
+      await act(async () => { router.push({ pathname: "/attach", params: { machine: "m1", address } }); });
+      expect(v.getPathname()).toBe("/attach");
       await act(async () => { openAgent("m1", address, "replace"); });
       expect(v.getPathname()).toBe("/");
       expect(router.canDismiss()).toBe(false);
@@ -405,5 +419,177 @@ describe("Esc, the swipe and Alt+arrows", () => {
     expect(call).not.toHaveBeenCalledWith("terminal.interrupt", expect.anything(), expect.anything());
     expect(chat(v).getByText("Pick an agent")).toBeTruthy();
     jest.mocked(links.service).mockRestore();
+  }, 20_000);
+});
+
+describe("long-press details in the middle pane", () => {
+  const key = (k: Parameters<typeof pressed>[0]) => act(async () => { pressed(k); });
+
+  beforeEach(() => {
+    useMachines.setState({
+      machines: [{ id: "m1", name: "hilltop-compute" } as any, { id: "m2", name: "hilltop" } as any],
+      states: { m1: { state: "connected" }, m2: { state: "connected" } },
+    });
+  });
+
+  it("on a landscape tablet, long-pressing a machine or agent opens in the middle pane while list and stats stay visible", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    await hold(list(v).getByLabelText("hilltop-compute"));
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
+    expect(chat(v).getByText("hilltop-compute")).toBeTruthy();
+    expect(flat(chat(v).getByTestId("pane-sheet")).maxWidth).toBe(PANEL_MAX_WIDTH);
+    // side panes stay visible and usable
+    expect(list(v).getByLabelText("hilltop")).toBeTruthy();
+    expect(within(v.getByTestId("stats-pane")).getByLabelText("Stats parts")).toBeTruthy();
+
+    // swapping to another machine works directly from the list pane
+    await hold(list(v).getByLabelText("hilltop"));
+    expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
+    expect(chat(v).getByText("hilltop")).toBeTruthy();
+    expect(chat(v).queryByText("hilltop-compute")).toBeNull();
+
+    // swapping to an agent opens agent actions in the middle pane
+    await hold(list(v).getByLabelText("agent Fix the login"));
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Agent actions")).toBeTruthy();
+    expect(chat(v).getByText("Fix the login")).toBeTruthy();
+    expect(chat(v).queryByLabelText("Machine card")).toBeNull();
+
+    // swapping to another agent replaces it in place
+    await hold(list(v).getByLabelText("agent Write the docs"));
+    expect(chat(v).getByLabelText("Agent actions")).toBeTruthy();
+    expect(chat(v).getByText("Write the docs")).toBeTruthy();
+    expect(chat(v).queryByText("Fix the login")).toBeNull();
+  }, 20_000);
+
+  it("on a portrait tablet (two panes), long-pressing opens in the middle pane too", async () => {
+    size(...PORTRAIT);
+    const v = await open("/");
+    await hold(list(v).getByLabelText("hilltop-compute"));
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
+    expect(v.queryByTestId("stats-pane")).toBeNull();
+    expect(list(v).getByLabelText("agent Fix the login")).toBeTruthy();
+  }, 20_000);
+
+  it("dismisses by tapping the scrim, swiping down, pressing Android back, or pressing Esc", async () => {
+    size(...LANDSCAPE);
+    const added = jest.spyOn(BackHandler, "addEventListener");
+    useUi.setState({ selected: "m1/t7", middle: "settings", past: false });
+    const v = await open("/");
+    const back = added.mock.calls.filter(([, fn]) => fn.name === "back").at(-1)![1] as () => boolean;
+
+    // scrim tap
+    await hold(list(v).getByLabelText("hilltop-compute"));
+    expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
+    await fireEvent.press(chat(v).getByLabelText("Close machine card"));
+    expect(chat(v).queryByLabelText("Machine card")).toBeNull();
+    expect(chat(v).getByLabelText("Settings")).toBeTruthy(); // underlying middle pane stays
+
+    // swipe down
+    await hold(list(v).getByLabelText("agent Fix the login"));
+    expect(chat(v).getByLabelText("Agent actions")).toBeTruthy();
+    await act(async () => {
+      const handle = panOf(chat(v).getByTestId("pane-sheet-handle"));
+      handle.onActivate();
+      handle.onDeactivate({ translationY: 180, velocityY: 600, canceled: false });
+    });
+    expect(chat(v).queryByLabelText("Agent actions")).toBeNull();
+
+    // Android back closes the panel before Settings
+    await hold(list(v).getByLabelText("hilltop-compute"));
+    let took = false;
+    await act(async () => { took = back(); });
+    expect(took).toBe(true);
+    expect(chat(v).queryByLabelText("Machine card")).toBeNull();
+    expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+
+    // Esc closes the panel without interrupting a working agent underneath
+    const call = jest.fn(async () => ({}));
+    jest.spyOn(links, "service").mockReturnValue({ conn: { call } } as any);
+    await act(async () => {
+      useTerminals.setState({ byMachine: { m1: { terminals: { t7: { ...agent("t7", "Fix the login", 1), status: { state: "working" } }, t8: agent("t8", "Write the docs", 2) } } } } as any);
+      useUi.setState({ middle: null, selected: "m1/t7" });
+    });
+    await hold(list(v).getByLabelText("hilltop-compute"));
+    await key("escape");
+    expect(chat(v).queryByLabelText("Machine card")).toBeNull();
+    expect(call).not.toHaveBeenCalledWith("terminal.interrupt", expect.anything(), expect.anything());
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+
+    added.mockRestore();
+    jest.mocked(links.service).mockRestore();
+  }, 20_000);
+
+  it("actions inside the middle-pane agent panel act and close the panel without popping the screen", async () => {
+    size(...LANDSCAPE);
+    const call = jest.fn(async () => ({}));
+    jest.spyOn(links, "service").mockReturnValue({ conn: { call } } as any);
+    const v = await open("/");
+    await hold(list(v).getByLabelText("agent Write the docs"));
+    expect(chat(v).getByLabelText("Agent actions")).toBeTruthy();
+    await fireEvent.press(chat(v).getByLabelText("Pin to top"));
+    await act(async () => {});
+    expect(call).toHaveBeenCalledWith("terminal.label", expect.objectContaining({ terminal: "t8" }));
+    expect(chat(v).queryByLabelText("Agent actions")).toBeNull();
+    expect(v.getPathname()).toBe("/");
+
+    // Rename saves and closes the panel in place
+    await hold(list(v).getByLabelText("agent Write the docs"));
+    await fireEvent.press(chat(v).getByLabelText("Rename"));
+    await fireEvent.changeText(chat(v).getByLabelText("New name"), "Polish the docs");
+    await fireEvent.press(chat(v).getByLabelText("Save name"));
+    await act(async () => {});
+    expect(call).toHaveBeenCalledWith("terminal.label", expect.objectContaining({ terminal: "t8", labels: { "harns.title": "Polish the docs" } }));
+    expect(chat(v).queryByLabelText("Agent actions")).toBeNull();
+    expect(v.getPathname()).toBe("/");
+
+    // Open terminal closes the panel and opens the agent in the middle pane
+    await hold(list(v).getByLabelText("agent Write the docs"));
+    await fireEvent.press(chat(v).getByLabelText("Open terminal"));
+    expect(chat(v).queryByLabelText("Agent actions")).toBeNull();
+    expect(chat(v).getByTestId("terminal")).toBeTruthy();
+    expect(v.getPathname()).toBe("/");
+    jest.mocked(links.service).mockRestore();
+  }, 20_000);
+
+  it.each([["upright", 412, 915], ["on its side", 915, 412]])("on a phone (%s), long-pressing still opens the native sheet routes", async (_name, w, h) => {
+    size(w, h);
+    const v = await open("/");
+    await hold(v.getByLabelText("hilltop-compute"));
+    expect(v.getPathname()).toBe("/machine-card");
+    expect(v.getByLabelText("Machine card")).toBeTruthy();
+    await act(async () => { router.back(); });
+    expect(v.getPathname()).toBe("/");
+
+    await hold(v.getByLabelText("agent Fix the login"));
+    expect(v.getPathname()).toBe("/agent-actions");
+    expect(v.getByLabelText("Agent actions")).toBeTruthy();
+  }, 20_000);
+
+  it("growing from a phone sheet moves it into the middle pane, and narrowing pushes the sheet route", async () => {
+    size(...PHONE);
+    const v = await open("/");
+    await hold(v.getByLabelText("hilltop-compute"));
+    expect(v.getPathname()).toBe("/machine-card");
+    await turn(...PORTRAIT);
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
+    await turn(...PHONE);
+    expect(v.getPathname()).toBe("/machine-card");
+    expect(useUi.getState().panel).toBeNull();
+
+    // same for agent actions
+    await act(async () => { router.back(); });
+    await hold(v.getByLabelText("agent Fix the login"));
+    expect(v.getPathname()).toBe("/agent-actions");
+    await turn(...PORTRAIT);
+    expect(v.getPathname()).toBe("/");
+    expect(chat(v).getByLabelText("Agent actions")).toBeTruthy();
+    await turn(...PHONE);
+    expect(v.getPathname()).toBe("/agent-actions");
+    expect(useUi.getState().panel).toBeNull();
   }, 20_000);
 });

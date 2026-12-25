@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/ui/Text";
 import Svg, { Circle } from "react-native-svg";
@@ -10,6 +10,7 @@ import { gpuShort, readDetails, upFor, type Details } from "@/services/machine-d
 import { readPhoneDetails, type PhoneDetails } from "@/services/phone-details";
 import { useMachines } from "@/stores";
 import { Icon, type IconName } from "@/ui/Icon";
+import { PaneSheetScroll } from "@/ui/PaneSheet";
 import { useTheme } from "@/ui/theme";
 import { ScrollView, stillTrack } from "@/ui/still";
 
@@ -26,11 +27,14 @@ type RingItem = { label: string; value: number | null; remaining?: boolean };
  * CPU, RAM and each GPU as rings (live, every 5 s); then the CPU's model, temperature, cores and load average, memory,
  * each GPU's VRAM, temperature and power, every disk and the board. For "This phone" (`m.local`), Android blocks the
  * shell probes, so hardware, battery and harns's own toolset status are read natively instead. Starting something
- * there is the machine row's + menu.
+ * there is the machine row's + menu. Opens as a native sheet on phones and inside `PaneSheet` in the middle pane on tablets.
  */
-export function MachineCardSheet() {
+export function MachineCardSheet({ machine: machineProp, inPane }: { machine?: string; inPane?: boolean } = {}) {
   const t = useTheme();
-  const { machine } = useLocalSearchParams<{ machine: string }>();
+  const params = useLocalSearchParams<{ machine: string }>();
+  const machine = machineProp ?? params.machine;
+  const reportScroll = useContext(PaneSheetScroll);
+  const pane = inPane ?? Boolean(reportScroll);
   const m = useMachines((s) => s.machines.find((x) => x.id === machine));
   const isLocal = Boolean(m?.local);
   const localState = useMachines((s) => (isLocal && machine ? s.states[machine]?.state : undefined));
@@ -38,6 +42,9 @@ export function MachineCardSheet() {
   const [details, setDetails] = useState<Details | null>(null);
   const [phone, setPhone] = useState<PhoneDetails | null>(null);
   useEffect(() => {
+    setStats(null);
+    setDetails(null);
+    setPhone(null);
     let live = true;
     const conn = () => links.service(machine)?.conn;
     if (isLocal) {
@@ -91,7 +98,13 @@ export function MachineCardSheet() {
     : "";
 
   return (
-    <ScrollView style={[styles.sheet, { backgroundColor: t.c.raised }]} contentContainerStyle={{ paddingBottom: 24 }} accessibilityLabel="Machine card">
+    <ScrollView
+      style={[styles.sheet, pane ? styles.inPaneSheet : styles.fullSheet, { backgroundColor: t.c.raised }]}
+      contentContainerStyle={{ paddingBottom: 24 }}
+      onScroll={reportScroll ? (e) => reportScroll(e.nativeEvent.contentOffset.y) : undefined}
+      scrollEventThrottle={reportScroll ? 16 : undefined}
+      accessibilityLabel="Machine card"
+    >
       <View style={[styles.card, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
         <View style={styles.hd}>
           <View style={[styles.disc, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderWidth: 1, borderColor: t.c.border }]}><Icon name={isLocal ? "smartphone" : "server"} size={16} /></View>
@@ -221,7 +234,9 @@ function Note({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingTop: 16, paddingBottom: 24 },
+  sheet: { paddingTop: 16, paddingBottom: 24 },
+  fullSheet: { flex: 1 },
+  inPaneSheet: { flexGrow: 0, flexShrink: 1, paddingTop: 6, paddingBottom: 0 },
   card: { margin: 16, marginTop: 0, padding: 14, borderRadius: 14, borderWidth: 1, gap: 12 },
   hd: { flexDirection: "row", alignItems: "center", gap: 12 },
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },

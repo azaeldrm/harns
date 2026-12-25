@@ -7,38 +7,50 @@ import { openAgent } from "@/services/open-agent";
 import { placeOf } from "@/services/session-key";
 import { useUi } from "@/stores";
 import type { Machine } from "@/stores/machines";
+import { AgentActionsSheet } from "@/ui/screens/AgentActionsSheet";
 import { AgentScreen } from "@/ui/screens/AgentScreen";
+import { MachineCardSheet } from "@/ui/screens/MachineCardSheet";
 import { PastScreen } from "@/ui/screens/PastScreen";
 import { SettingsScreen } from "@/ui/screens/SettingsScreen";
 import { StatsScreen } from "@/ui/stats/StatsScreen";
 import { Text } from "@/ui/Text";
 import { ChatPane, usePanes } from "@/ui/panes";
+import { PaneSheet } from "@/ui/PaneSheet";
 import { useBottomInset } from "@/ui/insets";
 import { useTheme } from "@/ui/theme";
 import { MachinesScreen } from "@/ui/tree/MachinesScreen";
 import { TreeOpen, pushAgent } from "@/ui/tree/MachineTree";
 import { SidebarFoot } from "@/ui/tree/SidebarFoot";
 
-const pick = (m: Machine, address: string) => useUi.getState().select(`${m.id}/${address}`);
+const pick = (m: Machine, address: string) => {
+  useUi.getState().setPanel(null);
+  useUi.getState().select(`${m.id}/${address}`);
+};
 
-/** Android's Back: the side panes return first, then what covers a pane closes. */
+/** Android's Back: an open middle-pane detail panel closes first, then the side panes return, then what covers a pane closes. */
 function back(): boolean {
-  if (!useUi.getState().alone) return uncover();
-  useUi.getState().setAlone(false);
+  const ui = useUi.getState();
+  if (ui.panel) { ui.setPanel(null); return true; }
+  if (!ui.alone) return uncover();
+  ui.setAlone(false);
   return true;
 }
 
 /** Closes what covers a pane, the last opened first; false when nothing does. */
 function uncover(): boolean {
   const ui = useUi.getState();
-  if (ui.past && !ui.alone) ui.setPast(false); else if (ui.middle) ui.setMiddle(null); else return false;
+  if (ui.panel) ui.setPanel(null);
+  else if (ui.past && !ui.alone) ui.setPast(false);
+  else if (ui.middle) ui.setMiddle(null);
+  else return false;
   return true;
 }
 
 /**
  * The Machines tab. On a phone, the machines; on a tablet, the desktop layout's panes: the machines, the selected
  * agent's chat or terminal, and on its side Stats. The panes keep their places as it turns, so nothing starts over.
- * Settings, and Stats while it has no pane, open in the middle over the chat, and Past sessions over the machines.
+ * Settings, and Stats while it has no pane, open in the middle over the chat; Past sessions covers the machines;
+ * long-pressing a machine or agent opens its details as a bottom panel confined to the middle pane.
  * Ctrl+B leaves the middle alone.
  */
 export function HomeScreen() {
@@ -49,6 +61,8 @@ export function HomeScreen() {
   const selected = useUi((s) => s.selected);
   const shows = useUi((s) => s.shows);
   const past = useUi((s) => s.past);
+  const panel = useUi((s) => s.panel);
+  const closePanel = useCallback(() => useUi.getState().setPanel(null), []);
   const statsPane = Boolean(full?.stats);
   const middle = useUi((s) => (s.middle === "stats" && statsPane ? null : s.middle));
   // turned to where Stats has its pane: the middle is the chat's again
@@ -72,10 +86,16 @@ export function HomeScreen() {
   // narrowed to a phone's window (split screen, a folded phone): what was open goes on, in its own screen or tab
   useEffect(() => {
     if (was.current && !tablet) {
-      const ui = useUi.getState(), page = ui.past ? "/past" : ui.middle === "settings" ? "/settings" : ui.middle === "stats" ? "/stats" : null;
+      const ui = useUi.getState();
+      const openPanel = ui.panel;
+      const page = ui.past ? "/past" : ui.middle === "settings" ? "/settings" : ui.middle === "stats" ? "/stats" : null;
+      ui.setPanel(null);
       ui.setPast(false);
       ui.setMiddle(null);
-      if (front.current && page) router.navigate(page);
+      if (front.current && openPanel) {
+        if (openPanel.kind === "machine") router.push({ pathname: "/machine-card", params: { machine: openPanel.machine } });
+        else router.push({ pathname: "/agent-actions", params: { machine: openPanel.machine, address: openPanel.address } });
+      } else if (front.current && page) router.navigate(page);
       else if (front.current && selected) openAgent(...placeOf(selected));
     }
     was.current = tablet;
@@ -98,6 +118,17 @@ export function HomeScreen() {
             <ChatPane.Provider value={pane}><AgentScreen key={`${selected}#${shows}`} at={{ machine, address }} /></ChatPane.Provider>
           ) : (
             <View style={[styles.empty, { backgroundColor: t.c.canvas }]}><Text style={{ color: t.c.idle, fontSize: 14 }}>Pick an agent</Text></View>
+          )}
+          {panel && (
+            <PaneSheet
+              contentKey={panel.kind === "machine" ? `machine:${panel.machine}` : `agent:${panel.machine}/${panel.address}`}
+              label={panel.kind === "machine" ? "machine card" : "agent actions"}
+              onClose={closePanel}
+            >
+              {panel.kind === "machine"
+                ? <MachineCardSheet key={`machine:${panel.machine}`} machine={panel.machine} />
+                : <AgentActionsSheet key={`agent:${panel.machine}/${panel.address}`} machine={panel.machine} address={panel.address} onClose={closePanel} />}
+            </PaneSheet>
           )}
         </View>
       )}

@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { Dimensions, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { Text } from "@/ui/Text";
@@ -22,6 +22,7 @@ import { openAgent } from "@/services/open-agent";
 import { useTopInset } from "@/ui/insets";
 import { useMotion } from "@/ui/motion/useMotion";
 import { Busy, FLAT, Modal, stillTrack } from "@/ui/still";
+import { isTablet } from "@/ui/useLandscape";
 import {
   DEFAULT_BLOCK_HEIGHT,
   DRAG_SLOP,
@@ -51,6 +52,8 @@ const blockKey = (b: AgentBlock) => b.key;
 
 function openMachineDetails(id: string) {
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  const { width, height } = Dimensions.get("window");
+  if (isTablet(width, height)) { useUi.getState().setPanel({ kind: "machine", machine: id }); return; }
   router.push({ pathname: "/machine-card", params: { machine: id } });
 }
 
@@ -794,6 +797,8 @@ export function pushAgent(machine: Machine, address: string) {
 export const TreeOpen = createContext<(machine: Machine, address: string) => void>(pushAgent);
 const useOpen = () => useContext(TreeOpen);
 function actions(machine: Machine, address: string) {
+  const { width, height } = Dimensions.get("window");
+  if (isTablet(width, height)) { useUi.getState().setPanel({ kind: "agent", machine: machine.id, address }); return; }
   router.push({ pathname: "/agent-actions", params: { machine: machine.id, address } });
 }
 
