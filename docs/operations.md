@@ -5,15 +5,15 @@ What the code and the checks can't tell you about devices, builds and the deskto
 ## Android builds
 
 - Build locally and register the dev client with `npx eas-cli upload`: EAS's cloud builders run out of memory on Skia.
-- Voice comes from Roar's `v0.1.0` GitHub release (`app/package.json` pins the prebuilt `roar-v0.1.0.tgz` tarball,
-  including arm64-v8a CPU/OpenCL/Hexagon and x86_64 CPU libraries plus the DSP asset): `npm ci` installs it with no
+- Voice comes from Roar's `v0.2.1` GitHub release (`app/package.json` pins the prebuilt `roar-v0.2.1.tgz` tarball,
+  including arm64-v8a CPU/Vulkan/Hexagon and x86_64 CPU libraries plus the DSP asset): `npm ci` installs it with no
   local checkout or Hexagon toolchain. To update Roar, change the URL in `app/package.json` to a new tag and run
   `npm install`.
 - `app/android/` is generated: `npx expo prebuild -p android --clean --no-install` in `app/`, then write `sdk.dir` to
   `app/android/local.properties`.
 - Every update must be signed with the key in `app/android-keys/` (gitignored). A release build fails without it.
 - Arm64 builds include Roar's prebuilt Hexagon NPU backend by default. Opt out with `-ProarHexagon=false` (or
-  `--no-hexagon` in `scripts/release.mjs`) for a CPU + OpenCL GPU-only build.
+  `--no-hexagon` in `scripts/release.mjs`) for a CPU + Vulkan GPU-only build.
 - For manual release builds outside `scripts/release.mjs`, set `EXPO_PUBLIC_COMMIT=<sha>`, stop the Gradle daemon first,
   rerun `:app:createBundleReleaseJsAndAssets --rerun`, and run `app/scripts/release-check.sh` (pass `--no-hexagon` when
   built with `-ProarHexagon=false`).
@@ -50,7 +50,7 @@ checkout:
   release tag and run `npm install`.
 - In prebuilt mode Roar needs no NDK, CMake or Hexagon toolchain of its own (Expo and React Native still use the Android
   SDK's NDK and CMake). Pass `-ProarHexagon=false` (or `--no-hexagon` in `scripts/release.mjs`) to omit the Hexagon NPU
-  backend and ship CPU + OpenCL GPU only.
+  backend and ship CPU + Vulkan GPU only.
 - `app/app.json` registers the `"roar"` plugin and `app/plugins/with-roar-notices.js` (copies Roar's `NOTICE` and
   `LICENSES.md` into Android `assets/notices/` at prebuild). `app/scripts/release-check.sh` checks both notices and runs
   `node_modules/roar/scripts/release-apk-check.sh`.
