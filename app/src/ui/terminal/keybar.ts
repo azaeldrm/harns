@@ -45,8 +45,8 @@ export const KEYBAR_CATALOG: readonly BarKeySpec[] = [
   { id: ":", label: ":", name: "Colon", seq: ":" },
 ];
 
-/** The default key bar above the keyboard: the keys a phone keyboard lacks, including Enter right after the arrows. */
-export const DEFAULT_KEYBAR: readonly BarKey[] = ["esc", "tab", "ctrl", "alt", "↑", "↓", "←", "→", "enter", "/", "|", "~"];
+/** The default key bar above the keyboard: the keys a phone keyboard lacks, Escape, the arrows and Enter first, then the modifiers and the rest. */
+export const DEFAULT_KEYBAR: readonly BarKey[] = ["esc", "↑", "↓", "←", "→", "enter", "ctrl", "alt", "tab", "/", "|", "~"];
 
 const BY_ID: ReadonlyMap<string, BarKeySpec> = new Map(KEYBAR_CATALOG.map((k) => [k.id, k]));
 

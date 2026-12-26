@@ -75,7 +75,7 @@ describe("settings store", () => {
   it("the terminal key bar defaults to include enter, persists, and sanitises saved lists", () => {
     const b = memoryBacking();
     const store = createSettingsStore(b);
-    expect(store.getState().terminalKeys).toEqual(["esc", "tab", "ctrl", "alt", "↑", "↓", "←", "→", "enter", "/", "|", "~"]);
+    expect(store.getState().terminalKeys).toEqual(["esc", "↑", "↓", "←", "→", "enter", "ctrl", "alt", "tab", "/", "|", "~"]);
     store.getState().update({ terminalKeys: ["enter", "esc", "enter", "bogus", "shift+tab"] });
     expect(store.getState().terminalKeys).toEqual(["enter", "esc", "shift+tab"]);
     expect(createSettingsStore(b).getState().terminalKeys).toEqual(["enter", "esc", "shift+tab"]);

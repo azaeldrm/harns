@@ -42,7 +42,7 @@ const EXPECTED_BYTES: Record<Exclude<BarKey, "ctrl" | "alt">, string> = {
 
 describe("key bar", () => {
   it("defaults to the original keys with enter right after the arrows", () => {
-    expect(DEFAULT_KEYBAR).toEqual(["esc", "tab", "ctrl", "alt", "↑", "↓", "←", "→", "enter", "/", "|", "~"]);
+    expect(DEFAULT_KEYBAR).toEqual(["esc", "↑", "↓", "←", "→", "enter", "ctrl", "alt", "tab", "/", "|", "~"]);
     expect(isDefaultKeyBar(DEFAULT_KEYBAR)).toBe(true);
     expect(isDefaultKeyBar([...DEFAULT_KEYBAR].reverse())).toBe(false);
     expect(isDefaultKeyBar(DEFAULT_KEYBAR.slice(0, -1))).toBe(false);
