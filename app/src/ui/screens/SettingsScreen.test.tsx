@@ -1,11 +1,13 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { Dimensions, StyleSheet } from "react-native";
 import { installRoarMock, uninstallRoarMock } from "roar/testing";
-import { useSettings } from "@/stores";
+import { useSettings, useUi } from "@/stores";
 import { DEFAULT_SETTINGS } from "@/stores/settings";
 import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), router: { push: jest.fn() } }));
+jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Medium: "medium" } }));
 jest.mock("@/services/watch-permissions", () => ({ askWatchPermissions: jest.fn(async () => {}), watchPermissionsGranted: jest.fn(async () => true) }));
 const perms = jest.requireMock("@/services/watch-permissions");
 
@@ -69,7 +71,7 @@ describe("Settings", () => {
     const headers: string[] = [];
     const visit = (n: any) => { if (!n || typeof n === "string") return; if (n.props?.accessibilityRole === "header") headers.push(text(n)); else (n.children ?? []).forEach(visit); };
     visit(v.toJSON());
-    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Stats", "Chat", "Voice input", "Speech to text", "Notifications", "Voice assistant", "Machines", "About"]);
+    expect(headers).toEqual(["General", "Colours", "Fonts", "Tree", "Stats", "Chat", "Voice input", "Speech to text", "Terminal", "Notifications", "Voice assistant", "Machines", "About"]);
     const labels = ["harns", "App font Geist", "Chat font Default", "Terminal font Geist Mono", "Context bar Fill", "Today", "Limits", "Activity", "Models", "Models style Column", "Machines", "Containers", "This week by harness", "Open agents as a chat", "New sessions Chat", "Mic in the chat"];
     const drawn = JSON.stringify(v.toJSON());
     const at = labels.map((l) => drawn.indexOf(`"accessibilityLabel":"${l}"`));
@@ -131,5 +133,25 @@ describe("Settings", () => {
     await act(async () => {});
     expect(await missing.findByLabelText("Allow notifications and background")).toBeTruthy();
     perms.watchPermissionsGranted.mockResolvedValue(true);
+  });
+
+  it("opens the key bar editor from Settings › Terminal on phones and tablets", async () => {
+    const was = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+    const phone = { width: 412, height: 915, scale: 2, fontScale: 1 };
+    Dimensions.set({ window: phone, screen: phone });
+    (router.push as jest.Mock).mockClear();
+    useUi.setState({ panel: null });
+    const v = await render(<SettingsScreen />);
+    expect(v.getByText(/Also: long-press the key bar/)).toBeTruthy();
+    await press(v, "Key bar");
+    expect(router.push).toHaveBeenCalledWith("/terminal-keys");
+
+    (router.push as jest.Mock).mockClear();
+    const tablet = { width: 1280, height: 800, scale: 2, fontScale: 1 };
+    await act(async () => Dimensions.set({ window: tablet, screen: tablet }));
+    await press(v, "Key bar");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useUi.getState().panel).toEqual({ kind: "terminal-keys" });
+    await act(async () => Dimensions.set(was));
   });
 });

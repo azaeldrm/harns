@@ -9,6 +9,7 @@ import { useUi } from "@/stores";
 import type { Machine } from "@/stores/machines";
 import { AgentActionsSheet } from "@/ui/screens/AgentActionsSheet";
 import { AgentScreen } from "@/ui/screens/AgentScreen";
+import { KeyBarSheet } from "@/ui/screens/KeyBarSheet";
 import { MachineCardSheet } from "@/ui/screens/MachineCardSheet";
 import { PastScreen } from "@/ui/screens/PastScreen";
 import { SettingsScreen } from "@/ui/screens/SettingsScreen";
@@ -94,7 +95,8 @@ export function HomeScreen() {
       ui.setMiddle(null);
       if (front.current && openPanel) {
         if (openPanel.kind === "machine") router.push({ pathname: "/machine-card", params: { machine: openPanel.machine } });
-        else router.push({ pathname: "/agent-actions", params: { machine: openPanel.machine, address: openPanel.address } });
+        else if (openPanel.kind === "agent") router.push({ pathname: "/agent-actions", params: { machine: openPanel.machine, address: openPanel.address } });
+        else router.push("/terminal-keys");
       } else if (front.current && page) router.navigate(page);
       else if (front.current && selected) openAgent(...placeOf(selected));
     }
@@ -121,13 +123,15 @@ export function HomeScreen() {
           )}
           {panel && (
             <PaneSheet
-              contentKey={panel.kind === "machine" ? `machine:${panel.machine}` : `agent:${panel.machine}/${panel.address}`}
-              label={panel.kind === "machine" ? "machine card" : "agent actions"}
+              contentKey={panel.kind === "machine" ? `machine:${panel.machine}` : panel.kind === "agent" ? `agent:${panel.machine}/${panel.address}` : "terminal-keys"}
+              label={panel.kind === "machine" ? "machine card" : panel.kind === "agent" ? "agent actions" : "key bar"}
               onClose={closePanel}
             >
               {panel.kind === "machine"
                 ? <MachineCardSheet key={`machine:${panel.machine}`} machine={panel.machine} />
-                : <AgentActionsSheet key={`agent:${panel.machine}/${panel.address}`} machine={panel.machine} address={panel.address} onClose={closePanel} />}
+                : panel.kind === "agent"
+                  ? <AgentActionsSheet key={`agent:${panel.machine}/${panel.address}`} machine={panel.machine} address={panel.address} onClose={closePanel} />
+                  : <KeyBarSheet key="terminal-keys" />}
             </PaneSheet>
           )}
         </View>

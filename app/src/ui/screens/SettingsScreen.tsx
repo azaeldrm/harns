@@ -13,6 +13,7 @@ import { CHAT_FONT_CHOICES, UI_FONT_CHOICES, type Settings, type StatsPartId, ty
 import { Group, PictureCard, Toggle } from "@/ui/components";
 import { Icon } from "@/ui/Icon";
 import { HoxusSettings } from "@/ui/screens/HoxusSettings";
+import { openKeyBarEditor } from "@/ui/screens/KeyBarSheet";
 import { MachinesSettings } from "@/ui/screens/MachinesSettings";
 import { MONO_FONTS, UI_FONTS, themeFor, useTheme } from "@/ui/theme";
 import { ScrollView, stillTrack } from "@/ui/still";
@@ -406,6 +407,22 @@ export function SettingsScreen() {
         </Row>
       </Group>
       <VoiceSettings />
+
+      {section("Terminal")}
+      <Group>
+        <Pressable
+          onPress={openKeyBarEditor}
+          accessibilityRole="button"
+          accessibilityLabel="Key bar"
+          style={({ pressed }) => [styles.sw, pressed && !t.eink && { backgroundColor: t.c.hover }]}
+        >
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: t.c.foreground, fontSize: 14.5, fontFamily: t.font.ui }}>Key bar</Text>
+            <Text style={{ color: t.c.idle, fontSize: 12 }}>{`${s.terminalKeys.length} keys · Also: long-press the key bar`}</Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={t.c.dim} />
+        </Pressable>
+      </Group>
 
       {section("Notifications")}
       <Group>

@@ -12,7 +12,7 @@ import type { Settings } from "@/stores/settings";
 // what may end up in an agent's chat or a bug report, so never a key, a token, or text someone wrote.
 const SETTINGS: Record<keyof Settings, boolean> = {
   colors: true, openAsChat: true, defaultView: true, appFont: true, chatFont: true, terminalFont: true, terminalFontSize: true,
-  notifyNeedsYou: true, notifyDone: true, watchIdleStopMin: true, watchMaxHours: true, statsParts: true, modelsStyle: true,
+  terminalKeys: true, notifyNeedsYou: true, notifyDone: true, watchIdleStopMin: true, watchMaxHours: true, statsParts: true, modelsStyle: true,
   modelsSpan: true, contextBar: true, voiceInput: true, voiceEngine: true, voiceAfter: true, voiceMobileData: true, version: true,
 };
 const MACHINE: Record<keyof Machine, boolean> = {

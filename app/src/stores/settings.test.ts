@@ -72,6 +72,22 @@ describe("settings store", () => {
     const read = (terminalFontSize: unknown) => { b.set("settings", JSON.stringify({ terminalFontSize })); return createSettingsStore(b).getState().terminalFontSize; };
     expect([read(2), read(99), read(12.6), read("13"), read(null)]).toEqual([8, 24, 13, 12, 12]);
   });
+  it("the terminal key bar defaults to include enter, persists, and sanitises saved lists", () => {
+    const b = memoryBacking();
+    const store = createSettingsStore(b);
+    expect(store.getState().terminalKeys).toEqual(["esc", "↑", "↓", "←", "→", "enter", "ctrl", "alt", "tab", "/", "|", "~"]);
+    store.getState().update({ terminalKeys: ["enter", "esc", "enter", "bogus", "shift+tab"] });
+    expect(store.getState().terminalKeys).toEqual(["enter", "esc", "shift+tab"]);
+    expect(createSettingsStore(b).getState().terminalKeys).toEqual(["enter", "esc", "shift+tab"]);
+
+    const read = (terminalKeys: unknown) => { b.set("settings", JSON.stringify({ terminalKeys })); return createSettingsStore(b).getState().terminalKeys; };
+    expect(read(undefined)).toEqual(DEFAULT_SETTINGS.terminalKeys);
+    expect(read(null)).toEqual(DEFAULT_SETTINGS.terminalKeys);
+    expect(read("enter")).toEqual(DEFAULT_SETTINGS.terminalKeys);
+    expect(read([])).toEqual(DEFAULT_SETTINGS.terminalKeys);
+    expect(read(["bogus", 123])).toEqual(DEFAULT_SETTINGS.terminalKeys);
+    expect(read(["home", "end", "home", "nope", "del"])).toEqual(["home", "end", "del"]);
+  });
   it("ignores unknown keys, including a persisted devVoiceModels from an earlier build", () => {
     const b = memoryBacking();
     b.set("settings", JSON.stringify({ colors: "harns", voiceEngine: "cohere2b", devVoiceModels: true, jellyfish: true, animatedBackground: true, scene: "shark" }));

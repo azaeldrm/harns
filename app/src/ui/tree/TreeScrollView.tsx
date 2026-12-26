@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from "react";
 import { ScrollView as RNScrollView, View } from "react-native";
+import { DragScrollContext } from "@/ui/DragGroup";
 import { useStillScroll } from "@/ui/still";
 import { useEdgeFade } from "@/ui/useEdgeFade";
 import { edgeScrollStep } from "./agent-drag";
@@ -82,6 +83,7 @@ export function TreeScrollView({ children, pane = false, onScroll, onLayout, onC
 
   return (
     <TreeScrollContext.Provider value={controller}>
+      <DragScrollContext.Provider value={controller}>
       <View
         ref={boxRef}
         collapsable={false}
@@ -117,6 +119,7 @@ export function TreeScrollView({ children, pane = false, onScroll, onLayout, onC
           {children}
         </RNScrollView>
       </View>
+      </DragScrollContext.Provider>
     </TreeScrollContext.Provider>
   );
 }

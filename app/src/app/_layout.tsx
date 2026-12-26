@@ -68,6 +68,7 @@ export default function RootLayout() {
           <Stack.Screen name="agent-actions" options={sheetOptions(eink, { sheetAllowedDetents: "fitToContents" as const, sheetGrabberVisible: true })} />
           {/* full height, not fitToContents: its details arrive after it opens, and the sheet doesn't always grow with them */}
           <Stack.Screen name="machine-card" options={sheetOptions(eink, { sheetAllowedDetents: [1], sheetGrabberVisible: true })} />
+          <Stack.Screen name="terminal-keys" options={sheetOptions(eink, { sheetAllowedDetents: [1], sheetGrabberVisible: true })} />
           <Stack.Screen name="attach" options={sheetOptions(eink, { sheetAllowedDetents: "fitToContents" as const, sheetGrabberVisible: true })} />
           <Stack.Screen name="files" options={sheetOptions(eink, {})} />
         </Stack>

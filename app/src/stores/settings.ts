@@ -2,6 +2,7 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { MODELS, type ModelId } from "roar";
 import { MODEL_STYLES, STATS_PARTS, modelSpanView, modelStyle } from "@harns/core/model/stats-parts.js";
 import type { Backing } from "@/storage/backing";
+import { DEFAULT_KEYBAR, cleanKeyBar } from "@/ui/terminal/keybar";
 
 /** One part of the Stats tab, in core's STATS_PARTS catalogue. */
 export type StatsPartId = "today" | "limits" | "activity" | "models" | "machines" | "containers" | "week";
@@ -43,6 +44,8 @@ export type Settings = {
   terminalFont: "Geist Mono" | "JetBrains Mono";
   /** The terminal's text size in sp (TERMINAL_FONT_SIZE); a pinch on the terminal changes it. */
   terminalFontSize: number;
+  /** Ordered ids of the keys shown on the terminal's key bar. */
+  terminalKeys: string[];
   notifyNeedsYou: boolean;
   notifyDone: boolean;
   watchIdleStopMin: number;
@@ -93,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chatFont: "default",
   terminalFont: "Geist Mono",
   terminalFontSize: TERMINAL_FONT_SIZE.default,
+  terminalKeys: [...DEFAULT_KEYBAR],
   notifyNeedsYou: true,
   notifyDone: true,
   watchIdleStopMin: 5,
@@ -135,6 +139,7 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   const rawEngine = saved.voiceEngine;
   initial.voiceEngine = mapVoiceEngine(rawEngine) ?? DEFAULT_SETTINGS.voiceEngine;
   initial.terminalFontSize = clampTerminalFontSize(initial.terminalFontSize);
+  initial.terminalKeys = cleanKeyBar(initial.terminalKeys);
   initial.statsParts = cleanStatsParts(initial.statsParts);
   initial.modelsStyle = modelStyle(initial.modelsStyle);
   initial.modelsSpan = modelSpanView(initial.modelsSpan).span;
@@ -146,6 +151,7 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
     update(patch) {
       const next = pick(patch);
       if ("terminalFontSize" in next) next.terminalFontSize = clampTerminalFontSize(next.terminalFontSize);
+      if ("terminalKeys" in next) next.terminalKeys = cleanKeyBar(next.terminalKeys);
       if ("statsParts" in next) next.statsParts = cleanStatsParts(next.statsParts);
       if ("modelsStyle" in next) next.modelsStyle = modelStyle(next.modelsStyle);
       if ("modelsSpan" in next) next.modelsSpan = modelSpanView(next.modelsSpan).span;
