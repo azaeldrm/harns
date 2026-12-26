@@ -3,10 +3,11 @@ import { create } from "zustand";
 /** What a tablet's middle pane shows over the chat. */
 export type Middle = "settings" | "stats";
 
-/** What a tablet's middle pane holds as a bottom panel over its content (machine card or agent actions). */
+/** What a tablet's middle pane holds as a bottom panel over its content (machine card, agent actions, or key bar editor). */
 export type PanePanel =
   | { kind: "machine"; machine: string }
-  | { kind: "agent"; machine: string; address: string };
+  | { kind: "agent"; machine: string; address: string }
+  | { kind: "terminal-keys" };
 
 /**
  * Transient UI state: the selected agent (on a tablet, the one in the chat pane), how many times one was opened there from

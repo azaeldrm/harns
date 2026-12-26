@@ -30,6 +30,8 @@ export function settlesClosed(y: number, height: number, velocityY: number): boo
  * panel when the scroll view is at the top. Non-null also tells a sheet it is rendered inside a tablet pane panel.
  */
 export const PaneSheetScroll = createContext<((y: number) => void) | null>(null);
+/** Lets a reorderable list inside `PaneSheet` pause body swipe-to-dismiss while a row is being dragged. */
+export const PaneSheetDrag = createContext<((dragging: boolean) => void) | null>(null);
 
 export type PaneSheetProps = {
   /** Identifies the shown target: swapping resets scroll/drag state in place without re-entering from the bottom. */
@@ -54,8 +56,9 @@ export function PaneSheet(props: PaneSheetProps) {
 function StillPaneSheet({ contentKey, label, onClose, children }: PaneSheetProps) {
   const t = useTheme();
   const [atTop, setAtTop] = useState(true);
+  const [dragging, setDragging] = useState(false);
   const height = useRef(DEFAULT_HEIGHT);
-  useEffect(() => { setAtTop(true); }, [contentKey]);
+  useEffect(() => { setAtTop(true); setDragging(false); }, [contentKey]);
   const onScrollOffset = useCallback((offsetY: number) => { setAtTop(offsetY <= 2); }, []);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
@@ -71,7 +74,7 @@ function StillPaneSheet({ contentKey, label, onClose, children }: PaneSheetProps
     },
   });
   const bodyPan = usePanGesture({
-    enabled: atTop,
+    enabled: atTop && !dragging,
     activeOffsetY: 12,
     failOffsetY: -10,
     failOffsetX: [-18, 18],
@@ -101,7 +104,9 @@ function StillPaneSheet({ contentKey, label, onClose, children }: PaneSheetProps
         </GestureDetector>
         <GestureDetector gesture={bodyPan}>
           <View testID="pane-sheet-body" style={styles.body}>
-            <PaneSheetScroll.Provider value={onScrollOffset}>{children}</PaneSheetScroll.Provider>
+            <PaneSheetScroll.Provider value={onScrollOffset}>
+              <PaneSheetDrag.Provider value={setDragging}>{children}</PaneSheetDrag.Provider>
+            </PaneSheetScroll.Provider>
           </View>
         </GestureDetector>
       </View>
@@ -112,6 +117,7 @@ function StillPaneSheet({ contentKey, label, onClose, children }: PaneSheetProps
 function SlidingPaneSheet({ contentKey, label, onClose, children }: PaneSheetProps) {
   const t = useTheme();
   const [atTop, setAtTop] = useState(true);
+  const [dragging, setDragging] = useState(false);
   const height = useSharedValue(DEFAULT_HEIGHT);
   const y = useSharedValue(ENTER_OFFSET);
   const scrim = useSharedValue(0);
@@ -138,6 +144,7 @@ function SlidingPaneSheet({ contentKey, label, onClose, children }: PaneSheetPro
   useEffect(() => {
     closing.current = false;
     setAtTop(true);
+    setDragging(false);
     cancelAnimation(y);
     cancelAnimation(scrim);
     y.value = withTiming(0, { duration: SETTLE_MS });
@@ -182,7 +189,7 @@ function SlidingPaneSheet({ contentKey, label, onClose, children }: PaneSheetPro
   });
 
   const bodyPan = usePanGesture({
-    enabled: atTop,
+    enabled: atTop && !dragging,
     activeOffsetY: 12,
     failOffsetY: -10,
     failOffsetX: [-18, 18],
@@ -244,7 +251,9 @@ function SlidingPaneSheet({ contentKey, label, onClose, children }: PaneSheetPro
         </GestureDetector>
         <GestureDetector gesture={bodyPan}>
           <View testID="pane-sheet-body" style={styles.body}>
-            <PaneSheetScroll.Provider value={onScrollOffset}>{children}</PaneSheetScroll.Provider>
+            <PaneSheetScroll.Provider value={onScrollOffset}>
+              <PaneSheetDrag.Provider value={setDragging}>{children}</PaneSheetDrag.Provider>
+            </PaneSheetScroll.Provider>
           </View>
         </GestureDetector>
       </Animated.View>

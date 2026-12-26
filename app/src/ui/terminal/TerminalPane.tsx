@@ -9,7 +9,9 @@ import { useSettings, useTerminals } from "@/stores";
 import { TERMINAL_FONT_SIZE } from "@/stores/settings";
 import { MONO_FONTS, useTheme } from "../theme";
 import { ScrollView } from "../still";
-import { KEYBAR, STICKY, barKey, withModifiers, type BarKey, type Modifiers } from "./keybar";
+import { openKeyBarEditor } from "../screens/KeyBarSheet";
+import { HOLD_MS } from "../tree/agent-drag";
+import { STICKY, barKey, cleanKeyBar, keyLabel, withModifiers, type BarKey, type Modifiers } from "./keybar";
 import { base64ToText } from "@/services/base64";
 import { background } from "@/services/background";
 
@@ -21,6 +23,8 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
   const t = useTheme();
   const terminalFont = useSettings((st) => st.terminalFont);
   const fontSize = useSettings((st) => st.terminalFontSize);
+  const rawKeys = useSettings((st) => st.terminalKeys);
+  const keys = cleanKeyBar(rawKeys);
   const view = useRef<HarnsTerminalHandle>(null);
   const session = useRef<AttachSession | null>(null);
   // the view's last measured size: a reconnect attaches with it (the view doesn't measure again when nothing changed)
@@ -96,18 +100,21 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
         onResize={(e) => { size.current = { cols: e.nativeEvent.cols, rows: e.nativeEvent.rows }; session.current?.resize(e.nativeEvent.cols, e.nativeEvent.rows); setMeasured(true); }}
         accessibilityLabel="Terminal"
       />
-      {/* one line of keys at their own width, scrolling sideways for the rest (the design: about six in view) */}
+      {/* one line of keys at their own width, scrolling sideways for the rest (the design: about six in view); long-press opens the editor */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
-        style={[styles.barScroll, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} contentContainerStyle={styles.bar} accessibilityLabel="Key bar">
-        {KEYBAR.map((k) => {
-          const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
-          return (
-            <Pressable key={k} onPress={() => onKey(k)} accessibilityRole="button" accessibilityLabel={`key ${k}`}
-              style={[styles.key, { backgroundColor: on ? (t.eink ? t.c.foreground : t.c.selected) : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
-              <Text numberOfLines={1} style={{ color: on ? (t.eink ? t.c.background : t.c.accent) : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{k}</Text>
-            </Pressable>
-          );
-        })}
+        style={[styles.barScroll, { backgroundColor: t.c.surface, borderTopColor: t.c.border }]} contentContainerStyle={styles.barFill} accessibilityLabel="Key bar">
+        <Pressable testID="key-bar-area" onLongPress={openKeyBarEditor} delayLongPress={HOLD_MS} accessible={false} style={styles.bar}>
+          {keys.map((k) => {
+            const on = (k === "ctrl" && mods.ctrl) || (k === "alt" && mods.alt);
+            return (
+              <Pressable key={k} onPress={() => onKey(k)} onLongPress={openKeyBarEditor} delayLongPress={HOLD_MS}
+                accessibilityRole="button" accessibilityLabel={`key ${k}`} accessibilityHint="Hold to edit the key bar"
+                style={[styles.key, { backgroundColor: on ? (t.eink ? t.c.foreground : t.c.selected) : t.c.raised, borderColor: on ? t.c.accent : t.c.border }]}>
+                <Text numberOfLines={1} style={{ color: on ? (t.eink ? t.c.background : t.c.accent) : t.c.foreground, fontFamily: t.font.mono, fontSize: 12 }}>{keyLabel(k)}</Text>
+              </Pressable>
+            );
+          })}
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -115,6 +122,7 @@ export function TerminalPane({ machine, address }: { machine: string; address: s
 
 const styles = StyleSheet.create({
   barScroll: { flexGrow: 0, borderTopWidth: 1 },
-  bar: { flexDirection: "row", gap: 6, paddingHorizontal: 8, paddingVertical: 8 },
+  barFill: { flexGrow: 1 },
+  bar: { flexDirection: "row", gap: 6, paddingHorizontal: 8, paddingVertical: 8, flexGrow: 1 },
   key: { minWidth: 52, height: 36, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 0 },
 });

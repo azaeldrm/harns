@@ -1,24 +1,39 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
-import { AppState, StyleSheet } from "react-native";
+import { router } from "expo-router";
+import { AppState, Dimensions, StyleSheet } from "react-native";
 import { AttachSession } from "@/services/attach";
-import { useSettings } from "@/stores";
-import type { ColorTheme } from "@/stores/settings";
+import { useSettings, useUi } from "@/stores";
+import { DEFAULT_SETTINGS, type ColorTheme } from "@/stores/settings";
 import { ThemeProvider } from "../theme";
+import { DEFAULT_KEYBAR } from "./keybar";
 import { TerminalPane } from "./TerminalPane";
 
-jest.mock("expo-router", () => ({ useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]) }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useFocusEffect: (f: () => void) => jest.requireActual("react").useEffect(f, [f]),
+}));
+jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Medium: "medium" } }));
 const mockStream = { write: jest.fn(), resize: jest.fn(), close: jest.fn(async () => "closed") };
 const mockConn = { open: jest.fn(async () => mockStream) };
 jest.mock("@/services/use-link", () => ({ useLink: () => mockConn }));
 
 describe("the terminal pane", () => {
   let appListeners: ((state: string) => void)[] = [];
+  const origWindow = Dimensions.get("window");
+  const origScreen = Dimensions.get("screen");
   beforeEach(() => {
     appListeners = [];
+    (router.push as jest.Mock).mockClear();
+    mockStream.write.mockClear();
+    useSettings.getState().update({ ...DEFAULT_SETTINGS });
+    useUi.setState({ panel: null });
     jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: (state: string) => void) => {
       appListeners.push(fn);
       return { remove: () => { appListeners = appListeners.filter((l) => l !== fn); } };
     }) as never);
+  });
+  afterEach(() => {
+    Dimensions.set({ window: origWindow, screen: origScreen });
   });
   const toApp = (state: string) => act(() => { for (const fn of appListeners) fn(state); });
   /** The native view laying itself out: its first size, which the pane waits for before attaching. */
@@ -89,5 +104,50 @@ describe("the terminal pane", () => {
     expect(mockStream.resize.mock.calls).toEqual([[61, 33]]);
     await act(async () => { await v.unmount(); });
     expect(appListeners).toEqual([]);
+  });
+
+  it("renders the configured key bar in order and sends CR for Enter (and ESC+CR with sticky alt)", async () => {
+    const input = jest.spyOn(AttachSession.prototype, "input");
+    const v = await render(<TerminalPane machine="m1" address="t7" />);
+    await measure(v);
+
+    const keyLabels = () => v.getAllByLabelText(/^key /).map((n) => String(n.props.accessibilityLabel).replace(/^key /, ""));
+    expect(keyLabels()).toEqual([...DEFAULT_KEYBAR]);
+
+    await fireEvent.press(v.getByLabelText("key enter"));
+    expect(input).toHaveBeenLastCalledWith("\r");
+
+    await fireEvent.press(v.getByLabelText("key alt"));
+    await fireEvent.press(v.getByLabelText("key enter"));
+    expect(input).toHaveBeenLastCalledWith("\x1b\r");
+
+    await act(async () => { useSettings.getState().update({ terminalKeys: ["shift+tab", "enter", "bksp"] }); });
+    expect(keyLabels()).toEqual(["shift+tab", "enter", "bksp"]);
+    expect(v.getByText("⇧tab")).toBeTruthy();
+
+    await fireEvent.press(v.getByLabelText("key shift+tab"));
+    expect(input).toHaveBeenLastCalledWith("\x1b[Z");
+    await fireEvent.press(v.getByLabelText("key bksp"));
+    expect(input).toHaveBeenLastCalledWith("\x7f");
+    input.mockRestore();
+  });
+
+  it("long-pressing a key or the key bar opens the editor route on a phone and a panel on a tablet", async () => {
+    const phone = { width: 412, height: 915, scale: 2, fontScale: 1 };
+    Dimensions.set({ window: phone, screen: phone });
+    const v = await render(<TerminalPane machine="m1" address="t7" />);
+    await fireEvent(v.getByLabelText("key enter"), "longPress");
+    expect(router.push).toHaveBeenCalledWith("/terminal-keys");
+
+    (router.push as jest.Mock).mockClear();
+    await fireEvent(v.getByTestId("key-bar-area"), "longPress");
+    expect(router.push).toHaveBeenCalledWith("/terminal-keys");
+
+    (router.push as jest.Mock).mockClear();
+    const tablet = { width: 1280, height: 800, scale: 2, fontScale: 1 };
+    await act(async () => { Dimensions.set({ window: tablet, screen: tablet }); });
+    await fireEvent(v.getByLabelText("key enter"), "longPress");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useUi.getState().panel).toEqual({ kind: "terminal-keys" });
   });
 });
