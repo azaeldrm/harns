@@ -35,3 +35,6 @@ app/modules/*/jvm/.kotlin/
 
 # ─── Knowledge Base link (the Obsidian vault) ───
 .kb
+
+# ─── Pi (the coding agent's task files) ───
+.pi/
