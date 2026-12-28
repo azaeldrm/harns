@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup, ScrollHandle, VirtualListScrollHandle, v_virtual_list, Textarea, TextareaState } from "gpui-base";
-import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome, settings } from "herdr";
+import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome, settings, checking } from "herdr";
 import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
 import { fadeEdges, fadesChanged } from "./scroll.js";
@@ -17,6 +17,7 @@ import { keep, pastLinker, rowTerms, setKey } from "./past-cache.js";
 import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_HARNESSES, pastKey, openKey, listProgram, parseListing, listingChanged, keepListing, sinceFor, pastCount, pastListRows, displayTitle, filterPastRows, noteLinks, matchLinks, dayGroups, resumeArgv } from "./past-sessions.js";
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
+import { unspacedAgents } from "./adopt.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
@@ -215,11 +216,13 @@ export default class Agents extends View {
     try { this.osIcons = JSON.parse(localStorage.getItem("os") ?? "{}"); } catch { this.osIcons = {}; }
     this.osAsked = {};
     this.osConfirmed = new Set();
+    this.adopted = new Set();
     this.scrollHandle = ScrollHandle.new();
     this.pastScrollHandle = VirtualListScrollHandle.new();
     cx.timer.every(1000, (cx) => {
       this.noticeOs(cx);
       this.noticeTurns(cx);
+      this.adoptUnspaced();
       if (this.detailsWanted && Date.now() < this.detailsWanted.until) this.readDetails(this.detailsWanted.name, cx);
       this.readUsage(cx);
       const caught = catchUpRedraw(this, cx);
@@ -229,6 +232,7 @@ export default class Agents extends View {
       if (this.past.open && (gone || Date.now() - this.past.read > 30000)) this.readPast(cx);
     });
     this.noticeTurns(cx);
+    this.adoptUnspaced();
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -239,6 +243,23 @@ export default class Agents extends View {
         else if (c === "toggle-past") (this.past.open ? this.closePast(cx) : this.openPast(cx));
       }
     });
+  }
+
+  /**
+   * Labels live top-level coding agent terminals that have no Herdr pane and no `herdr.space` label (e.g. started
+   * with `hc run --no-parent`) so Herdr adopts them into a space on their machine without stealing focus.
+   */
+  adoptUnspaced() {
+    if (checking()) return;
+    for (const item of unspacedAgents(terminals(), agents(), spaces(), panes(), machines())) {
+      if (this.adopted.has(item.key)) continue;
+      this.adopted.add(item.key);
+      hc(["label", item.address, `herdr.space=${item.space}`]).then((r) => {
+        if (r?.code !== 0) this.adopted.delete(item.key);
+      }, () => {
+        this.adopted.delete(item.key);
+      });
+    }
   }
 
   /**

@@ -32,7 +32,9 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     session's own title (without the harness's prefix, and the folder Pi and Codex add after it; else the
     program's name) and its status; under it, in 11.5 px dim, a 14 × 3 px bar of its context window under the icon, as on the
     rail, then its folder (the session's, from the log agent-chat found for it,
-    shared `herdr-chat.paths`; else the pane's) and git branch. Sub-agents hang under their parent as a
+    shared `herdr-chat.paths`; else the pane's) and git branch. Live top-level coding agents started outside Herdr
+    without a `herdr.space` label (e.g. `hc run --no-parent`) are labeled into a space on their machine once its layout
+    is ready so they appear alongside the rest. Sub-agents hang under their parent as a
     tree (26 px rows; in Tree their bot has no antenna, `harns-chrome/bot-small.svg`). In Tree the program's logo sits
     on the bot's corner on a halo of itself in the row's color (copies nudged 1 px each way), not a disc; a picture
     icon keeps the disc. Its terminals that aren't agents (a shell, a dev server, lazygit) follow its agents, a 28 px row
