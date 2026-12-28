@@ -14,11 +14,14 @@ export function namedSession(pane, address, all = terminals(), name = nameOfSess
 }
 
 /**
- * What to call sub-agent `k` (a terminal with a parent), by the rule the phone uses too (nameOfSub): its terminal title,
- * else its terminal's name, else the title its harness keeps; then its template or program; "" when none says anything. A helper terminal that runs
- * no agent program goes by its name. `all` and `titles` are as for namedSession.
+ * What to call sub-agent `k` (a terminal with a parent), by the rule the phone uses too: the title its launcher gave it in
+ * the `harns.title` label, else (nameOfSub) its terminal title, else its terminal's name, else the title its harness keeps;
+ * then its template or program; "" when none says anything. A helper terminal that runs no agent program goes by its name.
+ * `all` and `titles` are as for namedSession.
  */
 export function namedSub(k, all = terminals(), titles = undefined) {
+  const given = k.labels?.["harns.title"]?.trim();
+  if (given) return given;
   const source = { title: k.title, program: k.program, app: k.status?.app ?? k.app, cwd: k.cwd };
   return (k.program ? namedSession(source, k.address, all, nameOfSub, titles) : k.name) || k.template || k.program?.name || "";
 }
