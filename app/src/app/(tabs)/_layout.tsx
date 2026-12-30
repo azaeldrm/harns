@@ -18,13 +18,14 @@ const noTabBar = () => null;
 
 /**
  * Bottom navigation: Machines · Stats · Past · Settings, in the theme's surface with harns's icons. None on a tablet,
- * whose panes lead to the same (ui/tree/SidebarFoot.tsx).
+ * whose panes lead to the same (ui/tree/SidebarFoot.tsx). Each tab's scene is the theme's background: React Navigation's
+ * default is light grey, which flashed behind Settings' pages as they slid.
  */
 export default function TabsLayout() {
   const t = useTheme();
   const tablet = usePanes() !== null;
   return (
-    <Tabs tabBar={tablet ? noTabBar : undefined} screenOptions={{ headerShown: false, ...(t.eink ? { tabBarButton: (props) => <StillTab {...(props as PressableProps)} /> } : {}),
+    <Tabs tabBar={tablet ? noTabBar : undefined} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.c.background }, ...(t.eink ? { tabBarButton: (props) => <StillTab {...(props as PressableProps)} /> } : {}),
       tabBarStyle: { backgroundColor: t.c.surface, borderTopColor: t.eink ? t.c.border : t.c.lineSoft, height: 64 },
       tabBarActiveTintColor: t.c.foreground, tabBarInactiveTintColor: t.c.idle, tabBarLabelStyle: { fontFamily: t.font.ui, fontSize: 11.5 } }}>
       {TABS.map((tab) => (
