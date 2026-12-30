@@ -16,12 +16,21 @@ export const SPLASH_FADE_MS = 300;
  * centred), it calls `onShown` once laid out so the native one can hide without a seam, then plays the logo's intro and
  * fades out to the app. With reduced motion it fades out straight away. Under E Ink there's no animated one at all: an
  * empty view over the app says when it has been laid out, so the native splash hides.
+ *
+ * It plays once per launch, in the theme harns opened in: switching themes later (E Ink to Monochrome, say) never
+ * plays it again.
  */
 export function Splash({ onShown }: { onShown: () => void }) {
-  return useTheme().eink ? <View testID="splash-still" pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={onShown} /> : <Playing onShown={onShown} />;
+  const { eink } = useTheme();
+  const [einkAtLaunch] = useState(eink);
+  const [done, setDone] = useState(false);
+  /** Turning E Ink on while the logo plays ends it for good: it isn't started over when E Ink goes off again. */
+  useEffect(() => { if (eink && !einkAtLaunch) setDone(true); }, [eink, einkAtLaunch]);
+  if (einkAtLaunch) return eink ? <View testID="splash-still" pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={onShown} /> : null;
+  return done || eink ? null : <Playing onShown={onShown} onDone={() => setDone(true)} />;
 }
 
-function Playing({ onShown }: { onShown: () => void }) {
+function Playing({ onShown, onDone }: { onShown: () => void; onDone: () => void }) {
   const animate = useMotion();
   const [done, setDone] = useState(false);
   const opacity = useSharedValue(1);
@@ -32,6 +41,7 @@ function Playing({ onShown }: { onShown: () => void }) {
     return () => clearTimeout(t);
   }, [animate, opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  useEffect(() => { if (done) onDone(); }, [done, onDone]);
   if (done) return null;
   return (
     <Animated.View testID="splash" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.wrap, style]} onLayout={onShown}>
