@@ -26,7 +26,7 @@ type UiStore = {
   panel: PanePanel | null; setPanel(panel: PanePanel | null): void;
   past: boolean; setPast(open: boolean): void;
   alone: boolean; setAlone(alone: boolean): void;
-  folded: Record<string, true>; toggleFold(machineId: string): void;
+  folded: Record<string, true>; toggleFold(machineId: string): void; unfold(machineId: string): void;
 };
 export const useUi = create<UiStore>((set) => ({
   select: (selected) => set((s) => ({
@@ -51,5 +51,10 @@ export const useUi = create<UiStore>((set) => ({
   toggleFold: (id) => set((s) => {
     const { [id]: was, ...rest } = s.folded;
     return { folded: was ? rest : { ...rest, [id]: true } };
+  }),
+  unfold: (id) => set((s) => {
+    if (!s.folded[id]) return s;
+    const { [id]: _, ...rest } = s.folded;
+    return { folded: rest };
   }),
 }));

@@ -13,7 +13,7 @@ import type { Settings } from "@/stores/settings";
 const SETTINGS: Record<keyof Settings, boolean> = {
   colors: true, openAsChat: true, defaultView: true, appFont: true, chatFont: true, terminalFont: true, terminalFontSize: true,
   terminalKeys: true, notifyNeedsYou: true, notifyDone: true, watchIdleStopMin: true, watchMaxHours: true, statsParts: true, modelsStyle: true,
-  modelsSpan: true, contextBar: true, voiceInput: true, voiceEngine: true, voiceAfter: true, voiceMobileData: true, version: true,
+  modelsSpan: true, contextBar: true, foldedAgents: true, voiceInput: true, voiceEngine: true, voiceAfter: true, voiceMobileData: true, version: true,
 };
 const MACHINE: Record<keyof Machine, boolean> = {
   id: true, name: true, user: true, local: true, addedMs: true, hostKey: false, hcPath: false, coreId: false,

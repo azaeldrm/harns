@@ -18,8 +18,7 @@ import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_HARNESSES, pastKey, ope
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { unspacedAgents } from "./adopt.js";
-import { attentionAgents, keepsFold } from "./attention.js";
-import { FOLDED_AGENTS, showFoldedAgents } from "./folded-agents.js";
+import { FOLDED_AGENTS, attentionAgents, keepsFold, showFoldedAgents } from "./folded-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";

@@ -60,7 +60,7 @@ beforeEach(() => {
   jest.spyOn(links, "start").mockImplementation(() => {});
   useSettings.getState().update({ ...DEFAULT_SETTINGS });
   useUsage.setState({ at: null } as any);
-  useUi.setState({ selected: undefined, shows: 0, middle: null, settingsSection: "general", panel: null, past: false, alone: false });
+  useUi.setState({ selected: undefined, shows: 0, middle: null, settingsSection: "general", panel: null, past: false, alone: false, folded: {} });
   useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any], states: { m1: { state: "connected" } } });
   useTerminals.setState({ byMachine: { m1: { terminals: { t7: agent("t7", "Fix the login", 1), t8: agent("t8", "Write the docs", 2) } } } } as any);
 });
@@ -688,5 +688,87 @@ describe("long-press details in the middle pane", () => {
     await turn(...PHONE);
     expect(v.getPathname()).toBe("/agent-actions");
     expect(useUi.getState().panel).toBeNull();
+  }, 20_000);
+});
+
+describe("folded machines on a tablet", () => {
+  const key = (k: Parameters<typeof pressed>[0]) => act(async () => { pressed(k); });
+  const terms = {
+    t1: { ...agent("t1", "Needs approval", 1), status: { app: "claude-code", state: "blocked" } },
+    t1s: { ...agent("t1s", "Helper sub", 2), parent: "t1", status: { app: "claude-code", state: "blocked" } },
+    t2: { ...agent("t2", "Ready report", 3), status: { app: "claude-code", state: "done" }, turn: 2 },
+    t3: { ...agent("t3", "Still working", 4), status: { app: "claude-code", state: "working" } },
+    t4: { ...agent("t4", "Quiet idle", 5), status: { app: "claude-code", state: "idle" } },
+  };
+
+  beforeEach(() => {
+    useTerminals.setState({ byMachine: { m1: { terminals: terms } } } as any);
+    useAgentOrder.setState({ order: ["m1/t1@1", "m1/t2@3", "m1/t3@4", "m1/t4@5"] });
+  });
+
+  it("folding keeps blocked and unseen done top-level agents visible and hides working, idle, and sub-agents", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    await fireEvent.press(list(v).getByLabelText("hilltop-compute"));
+    expect(useUi.getState().folded.m1).toBe(true);
+    expect(list(v).getByLabelText("agent Needs approval")).toBeTruthy();
+    expect(list(v).getByLabelText("agent Ready report")).toBeTruthy();
+    expect(list(v).queryByLabelText("agent Still working")).toBeNull();
+    expect(list(v).queryByLabelText("agent Quiet idle")).toBeNull();
+    expect(list(v).queryByLabelText("sub-agent Helper sub")).toBeNull();
+  }, 20_000);
+
+  it("tapping a visible attention agent opens it in chat-pane while staying folded, and drops it once seen or answered", async () => {
+    size(...LANDSCAPE);
+    const v = await open("/");
+    await fireEvent.press(list(v).getByLabelText("hilltop-compute"));
+    await fireEvent.press(list(v).getByText("Ready report"));
+    expect(chat(v).getByText("Ready report")).toBeTruthy();
+    expect(useUi.getState().folded.m1).toBe(true);
+
+    await act(async () => {
+      useTerminals.setState({
+        byMachine: {
+          m1: {
+            terminals: {
+              ...terms,
+              t1: { ...terms.t1, status: { app: "claude-code", state: "working" } },
+              t2: { ...terms.t2, labels: { "herdr.seen": "2" } },
+            },
+          },
+        },
+      } as any);
+    });
+    expect(useUi.getState().folded.m1).toBe(true);
+    expect(list(v).queryByLabelText("agent Needs approval")).toBeNull();
+    expect(list(v).queryByLabelText("agent Ready report")).toBeNull();
+  }, 20_000);
+
+  it("keyboard walk to a hidden agent or sub-agent unfolds the machine", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t2", folded: { m1: true } });
+    const v = await open("/");
+    expect(list(v).queryByLabelText("agent Still working")).toBeNull();
+    await key("agentDown");
+    expect(chat(v).getByText("Still working")).toBeTruthy();
+    expect(useUi.getState().folded.m1).toBeUndefined();
+    expect(list(v).getByLabelText("agent Still working")).toBeTruthy();
+
+    await act(async () => { useUi.setState({ selected: "m1/t1", folded: { m1: true } }); });
+    expect(list(v).queryByLabelText("sub-agent Helper sub")).toBeNull();
+    await key("subDown");
+    expect(chat(v).getByText("Helper sub")).toBeTruthy();
+    expect(useUi.getState().folded.m1).toBeUndefined();
+    expect(list(v).getByLabelText("sub-agent Helper sub")).toBeTruthy();
+  }, 20_000);
+
+  it("with foldedAgents off, folding hides attention agents too", async () => {
+    size(...LANDSCAPE);
+    useSettings.getState().update({ foldedAgents: false });
+    const v = await open("/");
+    await fireEvent.press(list(v).getByLabelText("hilltop-compute"));
+    expect(useUi.getState().folded.m1).toBe(true);
+    expect(list(v).queryByLabelText("agent Needs approval")).toBeNull();
+    expect(list(v).queryByLabelText("agent Ready report")).toBeNull();
   }, 20_000);
 });

@@ -1,5 +1,4 @@
-import { attentionAgents, keepsFold } from '../layouts/harns/mods/machine-sidebar/attention.js';
-import { FOLDED_AGENTS, showFoldedAgents } from '../layouts/harns/mods/machine-sidebar/folded-agents.js';
+import { FOLDED_AGENTS, attentionAgents, keepsFold, showFoldedAgents } from '../layouts/harns/mods/machine-sidebar/folded-agents.js';
 
 let failed = 0;
 const check = (name, got, want) => {

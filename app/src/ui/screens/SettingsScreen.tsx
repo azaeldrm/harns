@@ -505,6 +505,11 @@ export function SettingsSectionScreen({ section, mode = "phone", onBack }: { sec
                   format={(v) => (v === "fill" ? "Fill" : "Health bar")} />
               </Row>
             </Group>
+            <Group title="Machine tree">
+              <Row label="Show agents on folded machines" hint="Keep agents waiting on you or finished unseen under a folded machine">
+                <Toggle label="Show agents on folded machines" value={s.foldedAgents} onChange={(v) => set({ foldedAgents: v })} />
+              </Row>
+            </Group>
           </>
         );
       case "chat":
