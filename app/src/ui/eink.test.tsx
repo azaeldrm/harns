@@ -124,6 +124,28 @@ describe("E Ink: nothing moves", () => {
     expect(view.queryByTestId("splash")).toBeNull();
   });
 
+  it("doesn't play the splash again when the theme leaves E Ink", async () => {
+    useSettings.setState({ colors: "eink" });
+    const Themed = () => <ThemeProvider name={useSettings((st) => st.colors)}><Splash onShown={() => {}} /></ThemeProvider>;
+    const view = await render(<Themed />);
+    expect(view.getByTestId("splash-still")).toBeTruthy();
+    await act(async () => useSettings.setState({ colors: "mono" }));
+    expect(view.queryByTestId("splash")).toBeNull();
+    expect(view.queryByTestId("splash-still")).toBeNull();
+    await act(async () => useSettings.setState({ colors: "eink" }));
+    expect(view.getByTestId("splash-still")).toBeTruthy();
+  });
+
+  it("doesn't play the splash again after E Ink goes on and off", async () => {
+    useSettings.setState({ colors: "mono" });
+    const Themed = () => <ThemeProvider name={useSettings((st) => st.colors)}><Splash onShown={() => {}} /></ThemeProvider>;
+    const view = await render(<Themed />);
+    expect(view.getByTestId("splash")).toBeTruthy();
+    await act(async () => useSettings.setState({ colors: "eink" }));
+    await act(async () => useSettings.setState({ colors: "mono" }));
+    expect(view.queryByTestId("splash")).toBeNull();
+  });
+
   it("records as a dot and a timer, with no waveform", async () => {
     let play: (level: number, ms: number) => void = () => {};
     const record = { start: async () => {}, stop: async () => null, cancel: () => {}, onLevel: (f: typeof play) => { play = f; return () => {}; } };
