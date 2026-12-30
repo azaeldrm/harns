@@ -5,8 +5,8 @@ import { COLUMN } from "../ui/primitives.js";
 import { designPx, designHeight } from "../measure.js";
 import { endOf, LINES, markedAt, moveGlide, pageOf, pressGlide, shiftAt } from "../paging.js";
 
-const FADE = 32;
-const TAIL = FADE;
+/** The empty space after the newest row, in px, so it clears the reply area. */
+const TAIL = 32;
 const MEASURE_AT_ONCE = 12;
 /** How many rows past the viewport (or near-bottom window) the measurer prepares ahead of scrolling. */
 const MEASURE_OVERSCAN = 6;
@@ -34,15 +34,6 @@ function trimCache(obj, max) {
   for (let i = 0; i < keys.length - max; i++) delete obj[keys[i]];
 }
 
-/**
- * A fade as tall as FADE from clear to the page's `color`, towards the bottom edge (`down`) or the top one: a step per
- * pixel, so it reads as smooth over the backdrop (herdr's `bg` takes flat colors only, no gradient).
- */
-function fade(color, down) {
-  const STEPS = FADE;
-  return v_flex().absolute().left(0).right(0).h(FADE).when(down, el => el.bottom(0)).when(!down, el => el.top(0))
-    .children(Array.from({ length: STEPS }, (_, i) => div().w_full().flex_1().bg(color).opacity(down ? (i + 1) / STEPS : (STEPS - i) / STEPS)));
-}
 const TURN_GAP = 32;
 const gapBefore = m => m.turnGap ? TURN_GAP : m.kind === "copy" || m.kind === "diagram-tools" ? 4 : m.kind === "step" ? 0 : 10;
 
@@ -50,7 +41,7 @@ export class ChatList {
   /** The conversation's scrolling list: row heights, measuring, and staying at the newest message. */
   constructor() {
     this.scroll = VirtualListScrollHandle.new();
-    this.following = true; this.visibleStart = 0; this.visibleEnd = 0; this.rowCount = 0; this.above = false;
+    this.following = true; this.visibleStart = 0; this.visibleEnd = 0; this.rowCount = 0;
     this.needsScroll = true; this.scrollAskedAt = Date.now(); this.lastAsk = Date.now(); this.laidOut = 0;
     this.pendingCount = -1; this.settling = true; this.isEmpty = true;
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.slotHeight = {}; this.measuredAt = "";
@@ -61,8 +52,8 @@ export class ChatList {
 
   /**
    * When the view's tick next has to run tick() (an ms timestamp, or null): at once while a scroll waits to land or a
-   * conversation is settling, and every tick for MOVE_SETTLE after the list moved, so `following` and `above` catch up with
-   * what's on screen. Nothing while it's empty, as nothing is drawn to land on.
+   * conversation is settling, and every tick for MOVE_SETTLE after the list moved, so `following` catches up with what's
+   * on screen. Nothing while it's empty, as nothing is drawn to land on.
    */
   wakeAt(now) {
     if (this.isEmpty) return null;
@@ -185,9 +176,8 @@ export class ChatList {
   }
 
   /**
-   * The scrolling part of the view's timer: lands a pending scroll, then keeps `following` (at the newest message) and
-   * `above` (messages out of sight above) true to what's on screen. Herdr draws a row past the screen's end, so the last
-   * one being drawn isn't enough to follow again.
+   * The scrolling part of the view's timer: lands a pending scroll, then keeps `following` (at the newest message) true to
+   * what's on screen. Herdr draws a row past the screen's end, so the last one being drawn isn't enough to follow again.
    */
   tick(cx) {
     if (this.following && this.needsScroll) {
@@ -205,8 +195,7 @@ export class ChatList {
     if (this.gliding) return;
     const back = () => endOf(this.sizes, this.viewHeight()) - this.scroll.offset().y <= TAIL;
     const atBottom = this.isEmpty || this.rowCount === 0 || (this.visibleEnd >= this.rowCount && (this.following || back()));
-    const above = !this.isEmpty && this.visibleStart > 0;
-    if (atBottom !== this.following || above !== this.above) { this.following = atBottom; this.above = above; cx.notify(); }
+    if (atBottom !== this.following) { this.following = atBottom; cx.notify(); }
   }
 
   /**
@@ -298,8 +287,6 @@ export class ChatList {
         }
         return out;
       }).track_scroll(this.scroll).on_item_click(onItemClick).size_full())
-      .when(this.above, el => el.child(fade(t.background, false)))
-      .child(fade(t.background, true))
       .when(!this.following && !this.needsScroll && canJump, el => el.child(h_flex().absolute().bottom(12).left(0).right(0).justify_center()
         .child(div().id("jump-bottom").size(34).flex().items_center().justify_center().rounded(17).cursor_pointer()
           .bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_md().text_color(t.foreground)

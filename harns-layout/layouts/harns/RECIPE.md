@@ -457,9 +457,7 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
     agents start in, so tools on an interactive-only `PATH` count. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
     jellyfish, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
     still frames if the sprite API is unavailable. The scene is dimmer behind a conversation. Its button is on
-    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The header and the area around the reply box are solid `background`, and the list fades into them
-    over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only): at the bottom always, at the top
-    while messages are out of sight above. The list's end leaves the fade's 32 px empty, so the newest line clears it.
+    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The scene runs behind the whole pane, header and reply area included, and fades into `background` only at the top and bottom edges of the pane, over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only). The list's end leaves 32 px empty, so the newest line clears the reply area.
   - Shipped: the `changes` block; `machine-add`, `menu` and
     `worktree` as overlays; icons from `pane`, `files` and `changes`.
 - **Programs it runs** through `exec(..., {on: machine})`: per platform
