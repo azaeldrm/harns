@@ -11,11 +11,32 @@ from PIL import Image, ImageDraw, ImageFont
 SCRIPTS = Path(__file__).resolve().parent
 OUT = SCRIPTS.parent / 'src' / 'agent-chat' / 'scenes'
 SCENES = ('sharks', 'jellyfish', 'sky', 'rain')
-WIDTH, HEIGHT = 480, 272
+WIDTH, HEIGHT = 480, 480
 CW, CH = 6, 13
 FPS = 12
 LOOP_FRAMES = 6 * FPS
 BLEND_FRAMES = 12
+FONT_SIZE = 10
+
+
+def mono_font():
+    """A JetBrains Mono face: fontconfig where there is one, else the copy installed in the system or user fonts."""
+    try:
+        found = subprocess.check_output(['fc-match', '-f', '%{file}', 'JetBrains Mono'], text=True, stderr=subprocess.DEVNULL).strip()
+        if found and 'JetBrains' in found:
+            return found
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    roots = [Path('C:/Windows/Fonts'), Path.home() / 'AppData/Local/Microsoft/Windows/Fonts',
+             Path('/Library/Fonts'), Path.home() / 'Library/Fonts', Path('/usr/share/fonts')]
+    for root in roots:
+        if not root.is_dir():
+            continue
+        found = sorted(p for p in root.rglob('*') if p.suffix.lower() in ('.ttf', '.otf') and 'jetbrainsmono' in p.name.lower())
+        regular = [p for p in found if 'regular' in p.name.lower()] or found
+        if regular:
+            return str(regular[0])
+    raise SystemExit('JetBrains Mono is not installed; it is needed to draw the scene glyphs')
 
 
 def picture(rows, font):
@@ -52,8 +73,7 @@ def render(name, font):
 
 
 if __name__ == '__main__':
-    font_path = subprocess.check_output(['fc-match', '-f', '%{file}', 'JetBrains Mono'], text=True)
-    font = ImageFont.truetype(font_path, 10)
+    font = ImageFont.truetype(mono_font(), FONT_SIZE)
     OUT.mkdir(parents=True, exist_ok=True)
     shutil.copy2(SCRIPTS / 'backdrop/vendor/ascii-sharks/LICENSE', OUT / 'ascii-sharks.LICENSE')
     for scene in sys.argv[1:] or SCENES:

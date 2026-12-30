@@ -84,11 +84,12 @@ for (const { id } of SCENES) {
 }
 
 const s = stage();
-const { coverRect } = await s.load("backdrop-image.js");
+const { coverRect, SCENE_W, SCENE_H } = await s.load("backdrop-image.js");
 const roundedRect = r => r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]));
-check(roundedRect(coverRect(480, 480)), { left: -184, top: 0, w: 847, h: 480 }, "the scene covers a pane taller than its proportions, cropped evenly at the sides");
-check(roundedRect(coverRect(960, 544)), { left: 0, top: 0, w: 960, h: 544 }, "a pane of the scene's own proportions is filled exactly");
-check(roundedRect(coverRect(1600, 600)), { left: 0, top: -153, w: 1600, h: 907 }, "a pane wider than the scene's proportions is cropped evenly at the top and bottom");
+check([SCENE_W, SCENE_H], [480, 480], "the scenes are square");
+check(roundedRect(coverRect(1920, 1080)), { left: 0, top: -420, w: 1920, h: 1920 }, "a square scene covers a landscape pane at the pane's width, cropped evenly at the top and bottom");
+check(roundedRect(coverRect(960, 960)), { left: 0, top: 0, w: 960, h: 960 }, "a square pane is filled exactly");
+check(roundedRect(coverRect(480, 960)), { left: -240, top: 0, w: 960, h: 960 }, "a portrait pane is covered at the pane's height, cropped evenly at the sides");
 check(coverRect(0, 0), null, "no pane size, no cover rect");
 s.cleanup();
 

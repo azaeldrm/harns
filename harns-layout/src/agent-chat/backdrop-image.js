@@ -2,8 +2,8 @@ import { image } from "gpui-kit";
 import { backdropScene } from "./backdrop-scenes.js";
 import { SPRITES, played } from "./sprites.js";
 
-/** The scenes' own size in px (the rendered clips and stills). */
-export const SCENE_W = 480, SCENE_H = 272;
+/** The scenes' own size in px (the rendered clips and stills): square, so covering a landscape pane keeps their scale. */
+export const SCENE_W = 480, SCENE_H = 480;
 
 /**
  * Where a SCENE_W × SCENE_H scene sits in a pane `w` × `h` px to cover it, keeping its proportions: scaled up to the

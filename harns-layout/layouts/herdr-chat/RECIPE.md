@@ -60,7 +60,7 @@ status bar) with the chat and the terminal sharing the work area.
 - **Empty chat:** herdr's logo with "Opening this … conversation…", "Waiting for this …
   conversation to start." or "No messages in this session yet." The `backdrop` prop enables the scene picker when Animated background is turned on. Sharks, jellyfish,
   night sky, and rain play as native sprites where Herdr supports them, with still images elsewhere.
-  The scene is dimmer behind a conversation and covers the whole pane (cropped evenly when the pane's proportions differ); the header is solid over it and the list fades into the header's bottom edge, with the scene fading out at the pane's bottom edge.
+  The scene is dimmer behind a conversation and covers the whole pane (the square 480 × 480 clips fit the pane's width on a landscape pane, cropped evenly at the top and bottom); the header is solid over it and the list fades into the header's bottom edge, with the scene fading out at the pane's bottom edge.
 
 Colours come from the active theme; icons are the mod's own SVGs in the theme's text colour.
 

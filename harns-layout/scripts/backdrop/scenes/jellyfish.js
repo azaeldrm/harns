@@ -1,4 +1,5 @@
 import { Grid } from "../grid.js";
+import { DESIGN_WIDTH, DESIGN_HEIGHT } from "../config.js";
 import { clamp, hash3 } from "../vendor/ascii-sharks/math.js";
 
 const HUES = [[86, 204, 184], [150, 126, 232], [96, 186, 228], [120, 214, 170]];
@@ -20,7 +21,7 @@ export class JellyfishScene {
     const changed = this.grid.resize(width, height, cw, ch);
     this.W = width; this.H = height;
     if (!changed && this.jellies.length) return;
-    const n = Math.max(3, Math.min(5, Math.round(width / 300)));
+    const n = Math.min(9, Math.max(3, Math.round(3 * (width * height) / (DESIGN_WIDTH * DESIGN_HEIGHT))));
     this.jellies = [];
     for (let k = 0; k < n; k++) this.jellies.push(this.jelly(((k + 0.3 + Math.random() * 0.4) / n) * width, height * (0.15 + Math.random() * 0.85), k));
     this.jellies.sort((a, b) => a.depth - b.depth);
@@ -30,7 +31,7 @@ export class JellyfishScene {
 
   jelly(x, y, k) {
     const depth = k === 0 ? 1 : 0.45 + Math.random() * 0.55;
-    const R = clamp(this.H * (0.13 + 0.07 * depth), 55, 150);
+    const R = clamp(DESIGN_HEIGHT * (0.13 + 0.07 * depth), 55, 150);
     const chain = (n, len) => { const pts = []; for (let s = 0; s < n; s++) pts.push([x, y + s * len]); return pts; };
     const tentacles = [], arms = [];
     for (let t = 0; t < 9; t++) tentacles.push({ at: (t / 8) * 1.8 - 0.9, pts: chain(TENTACLE_SEGMENTS, R * 0.16), phase: Math.random() * 6.3, len: R * (0.13 + Math.random() * 0.07) });
