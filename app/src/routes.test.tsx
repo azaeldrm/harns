@@ -37,7 +37,7 @@ describe("routes", () => {
 
   it("/settings shows all eight sections, opens a section, and Back returns to the list", async () => {
     const view = await renderRouter(APP, { initialUrl: "/settings" });
-    await view.findByText("Colours, fonts, context bar");
+    await view.findByText("Colours, app font, context bar");
     const menu = within(view.getByLabelText("Settings"));
     for (const name of ["General", "Chat & terminal", "Voice input", "Stats", "Notifications", "Voice assistant", "Machines", "About"]) {
       expect(menu.getByLabelText(new RegExp(`^${name}(,|$)`))).toBeTruthy();
@@ -47,7 +47,7 @@ describe("routes", () => {
     expect(await view.findByText("Colours")).toBeTruthy();
     await fireEvent.press(view.getByLabelText("Back"));
     expect(view.getPathname()).toBe("/settings");
-    expect(await view.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await view.findByText("Colours, app font, context bar")).toBeTruthy();
   }, 20_000);
 
   it.each([
@@ -66,7 +66,7 @@ describe("routes", () => {
     await act(async () => { handled = listener!(); });
     expect(handled).toBe(true);
     expect(view.getPathname()).toBe("/settings");
-    expect(await view.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await view.findByText("Colours, app font, context bar")).toBeTruthy();
     added.mockRestore();
   }, 20_000);
 
@@ -75,12 +75,12 @@ describe("routes", () => {
     expect(await view.findByText("Parts")).toBeTruthy();
     await act(async () => { pressed("escape"); });
     expect(view.getPathname()).toBe("/settings");
-    expect(await view.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await view.findByText("Colours, app font, context bar")).toBeTruthy();
   }, 20_000);
 
   it("unknown /settings/<section> opens the list", async () => {
     const view = await renderRouter(APP, { initialUrl: "/settings/does-not-exist" });
-    expect(await view.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await view.findByText("Colours, app font, context bar")).toBeTruthy();
     expect(view.getPathname()).toBe("/settings");
   }, 20_000);
 
@@ -90,17 +90,17 @@ describe("routes", () => {
     expect(await deep.findByText("Allow Hoxus voice control")).toBeTruthy();
     await fireEvent.press(deep.getByLabelText("Settings, tab, 4 of 4"));
     expect(deep.getPathname()).toBe("/settings");
-    expect(await deep.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await deep.findByText("Colours, app font, context bar")).toBeTruthy();
     await deep.unmount();
 
     // Pushed from list ([index, [section]] in local stack)
     const pushed = await renderRouter(APP, { initialUrl: "/settings" });
-    await pushed.findByText("Colours, fonts, context bar");
+    await pushed.findByText("Colours, app font, context bar");
     await fireEvent.press(pushed.getByLabelText("General"));
     expect(pushed.getPathname()).toBe("/settings/general");
     await fireEvent.press(pushed.getByLabelText("Settings, tab, 4 of 4"));
     expect(pushed.getPathname()).toBe("/settings");
-    expect(await pushed.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await pushed.findByText("Colours, app font, context bar")).toBeTruthy();
     const findRoute = (s: any, name: string): any => {
       for (const r of s?.routes ?? []) {
         if (r.name === name) return r;
@@ -115,7 +115,7 @@ describe("routes", () => {
 
   it("unknown /settings/<section> pushed from list leaves no duplicate index entry", async () => {
     const view = await renderRouter(APP, { initialUrl: "/settings" });
-    await view.findByText("Colours, fonts, context bar");
+    await view.findByText("Colours, app font, context bar");
     await act(async () => { router.push("/settings/does-not-exist" as never); });
     expect(view.getPathname()).toBe("/settings");
     const findRoute = (s: any, name: string): any => {

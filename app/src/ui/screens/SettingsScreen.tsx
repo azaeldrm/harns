@@ -495,13 +495,9 @@ export function SettingsSectionScreen({ section, mode = "phone", onBack }: { sec
               </View>
               {s.colors === "eink" ? <Text style={[styles.einkHint, { color: t.c.idle }]}>E Ink: black on white, and nothing moves.</Text> : null}
             </Group>
-            <Group title="Fonts">
+            <Group title="Font">
               <FontCards label="App font" hint="Every label, the tree and headers: all but a chat under its header" items={UI_FONT_CHOICES} value={s.appFont}
                 onChange={(v) => set({ appFont: v })} face={(v) => UI_FONTS[v].ui} sample="Readable at a glance." />
-              <FontCards label="Chat font" hint="Everything under a chat's header. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
-                onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
-              <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
-                onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />
             </Group>
             <Group title="Context bar">
               <Row label="Shows" hint="The tree's bars and the chat's gauge" stacked>
@@ -520,7 +516,13 @@ export function SettingsSectionScreen({ section, mode = "phone", onBack }: { sec
                 <Choices label="New sessions" items={["chat", "terminal"] as const} value={s.defaultView} onChange={(v) => set({ defaultView: v })} format={(v) => (v === "chat" ? "Chat" : "Terminal")} disabled={!s.openAsChat} />
               </Row>
             </Group>
+            <Group title="Chat">
+              <FontCards label="Chat font" hint="Everything under a chat's header. Default: the app font" items={CHAT_FONT_CHOICES} value={s.chatFont}
+                onChange={(v) => set({ chatFont: v })} face={(v) => UI_FONTS[v === "default" ? s.appFont : v].ui} sample="Readable at a glance." name={(v) => (v === "default" ? "Default" : v)} />
+            </Group>
             <Group title="Terminal">
+              <FontCards label="Terminal font" hint="Also code in chats" items={FONT_CHOICES} value={s.terminalFont}
+                onChange={(v) => set({ terminalFont: v })} face={(v) => MONO_FONTS[v]} sample="$ git status" />
               <Pressable
                 onPress={openKeyBarEditor}
                 accessibilityRole="button"

@@ -391,7 +391,7 @@ describe("a phone's window", () => {
     expect(useUi.getState().settingsSection).toBe("stats");
     await fireEvent.press(v.getByLabelText("Back"));
     expect(v.getPathname()).toBe("/settings");
-    expect(await v.findByText("Colours, fonts, context bar")).toBeTruthy();
+    expect(await v.findByText("Colours, app font, context bar")).toBeTruthy();
     await turn(...PORTRAIT);
     expect(v.getPathname()).toBe("/");
     expect(useUi.getState().settingsSection).toBe("stats");

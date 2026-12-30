@@ -77,8 +77,8 @@ describe("Settings", () => {
     ["chat", "Open agents as a chat", { openAsChat: false }],
     ["chat", "New sessions Terminal", { defaultView: "terminal" }],
     ["general", "App font Serif", { appFont: "Serif", chatFont: "default" }],
-    ["general", "Chat font JetBrains Mono", { chatFont: "JetBrains Mono", appFont: "Geist" }],
-    ["general", "Terminal font JetBrains Mono", { terminalFont: "JetBrains Mono" }],
+    ["chat", "Chat font JetBrains Mono", { chatFont: "JetBrains Mono", appFont: "Geist" }],
+    ["chat", "Terminal font JetBrains Mono", { terminalFont: "JetBrains Mono" }],
     ["notifications", "When an agent needs you", { notifyNeedsYou: false }],
     ["notifications", "When an agent finishes", { notifyDone: false }],
     ["notifications", "Stop watching after 10m", { watchIdleStopMin: 10 }],
@@ -119,8 +119,8 @@ describe("Settings", () => {
     const at = names.map((n) => drawn.indexOf(`"accessibilityLabel":"${n}"`));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(v.getByText("Colours, fonts, context bar")).toBeTruthy();
-    expect(v.getByText("How agents open, key bar")).toBeTruthy();
+    expect(v.getByText("Colours, app font, context bar")).toBeTruthy();
+    expect(v.getByText("How agents open, fonts, key bar")).toBeTruthy();
     expect(v.getByText("Mic, speech to text models")).toBeTruthy();
     expect(v.getByText("Parts shown, Models style")).toBeTruthy();
     expect(v.getByText("When to notify, watching in the background")).toBeTruthy();
@@ -130,7 +130,7 @@ describe("Settings", () => {
     expect(v.getAllByLabelText("icon chevron-right")).toHaveLength(8);
     expect(v.getByLabelText("icon bell")).toBeTruthy();
     expect(v.getByLabelText("icon audio-lines")).toBeTruthy();
-    expect(v.getByLabelText("General").props.accessibilityHint).toBe("Colours, fonts, context bar");
+    expect(v.getByLabelText("General").props.accessibilityHint).toBe("Colours, app font, context bar");
     expect(v.getByLabelText("icon info")).toBeTruthy();
 
     await press(v, "Voice assistant");
@@ -140,12 +140,12 @@ describe("Settings", () => {
 
   it("keeps the expected group order inside General, Chat & terminal, Stats, and Notifications", async () => {
     const general = await render(<SettingsSectionScreen section="general" />);
-    expect(headersIn(general)).toEqual(["General", "Colours", "Fonts", "Context bar"]);
+    expect(headersIn(general)).toEqual(["General", "Colours", "Font", "Context bar"]);
     expect(general.queryByLabelText("Show token usage")).toBeNull();
     await general.unmount();
 
     const chat = await render(<SettingsSectionScreen section="chat" />);
-    expect(headersIn(chat)).toEqual(["Chat & terminal", "Opening an agent", "Terminal"]);
+    expect(headersIn(chat)).toEqual(["Chat & terminal", "Opening an agent", "Chat", "Terminal"]);
     await chat.unmount();
 
     const stats = await render(<SettingsSectionScreen section="stats" />);
@@ -187,9 +187,14 @@ describe("Settings", () => {
     const v = await render(<SettingsSectionScreen section="general" />);
     const sample = (card: string) => StyleSheet.flatten(within(v.getByLabelText(card)).getByText(/Readable|git status/).props.style).fontFamily;
     expect(sample("App font JetBrains Mono")).toBe("JetBrainsMono_400Regular");
-    expect(sample("Chat font Default")).toBe("serif");
-    expect(sample("Chat font Geist")).toBe("Geist_400Regular");
-    expect(sample("Terminal font JetBrains Mono")).toBe("JetBrainsMono_400Regular");
+    expect(v.queryByLabelText("Chat font Default")).toBeNull();
+    expect(v.queryByLabelText("Terminal font JetBrains Mono")).toBeNull();
+    await v.unmount();
+    const c = await render(<SettingsSectionScreen section="chat" />);
+    const sampleIn = (card: string) => StyleSheet.flatten(within(c.getByLabelText(card)).getByText(/Readable|git status/).props.style).fontFamily;
+    expect(sampleIn("Chat font Default")).toBe("serif");
+    expect(sampleIn("Chat font Geist")).toBe("Geist_400Regular");
+    expect(sampleIn("Terminal font JetBrains Mono")).toBe("JetBrainsMono_400Regular");
   });
 
   it("lays out Colours cards 4 across at >= 480 dp pane width (including landscape phone) and 2 x 2 below", async () => {

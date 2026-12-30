@@ -29,8 +29,8 @@ export type SettingsSection = {
 
 /** The eight Settings sections, in menu order. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { id: "general", icon: "smartphone", name: "General", defaultSubtitle: "Colours, fonts, context bar" },
-  { id: "chat", icon: "message", name: "Chat & terminal", defaultSubtitle: "How agents open, key bar" },
+  { id: "general", icon: "smartphone", name: "General", defaultSubtitle: "Colours, app font, context bar" },
+  { id: "chat", icon: "message", name: "Chat & terminal", defaultSubtitle: "How agents open, fonts, key bar" },
   { id: "voice-input", icon: "mic", name: "Voice input", defaultSubtitle: "Mic, speech to text models" },
   { id: "stats", icon: "gauge", name: "Stats", defaultSubtitle: "Parts shown, Models style" },
   { id: "notifications", icon: "bell", name: "Notifications", defaultSubtitle: "When to notify, watching in the background" },
