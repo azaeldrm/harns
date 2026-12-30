@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 SCRIPTS = Path(__file__).resolve().parent
 OUT = SCRIPTS.parent / 'src' / 'agent-chat' / 'scenes'
-SCENES = ('sharks', 'jellyfish', 'sky', 'rain')
+SCENES = ('sharks', 'sky', 'rain')
 WIDTH, HEIGHT = 480, 480
 CW, CH = 6, 13
 FPS = 12

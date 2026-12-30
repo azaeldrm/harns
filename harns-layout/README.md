@@ -56,7 +56,7 @@ one click apart. Mermaid diagrams in replies are drawn by [Pele](https://github.
 
 ![A mermaid diagram in the chat](docs/diagram.png)
 
-**Something to look at.** A dimmed animation plays behind the chat: sharks, jellyfish, a night sky or rain. It's lively
+**Something to look at.** A dimmed animation plays behind the chat: sharks, a night sky or rain. It's lively
 behind a new conversation's welcome, and slow and faint behind a conversation, out of the way of the text.
 
 ![The chat's animation](docs/welcome.webp)
