@@ -6,6 +6,7 @@ import { SharkCells } from "../scripts/backdrop/scenes/sharks/cells.js";
 import { Palette } from "../scripts/backdrop/palette.js";
 import { World } from "../scripts/backdrop/vendor/ascii-sharks/world.js";
 import { cellSize } from "../scripts/backdrop/config.js";
+import { stage } from "./stage.mjs";
 import { pickSharks } from "../scripts/backdrop/scenes/sharks/config.js";
 import { KINDS } from "../scripts/backdrop/scenes/sharks/shapes.js";
 let failed = 0;
@@ -81,5 +82,14 @@ for (const { id } of SCENES) {
   const animated = still.toString("ascii", 12, 16) === "VP8X" && Boolean(still[20] & 2);
   check([frames, duration, animated], [72, 6000, false], `${id}: packages a six-second native loop and a still frame`);
 }
+
+const s = stage();
+const { coverRect } = await s.load("backdrop-image.js");
+const roundedRect = r => r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]));
+check(roundedRect(coverRect(480, 480)), { left: -184, top: 0, w: 847, h: 480 }, "the scene covers a pane taller than its proportions, cropped evenly at the sides");
+check(roundedRect(coverRect(960, 544)), { left: 0, top: 0, w: 960, h: 544 }, "a pane of the scene's own proportions is filled exactly");
+check(roundedRect(coverRect(1600, 600)), { left: 0, top: -153, w: 1600, h: 907 }, "a pane wider than the scene's proportions is cropped evenly at the top and bottom");
+check(coverRect(0, 0), null, "no pane size, no cover rect");
+s.cleanup();
 
 process.exit(failed ? 1 : 0);

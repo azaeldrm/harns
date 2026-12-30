@@ -92,7 +92,7 @@ export default class HerdrChat extends View {
     this.reader = new SessionReader(this);
     this.card = new QuestionCard(this);
     this.composer = new Composer(this, cx);
-    this.width = 900; this.zoom = 1; this.rootPx = 0;
+    this.width = 900; this.zoom = 1; this.rootPx = 0; this.rootPy = 0;
     this.keys = cx.focus_handle();
     this.hasBackdrop = Boolean(props()?.backdrop);
     this.visit = shared("herdr-chat.visit");
@@ -865,11 +865,17 @@ export default class HerdrChat extends View {
     const meta = this.meta(active, cx);
     const lineInfo = active ? { look: runsWith(meta, active.harness), line: sessionLine(meta, active.harness, this.seen()) } : null;
     this.scheduleTick(cx, active);
-    return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
+    return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).overflow_hidden().border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
-      .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
+      .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty, designPx(this.rootPx, this.zoom), designPx(this.rootPy, this.zoom))))
       .when(this.backdropShown, el => el.child(fade(t.background, false)).child(fade(t.background, true)))
-      .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= MIN_PANE_WIDTH && Math.abs(w - this.width) > WIDTH_SETTLE_PX) { this.width = w; cx.notify(); } })
+      .on_size_change((size, cx) => {
+        const resized = this.rootPx !== size.width || this.rootPy !== size.height;
+        this.rootPx = size.width; this.rootPy = size.height;
+        const w = designPx(size.width, this.zoom);
+        if (w >= MIN_PANE_WIDTH && Math.abs(w - this.width) > WIDTH_SETTLE_PX) { this.width = w; cx.notify(); }
+        else if (resized) cx.notify();
+      })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
       .on_action("herdr_chat::PageUp", (_e, cx) => this.list.page(-1, cx))
