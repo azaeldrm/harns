@@ -33,6 +33,15 @@ export async function askWatchPermissions() {
   if (!HarnsSsh.isIgnoringBatteryOptimizations()) HarnsSsh.requestIgnoreBatteryOptimizations();
 }
 
+/** Status of both permissions separately so Settings can tell notifications apart from battery optimisation. */
+export async function watchPermissionsStatus(): Promise<{ notifications: boolean; battery: boolean }> {
+  const perm = await Notifications.getPermissionsAsync().catch(() => null);
+  return {
+    notifications: Boolean(perm?.granted),
+    battery: HarnsSsh.isIgnoringBatteryOptimizations(),
+  };
+}
+
 /** Whether both are granted (Settings offers the prompts only while one is missing). */
 export async function watchPermissionsGranted(): Promise<boolean> {
   const perm = await Notifications.getPermissionsAsync().catch(() => null);

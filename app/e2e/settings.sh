@@ -4,6 +4,8 @@
 . "$(dirname "$0")/lib.sh"
 app_ready
 open_route "settings"
+wait_for "General" 20
+press_label "General"
 wait_for "Colours" 20
 for pick in harns Lively Monochrome; do
   press_label "${pick}"

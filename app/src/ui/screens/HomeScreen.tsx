@@ -12,7 +12,7 @@ import { AgentScreen } from "@/ui/screens/AgentScreen";
 import { KeyBarSheet } from "@/ui/screens/KeyBarSheet";
 import { MachineCardSheet } from "@/ui/screens/MachineCardSheet";
 import { PastScreen } from "@/ui/screens/PastScreen";
-import { SettingsScreen } from "@/ui/screens/SettingsScreen";
+import { SettingsRail, SettingsSectionScreen } from "@/ui/screens/SettingsScreen";
 import { StatsScreen } from "@/ui/stats/StatsScreen";
 import { Text } from "@/ui/Text";
 import { ChatPane, usePanes } from "@/ui/panes";
@@ -50,8 +50,8 @@ function uncover(): boolean {
 /**
  * The Machines tab. On a phone, the machines; on a tablet, the desktop layout's panes: the machines, the selected
  * agent's chat or terminal, and on its side Stats. The panes keep their places as it turns, so nothing starts over.
- * Settings, and Stats while it has no pane, open in the middle over the chat; Past sessions covers the machines;
- * long-pressing a machine or agent opens its details as a bottom panel confined to the middle pane.
+ * Settings, and Stats while it has no pane, open in the middle over the chat; the Settings rail and Past sessions
+ * cover the machines; long-pressing a machine or agent opens its details as a bottom panel confined to the middle pane.
  * Ctrl+B leaves the middle alone.
  */
 export function HomeScreen() {
@@ -66,6 +66,7 @@ export function HomeScreen() {
   const closePanel = useCallback(() => useUi.getState().setPanel(null), []);
   const statsPane = Boolean(full?.stats);
   const middle = useUi((s) => (s.middle === "stats" && statsPane ? null : s.middle));
+  const settingsSection = useUi((s) => s.settingsSection);
   // turned to where Stats has its pane: the middle is the chat's again
   useEffect(() => { if (statsPane && useUi.getState().middle === "stats") useUi.getState().setMiddle(null); }, [statsPane]);
   const bottom = useBottomInset();
@@ -80,7 +81,11 @@ export function HomeScreen() {
   }, [tablet]));
   useTaking("panes", tablet);
   useKeys((key) => {
-    if (key === "panes") { useUi.getState().setAlone(!alone); return true; }
+    if (key === "panes") {
+      if (useUi.getState().middle === "settings") return false;
+      useUi.getState().setAlone(!alone);
+      return true;
+    }
     return tablet && (key === "escape" || key === "swipe") && uncover();
   }, true);
   useAgentWalk((m, address) => { if (tablet) useUi.getState().select(`${m}/${address}`); else openAgent(m, address); });
@@ -89,7 +94,7 @@ export function HomeScreen() {
     if (was.current && !tablet) {
       const ui = useUi.getState();
       const openPanel = ui.panel;
-      const page = ui.past ? "/past" : ui.middle === "settings" ? "/settings" : ui.middle === "stats" ? "/stats" : null;
+      const page = ui.past ? "/past" : ui.middle === "settings" ? `/settings/${ui.settingsSection}` : ui.middle === "stats" ? "/stats" : null;
       ui.setPanel(null);
       ui.setPast(false);
       ui.setMiddle(null);
@@ -107,16 +112,25 @@ export function HomeScreen() {
   return (
     <View style={[styles.row, panes && { paddingBottom: bottom, backgroundColor: t.c.background }]}>
       <View testID="list-pane" style={panes ? [styles.list, line, { width: panes.list }, alone && styles.away] : styles.fill} importantForAccessibility={alone ? "no-hide-descendants" : "auto"}>
-        {/* stays under Past sessions, where it was scrolled to */}
-        <View testID="machines" style={[styles.fill, alone && { width: full.list }]} pointerEvents={panes && past ? "none" : "auto"} importantForAccessibility={panes && past ? "no-hide-descendants" : "auto"}>
+        {/* stays under Past sessions and Settings, where it was scrolled to */}
+        <View testID="machines" style={[styles.fill, alone && { width: full.list }]} pointerEvents={panes && (past || middle === "settings") ? "none" : "auto"} importantForAccessibility={panes && (past || middle === "settings") ? "no-hide-descendants" : "auto"}>
           <TreeOpen.Provider value={panes ? pick : pushAgent}><MachinesScreen /></TreeOpen.Provider>
           {panes && <SidebarFoot stats={!statsPane} />}
         </View>
+        {panes && middle === "settings" && (
+          <View testID="settings-pane" style={StyleSheet.absoluteFill} pointerEvents={past ? "none" : "auto"} importantForAccessibility={past ? "no-hide-descendants" : "auto"}>
+            <SettingsRail
+              section={settingsSection}
+              onSelect={(id) => useUi.getState().setSettingsSection(id)}
+              onClose={() => useUi.getState().setMiddle(null)}
+            />
+          </View>
+        )}
         {panes && past && <View testID="past-pane" style={StyleSheet.absoluteFill}><PastScreen onClose={() => useUi.getState().setPast(false)} /></View>}
       </View>
       {panes && (
         <View testID="chat-pane" style={styles.fill}>
-          {middle === "settings" ? <ChatPane.Provider value={pane}><SettingsScreen /></ChatPane.Provider> : middle === "stats" ? <StatsScreen /> : machine && address ? (
+          {middle === "settings" ? <ChatPane.Provider value={pane}><SettingsSectionScreen section={settingsSection} mode="tablet" /></ChatPane.Provider> : middle === "stats" ? <StatsScreen /> : machine && address ? (
             <ChatPane.Provider value={pane}><AgentScreen key={`${selected}#${shows}`} at={{ machine, address }} /></ChatPane.Provider>
           ) : (
             <View style={[styles.empty, { backgroundColor: t.c.canvas }]}><Text style={{ color: t.c.idle, fontSize: 14 }}>Pick an agent</Text></View>

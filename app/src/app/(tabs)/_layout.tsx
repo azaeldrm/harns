@@ -1,4 +1,4 @@
-import { Tabs } from "expo-router";
+import { router, Tabs } from "expo-router";
 import { Pressable, View, type PressableProps } from "react-native";
 import { Icon, type IconName } from "@/ui/Icon";
 import { usePanes } from "@/ui/panes";
@@ -28,7 +28,23 @@ export default function TabsLayout() {
       tabBarStyle: { backgroundColor: t.c.surface, borderTopColor: t.eink ? t.c.border : t.c.lineSoft, height: 64 },
       tabBarActiveTintColor: t.c.foreground, tabBarInactiveTintColor: t.c.idle, tabBarLabelStyle: { fontFamily: t.font.ui, fontSize: 11.5 } }}>
       {TABS.map((tab) => (
-        <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title, 
+        <Tabs.Screen key={tab.name} name={tab.name}
+          listeners={tab.name === "settings" ? ({ navigation }) => ({
+            tabPress: (e) => {
+              const state = navigation.getState();
+              const route = state.routes.find((r: { name: string }) => r.name === "settings");
+              const nested = route?.state;
+              if (!navigation.isFocused() || !nested) return;
+              if ((nested.index ?? 0) > 0) {
+                e.preventDefault();
+                router.dismissTo("/settings");
+              } else if (nested.routes?.[0]?.name === "[section]") {
+                e.preventDefault();
+                router.replace("/settings");
+              }
+            },
+          }) : undefined}
+          options={{ title: tab.title, 
           // E Ink rings the tab you're on: black against #555 alone says little
           tabBarIcon: ({ color, focused }) => {
             const icon = <Icon name={tab.icon} size={20} color={String(color)} />;

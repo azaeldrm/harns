@@ -60,7 +60,7 @@ beforeEach(() => {
   jest.spyOn(links, "start").mockImplementation(() => {});
   useSettings.getState().update({ ...DEFAULT_SETTINGS });
   useUsage.setState({ at: null } as any);
-  useUi.setState({ selected: undefined, shows: 0, middle: null, panel: null, past: false, alone: false });
+  useUi.setState({ selected: undefined, shows: 0, middle: null, settingsSection: "general", panel: null, past: false, alone: false });
   useMachines.setState({ machines: [{ id: "m1", name: "hilltop-compute" } as any], states: { m1: { state: "connected" } } });
   useTerminals.setState({ byMachine: { m1: { terminals: { t7: agent("t7", "Fix the login", 1), t8: agent("t8", "Write the docs", 2) } } } } as any);
 });
@@ -149,21 +149,71 @@ describe("a tablet's panes", () => {
     expect(useUi.getState().middle).toBeNull();
   }, 20_000);
 
-  it("Settings opens in the middle in its own column, isn't the chat being looked at, and an agent brings the chat back", async () => {
+  it("Settings rail covers the machines on the left, opens in the middle in its own column, and closing brings machines and chat back", async () => {
     size(...LANDSCAPE);
     useUi.setState({ selected: "m1/t7" });
     const v = await open("/");
     await fireEvent.changeText(v.getByLabelText("Message"), "half a thought");
     await fireEvent.press(list(v).getByLabelText("Settings"));
     expect(v.getPathname()).toBe("/");
+    expect(v.getByTestId("settings-pane")).toBeTruthy();
+    expect(v.getByTestId("machines", { includeHiddenElements: true }).props.pointerEvents).toBe("none");
     expect(flat(chat(v).getByLabelText("Settings")).flex).not.toBe(0);
     expect(StyleSheet.flatten(chat(v).getByLabelText("Settings").props.contentContainerStyle).paddingHorizontal).toBe(16);
     expect(viewing.get()).toBeNull();
     await turn(2000, 1200);
     expect(StyleSheet.flatten(chat(v).getByLabelText("Settings").props.contentContainerStyle).paddingHorizontal).toBe(290);
-    await fireEvent.press(list(v).getByText("Fix the login"));
+    await fireEvent.press(within(v.getByTestId("settings-pane")).getByLabelText("Close settings"));
+    expect(v.queryByTestId("settings-pane")).toBeNull();
+    expect(v.getByTestId("machines").props.pointerEvents).toBe("auto");
     expect(chat(v).getByLabelText("Message").props.value).toBe("half a thought");
     expect(viewing.get()).toBe("m1/t7");
+  }, 20_000);
+
+  it("tapping sections in the tablet rail switches the middle content and adds no Back steps", async () => {
+    size(...LANDSCAPE);
+    const added = jest.spyOn(BackHandler, "addEventListener");
+    useUi.setState({ selected: "m1/t7", middle: "settings" });
+    const v = await open("/");
+    const backCalls = added.mock.calls.filter(([ev]) => ev === "hardwareBackPress").length;
+    const back = added.mock.calls.filter(([, fn]) => fn.name === "back").at(-1)![1] as () => boolean;
+    const rail = within(v.getByTestId("settings-pane"));
+    expect(chat(v).getByText("Colours")).toBeTruthy();
+    await fireEvent.press(rail.getByLabelText("Stats"));
+    expect(chat(v).getByText("Parts")).toBeTruthy();
+    expect(rail.getByLabelText("Stats").props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(rail.getByLabelText("Voice assistant"));
+    expect(chat(v).getByText("Allow Hoxus voice control")).toBeTruthy();
+    expect(useUi.getState().settingsSection).toBe("voice-assistant");
+    expect(added.mock.calls.filter(([ev]) => ev === "hardwareBackPress").length).toBe(backCalls);
+
+    let took = false;
+    await act(async () => { took = back(); });
+    expect(took).toBe(true);
+    expect(useUi.getState().middle).toBeNull();
+    expect(v.queryByTestId("settings-pane")).toBeNull();
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
+    added.mockRestore();
+  }, 20_000);
+
+  it("Ctrl+B does not hide the Settings rail on a tablet", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ selected: "m1/t7", middle: "settings", alone: false });
+    const v = await open("/");
+    expect(v.getByTestId("settings-pane")).toBeTruthy();
+    await act(async () => { pressed("panes"); });
+    expect(useUi.getState().alone).toBe(false);
+    expect(v.getByTestId("settings-pane")).toBeTruthy();
+  }, 20_000);
+
+  it("E Ink tablet rail outlines the selected section without fill", async () => {
+    useSettings.getState().update({ colors: "eink" });
+    size(...LANDSCAPE);
+    useUi.setState({ middle: "settings", settingsSection: "notifications" });
+    const v = await open("/");
+    const selected = within(v.getByTestId("settings-pane")).getByLabelText(/^Notifications(,|$)/);
+    expect(flat(selected).borderWidth).toBe(1.5);
+    expect(flat(selected).backgroundColor).toBeUndefined();
   }, 20_000);
 
   it("Past sessions covers the machines, which stay as they were under it, and closes back to them", async () => {
@@ -190,28 +240,55 @@ describe("a tablet's panes", () => {
     expect(v.getByTestId("past-pane")).toBeTruthy();
   }, 20_000);
 
-  it("Android's back closes Past sessions, then Settings, then is Android's", async () => {
+  it("Android's back closes Key bar panel, then Past sessions, then Settings, then is Android's", async () => {
     size(...LANDSCAPE);
     const added = jest.spyOn(BackHandler, "addEventListener");
-    useUi.setState({ selected: "m1/t7", middle: "settings", past: true });
+    useUi.setState({ selected: "m1/t7", middle: "settings", past: true, panel: { kind: "terminal-keys" } });
     const v = await open("/");
     const back = added.mock.calls.filter(([, fn]) => fn.name === "back").at(-1)![1] as () => boolean;
     const press = async () => { let took: any; await act(async () => { took = back(); }); return took; };
     expect(await press()).toBe(true);
+    expect(useUi.getState().panel).toBeNull();
+    expect(v.getByTestId("past-pane")).toBeTruthy();
+    expect(await press()).toBe(true);
     expect(v.queryByTestId("past-pane")).toBeNull();
+    expect(v.getByTestId("settings-pane")).toBeTruthy();
     expect(chat(v).getByLabelText("Settings")).toBeTruthy();
     expect(await press()).toBe(true);
+    expect(v.queryByTestId("settings-pane")).toBeNull();
     expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
     expect(await press()).toBe(false);
     added.mockRestore();
   }, 20_000);
 
-  it.each([["/settings", "chat-pane", "Settings"], ["/past", "past-pane", "Search sessions"], ["/stats", "stats-pane", "Stats parts"]])("a link to %s opens it in its pane", async (url, pane, label) => {
+  it.each([
+    ["/settings", "chat-pane", "Settings", "general"],
+    ["/settings/voice-assistant", "chat-pane", "Voice assistant settings", "voice-assistant"],
+    ["/past", "past-pane", "Search sessions", "general"],
+    ["/stats", "stats-pane", "Stats parts", "general"],
+  ])("a link to %s opens it in its pane", async (url, pane, label, section) => {
     size(...LANDSCAPE);
     const v = await open(url);
     expect(v.getPathname()).toBe("/");
     expect(within(v.getByTestId(pane)).getByLabelText(label)).toBeTruthy();
-    expect(useUi.getState().middle).toBe(url === "/settings" ? "settings" : null);
+    expect(useUi.getState().middle).toBe(url.startsWith("/settings") ? "settings" : null);
+    if (url.startsWith("/settings")) expect(useUi.getState().settingsSection).toBe(section);
+  }, 20_000);
+
+  it("/settings reopens the last section, and unknown /settings/bogus keeps it", async () => {
+    size(...LANDSCAPE);
+    useUi.setState({ settingsSection: "notifications", middle: null });
+    const v1 = await open("/settings");
+    expect(v1.getPathname()).toBe("/");
+    expect(chat(v1).getByText("Notify me")).toBeTruthy();
+    await v1.unmount();
+
+    useUi.setState({ settingsSection: "stats", middle: null });
+    const v2 = await open("/settings/bogus");
+    expect(v2.getPathname()).toBe("/");
+    expect(useUi.getState().middle).toBe("settings");
+    expect(useUi.getState().settingsSection).toBe("stats");
+    expect(chat(v2).getByText("Parts")).toBeTruthy();
   }, 20_000);
 
   it("the terminal toggle works in the pane", async () => {
@@ -303,17 +380,33 @@ describe("a phone's window", () => {
     expect(v.getByLabelText("Back")).toBeTruthy();
   }, 20_000);
 
-  it("narrowed with Settings open, it goes on in its tab, and grown again in the middle", async () => {
+  it("narrowed with Settings open, it goes on in its open section, Back returns to the list, and grown again in the middle", async () => {
     size(...PORTRAIT);
-    useUi.setState({ selected: "m1/t7", middle: "settings" });
+    useUi.setState({ selected: "m1/t7", middle: "settings", settingsSection: "stats" });
     const v = await open("/");
     await turn(...PHONE);
-    expect(v.getPathname()).toBe("/settings");
+    expect(v.getPathname()).toBe("/settings/stats");
     expect(tabs(v)).toEqual(ALL);
     expect(useUi.getState().middle).toBeNull();
+    expect(useUi.getState().settingsSection).toBe("stats");
+    await fireEvent.press(v.getByLabelText("Back"));
+    expect(v.getPathname()).toBe("/settings");
+    expect(await v.findByText("Colours, fonts, context bar")).toBeTruthy();
     await turn(...PORTRAIT);
     expect(v.getPathname()).toBe("/");
-    expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+    expect(useUi.getState().settingsSection).toBe("stats");
+    expect(chat(v).getByText("Parts")).toBeTruthy();
+  }, 20_000);
+
+  it("growing from phone /settings/stats to tablet keeps the stats section open", async () => {
+    size(...PHONE);
+    const v = await open("/settings/stats");
+    expect(await v.findByText("Parts")).toBeTruthy();
+    await turn(...PORTRAIT);
+    expect(v.getPathname()).toBe("/");
+    expect(useUi.getState().middle).toBe("settings");
+    expect(useUi.getState().settingsSection).toBe("stats");
+    expect(chat(v).getByText("Parts")).toBeTruthy();
   }, 20_000);
 });
 
@@ -477,16 +570,16 @@ describe("long-press details in the middle pane", () => {
   it("dismisses by tapping the scrim, swiping down, pressing Android back, or pressing Esc", async () => {
     size(...LANDSCAPE);
     const added = jest.spyOn(BackHandler, "addEventListener");
-    useUi.setState({ selected: "m1/t7", middle: "settings", past: false });
+    useUi.setState({ selected: "m1/t7", middle: null, past: false });
     const v = await open("/");
     const back = added.mock.calls.filter(([, fn]) => fn.name === "back").at(-1)![1] as () => boolean;
 
-    // scrim tap
+    // scrim tap over chat
     await hold(list(v).getByLabelText("hilltop-compute"));
     expect(chat(v).getByLabelText("Machine card")).toBeTruthy();
     await fireEvent.press(chat(v).getByLabelText("Close machine card"));
     expect(chat(v).queryByLabelText("Machine card")).toBeNull();
-    expect(chat(v).getByLabelText("Settings")).toBeTruthy(); // underlying middle pane stays
+    expect(chat(v).getByLabelText("Conversation")).toBeTruthy();
 
     // swipe down
     await hold(list(v).getByLabelText("agent Fix the login"));
@@ -498,13 +591,17 @@ describe("long-press details in the middle pane", () => {
     });
     expect(chat(v).queryByLabelText("Agent actions")).toBeNull();
 
-    // Android back closes the panel before Settings
-    await hold(list(v).getByLabelText("hilltop-compute"));
+    // Key bar panel over Settings: Android back closes the panel before Settings
+    await fireEvent.press(list(v).getByLabelText("Settings"));
+    await fireEvent.press(within(v.getByTestId("settings-pane")).getByLabelText("Chat & terminal"));
+    await fireEvent.press(chat(v).getByLabelText("Key bar"));
+    expect(chat(v).getByLabelText("Close key bar")).toBeTruthy();
     let took = false;
     await act(async () => { took = back(); });
     expect(took).toBe(true);
-    expect(chat(v).queryByLabelText("Machine card")).toBeNull();
+    expect(chat(v).queryByLabelText("Close key bar")).toBeNull();
     expect(chat(v).getByLabelText("Settings")).toBeTruthy();
+    await fireEvent.press(within(v.getByTestId("settings-pane")).getByLabelText("Close settings"));
 
     // Esc closes the panel without interrupting a working agent underneath
     const call = jest.fn(async () => ({}));

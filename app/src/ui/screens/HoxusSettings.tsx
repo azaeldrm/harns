@@ -1,30 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, Pressable, StyleSheet, View } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { HarnsBridge, type BridgeAccess } from "harns-bridge";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { HarnsBridge } from "harns-bridge";
 import { Text } from "@/ui/Text";
 import { Group, Toggle } from "@/ui/components";
+import { hoxusLine, shortKey, useHoxusAccess } from "@/ui/screens/settings-sections";
 import { useTheme } from "@/ui/theme";
 
-/** A fingerprint short enough to compare by eye: its first and last eight digits. */
-export const shortKey = (sha: string) => `${sha.slice(0, 8)}…${sha.slice(-8)}`.toUpperCase();
-
-/** What the row says under its label, and whether the Hoxus allowed is no longer the one installed. */
-export function hoxusLine({ installed, pinned }: BridgeAccess): { line: string; changed: boolean } {
-  if (!installed) return { line: pinned ? "Hoxus isn't installed any more" : "Hoxus isn't installed on this phone", changed: false };
-  if (!pinned) return { line: "It could see, message, start and close agents on every machine", changed: false };
-  if (installed !== pinned) return { line: `Refused: the installed Hoxus is signed with another key (${shortKey(installed)}) than the one allowed (${shortKey(pinned)})`, changed: true };
-  return { line: `Only the Hoxus signed with key ${shortKey(pinned)}`, changed: false };
-}
+export { hoxusLine, shortKey };
 
 /** Settings → Voice assistant: lets Hoxus on this phone call harns, pinned to the key it's signed with. Off until turned on here. */
-export function HoxusSettings() {
+export function HoxusSettings({ first }: { first?: boolean } = {}) {
   const t = useTheme();
-  const [access, setAccess] = useState<BridgeAccess>(() => HarnsBridge.access());
-  const check = useCallback(() => setAccess(HarnsBridge.access()), []);
-  // Hoxus may be installed, updated or removed while harns is behind it
-  useFocusEffect(check);
-  useEffect(() => { const sub = AppState.addEventListener("change", (s) => { if (s === "active") check(); }); return () => sub.remove(); }, [check]);
+  const { access, setAccess, check } = useHoxusAccess();
   const { line, changed } = hoxusLine(access);
   const allow = () => {
     try { setAccess(HarnsBridge.allow()); } catch { check(); } // uninstalled meanwhile: the row says so
@@ -33,7 +19,7 @@ export function HoxusSettings() {
     { text: "Cancel", style: "cancel" }, { text: "Allow", style: "destructive", onPress: allow }]);
   const off = !access.installed && !access.pinned;
   return (
-    <Group label="Voice assistant settings">
+    <Group first={first} label="Voice assistant settings">
       <View style={styles.row}>
         <View style={styles.words}>
           <Text style={{ color: off && t.eink ? t.c.dim : t.c.foreground, fontSize: 14.5, opacity: off && !t.eink ? 0.4 : 1 }}>Allow Hoxus voice control</Text>

@@ -3,8 +3,8 @@
 # downloads, is checked, and shows as on the phone; the app stays up through it (the engine's native library ships for this ABI).
 . "$(dirname "$0")/lib.sh"
 app_ready
-open_route "settings"
-wait_for "Colours" 30
+open_route "settings/voice-input"
+wait_for "Speech to text" 30
 MODEL="${MODEL:-Whisper}"
 scroll_to "${MODEL} model"
 shot "voice-before"

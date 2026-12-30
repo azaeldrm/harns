@@ -180,7 +180,7 @@ harns › Settings › **Voice assistant** › **Allow Hoxus voice control**, of
 - No toggle shows while Hoxus isn't installed ("Hoxus isn't installed on this phone").
 - Hoxus updated with the same key: nothing to do. Signed with another key (a debug build against a release): calls get
   `unauthorized`, and the section shows **Allow the installed Hoxus…**, which asks before it pins the new key.
-- On `unauthorized`, tell the person to open that setting (`harns://settings` opens the page) and show `error` as it is.
+- On `unauthorized`, tell the person to open that setting (`harns://settings/voice-assistant` opens the section; `harns://settings` opens Settings) and show `error` as it is.
 
 ## Deep links
 

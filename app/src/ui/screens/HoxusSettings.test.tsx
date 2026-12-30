@@ -3,11 +3,14 @@ import { Alert } from "react-native";
 import { HarnsBridge } from "harns-bridge";
 import { ThemeProvider } from "@/ui/theme";
 import { HoxusSettings, hoxusLine, shortKey } from "./HoxusSettings";
+import { resetSettingsStatusStores } from "./settings-sections";
 
 jest.mock("expo-router", () => ({ useFocusEffect: () => {} }));
 const bridge = HarnsBridge as jest.Mocked<typeof HarnsBridge>;
 const A = "a1".repeat(32), B = "b2".repeat(32);
 const show = () => render(<ThemeProvider name="mono"><HoxusSettings /></ThemeProvider>);
+
+beforeEach(() => resetSettingsStatusStores());
 
 describe("Allow Hoxus voice control", () => {
   it("offers nothing to turn on without Hoxus", async () => {
