@@ -121,7 +121,8 @@ export const MachineSection = memo(function MachineSection({
   }, [folded, showFolded, topAgentViews, topAgentRows]);
   const hangs = folded ? foldedRows.length > 0 : rows.length > 0;
   const agents = rows.filter((r: Row) => r.kind !== "terminal").length;
-  const top = folded ? topStatus(rows) : null;
+  /** The folded header's mark: the most urgent main agent, as the desktop's band (sub-agents stay out of it, as they do of the folded list). */
+  const top = folded ? topStatus(topAgentRows) : null;
   const prevSel = useRef({ selected: rawSelected, shows });
   useEffect(() => {
     if (prevSel.current.selected === rawSelected && prevSel.current.shows === shows) return;
@@ -162,7 +163,7 @@ export const MachineSection = memo(function MachineSection({
     >
       <View style={[styles.disc, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderColor: t.c.border, borderWidth: 1 }]}><Icon name="server" size={16} /></View>
       {/* E Ink says an unreachable machine in gray and in the note under it, not by fading its rows */}
-      <Text style={[styles.name, { color: t.eink && (s === "offline" || s === "incompatible") ? t.c.dim : t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
+      <Text numberOfLines={1} style={[styles.name, { color: t.eink && (s === "offline" || s === "incompatible") ? t.c.dim : t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
       <Icon name={folded ? "chevron-right" : "chevron-down"} size={14} color={t.c.dim} />
       {folded && rows.length > 0 && (
         <View style={styles.count} accessibilityLabel={`${agents} agent${agents === 1 ? "" : "s"}`}>
@@ -543,9 +544,10 @@ const styles = StyleSheet.create({
   stem: { position: "absolute", left: 32, top: 24, bottom: -2, width: 1 },
   mnameWrap: { flex: 1, alignSelf: "stretch" },
   mname: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch" },
-  count: { flexDirection: "row", alignItems: "center", gap: 3 },
+  count: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 },
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: 14 },
+  /** a long name gives way, so the folded count and mark stay clear of the + button */
+  name: { fontSize: 14, flexShrink: 1 },
   ib: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   scrim: { flex: 1 },
   menu: { position: "absolute", minWidth: MACHINE_MENU_SIZE.width, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },

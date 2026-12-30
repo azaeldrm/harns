@@ -131,6 +131,19 @@ describe("folded machine attention agents", () => {
     expect(v.queryByLabelText("sub-agent Hidden blocked sub")).toBeNull();
   });
 
+  it("marks a folded machine by its main agents only, as the desktop: a blocked sub-agent under a done lead isn't 'Needs you'", async () => {
+    await act(async () => useUi.setState({ folded: { m1: true } }));
+    const only = { seq: 1, terminals: {
+      lead: { address: "lead", created_ms: 10, state: "live", status: { app: "claude-code", state: "done" }, turn: 2, title: "Done lead", cwd: "/srv/work/ripple" },
+      kid: { address: "kid", created_ms: 11, parent: "lead", state: "live", status: { app: "claude-code", state: "blocked" }, title: "Blocked kid", cwd: "/srv/work/ripple" },
+    } };
+    const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={only as any} />);
+    const header = v.getByLabelText(machine.name);
+    expect(within(header).queryByLabelText("Needs you")).toBeNull();
+    expect(within(header).getByLabelText("Done, not yet seen")).toBeTruthy();
+    expect(within(header).getByText(machine.name).props.numberOfLines).toBe(1);
+  });
+
   it("draws the stem and trunk elbows accurately for folded attention rows", async () => {
     await act(async () => useUi.setState({ folded: { m1: true } }));
     const v = await render(<MachineSection machine={machine} state={{ state: "connected" }} terminals={rich as any} />);
