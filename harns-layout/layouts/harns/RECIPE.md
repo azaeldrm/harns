@@ -454,12 +454,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   - `agent-chat` ([the herdr-chat layout](../herdr-chat/RECIPE.md) too): the chat panel and the pane header with the
     toggle. With `{ role: "home" }` it draws Home and with `{ role: "new" }` the new session dialog (`home.js`; what it
     offers and runs is `home-plan.js`), trusting `knownAgents({on})`'s `installed`, which herdr checks in the shell
-    agents start in, so tools on an interactive-only `PATH` count. The chat block passes it `backdrop: true`. Animated background offers four dimmed scenes: sharks,
-    jellyfish, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
+    agents start in, so tools on an interactive-only `PATH` count. The chat block passes it `backdrop: true`. Animated background offers three dimmed scenes: sharks, night sky, and rain. Herdr plays the pre-rendered clips as native sprites at 12 fps and uses
     still frames if the sprite API is unavailable. The scene is dimmer behind a conversation. Its button is on
-    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The header and the area around the reply box are solid `background`, and the list fades into them
-    over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only): at the bottom always, at the top
-    while messages are out of sight above. The list's end leaves the fade's 32 px empty, so the newest line clears it.
+    Home and in chat wherever there is 150 px beside the reply column. It cycles through the scenes and No background. The square 480 × 480 clips are scaled to cover the whole pane (at the pane's width on a landscape pane, cropped evenly at the top and bottom, which keeps the animals at the size they were drawn) and run behind the header and the reply area. The header is solid `background` over it, and the list fades into the header's bottom edge over 32 px while messages are out of sight above (eased from solid at the top, in half-pixel bands, so a row cut off at the edge never shows a sliced line); the scene also fades into `background` at the pane's bottom edge, over 32 px, a step of `background` per pixel (herdr's `bg` takes flat colors only). The list's end leaves 32 px empty, so the newest line clears the reply area.
   - Shipped: the `changes` block; `machine-add`, `menu` and
     `worktree` as overlays; icons from `pane`, `files` and `changes`.
 - **Programs it runs** through `exec(..., {on: machine})`: per platform

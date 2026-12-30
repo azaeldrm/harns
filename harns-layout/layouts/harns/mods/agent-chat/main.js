@@ -14,7 +14,7 @@ import { compactingActive, reconcileCompacting, screenCompactEnded, screenCompac
 import { workingLine } from "./model/session.js";
 import { row, TOOL_BUTTON, TOOL_GAP } from "./ui/rows.js";
 import { packCopyRow, fileChipInLines } from "./copy-row.js";
-import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon } from "./ui/primitives.js";
+import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon, bottomFade } from "./ui/primitives.js";
 import { diagramFor, peekDiagram, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { copyDiagramImage } from "./diagram-copy.js";
 import { canMirror } from "./harnesses/index.js";
@@ -92,7 +92,7 @@ export default class HerdrChat extends View {
     this.reader = new SessionReader(this);
     this.card = new QuestionCard(this);
     this.composer = new Composer(this, cx);
-    this.width = 900; this.zoom = 1; this.rootPx = 0;
+    this.width = 900; this.zoom = 1; this.rootPx = 0; this.rootPy = 0;
     this.keys = cx.focus_handle();
     this.hasBackdrop = Boolean(props()?.backdrop);
     this.visit = shared("herdr-chat.visit");
@@ -861,14 +861,21 @@ export default class HerdrChat extends View {
       canJump: !this.card.showing && active?.status !== "blocked",
       onScroll: cx => this.wake(cx, Date.now() + TICK_MS),
     });
-    const status = this.status(t, active, this.backdropShown && empty ? null : t.background);
+    const status = this.status(t, active, this.backdropShown ? null : t.background);
     const meta = this.meta(active, cx);
     const lineInfo = active ? { look: runsWith(meta, active.harness), line: sessionLine(meta, active.harness, this.seen()) } : null;
     this.scheduleTick(cx, active);
-    return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).border_1().border_color(t.border)
+    return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).overflow_hidden().border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
-      .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty)))
-      .on_size_change((size, cx) => { this.rootPx = size.width; const w = designPx(size.width, this.zoom); if (w >= MIN_PANE_WIDTH && Math.abs(w - this.width) > WIDTH_SETTLE_PX) { this.width = w; cx.notify(); } })
+      .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty, designPx(this.rootPx, this.zoom), designPx(this.rootPy, this.zoom))))
+      .when(this.backdropShown, el => el.child(bottomFade(t.background)))
+      .on_size_change((size, cx) => {
+        const resized = this.rootPx !== size.width || this.rootPy !== size.height;
+        this.rootPx = size.width; this.rootPy = size.height;
+        const w = designPx(size.width, this.zoom);
+        if (w >= MIN_PANE_WIDTH && Math.abs(w - this.width) > WIDTH_SETTLE_PX) { this.width = w; cx.notify(); }
+        else if (resized) cx.notify();
+      })
       .child(zoomProbe((zoom, cx) => { if (Math.abs(zoom - this.zoom) > 0.001) { this.zoom = zoom; if (this.rootPx) this.width = designPx(this.rootPx, zoom); cx.notify(); } }))
       .on_drop((e, cx) => this.composer.dropFiles(e.paths ?? [], cx))
       .on_action("herdr_chat::PageUp", (_e, cx) => this.list.page(-1, cx))
@@ -877,7 +884,7 @@ export default class HerdrChat extends View {
       .on_action("herdr_chat::GlideDown", (_e, cx) => this.list.glide(1, cx))
       .on_key_up(e => { if (GLIDE_KEYS.includes(e.key)) this.list.endGlide(); })
       .on_modifiers_changed(e => { if (!e.modifiers.control) this.list.endGlide(); })
-      .child(this.header(t, active).when(this.backdropShown && !empty, el => el.bg(t.background).rounded_t(10)))
+      .child(this.header(t, active).when(this.backdropShown, el => el.bg(t.background).rounded_t(10)))
       .when(empty && /^Opening/.test(this.note || ""), el => el.child(this.placeholder(t)))
       .when(empty && this.fresh(active), el => el.child(this.welcome(t, active)))
       .when(empty && !/^Opening/.test(this.note || "") && !this.fresh(active), el => el.child(v_flex().flex_1().min_h(0).items_center().justify_center().gap(14).px(24)
@@ -887,7 +894,6 @@ export default class HerdrChat extends View {
       .when(!empty, el => el.child(body.on_key_down(e => this.typeInBox(e))))
       .when(Boolean(measure), el => el.child(measure))
       .child(v_flex().w_full().flex_none().items_center().px(pad).pt(12).pb(14).gap(6)
-        .when(this.backdropShown && !empty, el => el.bg(t.background).rounded_b(10))
         .when(Boolean(status), el => el.child(status))
         .when(!status, el => el.child(div().w_full().h(24).flex_none()))
         .child(this.composer.render(t, active, this.sessionLine(t, active, this.modelChip(t, active, lineInfo), inner - 40, lineInfo))))

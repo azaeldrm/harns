@@ -163,7 +163,9 @@ there are, and which agents This phone has. Use it to check what harns is set to
   implements the native player. On versions without it, use a still image. Harns chooses at runtime in
   `src/shared/orbs.js` and `src/shared/working.js`.
 - Chat backdrops run as pre-rendered WebP sprites, with still images on stock Herdr. Regenerate them with
-  `python harns-layout/scripts/render-backdrops.py` (Pillow, Fontconfig and JetBrains Mono).
+  `python harns-layout/scripts/render-backdrops.py` (Pillow and JetBrains Mono: fontconfig's match or the copy in the
+  OS font folders). They are 480 × 480 on a 6 × 13 px cell grid; the animals keep the sizes of the original 480 × 272
+  frame so a square clip covering a landscape pane shows them no larger.
 - `fs.writeFile` saves binary data as an empty file: write base64 text and let the system decode it.
 - Sizes from `on_size_change` are zoomed pixels: convert them with `designPx`.
 - A reload starts views over: keep what the person made or chose in shared state (agent-chat's `Kept`).

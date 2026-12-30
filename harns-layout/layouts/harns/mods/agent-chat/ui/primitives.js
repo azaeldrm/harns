@@ -1,5 +1,5 @@
 import { div, svg, image } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { settings, run } from "herdr";
 import { theme } from "../desktop-theme.js";
 import { ICONS } from "../common.js";
@@ -7,6 +7,19 @@ import { brandIcons, isOpenCodeIcon } from "../tones.js";
 import { ring } from "../working.js";
 
 export { COLUMN_MAX as COLUMN } from "../chat-column.js";
+
+/** How far the chat's backdrop fades into the page background at the bottom edge of the pane, in px. */
+export const EDGE_FADE = 32;
+
+/**
+ * The shade over the backdrop at the pane's bottom edge: clear at its top and the page's `color` at the very bottom, in
+ * `height` steps of a pixel (herdr's `bg` takes flat colors only, no gradient).
+ */
+export function bottomFade(color, height = EDGE_FADE) {
+  const steps = height;
+  return v_flex().absolute().left(0).right(0).bottom(0).h(height)
+    .children(Array.from({ length: steps }, (_, i) => div().w_full().flex_1().bg(color).opacity((i + 1) / steps)));
+}
 
 export function icon(name, size, color) { return svg(`${ICONS}/${name}.svg`).size(size).flex_none().text_color(color); }
 export function mono() { return settings().font_family || settings().font || "JetBrains Mono"; }

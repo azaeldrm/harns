@@ -1,4 +1,4 @@
-/** How much of the page before stays in sight after a page up or down, in px: more than the fades at the list's edges. */
+/** How much of the page before stays in sight after a page up or down, in px: more than the edge fades at the top and bottom. */
 const OVERLAP = 64;
 /**
  * A glide of a few lines: how far a press of its key goes, in px (`by`), how long the key is down, in ms, before the

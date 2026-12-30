@@ -1,4 +1,4 @@
-# Herdr Chat
+﻿# Herdr Chat
 
 A coding agent's terminal, shown as a chat. A Chat / Terminal toggle in the
 pane header swaps one for the other in place, and the agent keeps running in its terminal either
@@ -43,12 +43,12 @@ status bar) with the chat and the terminal sharing the work area.
     [markdown-files](https://github.com/azaeldrm/harns-layout/tree/main/mods/markdown-files) floating window, on the
     agent's machine, when that mod is installed. The links in the text can't be clicked: rows of herdr's
     virtual list take no handlers;
-  - tools and thinking folded into one grey line per run ("Ran 3 commands, read 2 files ›"),
+  - tools and thinking folded into one grey line per run ("Ran 3 commands, read 2 files â€º"),
     opening to each step with its output;
   - mermaid blocks drawn as diagrams in the reply;
   - while the agent works, an accent spark and its live status;
   - a question card above the reply box when the agent asks something;
-  - messages queued with Alt+Enter above the reply box, one line each with × to drop it;
+  - messages queued with Alt+Enter above the reply box, one line each with Ã— to drop it;
   - a reply box that grows to four lines, with a round send button in the theme's accent (a Stop
     button while the agent works); under it, the model (a menu to switch it), effort, mode and
     context used: from the log, or before the first message from where the harness keeps them then
@@ -57,10 +57,9 @@ status bar) with the chat and the terminal sharing the work area.
     (`screenMeta`), so a new chat looks like an ongoing one less what isn't known yet; a line naming
     the terminal it sends to while none of them is shown;
   - a jump-to-bottom button when the newest message is off screen.
-- **Empty chat:** herdr's logo with "Opening this … conversation…", "Waiting for this …
-  conversation to start." or "No messages in this session yet." The `backdrop` prop enables the scene picker when Animated background is turned on. Sharks, jellyfish,
-  night sky, and rain play as native sprites where Herdr supports them, with still images elsewhere.
-  The scene is dimmer behind a conversation.
+- **Empty chat:** herdr's logo with "Opening this â€¦ conversationâ€¦", "Waiting for this â€¦
+  conversation to start." or "No messages in this session yet." The `backdrop` prop enables the scene picker when Animated background is turned on. Sharks, night sky, and rain play as native sprites where Herdr supports them, with still images elsewhere.
+  The scene is dimmer behind a conversation and covers the whole pane (the square 480 Ã— 480 clips fit the pane's width on a landscape pane, cropped evenly at the top and bottom); the header is solid over it and the list fades into the header's bottom edge, with the scene fading out at the pane's bottom edge.
 
 Colours come from the active theme; icons are the mod's own SVGs in the theme's text colour.
 
@@ -76,9 +75,9 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   `herdr-chat.paths`, by address and start: `{ path, hint, cwd }`). `cwd` is the folder a Pi or Codex
   session works in, as its log says, which can differ from the terminal's after a resume; other mods
   read it (harns's agent cards).
-- **Sending:** Enter sends, Shift+Enter starts a new line, ↑ and ↓ move between lines. The text
+- **Sending:** Enter sends, Shift+Enter starts a new line, â†‘ and â†“ move between lines. The text
   reaches the live terminal as plain typing (`hc send` from the agent's machine, without hc's
-  `<hc from="…">` wrapper). A send that can't be delivered puts the text back in the box.
+  `<hc from="â€¦">` wrapper). A send that can't be delivered puts the text back in the box.
   Codex is the exception when its app-server daemon has the conversation open (Codex's default): the
   message and its images go to the daemon as a new turn, or into the turn it's running, as Enter
   does in its terminal, and the terminal shows them as if typed. Answers to a waiting prompt,
@@ -98,10 +97,10 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   agent attaches images: Claude Code as an `@path` mention, Codex as a pasted path, Pi and OpenCode
   as the plain path. Images in the conversation show as thumbnails, fetched from the agent's
   machine.
-- **Questions:** when an agent asks a question with choices, the card lists them: ↑↓ move, Enter
+- **Questions:** when an agent asks a question with choices, the card lists them: â†‘â†“ move, Enter
   or a click answers, multi-select questions tick rows, multi-step questions step through (the step
   row marks the current one, read from the terminal's colours; Windows can't read those, so there it's the first
-  unanswered step, moved by the card's ← and →), and
+  unanswered step, moved by the card's â† and â†’), and
   Claude Code's previews show beside the options. A typed answer's box wraps and grows to 3 lines, then scrolls, and
   the options grow with it; Enter sends it (Shift+Enter is a new line), as in the reply box. The card folds to one
   line. Each key is sent
@@ -122,7 +121,7 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
   conversation goes on in the reply box. herdr scrolls a list only to a row's edge or middle, so for that frame
   `paging.js` cuts the row at the middle of the screen in two around an empty one, which the list is centered on. What is on
   screen stays put while the rows above it are measured.
-- **Skills:** typing `/` (also `$` on Codex, `@` on OpenCode) opens the agent's skills: ↑↓ choose,
+- **Skills:** typing `/` (also `$` on Codex, `@` on OpenCode) opens the agent's skills: â†‘â†“ choose,
   Enter or Tab insert, Esc closes. Enter sends a command already typed in full.
 - **One draft:** on Linux and macOS, the reply box and the agent's own input box share one draft,
   images included, as you switch between Chat and Terminal.
@@ -168,7 +167,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 
 **What it accesses:**
 
-- runs programs, on this computer and on other machines (`exec(…, { on })`): `python3` (`py -3`
+- runs programs, on this computer and on other machines (`exec(â€¦, { on })`): `python3` (`py -3`
   or `python` on Windows), `hc` (`send`, `keys`, `interrupt`, `put`, `get`, `ls`, `exec`, `read`,
   `attach`, including `attach --observe`), `sh`, `env`, `rm`, `find`, `powershell.exe`, the
   clipboard tools (`wl-paste`, `xclip`, `pngpaste`) and ImageMagick or `sips`. The reader travels
@@ -203,7 +202,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 - **Diagrams:** write the theme's colours into Pele's SVG directly; herdr's SVG renderer draws
   inline colours.
 - **List rows:** handle clicks with the virtual list's `on_item_click`.
-- **↑ and ↓:** bind them in the textarea's `Input` context, and read the caret by typing an
+- **â†‘ and â†“:** bind them in the textarea's `Input` context, and read the caret by typing an
   invisible marker (`model/caret.js`).
 - **Sizes:** measured sizes include the app's zoom and layout sizes take unzoomed px, so every
   measured size goes through `measure.js`.
