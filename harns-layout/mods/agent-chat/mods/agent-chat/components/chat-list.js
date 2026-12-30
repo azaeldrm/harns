@@ -1,12 +1,14 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
 import { ICONS } from "../common.js";
-import { COLUMN, fade } from "../ui/primitives.js";
+import { COLUMN } from "../ui/primitives.js";
 import { designPx, designHeight } from "../measure.js";
 import { endOf, LINES, markedAt, moveGlide, pageOf, pressGlide, shiftAt } from "../paging.js";
 
-/** The empty space after the newest row, in px, so it clears the reply area. */
-const TAIL = 32;
+const FADE = 32;
+const TAIL = FADE;
+/** Rows the top fade is stacked from: half-px bands, so the gradient has no visible steps at the app's zoom. */
+const FADE_ROWS = FADE * 2;
 const MEASURE_AT_ONCE = 12;
 /** How many rows past the viewport (or near-bottom window) the measurer prepares ahead of scrolling. */
 const MEASURE_OVERSCAN = 6;
@@ -32,6 +34,20 @@ function trimCache(obj, max) {
   const keys = Object.keys(obj);
   if (keys.length <= max) return;
   for (let i = 0; i < keys.length - max; i++) delete obj[keys[i]];
+}
+
+/**
+ * The shade hanging from the top of the list under the header: solid at the top edge and easing to clear over FADE px.
+ * The ease (`1 - t³`) keeps the top dark long enough that rows cut off at the list's top edge never show a sliced line,
+ * then lets content emerge smoothly. Herdr's `bg` takes flat colors only, so it is a stack of flat rows, FADE_ROWS of
+ * them; `down` puts it at the bottom edge instead.
+ */
+function fade(color, down = false) {
+  return v_flex().absolute().left(0).right(0).h(FADE).when(down, el => el.bottom(0)).when(!down, el => el.top(0))
+    .children(Array.from({ length: FADE_ROWS }, (_, i) => {
+      const t = i / (FADE_ROWS - 1);
+      return div().w_full().flex_1().bg(color).opacity(1 - t * t * t);
+    }));
 }
 
 const TURN_GAP = 32;
@@ -289,7 +305,7 @@ export class ChatList {
         }
         return out;
       }).track_scroll(this.scroll).on_item_click(onItemClick).size_full())
-      .when(this.above, el => el.child(fade(t.background, false)))
+      .when(this.above, el => el.child(fade(t.background)))
       .when(!this.following && !this.needsScroll && canJump, el => el.child(h_flex().absolute().bottom(12).left(0).right(0).justify_center()
         .child(div().id("jump-bottom").size(34).flex().items_center().justify_center().rounded(17).cursor_pointer()
           .bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_md().text_color(t.foreground)
