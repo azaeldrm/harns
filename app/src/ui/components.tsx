@@ -84,10 +84,10 @@ export function PictureCard({ selected, label, a11y, onPress, children, style }:
  * Settings' grouped rows, as Android's: one rounded card with a line between its children, under the group's title if it
  * has one. `label` names the card; `above` and `below` are drawn outside it (a warning, a footnote) and are dimmed with it.
  */
-export function Group({ title, label, dim, above, below, children }: { title?: string; label?: string; dim?: boolean; above?: ReactNode; below?: ReactNode; children: ReactNode }) {
+export function Group({ title, label, dim, first, above, below, children }: { title?: string; label?: string; dim?: boolean; first?: boolean; above?: ReactNode; below?: ReactNode; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={styles.group}>
+    <View style={[styles.group, first && styles.groupFirst]}>
       {title ? <Text accessibilityRole="header" style={[styles.groupTitle, { color: t.c.foreground }]}>{title}</Text> : null}
       {dim && t.eink ? <Text style={[styles.off, { color: t.c.dim }]}>Unavailable for now</Text> : null}
       <View style={{ opacity: dim && !t.eink ? 0.4 : 1 }}>
@@ -129,6 +129,7 @@ const styles = StyleSheet.create({
   cardLabel: { fontSize: 12, textAlign: "center", paddingTop: 6, paddingBottom: 2 },
   check: { position: "absolute", top: -6, right: -6, width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   group: { marginTop: 14 },
+  groupFirst: { marginTop: 4 },
   groupTitle: { fontSize: 14, fontWeight: "500", marginBottom: 8, paddingHorizontal: 4 },
   groupCard: { borderWidth: 1, borderRadius: 14, overflow: "hidden" },
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },

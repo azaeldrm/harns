@@ -8,8 +8,8 @@ fill_label "Machine" "${DEV_MACHINE}"
 fill_label "User" "${DEV_USER}"
 press_label "Link with this app's key"
 wait_gone "Link with this app's key" 60
-open_route "settings"
-wait_for "Colours" 30
+open_route "settings/machines"
+wait_for "Add machine" 30
 scroll_to "Forget ${DEV_MACHINE}"
 wait_for "connected" 40
 shot "${DEV_MACHINE}-connected"
