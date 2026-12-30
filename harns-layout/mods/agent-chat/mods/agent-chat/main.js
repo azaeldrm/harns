@@ -868,7 +868,7 @@ export default class HerdrChat extends View {
     return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).overflow_hidden().border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty, designPx(this.rootPx, this.zoom), designPx(this.rootPy, this.zoom))))
-      .when(this.backdropShown, el => el.child(fade(t.background, false)).child(fade(t.background, true)))
+      .when(this.backdropShown, el => el.child(fade(t.background, true)))
       .on_size_change((size, cx) => {
         const resized = this.rootPx !== size.width || this.rootPy !== size.height;
         this.rootPx = size.width; this.rootPy = size.height;
@@ -884,7 +884,7 @@ export default class HerdrChat extends View {
       .on_action("herdr_chat::GlideDown", (_e, cx) => this.list.glide(1, cx))
       .on_key_up(e => { if (GLIDE_KEYS.includes(e.key)) this.list.endGlide(); })
       .on_modifiers_changed(e => { if (!e.modifiers.control) this.list.endGlide(); })
-      .child(this.header(t, active))
+      .child(this.header(t, active).when(this.backdropShown, el => el.bg(t.background).rounded_t(10)))
       .when(empty && /^Opening/.test(this.note || ""), el => el.child(this.placeholder(t)))
       .when(empty && this.fresh(active), el => el.child(this.welcome(t, active)))
       .when(empty && !/^Opening/.test(this.note || "") && !this.fresh(active), el => el.child(v_flex().flex_1().min_h(0).items_center().justify_center().gap(14).px(24)

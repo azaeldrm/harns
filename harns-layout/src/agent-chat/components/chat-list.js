@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
 import { ICONS } from "../common.js";
-import { COLUMN } from "../ui/primitives.js";
+import { COLUMN, fade } from "../ui/primitives.js";
 import { designPx, designHeight } from "../measure.js";
 import { endOf, LINES, markedAt, moveGlide, pageOf, pressGlide, shiftAt } from "../paging.js";
 
@@ -41,7 +41,7 @@ export class ChatList {
   /** The conversation's scrolling list: row heights, measuring, and staying at the newest message. */
   constructor() {
     this.scroll = VirtualListScrollHandle.new();
-    this.following = true; this.visibleStart = 0; this.visibleEnd = 0; this.rowCount = 0;
+    this.following = true; this.visibleStart = 0; this.visibleEnd = 0; this.rowCount = 0; this.above = false;
     this.needsScroll = true; this.scrollAskedAt = Date.now(); this.lastAsk = Date.now(); this.laidOut = 0;
     this.pendingCount = -1; this.settling = true; this.isEmpty = true;
     this.heights = {}; this.changedAt = {}; this.lastHeight = {}; this.slotHeight = {}; this.measuredAt = "";
@@ -52,8 +52,8 @@ export class ChatList {
 
   /**
    * When the view's tick next has to run tick() (an ms timestamp, or null): at once while a scroll waits to land or a
-   * conversation is settling, and every tick for MOVE_SETTLE after the list moved, so `following` catches up with what's
-   * on screen. Nothing while it's empty, as nothing is drawn to land on.
+   * conversation is settling, and every tick for MOVE_SETTLE after the list moved, so `following` and `above` catch up
+   * with what's on screen. Nothing while it's empty, as nothing is drawn to land on.
    */
   wakeAt(now) {
     if (this.isEmpty) return null;
@@ -176,8 +176,9 @@ export class ChatList {
   }
 
   /**
-   * The scrolling part of the view's timer: lands a pending scroll, then keeps `following` (at the newest message) true to
-   * what's on screen. Herdr draws a row past the screen's end, so the last one being drawn isn't enough to follow again.
+   * The scrolling part of the view's timer: lands a pending scroll, then keeps `following` (at the newest message) and
+   * `above` (messages out of sight above) true to what's on screen. Herdr draws a row past the screen's end, so the last
+   * one being drawn isn't enough to follow again.
    */
   tick(cx) {
     if (this.following && this.needsScroll) {
@@ -195,7 +196,8 @@ export class ChatList {
     if (this.gliding) return;
     const back = () => endOf(this.sizes, this.viewHeight()) - this.scroll.offset().y <= TAIL;
     const atBottom = this.isEmpty || this.rowCount === 0 || (this.visibleEnd >= this.rowCount && (this.following || back()));
-    if (atBottom !== this.following) { this.following = atBottom; cx.notify(); }
+    const above = !this.isEmpty && this.visibleStart > 0;
+    if (atBottom !== this.following || above !== this.above) { this.following = atBottom; this.above = above; cx.notify(); }
   }
 
   /**
@@ -287,6 +289,7 @@ export class ChatList {
         }
         return out;
       }).track_scroll(this.scroll).on_item_click(onItemClick).size_full())
+      .when(this.above, el => el.child(fade(t.background, false)))
       .when(!this.following && !this.needsScroll && canJump, el => el.child(h_flex().absolute().bottom(12).left(0).right(0).justify_center()
         .child(div().id("jump-bottom").size(34).flex().items_center().justify_center().rounded(17).cursor_pointer()
           .bg(t.popover ?? t.surface).border_1().border_color(t.border).shadow_md().text_color(t.foreground)
