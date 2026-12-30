@@ -229,6 +229,16 @@ export class Composer extends MessageBox {
     cx.notify();
   }
 
+  /** Sends the queued message at `index` right away, without waiting for the agent's turn to end. */
+  sendQueued(owner, index, cx) {
+    const t = target();
+    if (!t || chatKey(t) !== owner || this.host.sending) return;
+    const next = this.queued.takeAt(owner, index, Date.now());
+    if (!next) return;
+    this.deliver(t, owner, next.text, next.attachments, cx);
+    cx.notify();
+  }
+
   /**
    * Sends the next queued message of each session whose agent finished its turn (MessageQueue.take), shown or not; a
    * message that fails goes back to its session's draft with a note.
@@ -367,11 +377,12 @@ export class Composer extends MessageBox {
 
   /**
    * The shown session's queued messages (Alt+Enter), above the reply box: each a line with its text, sent when the
-   * agent's turn ends, with × to drop it.
+   * agent's turn ends, with buttons to send it right away or drop it.
    */
-  queuedStrip(t) {
+  queuedStrip(t, active) {
     const owner = this.host.key, items = this.queued.list(owner);
     if (!items.length) return null;
+    const canSend = Boolean(active) && !this.host.sending;
     return v_flex().w_full().gap(4).children(items.map((m, i) => {
       const images = m.attachments.length ? `${m.attachments.length} image${m.attachments.length > 1 ? "s" : ""}` : "";
       return h_flex().id(`queued-${i}`).w_full().h(30).pl(14).pr(6).gap(8).items_center().rounded(12).border_1().border_color(t.border)
@@ -380,10 +391,16 @@ export class Composer extends MessageBox {
         .child(div().flex_none().text_size(12).text_color(t.dim).child("Queued"))
         .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted).child(m.text.replace(/\s+/g, " ") || images))
         .when(Boolean(m.text && images), el => el.child(div().flex_none().text_size(12).text_color(t.dim).child(images)))
-        .child(div().id(`queued-drop-${i}`).size(20).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
-          .hover(s => s.bg(t.raised)).tooltip("Don't send it")
-          .on_click((_e, cx) => { this.queued.remove(owner, i); cx.notify(); })
-          .child(icon("x", 12, t.muted)));
+        .child(h_flex().flex_none().gap(2).items_center()
+          .child(div().id(`queued-send-${i}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .when(canSend, el => el.cursor_pointer().hover(s => s.bg(t.raised))
+              .on_click((_e, cx) => this.sendQueued(owner, i, cx)))
+            .tooltip("Send now")
+            .child(icon("arrow-up", 12, canSend ? t.muted : t.dim)))
+          .child(div().id(`queued-drop-${i}`).size(20).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer()
+            .hover(s => s.bg(t.raised)).tooltip("Don't send it")
+            .on_click((_e, cx) => { this.queued.remove(owner, i); cx.notify(); })
+            .child(icon("x", 12, t.muted))));
     }));
   }
 
@@ -404,7 +421,7 @@ export class Composer extends MessageBox {
         .when(ready, el => el.cursor_pointer().hover(s => s.opacity(0.88)).on_click((_e, cx) => this.send(cx)))
         .when(ready && active?.status === "working", el => el.tooltip("Send now (Enter) · after this turn (Alt+Enter)"))
         .child(svg(`${ICONS}/arrow-up.svg`).size(16));
-    const menu = this.menu.render(t, active), queued = this.queuedStrip(t);
+    const menu = this.menu.render(t, active), queued = this.queuedStrip(t, active);
     return v_flex().w_full().max_w(COLUMN).gap(6).relative()
       .when(Boolean(menu), el => el.child(menu))
       .when(Boolean(queued), el => el.child(queued))
