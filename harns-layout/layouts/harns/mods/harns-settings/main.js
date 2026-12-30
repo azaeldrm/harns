@@ -12,6 +12,7 @@ import { COLORS_KEY, COLOR_THEMES, OMARCHY_THEME, applyColorTheme, colorChoice }
 import { rangeColor, rangeCalm } from "./tones.js";
 import { CHAT_FONT_KEY, chatFont, chatFonts } from "./chat-font.js";
 import { FOLDED_RIGHT } from "./responsive-sidebars.js";
+import { FOLDED_AGENTS } from "./folded-agents.js";
 
 const SECTIONS = [
   { id: "general", title: "General", icon: "mods/harns-settings/icons/laptop.svg" },
@@ -283,9 +284,9 @@ export default class HarnessSettings extends View {
   }
 
   /**
-   * The sidebar's look (one of the styles), how its agents' context bars read, and where it shows token usage, each a
-   * row of picture cards (token usage after its own switch, its cards greyed while it's off); then whether it shows the
-   * activity chart.
+   * The sidebar's look (one of the styles), what a folded machine keeps in view, how its agents' context bars read, and
+   * where it shows token usage, each a row of picture cards (token usage after its own switch, its cards greyed while
+   * it's off); then whether it shows the activity chart.
    */
   sidebar(t) {
     const style = ["classic", "contained"].includes(shared("harness.sidebar")) ? "classic" : "tree";
@@ -293,6 +294,7 @@ export default class HarnessSettings extends View {
     return v_flex().w_full()
       .child(this.heading(t, "Style"))
       .child(this.cards(t, STYLES, style, id => this.stylePreview(t, id), id => setShared("harness.sidebar", id)))
+      .child(this.flag(t, FOLDED_AGENTS, "Show agents on folded machines", "A folded machine keeps listing the agents waiting on you or finished unseen, until you check them. Off: it hides them and shows only its status mark."))
       .child(div().h(18))
       .child(this.heading(t, "Context bar"))
       .child(this.cards(t, CONTEXT_BARS, bar, id => this.barPreview(t, id), id => setShared("harness.context-bar", id)))

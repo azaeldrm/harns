@@ -24,7 +24,9 @@ view. Everything goes through herdr's own machine connections.
 
 **Organized by machine.** Each machine in the sidebar lists its agents with their folders, branches and context, and
 its plain terminals, hanging from it on lines; the Classic style boxes each machine with its system (Windows, macOS or
-the Linux distribution) and its CPU, RAM and GPU load, which the machine's card shows in either. Right-click a
+the Linux distribution) and its CPU, RAM and GPU load, which the machine's card shows in either. Collapsing a machine
+keeps only its agents that need you or finished unseen in view, and they leave as you check them (turn it off in
+harns's Settings → Sidebar). Right-click a
 machine to start an agent or a terminal there, or an agent to message, interrupt, pin, rename or close it without
 leaving where you are. Alt+Up and Alt+Down walk the agents; Alt+Shift+Up and Alt+Shift+Down jump to the next machine's;
 Ctrl+Alt+Up and Ctrl+Alt+Down walk an agent's sub-agents. Page Up and Page Down scroll a chat by a screen, Ctrl+Up and
