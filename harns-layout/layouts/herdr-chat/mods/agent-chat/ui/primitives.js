@@ -8,18 +8,17 @@ import { ring } from "../working.js";
 
 export { COLUMN_MAX as COLUMN } from "../chat-column.js";
 
-/** How far the chat's backdrop fades into the page background at the top and bottom edges of the pane, in px. */
+/** How far the chat's backdrop fades into the page background at the bottom edge of the pane, in px. */
 export const EDGE_FADE = 32;
 
 /**
- * A fade `height` px tall from the page's `color` at the pane's edge (`down`: its bottom; else its top) to clear towards
- * the middle: a step per pixel, so it reads as smooth over the backdrop (herdr's `bg` takes flat colors only, no
- * gradient).
+ * The shade over the backdrop at the pane's bottom edge: clear at its top and the page's `color` at the very bottom, in
+ * `height` steps of a pixel (herdr's `bg` takes flat colors only, no gradient).
  */
-export function fade(color, down, height = EDGE_FADE) {
+export function bottomFade(color, height = EDGE_FADE) {
   const steps = height;
-  return v_flex().absolute().left(0).right(0).h(height).when(down, el => el.bottom(0)).when(!down, el => el.top(0))
-    .children(Array.from({ length: steps }, (_, i) => div().w_full().flex_1().bg(color).opacity(down ? (i + 1) / steps : (steps - i) / steps)));
+  return v_flex().absolute().left(0).right(0).bottom(0).h(height)
+    .children(Array.from({ length: steps }, (_, i) => div().w_full().flex_1().bg(color).opacity((i + 1) / steps)));
 }
 
 export function icon(name, size, color) { return svg(`${ICONS}/${name}.svg`).size(size).flex_none().text_color(color); }

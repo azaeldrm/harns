@@ -40,10 +40,10 @@ function trimCache(obj, max) {
  * The shade hanging from the top of the list under the header: solid at the top edge and easing to clear over FADE px.
  * The ease (`1 - t³`) keeps the top dark long enough that rows cut off at the list's top edge never show a sliced line,
  * then lets content emerge smoothly. Herdr's `bg` takes flat colors only, so it is a stack of flat rows, FADE_ROWS of
- * them; `down` puts it at the bottom edge instead.
+ * them.
  */
-function fade(color, down = false) {
-  return v_flex().absolute().left(0).right(0).h(FADE).when(down, el => el.bottom(0)).when(!down, el => el.top(0))
+function fade(color) {
+  return v_flex().absolute().left(0).right(0).top(0).h(FADE)
     .children(Array.from({ length: FADE_ROWS }, (_, i) => {
       const t = i / (FADE_ROWS - 1);
       return div().w_full().flex_1().bg(color).opacity(1 - t * t * t);

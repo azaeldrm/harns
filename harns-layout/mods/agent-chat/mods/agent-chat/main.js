@@ -14,7 +14,7 @@ import { compactingActive, reconcileCompacting, screenCompactEnded, screenCompac
 import { workingLine } from "./model/session.js";
 import { row, TOOL_BUTTON, TOOL_GAP } from "./ui/rows.js";
 import { packCopyRow, fileChipInLines } from "./copy-row.js";
-import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon, fade } from "./ui/primitives.js";
+import { COLUMN, programIcon, paneButtons, statusBadge, viewToggle, clock, icon, bottomFade } from "./ui/primitives.js";
 import { diagramFor, peekDiagram, renderQueuedDiagrams, hasQueuedDiagrams } from "./diagrams.js";
 import { copyDiagramImage } from "./diagram-copy.js";
 import { canMirror } from "./harnesses/index.js";
@@ -868,7 +868,7 @@ export default class HerdrChat extends View {
     return inChatFont(v_flex()).id("herdr-chat-root").key_context("HerdrChat").track_focus(this.keys).on_key_down(e => { if (this.keys.is_focused()) this.typeInBox(e); }).relative().size_full().min_h(0).rounded(10).overflow_hidden().border_1().border_color(t.border)
       .bg(t.background).text_color(t.foreground)
       .when(this.backdropShown, el => el.child(backdropImage(shared(BACKDROP_SCENE), !empty, designPx(this.rootPx, this.zoom), designPx(this.rootPy, this.zoom))))
-      .when(this.backdropShown, el => el.child(fade(t.background, true)))
+      .when(this.backdropShown, el => el.child(bottomFade(t.background)))
       .on_size_change((size, cx) => {
         const resized = this.rootPx !== size.width || this.rootPy !== size.height;
         this.rootPx = size.width; this.rootPy = size.height;
