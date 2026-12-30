@@ -18,6 +18,8 @@ import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_HARNESSES, pastKey, ope
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { unspacedAgents } from "./adopt.js";
+import { attentionAgents, keepsFold } from "./attention.js";
+import { FOLDED_AGENTS, showFoldedAgents } from "./folded-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
@@ -375,8 +377,9 @@ export default class Agents extends View {
    * A machine's band in Tree, with the start of its agents' line: from its icon (under the disc) down through the band
    * and its 2 px margin to the first agent's elbow. Drawn before the band, so the band's hover covers it there.
    */
-  treeTop(t, g, collapsed, band) {
-    const hangs = !collapsed && !this.folded.has(g.id) && (g.members.length > 0 || this.plainTerminals(g.machine).length > 0);
+  treeTop(t, g, collapsed, band, showFolded = true) {
+    const folded = this.folded.has(g.id);
+    const hangs = !collapsed && (folded ? showFolded && attentionAgents(g.members).length > 0 : (g.members.length > 0 || this.plainTerminals(g.machine).length > 0));
     return div().relative().w_full().flex_none().pb(2)
       .when(hangs, el => el.child(div().absolute().left(18).top(19).bottom(0).w(1).bg(treeColor(t))))
       .child(band);
@@ -1172,6 +1175,7 @@ export default class Agents extends View {
     if (props()?.agentMessage) return this.agentMessage(t, props().agentMessage);
     this.wake = [];
     const collapsed = narrow();
+    const showFolded = showFoldedAgents(shared(FOLDED_AGENTS));
     const now = Date.now();
     if (!collapsed && this.past.open) {
       const list = agents(), all = terminals();
@@ -1363,6 +1367,13 @@ export default class Agents extends View {
           .when(!pic && Boolean(bar), el => el.child(bar)));
     };
 
+    /** Only the agents needing attention remain under a folded machine, hung from its band in Tree. */
+    const foldedRows = (g) => {
+      const shown = showFolded ? attentionAgents(g.members).map(a => ({ element: row(a, []), address: a.address })) : [];
+      return !shown.length ? [] : this.isClassic() || collapsed ? shown
+        : shown.flatMap((r, i) => underMachine(t, [r], i === shown.length - 1, 17));
+    };
+
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     for (const machine of this.sortMachines(machines())) {
       const machineKey = machine.name ?? "";
@@ -1376,7 +1387,9 @@ export default class Agents extends View {
     }
     if (selectionChanged && selected) {
       const group = groups.find(g => g.members.some(a => a.address === (subParent ?? selected)));
-      if (group) this.folded.delete(group.id);
+      const kept = Boolean(group?.machine) && this.folded.has(group.id)
+        && keepsFold(group.members, subParent ?? selected, Boolean(subParent), showFolded);
+      if (group && !kept) this.folded.delete(group.id);
       if (subParent) this.folded.delete(subParent);
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
@@ -1501,8 +1514,8 @@ export default class Agents extends View {
           .when(Boolean(this.mdrag?.moved) && this.mdrop?.target === (g.machine.name ?? ""), el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent)
             .when(this.mdrop.after, d => d.bottom(-1)).when(!this.mdrop.after, d => d.top(-1))))
           .child(header(g)).when(this.isClassic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
-          .map(card => ({ element: this.isClassic() ? card : this.treeTop(t, g, collapsed, card) })) : [{ element: header(g) }]),
-        ...(this.folded.has(g.id) ? [] : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
+          .map(card => ({ element: this.isClassic() ? card : this.treeTop(t, g, collapsed, card, showFolded) })) : [{ element: header(g) }]),
+        ...(this.folded.has(g.id) ? (g.machine ? foldedRows(g) : []) : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
           ...(g.members.length ? g.members.flatMap(withKids) : [{ element: empty(g) }]),
           ...this.terminalRows(t, g.machine, collapsed).map(element => ({ element })),
         ] : [

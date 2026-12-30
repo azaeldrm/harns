@@ -8,7 +8,8 @@ a chat or open their terminal, and keep an eye on your quota.
 ## What you get
 
 - **Every machine in one sidebar.** Each machine lists its agents and their sub-agents, with status, folder, branch and
-  context used. Right-click to start, message, interrupt or close one.
+  context used. Collapse a machine to keep only the agents that need you or finished unseen in view, or turn this off
+  in harns's Settings. Right-click to start, message, interrupt or close one.
 - **A chat for every agent.** Claude Code, Codex, Pi, OpenCode, Hermes and Antigravity read as a conversation, with
   Mermaid diagrams drawn. Their live terminal is one click away.
 - **Home.** Type the first message, pick a machine, folder and agent, and it starts there.

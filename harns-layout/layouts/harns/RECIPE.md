@@ -107,7 +107,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
     keeps its last reading. The footer draws from the same reading.
   - **Footer** (44 px): Settings (a gear, with an accent dot when an update is ready), Add machine (a server), and
     harns's Settings (the logo, a 760 px dialog from `harns-settings`: General, Sidebar, Chat, Status bar, Stats panel, Simulator,
-    which write shared `harness.colors`, `harness.stats` (and `harness.stats.today`, `.limits`, `.activity`, `.models`, `.models-style`, `.models-span`, `.machines`, `.containers`, `.week`), `harness.tabs`, `harness.local-name`, `harness.sidebar`, `harness.context-bar`, `harness.token-usage`, `harness.usage`,
+    which write shared `harness.colors`, `harness.stats` (and `harness.stats.today`, `.limits`, `.activity`, `.models`, `.models-style`, `.models-span`, `.machines`, `.containers`, `.week`), `harness.tabs`, `harness.local-name`, `harness.sidebar`, `harness.folded-agents`, `harness.context-bar`, `harness.token-usage`, `harness.usage`,
     `herdr-chat.chat`, `herdr-chat.font`, `herdr-chat.default-view`, `herdr-chat.animation`, `herdr-chat.backdrop`,
     `harness.activity`, `harness.status`, `harness.quota` (all three bars, or none; unset, it follows the earlier `harness.quota.claude`, `.codex`
     and `.antigravity`), `harness.commands-hint` and
@@ -298,7 +298,11 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.
-  A machine's whole band (its name, and in Classic its rings) folds its agents; parents with sub-agents fold too. Right-clicking a connected machine's
+  A machine's whole band (its name, and in Classic its rings) folds its agents; while folded, only those waiting on
+  you or finished unseen (`blocked`, `done`) stay under the band, in Tree hung from it and in Classic in its box, and
+  selecting one keeps it folded; checking or answering one takes it out of the folded list. Settings → Sidebar →
+  Show agents on folded machines (shared `harness.folded-agents`, on unless set to false) turns this off, leaving a
+  folded machine with only its status mark. Parents with sub-agents fold too. Right-clicking a connected machine's
   band opens its menu: New chat… (Home, on that machine) and New terminal, in its home folder (a tab
   in its active space; a machine's home is asked once with `hc exec` and kept in shared state, `harness.machine.homes`),
   then under New terminal in, its folders (the open ones, then the remembered ones, at most 8) and, on this computer,
@@ -594,6 +598,8 @@ and the other `harness-*` are `harns-*`), then removes the old copies (one anoth
   reopens it on its machine, in its folder, and a machine that went offline keeps its list, dimmed. Sub-agents started
   with `hc run` fold under the session that started them once they close.
 - Folding the sidebar leaves icons, rings and statuses centered in the rail, each level with its row in the open list.
+- Folding a machine keeps only its blocked and unseen done agents in view; checking one removes it and leaves the
+  machine folded, and Settings → Sidebar can turn this off.
 - The status bar names the focused pane's machine, folder and branch, links the branch's open PR, and fills the quota
   bars.
 - A new Claude Code tab opens on its chat, unless the default view is Terminal, and toggles to Terminal from its
