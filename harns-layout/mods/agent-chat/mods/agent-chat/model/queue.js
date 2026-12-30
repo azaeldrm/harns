@@ -36,6 +36,15 @@ export class MessageQueue {
     this.put(owner, this.list(owner).filter((_m, i) => i !== index));
   }
 
+  /** Takes the session's message at `index` off the queue to send at once, else null when out of range. */
+  takeAt(owner, index, now) {
+    const items = this.list(owner);
+    if (index < 0 || index >= items.length) return null;
+    this.put(owner, items.filter((_m, i) => i !== index));
+    this.sentAt.set(owner, now);
+    return items[index];
+  }
+
   /** The sessions with messages waiting. */
   owners() {
     return Object.keys(this.all());

@@ -45,7 +45,7 @@ The chat and the terminal share the stack's place in your layout.
   - mermaid blocks drawn as diagrams in the reply;
   - while the agent works, an accent spark and its live status;
   - a question card above the reply box when the agent asks something;
-  - messages queued with Alt+Enter above the reply box, one line each with Ã— to drop it;
+  - messages queued with Alt+Enter above the reply box, one line each with ↑ to send right away and × to drop it;
   - a reply box that grows to four lines, with a round send button in the theme's accent (a Stop
     button while the agent works); under it, the model (a menu to switch it), effort, mode and
     context used: from the log, or before the first message from where the harness keeps them then
@@ -83,7 +83,7 @@ Colours come from the active theme; icons are the mod's own SVGs in the theme's 
 - **Queueing:** Alt+Enter in the focused reply box while the agent works holds the message (and its images) above the reply box instead of
   sending it into the running turn. When the agent is idle or done (not while it asks something), the oldest goes
   through the same send as Enter, one per turn, whichever chat is shown; one that can't be delivered goes back to its
-  session's box. With the agent idle, Alt+Enter sends at once. The queue is kept in shared state
+  session's box. Each queued row also has a Send now button (↑) to deliver it immediately without waiting for the turn to end. With the agent idle, Alt+Enter sends at once. The queue is kept in shared state
   (`herdr-chat.queue`), so a reload of the chat or a restart keeps it (`model/queue.js`).
 - **Layout keys:** Alt+Shift+Up and Alt+Shift+Down, which the reply box's text input would otherwise take,
   run what `keys.json` binds them to for the shown layout, else globally (`keys.js`).
