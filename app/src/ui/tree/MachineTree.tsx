@@ -5,6 +5,7 @@ import { Dimensions, Pressable, StyleSheet, View, useWindowDimensions, type Gest
 import { GestureDetector } from "react-native-gesture-handler";
 import { Text } from "@/ui/Text";
 import { machineRows, topStatus } from "@harns/core/model/agents.js";
+import { attentionAgents, keepsFold, showFoldedAgents } from "@harns/core/model/folded-agents.js";
 import { tree } from "@harns/core/model/terminals.js";
 import type { Machine, MachineState } from "@/stores/machines";
 import type { TerminalsState } from "@/services/machine-service";
@@ -105,12 +106,39 @@ export const MachineSection = memo(function MachineSection({
   );
   const context = useContextUse(machine.id);
   const selected = useUi((st) => (st.middle ? undefined : st.selected));
+  const rawSelected = useUi((st) => st.selected);
+  const shows = useUi((st) => st.shows);
+  const showFolded = useSettings((st) => showFoldedAgents(st.foldedAgents));
   const s = state?.state ?? "connecting";
   const note = s === "offline" || s === "incompatible" ? (s === "incompatible" ? "hc version not supported" : "Offline") : s === "connecting" && !terminals ? "Connecting…" : rows.length ? null : "No agents";
   const folded = useUi((st) => Boolean(st.folded[machine.id]));
-  const hangs = rows.length > 0 && !folded;
+  const topAgentRows = useMemo(() => rows.filter((r) => r.kind === "agent"), [rows]);
+  const topAgentViews = useMemo(() => topAgentRows.map((r) => r.view), [topAgentRows]);
+  const foldedRows = useMemo(() => {
+    if (!folded || !showFolded) return [];
+    const keep = new Set(attentionAgents(topAgentViews).map((a) => a.address));
+    return topAgentRows.filter((r) => keep.has(r.view.address));
+  }, [folded, showFolded, topAgentViews, topAgentRows]);
+  const hangs = folded ? foldedRows.length > 0 : rows.length > 0;
   const agents = rows.filter((r: Row) => r.kind !== "terminal").length;
-  const top = folded ? topStatus(rows) : null;
+  /** The folded header's mark: the most urgent main agent, as the desktop's band (sub-agents stay out of it, as they do of the folded list). */
+  const top = folded ? topStatus(topAgentRows) : null;
+  const prevSel = useRef({ selected: rawSelected, shows });
+  useEffect(() => {
+    if (prevSel.current.selected === rawSelected && prevSel.current.shows === shows) return;
+    const prefix = `${machine.id}/`;
+    if (folded && rawSelected?.startsWith(prefix)) {
+      const addr = rawSelected.slice(prefix.length);
+      const match = rows.find((r) => r.view.address === addr);
+      if (!match) return;
+      prevSel.current = { selected: rawSelected, shows };
+      if (!keepsFold(topAgentViews, addr, match.kind === "sub", showFolded)) {
+        useUi.getState().unfold(machine.id);
+      }
+      return;
+    }
+    prevSel.current = { selected: rawSelected, shows };
+  }, [rawSelected, shows, folded, machine.id, rows, topAgentViews, showFolded]);
   const a11yActions = useMemo(() => {
     const list: { name: string; label: string }[] = [];
     if (drag?.canMoveUp) list.push({ name: "moveUp", label: "Move up" });
@@ -135,7 +163,7 @@ export const MachineSection = memo(function MachineSection({
     >
       <View style={[styles.disc, { backgroundColor: t.c.hover }, t.eink && { backgroundColor: t.c.background, borderColor: t.c.border, borderWidth: 1 }]}><Icon name="server" size={16} /></View>
       {/* E Ink says an unreachable machine in gray and in the note under it, not by fading its rows */}
-      <Text style={[styles.name, { color: t.eink && (s === "offline" || s === "incompatible") ? t.c.dim : t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
+      <Text numberOfLines={1} style={[styles.name, { color: t.eink && (s === "offline" || s === "incompatible") ? t.c.dim : t.c.foreground, fontWeight: "600" }]}>{machine.name}</Text>
       <Icon name={folded ? "chevron-right" : "chevron-down"} size={14} color={t.c.dim} />
       {folded && rows.length > 0 && (
         <View style={styles.count} accessibilityLabel={`${agents} agent${agents === 1 ? "" : "s"}`}>
@@ -169,6 +197,18 @@ export const MachineSection = memo(function MachineSection({
       {!folded && shellRows.map((r: Row) => (
         <Hang key={r.view.address} line={markLine(r.trunk)} elbowAt={18}>
           <TerminalRow machine={machine} row={r} />
+        </Hang>
+      ))}
+      {folded && foldedRows.map((r: Row, i: number) => (
+        <Hang key={r.view.address} line={markLine(i === foldedRows.length - 1 ? "└" : "├")} elbowAt={20}>
+          <AgentCard
+            machine={machine}
+            row={r}
+            branch={branches?.[r.view.cwd]}
+            context={context?.[r.view.address]}
+            selected={selected === `${machine.id}/${r.view.address}`}
+            allowLongPress
+          />
         </Hang>
       ))}
     </View>
@@ -406,7 +446,7 @@ function useRevealed(selected: boolean) {
 }
 
 const AgentCard = memo(function AgentCard({
-  machine, row, branch, context, selected, canMoveUp, canMoveDown, onMove,
+  machine, row, branch, context, selected, canMoveUp, canMoveDown, onMove, allowLongPress,
 }: {
   machine: Machine;
   row: Row;
@@ -416,6 +456,7 @@ const AgentCard = memo(function AgentCard({
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMove?: (dir: -1 | 1) => void;
+  allowLongPress?: boolean;
 }) {
   const t = useTheme();
   const open = useOpen();
@@ -432,6 +473,8 @@ const AgentCard = memo(function AgentCard({
     <Pressable
       ref={shown}
       onPress={() => open(machine, v.address)}
+      onLongPress={allowLongPress ? () => actions(machine, v.address) : undefined}
+      delayLongPress={allowLongPress ? HOLD_MS : undefined}
       accessibilityLabel={`agent ${v.title}`}
       accessibilityState={{ selected }}
       accessibilityActions={a11yActions}
@@ -459,7 +502,8 @@ const AgentCard = memo(function AgentCard({
     </Pressable>
   );
 }, (a, b) => sameRow(a, b) && a.branch === b.branch && a.context === b.context && a.selected === b.selected
-  && a.machine === b.machine && a.canMoveUp === b.canMoveUp && a.canMoveDown === b.canMoveDown && a.onMove === b.onMove);
+  && a.machine === b.machine && a.canMoveUp === b.canMoveUp && a.canMoveDown === b.canMoveDown && a.onMove === b.onMove
+  && a.allowLongPress === b.allowLongPress);
 
 const SubRow = memo(function SubRow({ machine, row, selected }: { machine: Machine; row: Row; selected: boolean }) {
   const t = useTheme();
@@ -500,9 +544,10 @@ const styles = StyleSheet.create({
   stem: { position: "absolute", left: 32, top: 24, bottom: -2, width: 1 },
   mnameWrap: { flex: 1, alignSelf: "stretch" },
   mname: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch" },
-  count: { flexDirection: "row", alignItems: "center", gap: 3 },
+  count: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 },
   disc: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: 14 },
+  /** a long name gives way, so the folded count and mark stay clear of the + button */
+  name: { fontSize: 14, flexShrink: 1 },
   ib: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   scrim: { flex: 1 },
   menu: { position: "absolute", minWidth: MACHINE_MENU_SIZE.width, borderRadius: 14, borderWidth: 1, paddingVertical: 6, elevation: 8 },

@@ -12,6 +12,28 @@ describe("settings store", () => {
     expect(s.statsParts).toEqual({});
     expect(s.modelsStyle).toBe("column");
     expect(s.modelsSpan).toBe("14");
+    expect(s.foldedAgents).toBe(true);
+  });
+  it("defaults missing foldedAgents to true without bumping settings version, persists false, and normalizes non-false values", () => {
+    const b = memoryBacking();
+    b.set("settings", JSON.stringify({ colors: "harns", version: 2 }));
+    const s = createSettingsStore(b).getState();
+    expect(s.foldedAgents).toBe(true);
+    expect(s.version).toBe(2);
+
+    s.update({ foldedAgents: false });
+    expect(createSettingsStore(b).getState().foldedAgents).toBe(false);
+
+    const read = (foldedAgents: unknown) => {
+      b.set("settings", JSON.stringify({ foldedAgents, version: 2 }));
+      return createSettingsStore(b).getState().foldedAgents;
+    };
+    expect([read(undefined), read(null), read("no"), read(0), read(1), read(true), read(false)]).toEqual([
+      true, true, true, true, true, true, false,
+    ]);
+
+    s.update({ foldedAgents: null as unknown as boolean });
+    expect(createSettingsStore(b).getState().foldedAgents).toBe(true);
   });
   it("defaults missing voiceMobileData to false without bumping settings version, ignores the old voiceStream, and persists changes", () => {
     const b = memoryBacking();

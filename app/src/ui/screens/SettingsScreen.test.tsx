@@ -89,6 +89,7 @@ describe("Settings", () => {
     ["voice-input", "Mic in the chat", { voiceInput: false }],
     ["voice-input", "Download on mobile data", { voiceMobileData: true }],
     ["general", "Context bar Health bar", { contextBar: "health" }],
+    ["general", "Show agents on folded machines", { foldedAgents: false }],
   ] as [SettingsSectionId, string, object][])("%s › %s writes its setting", async (section, label, expected) => {
     const v = await render(<SettingsSectionScreen section={section} />);
     await press(v, label);
@@ -140,7 +141,7 @@ describe("Settings", () => {
 
   it("keeps the expected group order inside General, Chat & terminal, Stats, and Notifications", async () => {
     const general = await render(<SettingsSectionScreen section="general" />);
-    expect(headersIn(general)).toEqual(["General", "Colours", "Font", "Context bar"]);
+    expect(headersIn(general)).toEqual(["General", "Colours", "Font", "Context bar", "Machine tree"]);
     expect(general.queryByLabelText("Show token usage")).toBeNull();
     await general.unmount();
 

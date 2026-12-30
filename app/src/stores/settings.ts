@@ -1,6 +1,7 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { MODELS, type ModelId } from "roar";
 import { MODEL_STYLES, STATS_PARTS, modelSpanView, modelStyle } from "@harns/core/model/stats-parts.js";
+import { showFoldedAgents } from "@harns/core/model/folded-agents.js";
 import type { Backing } from "@/storage/backing";
 import { DEFAULT_KEYBAR, cleanKeyBar } from "@/ui/terminal/keybar";
 
@@ -59,6 +60,8 @@ export type Settings = {
   /** How the context window reads, as the desktop's Settings › Context bar: "fill", what's used (a pie in the
    *  composer and the tree's bars, filling), or "health", what's left (both draining). */
   contextBar: "fill" | "health";
+  /** Keep waiting (`blocked`) and unseen finished (`done`) agents visible under folded machines. */
+  foldedAgents: boolean;
   /** The chat's mic (Settings › Voice input). */
   voiceInput: boolean;
   /** Who turns speech into text: a model on this phone, once it's downloaded (services/voice). */
@@ -105,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   modelsStyle: MODEL_STYLES[0].id,
   modelsSpan: modelSpanView(undefined).span,
   contextBar: "fill",
+  foldedAgents: true,
   voiceInput: true,
   voiceEngine: "whisper",
   voiceAfter: "box",
@@ -143,6 +147,7 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
   initial.statsParts = cleanStatsParts(initial.statsParts);
   initial.modelsStyle = modelStyle(initial.modelsStyle);
   initial.modelsSpan = modelSpanView(initial.modelsSpan).span;
+  initial.foldedAgents = showFoldedAgents(initial.foldedAgents);
   if (typeof rawEngine === "string" && rawEngine !== initial.voiceEngine) {
     backing.set(KEY, JSON.stringify(pick(initial)));
   }
@@ -155,6 +160,7 @@ export function createSettingsStore(backing: Backing): UseBoundStore<StoreApi<Se
       if ("statsParts" in next) next.statsParts = cleanStatsParts(next.statsParts);
       if ("modelsStyle" in next) next.modelsStyle = modelStyle(next.modelsStyle);
       if ("modelsSpan" in next) next.modelsSpan = modelSpanView(next.modelsSpan).span;
+      if ("foldedAgents" in next) next.foldedAgents = showFoldedAgents(next.foldedAgents);
       set(next);
       backing.set(KEY, JSON.stringify(pick(get())));
     },
