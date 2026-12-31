@@ -3,7 +3,7 @@ import { shared } from "herdr";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { COLUMN, icon, mono, disclosure, bubble } from "./primitives.js";
 import { SENT_DIR, previewFile } from "../images.js";
-import { KINDS, STEP, summary, stepText } from "../model/transcript.js";
+import { KINDS, summary, stepLabel, stepText } from "../model/transcript.js";
 import { peekDiagram } from "../diagrams.js";
 import { fileLink } from "../model/links.js";
 import { turnDuration } from "../time.js";
@@ -95,15 +95,16 @@ function markdown(id, source, t) {
 }
 
 /** A group's title line; opened, its steps follow as rows of their own (stepRows). */
-function toolsRow(m, { t, open }) {
+function toolsRow(m, { t, open, thoughtSummary }) {
   const kinds = [...new Set(m.calls.map(c => c.k).filter(k => k !== "think"))];
   const glyph = !kinds.length ? "brain" : kinds.length === 1 ? (KINDS[kinds[0]] ?? KINDS.other).icon : "layers";
-  return v_flex().w_full().child(disclosure(t, glyph, summary(m.calls), Boolean(open[m.key])));
+  const title = summary(m.calls);
+  return v_flex().w_full().child(disclosure(t, glyph, thoughtSummary && title === "Thought process" ? "Thought summaries" : title, Boolean(open[m.key])));
 }
 
 /** One step of an opened group: a thought in full markdown, or a call with its output in a box. */
 function stepRow(m, ctx) {
-  const { t, open: opened } = ctx;
+  const { t, open: opened, thoughtSummary } = ctx;
   const i = m.key, c = m.call, open = Boolean(opened[i]), shown = stepText(c, open);
   const toggle = shown.more || open && stepText(c, false).more;
   const body = !shown.text ? null
@@ -112,7 +113,7 @@ function stepRow(m, ctx) {
       .child(shown.text.split("\n").map(l => l || " ").join("\n"));
   return v_flex().w_full().ml(6).pl(16).border_l(1).border_color(t.border).pb(m.last ? 6 : 2)
     .child(h_flex().h(28).gap(10).items_center().min_w(0)
-      .child(div().flex_none().text_size(12.5).font_semibold().text_color(t.foreground).child(STEP[c.k] ?? c.k))
+      .child(div().flex_none().text_size(12.5).font_semibold().text_color(t.foreground).child(stepLabel(c, thoughtSummary)))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_family(mono()).text_color(t.muted).child(c.d || ""))
       .when(toggle, el => el.child(h_flex().flex_none().gap(4).items_center().text_size(12).text_color(t.dim)
         .child(open ? "Show less" : shown.hidden ? `${shown.hidden} more lines` : "Show all")

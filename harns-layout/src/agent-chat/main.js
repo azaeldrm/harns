@@ -854,7 +854,7 @@ export default class HerdrChat extends View {
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${peekDiagram(m.text, t).state}` : ""}`,
       waitsFor: m => m.kind === "diagram" && peekDiagram(m.text, t).state === "queued",
       prepare: m => { if (m.kind === "diagram") diagramFor(m.text, t); },
-      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: active?.machine, copied: this.copied, measuring }),
+      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: active?.machine, copied: this.copied, measuring, thoughtSummary: active?.harness?.thoughts === "summary" }),
       onItemClick: (key, cx) => {
         const index = rows.findIndex(r => r.key === key);
         const row = index >= 0 ? rows[index] : null;

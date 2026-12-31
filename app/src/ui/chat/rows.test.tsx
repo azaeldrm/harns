@@ -4,7 +4,7 @@ import { applyRead, blankSession, parseReader } from "@harns/core/model/chat/ses
 import { workState } from "@harns/core/model/orb-states.js";
 import { ThemeProvider } from "../theme";
 import { listRows, replyRows } from "./list-rows";
-import { Row, StatusLine, duration, linkedFiles, markdownParser } from "./rows";
+import { ChatProgram, Row, StatusLine, duration, linkedFiles, markdownParser } from "./rows";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -60,6 +60,29 @@ describe("chat rows", () => {
   it("a group of steps reads as one line", async () => {
     const view = await render(<Row row={session()[1]} />);
     expect(view.getByLabelText("Ran 1 command")).toBeTruthy();
+  });
+  it("a long thought on the phone opens whole instead of stopping at eight lines", async () => {
+    const thought = Array.from({ length: 90 }, (_, i) => `thought${i}`).join(" ");
+    const view = await render(<Row row={{ kind: "tools", key: "t1", calls: [{ k: "think", o: thought }] }} />);
+    await fireEvent.press(view.getByLabelText("Thought process"));
+    expect(view.getByText("Thought")).toBeTruthy();
+    expect(view.queryByText(thought)).toBeNull();
+    await fireEvent.press(view.getByLabelText("Show all"));
+    expect(view.getByText(thought)).toBeTruthy();
+    expect(view.getByLabelText("Show less")).toBeTruthy();
+    await fireEvent.press(view.getByLabelText("Show less"));
+    expect(view.queryByText(thought)).toBeNull();
+  });
+  it("Perplexity's recorded thoughts are labelled summaries on the phone", async () => {
+    const view = await render(
+      <ChatProgram.Provider value="perplexity">
+        <Row row={{ kind: "tools", key: "p1", calls: [{ k: "think", o: "truncated thought summary" }] }} />
+      </ChatProgram.Provider>,
+    );
+    expect(view.getByLabelText("Thought summaries")).toBeTruthy();
+    await fireEvent.press(view.getByLabelText("Thought summaries"));
+    expect(view.getByText("Thought summary")).toBeTruthy();
+    expect(view.getByText("truncated thought summary")).toBeTruthy();
   });
   it("the turn's numbers show under the reply", async () => {
     const view = await render(<Row row={session()[3]} />);

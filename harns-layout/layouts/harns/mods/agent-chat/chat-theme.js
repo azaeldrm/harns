@@ -1,4 +1,5 @@
 import { theme as desktopTheme } from "./desktop-theme.js";
+import { lookFor } from "./harness-looks.js";
 import { target } from "./terminal.js";
 
 /**
@@ -28,7 +29,7 @@ let cached = { base: null, look: null, colors: null };
 export function theme() {
   const base = desktopTheme();
   let look = DEFAULT_LOOK;
-  try { look = target()?.harness?.look ?? DEFAULT_LOOK; } catch {}
+  try { look = lookFor(target()?.harness) ?? DEFAULT_LOOK; } catch {}
   if (cached.base === base && cached.look === look) return cached.colors;
   cached = {
     base, look,

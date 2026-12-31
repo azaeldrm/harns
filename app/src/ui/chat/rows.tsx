@@ -5,7 +5,7 @@ import { Modal } from "../still";
 import { Text } from "@/ui/Text";
 import Markdown, { MarkdownIt, renderRules } from "react-native-markdown-display";
 import { fileLinks, linkTarget, splitUrls } from "./links";
-import { KINDS, stepText, summary } from "@harns/core/model/chat/transcript.js";
+import { KINDS, stepLabel, stepText, summary } from "@harns/core/model/chat/transcript.js";
 import { tokens } from "@harns/core/model/chat/runs-with.js";
 import { turnDuration } from "@harns/core/model/time.js";
 import { Icon, type IconName } from "../Icon";
@@ -72,6 +72,8 @@ export function openLink(url: string, onFile?: (path: string) => void): boolean 
 
 /** The machine the chat's session runs on, for fetching the images placed beside it. */
 export const ChatMachine = createContext<string | undefined>(undefined);
+/** The harness running the chat's session, for labels that depend on what it records. */
+export const ChatProgram = createContext<string | undefined>(undefined);
 
 /** One row of the chat (list-rows.ts): a message, a group of steps, the line under a reply, a note. */
 export const Row = memo(function Row({ row, onFile }: { row: any; onFile?: (path: string) => void }) {
@@ -327,28 +329,44 @@ function Assistant({ text, onFile }: { text: string; onFile?: (p: string) => voi
   );
 }
 
+/** One step of an opened group; long thoughts and outputs start folded and can be shown whole. */
+function Step({ call: c, thoughtSummary }: { call: any; thoughtSummary: boolean }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const shown = stepText(c, open);
+  const toggle = shown.more || (open && stepText(c, false).more);
+  const label = c.k === "think" ? stepLabel(c, thoughtSummary) : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`;
+  return (
+    <View style={[styles.step, { borderLeftColor: t.c.border }]}>
+      <Text style={{ color: t.c.foreground, fontSize: 12.5, fontWeight: "500" }} numberOfLines={2}>{label}</Text>
+      {/* a thought is prose, a call's output is code */}
+      {shown.text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: c.k === "think" ? undefined : t.font.mono }}>{shown.text}</Text> : null}
+      {toggle && (
+        <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={open ? "Show less" : "Show all"} hitSlop={8} style={styles.stepToggle}>
+          <Text style={{ color: t.c.accent, fontSize: 12, fontWeight: "500" }}>{open ? "Show less" : shown.hidden ? `${shown.hidden} more lines` : "Show all"}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 /** A run of tool calls and thoughts as one line ("Ran 2 commands, edited main.js"); tap for the steps. */
 function Steps({ calls }: { calls: any[] }) {
   const t = useTheme();
+  const program = useContext(ChatProgram);
+  const thoughtSummary = program === "perplexity";
   const [open, setOpen] = useState(false);
   const icon = ((KINDS as any)[calls.find((c) => c.k !== "think")?.k]?.icon ?? "brain") as IconName;
+  const head = summary(calls);
+  const label = thoughtSummary && head === "Thought process" ? "Thought summaries" : head;
   return (
     <View>
-      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={summary(calls)} style={styles.stepsHead}>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={label} style={styles.stepsHead}>
         <Icon name={icon} size={15} />
-        <Text style={{ color: t.c.idle, fontSize: 13, flex: 1 }} numberOfLines={1}>{summary(calls)}</Text>
+        <Text style={{ color: t.c.idle, fontSize: 13, flex: 1 }} numberOfLines={1}>{label}</Text>
         <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
       </Pressable>
-      {open && calls.map((c, i) => {
-        const { text } = stepText(c, false);
-        return (
-          <View key={i} style={[styles.step, { borderLeftColor: t.c.border }]}>
-            <Text style={{ color: t.c.foreground, fontSize: 12.5, fontWeight: "500" }} numberOfLines={2}>{c.k === "think" ? "Thought" : `${c.t ?? c.k}${c.d ? ` ${c.d}` : ""}`}</Text>
-            {/* a thought is prose, a call's output is code */}
-            {text ? <Text style={{ color: t.c.idle, fontSize: 11.5, fontFamily: c.k === "think" ? undefined : t.font.mono }} numberOfLines={8}>{text}</Text> : null}
-          </View>
-        );
-      })}
+      {open && calls.map((c, i) => <Step key={i} call={c} thoughtSummary={thoughtSummary} />)}
     </View>
   );
 }
@@ -403,6 +421,7 @@ const styles = StyleSheet.create({
   file: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, maxWidth: "100%" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   step: { borderLeftWidth: 1, marginLeft: 7, paddingLeft: 12, paddingVertical: 4, gap: 2 },
+  stepToggle: { alignSelf: "flex-start", marginTop: 4 },
   from: { alignItems: "flex-start", gap: 4, marginVertical: 6 },
   fromHead: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "86%" },
   fromBubble: { maxWidth: "86%", borderRadius: 18, borderBottomLeftRadius: 6, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14 },

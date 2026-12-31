@@ -42,6 +42,7 @@ const SHAPE = {
     && Object.keys(v).every(k => ["command", "exclude"].includes(k))
     && (v.exclude === undefined || (Array.isArray(v.exclude) && v.exclude.every(e => typeof e === "string")))),
   activity: v => v === undefined || v === "log",
+  thoughts: v => v === undefined || v === "summary",
   look: v => Boolean(v && typeof v === "object" && ["accent", "bubble", "selected", "done"].every(k => /^#[0-9a-f]{6}$/i.test(v[k]))
     && Object.keys(v).every(k => ["accent", "bubble", "selected", "done"].includes(k))),
 };
