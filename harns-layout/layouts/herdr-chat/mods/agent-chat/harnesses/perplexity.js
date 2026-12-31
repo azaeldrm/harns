@@ -10,7 +10,7 @@ import { PERPLEXITY } from "./builtin-commands.js";
 export default {
   id: "perplexity",
   label: "Perplexity",
-  look: { accent: "#20808D", bubble: "#E7F2EF", selected: "#DCEDE9", done: "#1F8A63" },
+  look: { accent: "#2DA9B6", bubble: "#2F4646", selected: "#2F5457", done: "#3FB98D" },
   title: { names: ["Perplexity", "Perplexity Computer"] },
   images: "path",
   mirror: false,

@@ -11,7 +11,7 @@ import { ANTIGRAVITY } from "./builtin-commands.js";
 export default {
   id: "antigravity",
   label: "Antigravity",
-  look: { accent: "#3F7FD9", bubble: "#E7EEF8", selected: "#D9E5F5", done: "#2F8F64" },
+  look: { accent: "#6B9CE8", bubble: "#3B434F", selected: "#425066", done: "#3FB98D" },
   title: { names: ["Antigravity", "agy"] },
   images: "path",
   mirror: false,

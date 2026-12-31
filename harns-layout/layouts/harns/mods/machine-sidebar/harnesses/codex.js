@@ -4,7 +4,7 @@ import { codexThread, daemonChoices, daemonReply } from "./codex-daemon.js";
 export default {
   id: "codex",
   label: "Codex",
-  look: { accent: "#0F9D7A", bubble: "#E3F1EA", selected: "#D5EAE0", done: "#0F9D7A" },
+  look: { accent: "#19B58D", bubble: "#2C483F", selected: "#29584A", done: "#3FB98D" },
   title: { names: ["Codex"], tail: " | " },
   images: "paste",
   mirror: true,

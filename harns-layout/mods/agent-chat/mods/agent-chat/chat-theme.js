@@ -2,29 +2,29 @@ import { theme as desktopTheme } from "./desktop-theme.js";
 import { target } from "./terminal.js";
 
 /**
- * The chat's own palette: a warm paper canvas like the native desktop chat apps, with the active harness's accent
- * on send, working marks and selections. The rest of herdr keeps its theme; only the conversation takes this surface.
+ * The chat's own palette: Claude Desktop's warm charcoal dark theme, with the active harness's accent on send,
+ * working marks and selections. The rest of herdr keeps its theme; only the conversation takes this surface.
  * Accent and bubble tints live on each harness's `look`, so tabs read apart while the canvas stays consistent.
  */
-const PAPER = {
-  background: "#FAF8F3",
-  foreground: "#1B2422",
-  muted: "#55635F",
-  dim: "#68746F",
-  surface: "#FFFFFF",
-  raised: "#F1EFE8",
-  border: "#E3DFD5",
-  input: "#D3CEC2",
-  hover: "#EDEAE2",
-  popover: "#FFFFFF",
-  accent_foreground: "#FFFFFF",
-  blocked: "#B85C2E",
+const CHARCOAL = {
+  background: "#262624",
+  foreground: "#FAF9F5",
+  muted: "#B0AEA5",
+  dim: "#9A9890",
+  surface: "#30302E",
+  raised: "#353533",
+  border: "#3D3D3A",
+  input: "#50504C",
+  hover: "#383836",
+  popover: "#30302E",
+  accent_foreground: "#141413",
+  blocked: "#E08A62",
 };
-const DEFAULT_LOOK = { accent: "#20808D", bubble: "#E7F2EF", selected: "#DCEDE9", done: "#1F8A63" };
+const DEFAULT_LOOK = { accent: "#2DA9B6", bubble: "#2F4646", selected: "#2F5457", done: "#3FB98D" };
 
 let cached = { base: null, look: null, colors: null };
 
-/** The desktop theme's palette with the chat's paper surface and the active harness's look over it. */
+/** The desktop theme's palette with the chat's charcoal surface and the active harness's look over it. */
 export function theme() {
   const base = desktopTheme();
   let look = DEFAULT_LOOK;
@@ -34,7 +34,7 @@ export function theme() {
     base, look,
     colors: {
       ...base,
-      ...PAPER,
+      ...CHARCOAL,
       accent: look.accent,
       bubble: look.bubble,
       selected: look.selected,
