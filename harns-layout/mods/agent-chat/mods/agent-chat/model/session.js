@@ -345,15 +345,24 @@ export function compressProgram(folderBase64) {
     "  out.append(ts); pr=er; pc=ec; pt=tt",
     " u=''.join(out);compile(u,'read_session.py','exec');s=u",
     "except Exception: pass",
-    "print('85:' + base64.b85encode(zlib.compress(s.encode('utf-8'),9)).decode())",
+    "z='85:' + base64.b85encode(zlib.compress(s.encode('utf-8'),9)).decode()",
+    "try:",
+    " L=__import__('lzma');x='lz:' + base64.b85encode(L.compress(s.encode('utf-8'),format=L.FORMAT_ALONE,preset=9|L.PRESET_EXTREME)).decode()",
+    " if len(x)<len(z): z=x",
+    "except Exception: pass",
+    "print(z)",
   ].join("\n");
 }
 
 /**
  * A Python expression for the reader's code, compressed in the command: how Windows, with its short command line, sends
- * it to other machines. Accepts `85:`-prefixed base85 (compressProgram) or plain base64 (the bundled reader).
+ * it to other machines. Accepts `lz:` (LZMA, when it's smaller), `85:`-prefixed base85 (compressProgram) or plain
+ * base64 (the bundled reader).
  */
 export function compressedReader(payload) {
+  if (payload.startsWith("lz:")) {
+    return `compile(__import__('lzma').decompress(__import__('base64').b85decode('${payload.slice(3)}')),'read_session.py','exec')`;
+  }
   if (payload.startsWith("85:")) {
     return `compile(__import__('zlib').decompress(__import__('base64').b85decode('${payload.slice(3)}')),'read_session.py','exec')`;
   }

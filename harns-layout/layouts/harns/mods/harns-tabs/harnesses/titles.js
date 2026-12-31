@@ -10,8 +10,9 @@ import pi from "./pi.js";
 import opencode from "./opencode.js";
 import hermes from "./hermes.js";
 import antigravity from "./antigravity.js";
+import perplexity from "./perplexity.js";
 
-export const TITLED = [claudeCode, codex, pi, opencode, hermes, antigravity];
+export const TITLED = [claudeCode, codex, pi, opencode, hermes, antigravity, perplexity];
 
 /**
  * The harnesses an agent's app or program keys name (`claude-code`, hc's program key `claude`, the process `agy`), by

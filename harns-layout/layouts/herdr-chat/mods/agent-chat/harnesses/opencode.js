@@ -3,6 +3,7 @@ import { OPENCODE } from "./builtin-commands.js";
 export default {
   id: "opencode",
   label: "OpenCode",
+  look: { accent: "#E38A54", bubble: "#504035", selected: "#664B39", done: "#3FB98D" },
   title: { names: ["OpenCode", "OC"] },
   images: "path",
   mirror: false,

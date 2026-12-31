@@ -1,7 +1,8 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
 import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, closeOverlay, run, layout, spaces, terminals, window as appWindow } from "herdr";
-import { theme } from "./desktop-theme.js";
+import { theme } from "./chat-theme.js";
+import { refreshHarnessLooks } from "./harness-looks.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, agentTargets, subAgentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
@@ -46,10 +47,11 @@ import { SAFETY_MS, TICK_MS, Waker, glanceSignature, idOf, nextTick, targetFact,
 
 function inputHighlight(cx) {
   const t = theme(), th = cx.theme();
-  const want = overlay(t.accent.slice(0, 7), t.surface.slice(0, 7), th.is_dark ? 0.32 : 0.28).toLowerCase();
-  const see = `${t.accent.slice(0, 7)}${th.is_dark ? "47" : "40"}`;
-  if (th.colors.accent.slice(0, 7).toLowerCase() === want && th.colors.selection.slice(0, 7).toLowerCase() === see.slice(0, 7).toLowerCase()) return;
-  set_theme({ appearance: th.appearance, tokens: { colors: { ...th.colors, accent: want, selection: see }, spacing: th.spacing, radius: th.radius } });
+  const want = overlay(t.foreground.slice(0, 7), t.background.slice(0, 7), 0.16).toLowerCase();
+  const see = overlay(t.accent.slice(0, 7), t.background.slice(0, 7), 0.30).toLowerCase();
+  if (th.colors.accent.slice(0, 7).toLowerCase() === want.slice(0, 7) && th.colors.selection.slice(0, 7).toLowerCase() === see.slice(0, 7)
+    && th.colors.accent_foreground.slice(0, 7).toLowerCase() === t.foreground.slice(0, 7).toLowerCase()) return;
+  set_theme({ appearance: "dark", tokens: { colors: { ...th.colors, accent: want, accent_foreground: t.foreground, selection: see }, spacing: th.spacing, radius: th.radius } });
 }
 
 const BACKDROP_SCENE = "herdr-chat.backdrop";
@@ -67,6 +69,9 @@ const START_READ = 3000;
  * box (noticeStack, mirrorOnSwitch). A glance reads only those, and runs the tick when they changed.
  */
 const GLANCE_MS = 250;
+
+/** How often the chat checks harness-looks.json for edits, in ms. */
+const LOOKS_POLL_MS = 1000;
 
 /** The tab shown now, the active space's active tab, or null with no space open. */
 const shownTab = () => spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id ?? null;
@@ -98,6 +103,7 @@ export default class HerdrChat extends View {
     this.visit = shared("herdr-chat.visit");
     this.waker = new Waker(cx => this.tick(cx));
     this.refresh(cx);
+    this.watchLooks(cx);
     cx.timer.every(SAFETY_MS, cx => this.tick(cx));
     cx.timer.every(GLANCE_MS, cx => this.glance(cx));
   }
@@ -105,6 +111,17 @@ export default class HerdrChat extends View {
   /** What a glance compares: the focus, which of Chat and Terminal the stack shows, the mode, a visit and CHAT_KEYS. */
   glanceSig() {
     return glanceSignature(focused(), shownView(), [shared("herdr-chat.mode"), shared("herdr-chat.visit"), shared(CHAT_KEYS)]);
+  }
+
+  /** Applies edits to harness-looks.json without a restart: the theme, reply box and tick refresh when it changes. */
+  watchLooks(cx) {
+    const refresh = () => refreshHarnessLooks().then(changed => {
+      if (!changed) return;
+      this.wake(cx);
+      cx.notify();
+    });
+    refresh();
+    cx.timer.every(LOOKS_POLL_MS, refresh);
   }
 
   /** Runs the tick when what glanceSig reads changed since the last tick or glance; nothing while the window is hidden. */
@@ -837,7 +854,7 @@ export default class HerdrChat extends View {
       heightKey: m => `${m.key}${this.reader.session.open[m.key] ? ":open" : ""}${m.kind === "diagram" ? `:${peekDiagram(m.text, t).state}` : ""}`,
       waitsFor: m => m.kind === "diagram" && peekDiagram(m.text, t).state === "queued",
       prepare: m => { if (m.kind === "diagram") diagramFor(m.text, t); },
-      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: active?.machine, copied: this.copied, measuring }),
+      row: (m, measuring) => row(m, { t, open: this.reader.session.open, width: this.width, inner, sent: this.composer.sent, machine: active?.machine, copied: this.copied, measuring, thoughtSummary: active?.harness?.thoughts === "summary" }),
       onItemClick: (key, cx) => {
         const index = rows.findIndex(r => r.key === key);
         const row = index >= 0 ? rows[index] : null;

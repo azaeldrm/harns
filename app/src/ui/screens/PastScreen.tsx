@@ -21,7 +21,7 @@ import { useEdgeFade } from "@/ui/useEdgeFade";
 import { background } from "@/services/background";
 
 /** herdr's program keys (past_sessions.py's `a`) as harns's logos. */
-const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", agy: "antigravity" } satisfies Record<keyof typeof PAST_HARNESSES, Program>;
+const LOGO: Record<string, Program> = { claude: "claude-code", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", agy: "antigravity", perplexity: "perplexity" } satisfies Record<keyof typeof PAST_HARNESSES, Program>;
 
 /** "5m", "2h", "3d": how long ago a session was last written. */
 export function age(at: number, now = Date.now()): string {

@@ -3,6 +3,7 @@ import { CLAUDE_CODE } from "./builtin-commands.js";
 export default {
   id: "claude-code",
   label: "Claude Code",
+  look: { accent: "#D97757", bubble: "#4E3D35", selected: "#63453A", done: "#3FB98D" },
   title: { names: ["Claude Code", "Claude"] },
   images: "mention",
   mirror: true,

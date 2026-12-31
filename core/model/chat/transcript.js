@@ -13,6 +13,11 @@ export const KINDS = {
 };
 export const STEP = { think: "Thought", shell: "Bash", read: "Read", edit: "Edit", search: "Search", web: "Web", image: "View", agent: "Agent", todo: "Todos", other: "Tool" };
 
+/** A step's label. `summary` marks reasoning a harness reports only in short summaries, as Perplexity does. */
+export function stepLabel(c, summary = false) {
+  return c.k === "think" && summary ? "Thought summary" : (STEP[c.k] ?? c.k);
+}
+
 /** A group of steps in a few words: "Ran 2 commands, edited main.js". */
 export function summary(steps) {
   const calls = steps.filter(c => c.k !== "think");

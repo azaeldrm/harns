@@ -23,7 +23,7 @@ import { PENDING_ON_PHONE_MS, chatActivity, composeAction, restoreAfterFailure, 
 import { chatKey } from "@/ui/chat/keys";
 import { useGlide } from "@/ui/chat/useGlide";
 import { AWAY_PX, listRows, replyRows } from "@/ui/chat/list-rows";
-import { ChatMachine, Row, StatusLine } from "@/ui/chat/rows";
+import { ChatMachine, ChatProgram, Row, StatusLine } from "@/ui/chat/rows";
 import { SessionRow } from "@/ui/chat/SessionRow";
 import { CommandMenu, useMenuItems } from "@/ui/chat/CommandMenu";
 import { menuFor, menuTriggers, skillToken, typedInFull, withItem } from "@harns/core/model/chat/skills.js";
@@ -367,6 +367,7 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
         <InChatFont>
           <View style={[styles.chat, { backgroundColor: t.c.canvas }]}>
             <ChatMachine.Provider value={machine}>
+            <ChatProgram.Provider value={program ?? undefined}>
             <View style={styles.chat}>
             <FlatList
               {...still}
@@ -408,6 +409,7 @@ export function AgentScreen({ at }: { at?: { machine: string; address: string } 
             />
             {menu && <CommandMenu menu={menu} onPick={(item) => onText(withItem(text, menu.token, item))} gutter={pad} row={HarnsKeys.hasKeyboard() ? menuRow : undefined} />}
             </View>
+            </ChatProgram.Provider>
             </ChatMachine.Provider>
             <Composer oneRow={landscape} gutter={pad} top={<Queued owner={key} />} onQueue={queueIt} onPasteImage={() => background(pasteImage())} text={text} onChangeText={onText} attachments={attachments.map((a) => ({ name: a.name, path: a.path, error: a.error, uploading: a.uploading }))} onSend={(said) => background(submit(said))} sendSaid={settings.voiceAfter === "send"} onAttach={() => router.push({ pathname: "/attach", params: { machine, address } })} onRemove={(name) => useAttachments.getState().remove(key, name)} line={<SessionRow machine={machine} address={address} program={program} meta={view?.meta} onError={setError} />} working={composeAction(state, text, attachments.length) === "interrupt"} record={engine ? recording : undefined} onError={(line, code) => (code ? voiceFailed(line, code) : setError(line))} />
           </View>

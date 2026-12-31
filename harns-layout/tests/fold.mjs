@@ -1,5 +1,5 @@
 import { stage } from "./stage.mjs";
-const { foldActivity, stepText, stepRows, OUTPUT_LINES } = await stage().load("model/transcript.js");
+const { foldActivity, stepLabel, stepText, stepRows, OUTPUT_LINES } = await stage().load("model/transcript.js");
 let failed = 0;
 const check = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -22,6 +22,9 @@ const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
 const preview = stepText({ k: "think", o: long }, false);
 check("a long thought previews a few lines, ending in an ellipsis", [preview.more, preview.text.endsWith("…"), preview.text.length <= 362], [true, true, true]);
 check("an opened thought shows whole", stepText({ k: "think", o: long }, true).text, long);
+check("a step label names recorded summaries as summaries, not full thoughts",
+  [stepLabel({ k: "think" }), stepLabel({ k: "think" }, true), stepLabel({ k: "shell" })],
+  ["Thought", "Thought summary", "Bash"]);
 const out = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
 const shown = stepText({ k: "shell", o: out }, false);
 check("long output previews its first lines and counts the rest", [shown.more, shown.text.split("\n").length, shown.hidden], [true, OUTPUT_LINES + 1, 20 - OUTPUT_LINES]);

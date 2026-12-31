@@ -18,6 +18,7 @@ export const PROGRAMS = {
   opencode: { name: "OpenCode", match: ["opencode"] },
   hermes: { name: "Hermes", match: ["hermes"] },
   antigravity: { name: "Antigravity", match: ["antigravity", "agy"] },
+  perplexity: { name: "Perplexity", match: ["perplexity"] },
 };
 
 /** The agent program a terminal runs, from its status (the agent reports itself) or what runs in it now; null for a plain terminal. */

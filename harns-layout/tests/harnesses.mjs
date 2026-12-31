@@ -42,6 +42,9 @@ const SHAPE = {
     && Object.keys(v).every(k => ["command", "exclude"].includes(k))
     && (v.exclude === undefined || (Array.isArray(v.exclude) && v.exclude.every(e => typeof e === "string")))),
   activity: v => v === undefined || v === "log",
+  thoughts: v => v === undefined || v === "summary",
+  look: v => Boolean(v && typeof v === "object" && ["accent", "bubble", "selected", "done"].every(k => /^#[0-9a-f]{6}$/i.test(v[k]))
+    && Object.keys(v).every(k => ["accent", "bubble", "selected", "done"].includes(k))),
 };
 for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: registered under its own id`, h.id, app);
@@ -49,7 +52,7 @@ for (const [app, h] of Object.entries(HARNESSES)) {
   check(`${app}: has no fields beyond the adapter shape`, Object.keys(h).filter(k => !(k in SHAPE)), []);
 }
 check("an unsupported app has no adapter", harnessFor("nope"), null);
-check("the supported names read as one phrase", supportedNames(), "Claude Code, Codex, Pi, OpenCode, Hermes or Antigravity");
+check("the supported names read as one phrase", supportedNames(), "Claude Code, Codex, Pi, OpenCode, Hermes, Antigravity or Perplexity");
 
 const paste = { images: "paste" }, mention = { images: "mention" }, path = { images: "path" };
 check("a pasting harness gets the paths pasted ahead of the text", draftPastes(paste, ["/a.png"], "hi"), { pastes: ["/a.png", "hi"], pasted: "hi" });

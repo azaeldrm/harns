@@ -180,7 +180,7 @@ def read(path, parse):
     return seen["rows"]
 claude_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
 codex_dir = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes(), "antigravity": {}}
+result = {"claude": {}, "codex": {}, "opencode": opencode(), "pi": {}, "hermes": hermes(), "antigravity": {}, "perplexity": {}}
 def add(name, h, fresh, cached, models):
     slot = result[name].setdefault(str(h), [0, 0, {}]); slot[0] += fresh; slot[1] += cached
     if len(slot) < 3: slot.append({})
@@ -215,6 +215,7 @@ export const HARNESSES = [
   { id: 'pi', name: 'Pi', color: '#d4b85c' },
   { id: 'hermes', name: 'Hermes', color: '#c9a6f0' },
   { id: 'antigravity', name: 'Antigravity', color: '#3186ff' },
+  { id: 'perplexity', name: 'Perplexity', color: '#20808D' },
 ];
 
 /**

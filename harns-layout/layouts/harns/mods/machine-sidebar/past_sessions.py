@@ -1,5 +1,5 @@
 """Lists the agent sessions kept on this machine, newest first, as one JSON array on stdout: Claude Code's, Codex's, Pi's,
-OpenCode's, Hermes's and Antigravity's, each { a: harness, id, title, prompt, cwd, start, at: last written, path }, times
+OpenCode's, Hermes's, Antigravity's and Perplexity's, each { a: harness, id, title, prompt, cwd, start, at: last written, path }, times
 in ms: `title` is the harness's own name for the session ("" when it gave none) and `prompt` its first typed message,
 as written; the sidebar model names the row from them (pastTitle). The sidebar's Past
 sessions runs it on every machine through `python3 -c`, so it stays one file with the standard library only, and reads only the start and
@@ -272,6 +272,44 @@ def agy(limit, since=0):
         if shown: out.append({"a": "agy", "id": cid, **shown, "cwd": cwd, "start": start, "at": at_ms, "path": log})
     return out
 
+def perplexity(limit, since=0):
+    """Perplexity Computer's sessions from its transcripts, newest first, modified at or after `since`: the title from the
+    running CLI's session record when it has one (closed sessions gave none), the transcript's folder and start, and its
+    first typed message."""
+    base = os.path.expanduser(os.environ["PPLX_HOME"]) if os.environ.get("PPLX_HOME") else HOME
+    root = os.path.join(base, ".perplexity", "computer", "runtime", "prod")
+    titles = {}
+    for record in glob.glob(os.path.join(root, "sessions", "*.json")):
+        try:
+            with open(record, encoding="utf-8") as f: o = json.load(f)
+            if isinstance(o, dict) and o.get("sessionId"): titles[o["sessionId"]] = o.get("title") or ""
+        except (OSError, ValueError): pass
+    due = []
+    for path in glob.glob(os.path.join(root, "transcripts", "*.jsonl")):
+        try: at_ms = int(os.path.getmtime(path) * 1000)
+        except OSError: continue
+        if since and at_ms < since: continue
+        due.append((at_ms, path))
+    due.sort(reverse=True)
+    out = []
+    for at_ms, path in due[:limit]:
+        sid = os.path.basename(path)[:-6]
+        cwd, start, first = None, None, None
+        for o in head(path):
+            if not isinstance(o, dict): continue
+            if o.get("type") == "session":
+                cwd, start = cwd or o.get("folder"), start or iso_ms(o.get("ts"))
+            elif o.get("type") == "item" and isinstance(o.get("item"), dict):
+                it = o["item"]
+                if first is None and it.get("kind") == "user_message" and typed(str(it.get("text") or "")):
+                    first = it.get("text")
+            if cwd and first: break
+        shown = named(titles.get(sid, ""), first)
+        if shown and cwd:
+            out.append({"a": "perplexity", "id": sid, **shown, "cwd": cwd, "start": start, "at": at_ms, "path": path})
+    return out
+
+
 def codex_names(root):
     """The names Codex gave its sessions, by id, from its index (the last name each got)."""
     names = {}
@@ -319,7 +357,7 @@ def main(limit, since):
         if item:
             item.update({"at": ms, "path": path})
             out.append(item)
-    shown = sorted(out + opencode(limit, since) + hermes(limit, since) + agy(limit, since), key=lambda x: x["at"], reverse=True)[:limit]
+    shown = sorted(out + opencode(limit, since) + hermes(limit, since) + agy(limit, since) + perplexity(limit, since), key=lambda x: x["at"], reverse=True)[:limit]
     sys.stdout.write(json.dumps(shown, ensure_ascii=True))
 
 

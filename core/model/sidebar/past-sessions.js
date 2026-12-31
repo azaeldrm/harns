@@ -9,7 +9,7 @@ export const PAST_PER_MACHINE = 2000;
 export const PAST_FULL_MS = 86400000;
 
 /** The shape of what a machine's list holds, raised when past_sessions.py starts giving more, so lists are read anew. */
-const PAST_VERSION = 4;
+const PAST_VERSION = 5;
 
 /** The key a machine's sessions are kept under: its name, or `@local` for this computer. */
 export const pastKey = machine => machine ?? "@local";
@@ -22,10 +22,11 @@ const RESUME = {
   opencode: s => ["--session", s.id],
   hermes: s => ["--resume", s.id],
   agy: s => ["--conversation", s.id],
+  perplexity: s => ["computer", "--resume", s.id],
 };
 
 /** The harnesses Past sessions lists, by the program key herdr gives each, with the name people know it by. */
-export const PAST_HARNESSES = { claude: "Claude Code", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes", agy: "Antigravity" };
+export const PAST_HARNESSES = { claude: "Claude Code", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes", agy: "Antigravity", perplexity: "Perplexity" };
 
 /**
  * The `python3 -c` program that runs past_sessions.py's source (`source`, base64 of its UTF-8 text) on a machine, kept
