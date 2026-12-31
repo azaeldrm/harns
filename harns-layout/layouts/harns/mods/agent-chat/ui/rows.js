@@ -81,12 +81,12 @@ export const duration = turnDuration;
 
 /** Markdown with each fenced code block in a titled box of its own. */
 function markdown(id, source, t) {
-  if (!source.includes("```")) return TextView.markdown(id, source).selectable(true);
+  if (!source.includes("```")) return TextView.markdown(id, source).selectable(true).text_color(t.foreground);
   const parts = source.split(/```([^\n`]*)\n([\s\S]*?)```/g);
-  if (parts.length === 1) return TextView.markdown(id, source).selectable(true);
+  if (parts.length === 1) return TextView.markdown(id, source).selectable(true).text_color(t.foreground);
   const blocks = [];
   for (let i = 0; i < parts.length; i += 3) {
-    if (parts[i]?.trim()) blocks.push(TextView.markdown(`${id}-t${i}`, parts[i].trim()).selectable(true));
+    if (parts[i]?.trim()) blocks.push(TextView.markdown(`${id}-t${i}`, parts[i].trim()).selectable(true).text_color(t.foreground));
     if (i + 2 < parts.length) {
       blocks.push(codeBox(`${id}-c${i}`, parts[i + 1]?.trim(), parts[i + 2], t));
     }
@@ -108,7 +108,7 @@ function stepRow(m, ctx) {
   const toggle = shown.more || open && stepText(c, false).more;
   const body = !shown.text ? null
     : c.k === "think" ? div().w_full().pb(4).child(TextView.markdown(rowId(ctx, `think-${i}`), shown.text).selectable(true).text_size(13).text_color(t.muted))
-    : div().w_full().px(10).py(7).rounded(7).bg(t.surface).font_family(mono()).text_size(12).text_color(t.muted)
+    : div().w_full().px(10).py(7).rounded(8).border_1().border_color(t.border).bg(t.raised).font_family(mono()).text_size(12).text_color(t.muted)
       .child(shown.text.split("\n").map(l => l || " ").join("\n"));
   return v_flex().w_full().ml(6).pl(16).border_l(1).border_color(t.border).pb(m.last ? 6 : 2)
     .child(h_flex().h(28).gap(10).items_center().min_w(0)

@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, home, focused, terminals, shared } from "herdr";
-import { theme } from "./desktop-theme.js";
+import { theme } from "./chat-theme.js";
 import { SUPPORTED, switchTo, sessionKey, chatOn } from "./common.js";
 import { programIcon, paneButtons, statusBadge, viewToggle } from "./ui/primitives.js";
 

@@ -1,15 +1,28 @@
 {
-    "programs":  {
-                     "codex":  {
-                                   "icon":  "brand-assets/chatgpt-knot.svg",
-                                   "tint":  true
-                               },
-                     "claude":  {
-                                    "tint":  true
-                                },
-                     "pi":  {
-                                "icon":  "brand-assets/pi.svg",
-                                "tint":  true
-                            }
-                 }
+    "programs": {
+        "codex": {
+            "icon": "brand-assets/chatgpt-knot.svg",
+            "tint": true
+        },
+        "claude": {
+            "tint": true
+        },
+        "pi": {
+            "icon": "brand-assets/pi.svg",
+            "tint": true
+        },
+        "perplexity": {
+            "name": "Perplexity",
+            "icon": "brand-assets/perplexity.svg",
+            "tint": true,
+            "tile": "#20808D",
+            "color": "#ffffff",
+            "match": [
+                "perplexity"
+            ],
+            "run": [
+                "perplexity"
+            ]
+        }
+    }
 }

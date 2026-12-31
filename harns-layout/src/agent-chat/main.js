@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { set_theme, v_flex, h_flex, Popup } from "gpui-base";
 import { panes, focused, props, hc, shared, setShared, appHome, openOverlay, closeOverlay, run, layout, spaces, terminals, window as appWindow } from "herdr";
-import { theme } from "./desktop-theme.js";
+import { theme } from "./chat-theme.js";
 import { exists } from "fs/promises";
 import { switchTo, showView, shownView, adoptView, preferredView, sessionOf, chatKey, chatOn } from "./common.js";
 import { target, agentTargets, subAgentTargets, inputBox, interruptAgent, sendMessage, pressKeys, readScreen } from "./terminal.js";
@@ -46,10 +46,10 @@ import { SAFETY_MS, TICK_MS, Waker, glanceSignature, idOf, nextTick, targetFact,
 
 function inputHighlight(cx) {
   const t = theme(), th = cx.theme();
-  const want = overlay(t.accent.slice(0, 7), t.surface.slice(0, 7), th.is_dark ? 0.32 : 0.28).toLowerCase();
-  const see = `${t.accent.slice(0, 7)}${th.is_dark ? "47" : "40"}`;
-  if (th.colors.accent.slice(0, 7).toLowerCase() === want && th.colors.selection.slice(0, 7).toLowerCase() === see.slice(0, 7).toLowerCase()) return;
-  set_theme({ appearance: th.appearance, tokens: { colors: { ...th.colors, accent: want, selection: see }, spacing: th.spacing, radius: th.radius } });
+  const want = overlay(t.accent.slice(0, 7), t.surface.slice(0, 7), 0.28).toLowerCase();
+  const see = overlay(t.accent.slice(0, 7), t.background.slice(0, 7), 0.16).toLowerCase();
+  if (th.colors.accent.slice(0, 7).toLowerCase() === want.slice(0, 7) && th.colors.selection.slice(0, 7).toLowerCase() === see.slice(0, 7)) return;
+  set_theme({ appearance: "light", tokens: { colors: { ...th.colors, accent: want, selection: see }, spacing: th.spacing, radius: th.radius } });
 }
 
 const BACKDROP_SCENE = "herdr-chat.backdrop";

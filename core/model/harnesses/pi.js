@@ -3,6 +3,7 @@ import { PI } from "./builtin-commands.js";
 export default {
   id: "pi",
   label: "Pi",
+  look: { accent: "#4F7FD6", bubble: "#E8EEF8", selected: "#D9E3F3", done: "#2F8F64" },
   title: { names: ["Pi", "\u03c0"] },
   images: "path",
   mirror: true,

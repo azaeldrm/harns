@@ -10,6 +10,7 @@ import { HERMES, HERMES_NOT_IN_CONTAINER } from "./builtin-commands.js";
 export default {
   id: "hermes",
   label: "Hermes",
+  look: { accent: "#6F5BD3", bubble: "#ECE9F7", selected: "#DFDAF3", done: "#2F8F64" },
   title: { names: ["Hermes Agent", "Hermes"] },
   images: "path",
   mirror: false,

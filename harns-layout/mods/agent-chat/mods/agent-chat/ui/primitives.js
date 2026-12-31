@@ -1,7 +1,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings, run } from "herdr";
-import { theme } from "../desktop-theme.js";
+import { theme } from "../chat-theme.js";
 import { ICONS } from "../common.js";
 import { brandIcons, isOpenCodeIcon } from "../tones.js";
 import { ring } from "../working.js";
@@ -85,7 +85,7 @@ export function disclosure(t, glyph, title, open) {
 /** A message from the person: right-aligned, in a rounded bubble up to `width`. */
 export function bubble(t, width, body) {
   return h_flex().w_full().justify_end()
-    .child(div().max_w(width).px(16).py(11).rounded(18).bg(t.raised).text_size(15).text_color(t.foreground).child(body));
+    .child(div().max_w(width).px(16).py(11).rounded(18).bg(t.bubble ?? t.raised).text_size(15).text_color(t.foreground).child(body));
 }
 
 /** A small key-like button, as the question card uses for ←, ↑, Esc and the like. */

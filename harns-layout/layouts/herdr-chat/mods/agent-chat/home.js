@@ -2,7 +2,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover } from "gpui-base";
 import { spaces, machines, panes, knownAgents, pickFolder, run, openOverlay, shared, setShared } from "herdr";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand, tabsOn } from "./home-plan.js";
-import { theme } from "./desktop-theme.js";
+import { theme } from "./chat-theme.js";
 import { folderName } from "./paths.js";
 import { programIcon } from "./ui/primitives.js";
 import { MessageBox } from "./components/message-box.js";

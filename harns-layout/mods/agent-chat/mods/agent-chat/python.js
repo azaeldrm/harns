@@ -19,12 +19,12 @@ export async function runsWindows(machine) {
 }
 
 /**
- * Runs Python 3 with `args` here or on another machine (`opts.on`): python3, or on a Windows machine the py launcher or
- * python (its python3 may be only the Store's placeholder); null when there's none.
+ * Runs Python 3 with `args` here or on another machine (`opts.on`): python3, or on a Windows machine the py launcher,
+ * python3 (a Store placeholder is skipped), or python; null when there's none.
  */
 export async function python(args, opts) {
   if (!await runsWindows(opts?.on)) return exec("python3", args, opts);
-  for (const [cmd, pre] of [["py", ["-3"]], ["python", []]]) {
+  for (const [cmd, pre] of [["py", ["-3"]], ["python3", []], ["python", []]]) {
     const r = await exec(cmd, [...pre, ...args], opts).catch(e => {
       if (opts?.on && !/not found|cannot find|os error 2\b/i.test(String(e?.message ?? e))) throw e;
       return null;

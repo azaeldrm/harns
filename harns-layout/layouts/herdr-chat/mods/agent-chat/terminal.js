@@ -1,6 +1,6 @@
 import * as herdr from "herdr";
 import { hc, exec, appHome, focused, agents, terminals } from "herdr";
-import { onWindows, modFile, base64Utf8 } from "./platform.js";
+import { onWindows, modFile, base64Utf8, runsWindows } from "./platform.js";
 import { harnessFor } from "./harnesses/index.js";
 import { recordedSessions } from "./model/session.js";
 
@@ -84,9 +84,9 @@ export async function readPrompt(t) {
 }
 
 /** Types `text` into the agent and presses Enter, as the person (after `--`: a message may start with "-"). */
-export function sendMessage(t, text, force) {
+export async function sendMessage(t, text, force) {
   const forced = force ? ["--force"] : [];
-  if (t.remote) return exec("sh", ["-c", 'h=$(command -v hc || echo "$HOME/.local/bin/hc"); exec env -u HC_TERMINAL_ID -u HC_SCOPE "$h" send "$@"',
+  if (t.remote && !(await runsWindows(t.machine))) return exec("sh", ["-c", 'h=$(command -v hc || echo "$HOME/.local/bin/hc"); exec env -u HC_TERMINAL_ID -u HC_SCOPE "$h" send "$@"',
     "hc-send", ...forced, "--", t.address.slice(t.address.indexOf("/") + 1), text], { on: t.machine });
   if (onWindows()) return exec("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
     `${appHome()}\\mods\\agent-chat\\send.ps1`, "-Address", t.address, "-Text64", base64Utf8(text), ...(force ? ["-Force"] : [])]);

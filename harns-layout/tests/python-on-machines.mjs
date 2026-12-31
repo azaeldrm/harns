@@ -30,7 +30,7 @@ for (const [name, home] of [['Windows', WINDOWS], ['Linux', LINUX]]) {
   let d = await desktop(home, linuxMachine);
   check(`${name} desktop, Linux machine: python3`, [(await d.python(['-V'], { on: 'm' })).stdout, d.ran.at(-1)], ['ran', 'python3']);
   d = await desktop(home, windowsMachine);
-  check(`${name} desktop, Windows machine: py, then python, never python3`, [(await d.python(['-V'], { on: 'm' })).stdout, d.ran], ['ran', ['uname', 'cmd.exe', 'py', 'python']]);
+  check(`${name} desktop, Windows machine: py, then python3, then python`, [(await d.python(['-V'], { on: 'm' })).stdout, d.ran], ['ran', ['uname', 'cmd.exe', 'py', 'python3', 'python']]);
   await d.python(['-V'], { on: 'm' });
   check(`${name} desktop: a machine's system is asked once`, d.ran.filter(c => c === 'uname').length, 1);
 }
@@ -41,7 +41,7 @@ check("a Windows machine with Git's uname is Windows", await d.runsWindows('m'),
 d = await desktop(LINUX, () => Promise.reject(new Error('cannot reach m')));
 await d.runsWindows('m');
 check("a machine that can't say is asked again", [await d.runsWindows('m'), d.ran.filter(c => c === 'uname').length], [false, 2]);
-d = await desktop(LINUX, cmd => ['py', 'python'].includes(cmd) ? Promise.reject(new Error('timed out')) : windowsMachine(cmd));
+d = await desktop(LINUX, cmd => ['py', 'python3', 'python'].includes(cmd) ? Promise.reject(new Error('timed out')) : windowsMachine(cmd));
 check("a timeout isn't taken for a missing Python", await d.python([], { on: 'm' }).catch(e => e.message), 'timed out');
 
 const readers = fileURLToPath(new URL('../../core/readers', import.meta.url)).replaceAll('\\', '/');

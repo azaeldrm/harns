@@ -23,7 +23,7 @@ def log(path, lines, age):
 def listing(home, limit=60, since=0, raw=False):
     """What past_sessions.py prints with `home` as the home folder, sessions as (harness, id, title, cwd). Nothing on the
     PATH either, docker included: this machine's own Hermes containers aren't the test's."""
-    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "HERMES_HOME")}
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "HERMES_HOME", "PPLX_HOME")}
     env.update({"HOME": home, "USERPROFILE": home, "XDG_DATA_HOME": os.path.join(home, "data"), "PATH": os.path.join(home, "no-bin")})
     out = subprocess.run([sys.executable, "-I", LISTER, str(limit), str(since)], capture_output=True, text=True, env=env).stdout
     return json.loads(out) if raw else [(s["a"], s["id"], s["title"], s["cwd"]) for s in json.loads(out)]
@@ -164,6 +164,28 @@ with tempfile.TemporaryDirectory() as home:
     check("an agent's message counts as a first message; Claude's summary is its title when it has no other",
           [(s["title"], s["prompt"]) for s in got[:2]], [("", '<hc from="t32 r-research">Done: the report</hc>'), ("Planning", "Plan it")])
     check("OpenCode: its placeholder and a title model's reasoning aren't titles", [s["title"] for s in got[2:]], ["", "", "Sync queue"])
+
+with tempfile.TemporaryDirectory() as home:
+    root = os.path.join(home, ".perplexity", "computer", "runtime", "prod")
+    log(os.path.join(root, "transcripts", "u1.jsonl"), [
+        {"v": 1, "type": "session", "task": "u1", "folder": "~/trailhead", "ts": "2026-12-04T19:10:00Z"},
+        {"v": 1, "type": "item", "item": {"id": "t1/user", "kind": "user_message", "text": "Fix the  tile"}},
+        {"v": 1, "type": "item", "item": {"id": "t1/answer", "kind": "answer_markdown", "markdown": "Done"}},
+    ], 80)
+    log(os.path.join(root, "transcripts", "u2.jsonl"), [
+        {"v": 1, "type": "session", "task": "u2", "folder": "/srv/trailhead", "ts": "2026-12-04T19:00:00Z"},
+        {"v": 1, "type": "item", "item": {"id": "t2/user", "kind": "user_message", "text": "Plan the migration"}},
+    ], 40)
+    os.makedirs(os.path.join(root, "sessions"), exist_ok=True)
+    with open(os.path.join(root, "sessions", "123.json"), "w") as f:
+        json.dump({"sessionId": "u1", "folder": "~/trailhead", "title": "Tile fix"}, f)
+    got = listing(home, raw=True)
+    check("Perplexity: its transcripts, newest first, the running CLI's title beside the first message",
+          [(s["a"], s["id"], s["title"], s["prompt"], s["cwd"]) for s in got],
+          [("perplexity", "u2", "", "Plan the migration", "/srv/trailhead"), ("perplexity", "u1", "Tile fix", "Fix the tile", "~/trailhead")])
+    check("Perplexity: its start and last-written times in ms",
+          [s["id"] for s in listing(home, since=got[0]["at"], raw=True)], ["u2"])
+    check("Perplexity: each transcript's started time", [s["start"] is not None for s in got], [True, True])
 
 with tempfile.TemporaryDirectory() as home:
     check("a machine without any harness lists nothing", listing(home), [])

@@ -169,7 +169,7 @@ export function openKeys(paths: Record<string, string | undefined>): Set<string>
   return new Set(Object.entries(paths).flatMap(([k, p]) => { const at = parseSessionKey(k); return at && p ? [openKey(at.machineId, p)] : []; }));
 }
 
-const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy" } satisfies Record<keyof typeof PROGRAMS, keyof typeof PAST_HARNESSES>;
+const HARNESS_OF: Record<string, string> = { "claude-code": "claude", codex: "codex", pi: "pi", opencode: "opencode", hermes: "hermes", antigravity: "agy", perplexity: "perplexity" } satisfies Record<keyof typeof PROGRAMS, keyof typeof PAST_HARNESSES>;
 const sameDir = (a?: string, b?: string) => Boolean(a && b) && a!.replace(/\/+$/, "") === b!.replace(/\/+$/, "");
 
 /**

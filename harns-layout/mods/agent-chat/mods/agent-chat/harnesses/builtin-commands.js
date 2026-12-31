@@ -1,7 +1,7 @@
 /**
  * Each harness's own `/` commands, as its terminal lists them: [name, description]. Taken from the versions in use
- * (Claude Code 2.1.333, Codex 0.167.2, pi 1.4.0, opencode 2.2.7, Hermes 0.23.6: its terminal's, not the gateway's; agy 1.5.24); commands a harness hides, or keeps for its own
- * debugging, are left out. What a person or project adds (custom commands, prompts, extension commands) is read from
+ * (Claude Code 2.1.333, Codex 0.167.2, pi 1.4.0, opencode 2.2.7, Hermes 0.23.6: its terminal's, not the gateway's; agy 1.5.24;
+ * Perplexity CLI 2026.12.30); commands a harness hides, or keeps for its own debugging, are left out. What a person or project adds (custom commands, prompts, extension commands) is read from
  * the agent's machine instead (core/readers/skills.py).
  */
 
@@ -317,4 +317,72 @@ export const ANTIGRAVITY = [
   ["config", "Open settings panel"],
   ["rewind", "Rewind conversation to a previous message"],
   ["exit", "Exit the CLI"]
+];
+
+export const PERPLEXITY = [
+  ["new", "Start a new session with the next prompt"],
+  ["clear", "Start a new session and clear the screen and scrollback"],
+  ["sessions", "List or switch sessions"],
+  ["resume", "Open the session picker or switch to a linked session"],
+  ["edit", "Archive, unarchive, pin, unpin, rename, or delete this session"],
+  ["rename", "Rename this session"],
+  ["fork", "Fork after a loaded turn"],
+  ["side", "Ask in a new side chat, or list and return to side chats"],
+  ["focus", "Focus a side pane"],
+  ["goal", "Keep working on an objective until it's done"],
+  ["ship", "Commit, push, and open a pull request, then follow CI and review"],
+  ["stop", "Stop the running turn"],
+  ["quit", "Leave the terminal UI"],
+  ["model", "Pick the model and speed for new sessions"],
+  ["effort", "Pick how hard new sessions work"],
+  ["devices", "Choose where the session's tools run"],
+  ["add-dir", "Let the session use another folder on this device"],
+  ["worktree", "Create or switch Git worktrees on this or a connected device"],
+  ["projects", "Choose, create, or filter the Project new sessions go to"],
+  ["terminal", "Open a shell on the session's device under the transcript"],
+  ["attach", "Upload a file from this device with the next prompt"],
+  ["include", "Insert the last shell command's output into the prompt"],
+  ["transcript", "Page through this session in full"],
+  ["find", "Search this session's transcript"],
+  ["earlier", "Print earlier turns a page at a time"],
+  ["diff", "Show this session's reported changes or the folder's Git diff"],
+  ["files", "Browse the session's folder's changed files"],
+  ["prs", "Review this session's pull requests"],
+  ["links", "Open a saved chat or agent linked in this transcript"],
+  ["plan", "Show this session's plan"],
+  ["sources", "List web, memory, and file sources cited in this session"],
+  ["copy", "Copy an answer, code, prompt, output, or the whole session"],
+  ["quote", "Quote an answer in the prompt"],
+  ["presets", "Insert, save, edit, or delete numbered prompt presets"],
+  ["outputs", "Preview or save this session's outputs"],
+  ["export", "Save this session as Markdown"],
+  ["import", "Move a Claude Code or Codex chat into a session"],
+  ["verbose", "Set what steps run and print"],
+  ["incognito", "Toggle incognito for new sessions"],
+  ["teammates", "Open, create, or list Teammates"],
+  ["automations", "Manage automations and their runs"],
+  ["connectors", "View connected connectors and their accounts"],
+  ["plugins", "View plugins loaded in this session"],
+  ["credentials", "View credentials Computer uses in your sessions"],
+  ["dictate", "Dictate into the composer by voice"],
+  ["call", "Talk with Computer about this session by voice"],
+  ["needs", "Reopen a question or approval, or jump to a session waiting on you"],
+  ["queue", "Queue a prompt for after this turn, or edit the queue"],
+  ["login", "Sign in or connect this device"],
+  ["logout", "Sign out of your account, this device, or both"],
+  ["status", "Show account, device, and session"],
+  ["doctor", "Check this device's setup"],
+  ["usage", "Show credits used by this session and your balance"],
+  ["gpu", "Turn on the managed GPU or change its spend cap"],
+  ["messages", "Show past replies, hints, notices, and warnings from this run"],
+  ["warnings", "Show warnings, errors, and connection notices from this run"],
+  ["config", "Open settings saved in config.toml"],
+  ["keymap", "View or rebind keyboard shortcuts and command bindings"],
+  ["theme", "Change the terminal theme"],
+  ["web", "Open the session's link on the web"],
+  ["access", "Show or open who can open the session's link"],
+  ["update", "Install the newest release and reload on this session"],
+  ["reload", "Restart the CLI on this session with current config and skills"],
+  ["feedback", "Send feedback or a bug report to Perplexity"],
+  ["help", "Show keys, commands, and setup"],
 ];
