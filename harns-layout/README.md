@@ -84,6 +84,11 @@ two weeks by day and harness, across every machine), whether agents open as a ch
 shows, and
 whether the tab bar offers the Simulator. Drag a machine's band to reorder the machines in the sidebar.
 
+Per-harness chat colours can be overridden in `~/.config/herdr-app/harness-looks.json`, keyed by harness id
+(`claude-code`, `codex`, `pi`, `opencode`, `hermes`, `antigravity`, `perplexity`). Set any of `accent`, `bubble`,
+`selected` and `done` to `#RRGGBB`; omitted fields keep the harness's defaults, and edits apply without a restart.
+Unknown harnesses, fields and invalid colours are ignored.
+
 ## Install
 
 Needs the Herdr app, and Python 3 on each machine. Ask your agent to add the harns layout, or from a clone run
