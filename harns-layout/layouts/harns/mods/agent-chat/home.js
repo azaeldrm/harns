@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover } from "gpui-base";
-import { spaces, machines, panes, knownAgents, pickFolder, run, openOverlay, shared, setShared } from "herdr";
-import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand, tabsOn } from "./home-plan.js";
+import { spaces, machines, panes, agents, focused, knownAgents, pickFolder, run, openOverlay, shared, setShared } from "herdr";
+import { KEPT_FOLDERS, LAST_AGENT, agentRef, folderChoices, openFolders, pickAgent, remember, sameAgentRef, startCommand, tabsOn } from "./home-plan.js";
 import { theme } from "./desktop-theme.js";
 import { folderName } from "./paths.js";
 import { programIcon } from "./ui/primitives.js";
@@ -38,6 +38,7 @@ export class Home extends MessageBox {
     this.note = "";
     this.picked = [];
     this.agents = [];
+    this.chosen = null;
     this.loadDraft();
     this.reset(cx, spaces().find(s => s.active)?.machine ?? null);
   }
@@ -119,17 +120,33 @@ export class Home extends MessageBox {
 
   /**
    * Starts over on `machine` (null for this computer): `folder` chosen when given (else none), its agents read again,
-   * the box focused.
+   * the box focused. Switching machines inside Home passes `keepAgent` so an explicit agent pick on this screen stays.
    */
-  reset(cx, machine, folder = null) {
+  reset(cx, machine, folder = null, { keepAgent = false } = {}) {
     this.machine = machine;
     this.folder = folder;
+    if (!keepAgent) {
+      this.chosen = null;
+      this.agent = null;
+    }
     if (folder) this.picked = [folder, ...this.picked.filter(f => f !== folder)];
     this.input.focus();
     this.load(cx);
   }
 
-  /** Reads which agents the chosen machine has installed; the first, herdr's most picked, is chosen. */
+  /** The currently focused agent as a fallback reference before LAST_AGENT has ever been recorded. */
+  focusedAgent() {
+    const f = focused(), list = agents();
+    if (!list?.length) return null;
+    const hit = (f && (list.find(a => a.address === f.terminal) ?? list.find(a => a.tab === f.tab && a.space === f.space)))
+      ?? list.find(a => a.focused);
+    return hit ? agentRef({ key: hit.program?.key ?? hit.app, name: hit.program?.name }) : null;
+  }
+
+  /**
+   * Reads which agents the chosen machine has installed; picks the agent chosen on this screen, else the latest used
+   * agent (LAST_AGENT, or the focused agent before any has been stored), else the first installed agent.
+   */
   load(cx) {
     const on = this.machine;
     this.loading = true;
@@ -139,7 +156,12 @@ export class Home extends MessageBox {
       try { list = await knownAgents({ on }); } catch { this.failed = true; }
       if (on !== this.machine) return;
       this.agents = list.filter(a => a.installed);
-      if (this.agent !== TERMINAL && !this.agents.some(a => a.name === this.agent)) this.agent = this.agents[0]?.name ?? TERMINAL;
+      const last = shared(LAST_AGENT);
+      this.agent = this.chosen === TERMINAL ? TERMINAL
+        : (pickAgent(this.agents, this.chosen)
+          ?? pickAgent(this.agents, last)
+          ?? (!last ? pickAgent(this.agents, this.focusedAgent()) : null)
+          ?? this.agents[0])?.name ?? TERMINAL;
       this.loading = false;
       cx.notify();
     });
@@ -178,7 +200,12 @@ export class Home extends MessageBox {
         await this.opened(cx, on, before);
         const kept = folder && remember(shared(KEPT_FOLDERS), on, [folder], true);
         if (kept) setShared(KEPT_FOLDERS, kept);
-        if (agent) this.started(typed, attached);
+        if (agent) {
+          const ref = agentRef(agent);
+          if (ref && !sameAgentRef(shared(LAST_AGENT), ref)) setShared(LAST_AGENT, ref);
+          this.started(typed, attached);
+        }
+        this.chosen = null;
         this.folder = null;
         this.starting = false;
         this.onStart?.();
@@ -258,9 +285,9 @@ export class Home extends MessageBox {
 
     const agentItems = [
       ...this.agents.map(a => ({ id: a.key ?? a.name, glyph: agentIcon(a), label: a.name, on: a.name === this.agent,
-        action: (_e, cx) => { if (this.agent === TERMINAL) this.input.focus(); this.agent = a.name; this.typed(cx); } })),
+        action: (_e, cx) => { if (this.agent === TERMINAL) this.input.focus(); this.chosen = agentRef(a); this.agent = a.name; this.typed(cx); } })),
       { id: "terminal", glyph: svg("icons/shell.svg").size(13).flex_none().text_color(t.dim), label: TERMINAL, on: this.agent === TERMINAL,
-        tip: "A plain terminal: no agent, and the text isn't sent", action: () => { this.agent = TERMINAL; } },
+        tip: "A plain terminal: no agent, and the text isn't sent", action: () => { this.chosen = TERMINAL; this.agent = TERMINAL; } },
     ];
     const agentPill = this.pill(t, "agent",
       [agentIcon(agent), div().child(this.loading ? "Checking…" : this.agent ?? TERMINAL)], agentItems,
@@ -270,7 +297,7 @@ export class Home extends MessageBox {
       const up = m.layout !== "unavailable";
       return { id: m.name ?? "local", glyph: icon(m.name ? "server" : "laptop"), label: this.machineName(m.name),
         on: this.machine === (m.name ?? null), enabled: up, tip: up ? null : "Not connected",
-        action: (_e, cx) => this.reset(cx, m.name ?? null) };
+        action: (_e, cx) => this.reset(cx, m.name ?? null, null, { keepAgent: true }) };
     });
     const machinePill = this.pill(t, "machine",
       [icon(local ? "laptop" : "server"), div().child(this.machineName(this.machine))], machineItems,
