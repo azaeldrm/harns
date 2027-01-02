@@ -358,7 +358,7 @@ export default class HarnessSettings extends View {
       .child(this.heading(t, "Status bar"))
       .child(this.flag(t, "harness.status", "Show the status bar", "The bar under the work area.",
         on => run(on ? "layout.show" : "layout.hide", { id: "status" })))
-      .child(this.row(t, "Quota bars", "Claude Code's, Codex's and (where a machine has agy) Antigravity's 5-hour windows, and 7 days while hovered.",
+      .child(this.row(t, "Quota bars", "Claude Code's, Codex's, and (where installed) Antigravity's and OpenCode's 5-hour windows, and 7 days while hovered.",
         this.toggle(t, "flag-harness.quota", quotaShown(shared), () => setShared("harness.quota", !quotaShown(shared)))))
       .child(this.flag(t, "harness.commands-hint", "Commands hint", "The shortcut that opens the command palette, at the right end.", undefined, true));
   }

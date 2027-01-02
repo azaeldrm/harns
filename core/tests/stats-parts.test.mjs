@@ -62,8 +62,9 @@ test("limits: services some machine has, what is left, its reset, and why one co
   const v = limitsView(t, {
     Claude: { fiveHour: { used: 90, resetsAt: s + 3600 }, sevenDay: { used: 40, resetsAt: s - 1 } },
     Codex: { error: "Signed out" }, Antigravity: { error: "Not installed" },
+    OpenCode: { fiveHour: { used: 5, resetsAt: s + 7200 }, sevenDay: { used: 26, resetsAt: s + 86400 } },
   }, s);
-  assert.deepEqual(v.map((r) => [r.name, r.program, r.error]), [["Claude Code", "claude-code", null], ["Codex", "codex", "Signed out"]]);
+  assert.deepEqual(v.map((r) => [r.name, r.program, r.error]), [["Claude Code", "claude-code", null], ["Codex", "codex", "Signed out"], ["OpenCode", "opencode", null]]);
   const [five, week] = v[0].windows;
   assert.deepEqual([five.left, five.text, five.detail], [10, "10%", "Claude 5h: 10% left · resets in 1h 0m"]);
   assert.equal(five.color, remainingColor(t, 10));

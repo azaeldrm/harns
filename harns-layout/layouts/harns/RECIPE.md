@@ -177,7 +177,7 @@ Left to right: a sidebar, then the work column. There's no system title bar.
   no part on it says where to choose them. It redraws every 5 s.
 - **Status bar** (42 px, `surface`): the shown space's machine, the focused pane's folder and its branch, that
   branch's open pull request (a PR icon in the accent, `#number` and its title, cut short; as `location.js` draws them), "N needs you" when agents on
-  that machine are blocked, then Claude Code, Codex and (where a machine has agy) Antigravity quota bars (44 × 4 px)
+  that machine are blocked, then Claude Code, Codex and (where installed) Antigravity and OpenCode quota bars (44 × 4 px)
   and "Ctrl Shift P commands" (the bars together and the hint are each off by default and turned on in harns's Settings, and
   the bar can be hidden).
 
@@ -294,7 +294,9 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   `harns.responsive.both-hidden`, and pressed again brings those back (with none kept, the left one and the right one on
   the space's view); while both are hidden that way a space switch doesn't open the right one, and a narrow window's
   fold doesn't bring it back. A focused terminal keeps Ctrl+B: the installer adds `"ctrl-b": "terminal"` to keys.json's
-  `terminal` section, unless that keystroke is bound there already, so the program gets it. These keys are
+  `terminal` section, unless that keystroke is bound there already, so the program gets it. Ctrl+Shift+A
+  (`machine-sidebar.search-agents`) opens a dialog that searches all live agents and sub-agents across machines by
+  title, parent, machine, folder or branch, jumping straight to the chosen chat. These keys are
   `layouts/harns.keys.json`; the installer adds each to keys.json's `layout:harns` section unless that keystroke is
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.

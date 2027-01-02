@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { remainingColor } from "./tones.js";
 import { current } from "./usage.js";
 
-const MARKS = { Claude: "icons/claude.svg", Codex: "brand-assets/chatgpt-knot.svg", Antigravity: "icons/antigravity.svg" };
+const MARKS = { Claude: "icons/claude.svg", Codex: "brand-assets/chatgpt-knot.svg", Antigravity: "icons/antigravity.svg", OpenCode: "icons/opencode.svg" };
 
 /** Other limits of the same account in `windowName`, for a meter's tooltip (" · Claude and GPT models 88% left"). */
 function alsoLeft(reading, windowName) {
@@ -24,11 +24,16 @@ export function quotaShown(shared) {
 
 /**
  * The services whose bars show, from shared `machine.usage` (`usage`), when the bars show at all (quotaShown): Claude
- * and Codex, and Antigravity where a machine has agy.
+ * and Codex, and Antigravity and OpenCode where installed.
  */
 function shownServices(usage, shared) {
   if (!quotaShown(shared)) return [];
-  return ["Claude", "Codex", Boolean(usage.Antigravity) && usage.Antigravity.error !== "Not installed" && "Antigravity"].filter(Boolean);
+  return [
+    "Claude",
+    "Codex",
+    Boolean(usage.Antigravity) && usage.Antigravity.error !== "Not installed" && "Antigravity",
+    Boolean(usage.OpenCode) && usage.OpenCode.error !== "Not installed" && "OpenCode",
+  ].filter(Boolean);
 }
 
 /** One service's limit in `windowName`, and what its tooltip says: how much is left, or why it's unknown, and the reset. */

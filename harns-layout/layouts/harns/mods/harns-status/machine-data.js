@@ -11,7 +11,7 @@ const valid = n => typeof n === 'number' && Number.isFinite(n);
 const PROBE_EVERY = 1000;
 const READ_AFTER = 2000;
 const USAGE_EVERY = 15 * 60 * 1000;
-const SERVICES = ['Claude', 'Codex', 'Antigravity'];
+const SERVICES = ['Claude', 'Codex', 'Antigravity', 'OpenCode'];
 
 export default class MachineStats extends View {
   init(_props, cx) {
