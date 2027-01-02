@@ -277,12 +277,13 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   moves to the top, and dragging a card onto another of the same machine puts it there.
   Reordered cards move directly to their new positions.
   Alt+Down and Alt+Up (`agent.next`, `agent.prev`) walk the agents in the list's order: Pinned, then
-  each machine top to bottom. The sidebar unfolds the selected agent's group and scrolls the row into view as needed.
+  each machine top to bottom. The sidebar scrolls the selected row into view when it is visible without unfolding
+  closed groups.
   Alt+Shift+Down and Alt+Shift+Up jump to the next or previous machine's top
   agent, coming round past the last (`machine-sidebar.next-machine`, `.prev-machine`). Ctrl+Alt+Down and
   Ctrl+Alt+Up walk the shown agent and its sub-agents, as the list nests them and coming round at the ends
   (`machine-sidebar.next-sub-agent`, `.prev-sub-agent`), each shown in the agent's own pane (herdr's `terminal.show`),
-  with the sidebar unfolding the parent and scrolling the selected row into view as needed.
+  scrolling the selected row into view when visible without unfolding closed groups or parents.
   Clicking a sub-agent's row opens its chat or peeks at its terminal if the chat can't read it. These keys take the place of herdr's
   `pane.go` up and down, which Alt+K and Alt+J still do. Alt+Left and Alt+Right show
   the agent's Chat or Terminal (`layout.select` on the `chat-view` stack; agent-chat follows). Ctrl+Alt+B
@@ -301,8 +302,11 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   bound there already, and keeps the old file as `keys.json.before-install-<time>` when it changes. Without a
   keys.json (Herdr not opened yet) it adds none and says so.
   A machine's whole band (its name, and in Classic its rings) folds its agents; while folded, only those waiting on
-  you or finished unseen (`blocked`, `done`) stay under the band, in Tree hung from it and in Classic in its box, and
-  selecting one keeps it folded; checking or answering one takes it out of the folded list. Settings → Sidebar →
+  you or finished unseen (`blocked`, `done`) and the currently focused session (with its active sub-agent when one is
+  shown) stay under the band, in Tree hung from it and in Classic in its box. Moving away from a focused idle or working
+  agent removes it again, and checking or answering an attention agent removes it once you leave it. Folded machines,
+  Pinned and sub-agent groups stay closed when selection changes (including Alt+Up/Down and Ctrl+Shift+A search) until
+  clicked open. Settings → Sidebar →
   Show agents on folded machines (shared `harness.folded-agents`, on unless set to false) turns this off, leaving a
   folded machine with only its status mark. Parents with sub-agents fold too. Right-clicking a connected machine's
   band opens its menu: New chat… (Home, on that machine) and New terminal, in its home folder (a tab

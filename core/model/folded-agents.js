@@ -24,15 +24,21 @@ export function attentionAgents(members) {
 }
 
 /**
- * Whether selecting an agent in a folded machine leaves the machine folded: only its own attention row stays visible
- * that way, not a sub-agent (which should unfold the machine as usual).
- * @param {readonly { address?: string, status?: string, state?: string }[]} members
- * @param {string | null | undefined} selected
- * @param {boolean} [sub]
+ * The agents a folded group keeps in view: those needing attention (`attentionAgents`, while `showFolded` is on) plus
+ * the currently selected agent (or parent of a selected sub-agent) while it is focused, in list order without
+ * duplicates. Moving away from an idle or working agent drops it out again.
+ * @template {{ address?: string, status?: string, state?: string }} T
+ * @param {readonly T[]} members
+ * @param {string | null | undefined} [selected]
  * @param {boolean} [showFolded]
- * @returns {boolean}
+ * @returns {T[]}
  */
-export function keepsFold(members, selected, sub = false, showFolded = true) {
-  return Boolean(showFolded) && !sub && typeof selected === "string" && selected.length > 0
-    && attentionAgents(members).some((a) => a.address === selected);
+export function foldedMembers(members, selected = null, showFolded = true) {
+  const active = typeof selected === "string" && selected.length > 0 ? selected : null;
+  return members.filter((a) => {
+    if (active && a?.address === active) return true;
+    if (!showFolded) return false;
+    const s = a?.status ?? a?.state;
+    return s === "blocked" || s === "done";
+  });
 }
