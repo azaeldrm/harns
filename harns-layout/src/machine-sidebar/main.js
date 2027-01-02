@@ -18,7 +18,7 @@ import { PAST_STORE, LINKS_STORE, PAST_PER_MACHINE, PAST_HARNESSES, pastKey, ope
 import { base64Utf8, python } from "./python.js";
 import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { unspacedAgents } from "./adopt.js";
-import { FOLDED_AGENTS, attentionAgents, keepsFold, showFoldedAgents } from "./folded-agents.js";
+import { FOLDED_AGENTS, foldedMembers, showFoldedAgents } from "./folded-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
 import { buildAgentSearchItems, filterAgentSearch } from "./agent-search.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
@@ -379,9 +379,9 @@ export default class Agents extends View {
    * A machine's band in Tree, with the start of its agents' line: from its icon (under the disc) down through the band
    * and its 2 px margin to the first agent's elbow. Drawn before the band, so the band's hover covers it there.
    */
-  treeTop(t, g, collapsed, band, showFolded = true) {
+  treeTop(t, g, collapsed, band, showFolded = true, activeAgent = null) {
     const folded = this.folded.has(g.id);
-    const hangs = !collapsed && (folded ? showFolded && attentionAgents(g.members).length > 0 : (g.members.length > 0 || this.plainTerminals(g.machine).length > 0));
+    const hangs = !collapsed && (folded ? foldedMembers(g.members, activeAgent, showFolded).length > 0 : (g.members.length > 0 || this.plainTerminals(g.machine).length > 0));
     return div().relative().w_full().flex_none().pb(2)
       .when(hangs, el => el.child(div().absolute().left(18).top(19).bottom(0).w(1).bg(treeColor(t))))
       .child(band);
@@ -1339,10 +1339,16 @@ export default class Agents extends View {
     const rest = list.filter((a) => !this.pins.includes(a.address));
     list = [...pinned, ...rest];
 
+    const activeAgent = subParent ?? selected;
+    const activeSubRow = (a, subs = this.tree(all, a.address)) => {
+      const hit = subParent === a.address ? subs.find(s => s.t.address === selected) : null;
+      return hit ? [{ element: this.subRow(t, { ...hit, lines: ["└"] }, shown, collapsed, all), address: hit.t.address, parent: a.address }] : [];
+    };
+
     const withKids = a => {
       const subs = this.tree(all, a.address);
       const r = { element: row(a, subs), address: a.address };
-      if (this.folded.has(a.address)) return [r];
+      if (this.folded.has(a.address)) return [r, ...activeSubRow(a, subs)];
       return [r, ...subs.map((s) => ({ element: this.subRow(t, s, shown, collapsed, all), address: s.t.address, parent: a.address }))];
     };
 
@@ -1489,11 +1495,13 @@ export default class Agents extends View {
           .when(!pic && Boolean(bar), el => el.child(bar)));
     };
 
-    /** Only the agents needing attention remain under a folded machine, hung from its band in Tree. */
+    /** Agents needing attention and the currently focused session remain under a folded group, hung from its band in Tree. */
     const foldedRows = (g) => {
-      const shown = showFolded ? attentionAgents(g.members).map(a => ({ element: row(a, []), address: a.address })) : [];
-      return !shown.length ? [] : this.isClassic() || collapsed ? shown
-        : shown.flatMap((r, i) => underMachine(t, [r], i === shown.length - 1, 17));
+      const kept = foldedMembers(g.members, activeAgent, Boolean(g.machine) && showFolded);
+      if (!kept.length) return [];
+      const blocks = kept.map(a => [{ element: row(a, []), address: a.address }, ...activeSubRow(a)]);
+      return !g.machine || this.isClassic() || collapsed ? blocks.flat()
+        : blocks.flatMap((block, i) => underMachine(t, block, i === blocks.length - 1, 17));
     };
 
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
@@ -1506,13 +1514,6 @@ export default class Agents extends View {
         members: rest.filter(a => (a.address.includes("/") ? a.address.split("/")[0] : "") === machineKey),
         machine,
       });
-    }
-    if (selectionChanged && selected) {
-      const group = groups.find(g => g.members.some(a => a.address === (subParent ?? selected)));
-      const kept = Boolean(group?.machine) && this.folded.has(group.id)
-        && keepsFold(group.members, subParent ?? selected, Boolean(subParent), showFolded);
-      if (group && !kept) this.folded.delete(group.id);
-      if (subParent) this.folded.delete(subParent);
     }
     setAgentOrder(groups.flatMap(g => g.members).map(a => a.address));
     this.publishTitles(all, list, a => label(a) || a.space_name || "");
@@ -1636,8 +1637,8 @@ export default class Agents extends View {
           .when(Boolean(this.mdrag?.moved) && this.mdrop?.target === (g.machine.name ?? ""), el => el.child(div().absolute().left(6).right(6).h(2).rounded_full().bg(t.accent)
             .when(this.mdrop.after, d => d.bottom(-1)).when(!this.mdrop.after, d => d.top(-1))))
           .child(header(g)).when(this.isClassic(), el => el.child(collapsed ? this.railCpu(t, g.machine.name ?? null) : this.metricsRow(t, g.machine.name ?? null))))]
-          .map(card => ({ element: this.isClassic() ? card : this.treeTop(t, g, collapsed, card, showFolded) })) : [{ element: header(g) }]),
-        ...(this.folded.has(g.id) ? (g.machine ? foldedRows(g) : []) : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
+          .map(card => ({ element: this.isClassic() ? card : this.treeTop(t, g, collapsed, card, showFolded, activeAgent) })) : [{ element: header(g) }]),
+        ...(this.folded.has(g.id) ? foldedRows(g) : !g.machine ? g.members.flatMap(withKids) : this.isClassic() ? [
           ...(g.members.length ? g.members.flatMap(withKids) : [{ element: empty(g) }]),
           ...this.terminalRows(t, g.machine, collapsed).map(element => ({ element })),
         ] : [
