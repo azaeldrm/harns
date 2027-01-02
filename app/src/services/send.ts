@@ -1,4 +1,4 @@
-import { READER_ZLIB_B64 } from "@harns/core/bundles/reader.generated.js";
+import { DAEMON_ZLIB_B64 } from "@harns/core/bundles/reader.generated.js";
 import { compressedReader, readerProgram } from "@harns/core/model/chat/session.js";
 import claudeCode from "@harns/core/model/harnesses/claude-code.js";
 import codex from "@harns/core/model/harnesses/codex.js";
@@ -32,10 +32,13 @@ export function messageFor(program: string, paths: string[], text: string): stri
 }
 
 
+/** The daemon-only reader program kept on each machine (common.py, *_daemon.py, main.py). */
+export const DAEMON_PROGRAM = readerProgram(compressedReader(DAEMON_ZLIB_B64));
+
 /** Codex with its app-server daemon: the reader sends the message as a new turn (or into the running one). */
 async function sendViaDaemon(conn: Conn, thread: string, text: string, images: string[]): Promise<boolean> {
   const req = JSON.stringify({ op: "send", thread, text, images });
-  const r = await execKept(conn, "reader", readerProgram(compressedReader(READER_ZLIB_B64)), ["--app", "codex", "--daemon", req], 20, 45_000);
+  const r = await execKept(conn, "daemon", DAEMON_PROGRAM, ["--app", "codex", "--daemon", req], 20, 45_000);
   const line = decode(r?.stdout).split("\n").find((l) => l.startsWith("DAEMON|"));
   try { return Boolean(line && JSON.parse(decodeURIComponent(line.slice(7))).sent); } catch { return false; }
 }

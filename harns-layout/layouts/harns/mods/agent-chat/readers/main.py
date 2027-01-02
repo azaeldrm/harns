@@ -2,7 +2,8 @@ if A.daemon:
     daemon_run(A.daemon)
     sys.exit(0)
 if A.skills or A.commands:
-    emit_skills()
+    if "emit_skills" not in globals(): done("Skills reader isn't loaded.")
+    globals()["emit_skills"]()
     sys.exit(0)
 label = A.label or A.app
 if A.app not in READERS: done("Chat view doesn't read %s sessions yet." % label)

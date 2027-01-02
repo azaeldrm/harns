@@ -1,4 +1,3 @@
-SKILL_LOGS = {}
 SKILLS_MOST = 500
 
 def frontmatter(path):
@@ -59,19 +58,6 @@ def scan_skills(spec):
             found[name] = (name, fields.get("description", ""), source)
             if len(found) >= SKILLS_MOST: return list(found.values())
     return list(found.values())
-
-def log_lines(path, marker):
-    """The lines holding `marker` near a session log's start and end, where harnesses list what's available."""
-    try:
-        with open(path, "rb") as f:
-            size = os.fstat(f.fileno()).st_size
-            for span in (1 << 20, 8 << 20):
-                f.seek(0); head = f.read(span)
-                f.seek(max(span, size - span)); tail = f.read() if size > span else b""
-                found = [l.decode("utf-8", "replace") for c in (head, tail) for l in c.split(b"\n") if marker in l]
-                if found or size <= span * 2: return found
-    except OSError: pass
-    return []
 
 def md_files(root, nest):
     """A commands folder's .md files as (path, name): its own only, or with `nest` its subfolders' too, joined by it."""

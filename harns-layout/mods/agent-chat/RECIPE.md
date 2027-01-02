@@ -136,7 +136,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 | `model/` | pure data, free of gpui and herdr imports: transcript folding, session state, prompt parsing, caret, hash, the queue of Alt+Enter messages |
 | `ui/` | `primitives.js` (icons, buttons, badges, toggle) and `rows.js` (each conversation row) |
 | `harnesses/` | one adapter per agent: label, image style, drafts, prompt options, input box, skills, reader. All agent-specific behaviour lives here |
-| `readers/` | the session reader in Python 3.6+, one file per agent beside `common.py` and `main.py`, joined in `manifest.json` order |
+| `readers/` | the session reader in Python 3.9+, one file per agent beside `common.py`, `skills.py`, `codex_daemon.py` and `main.py`, joined in `manifest.json` order (all locally as a cached `.pyc`, and split by mode for remote runs) |
 | `keys.js` | the composer's key bindings, and the layout keys it passes on to `keys.json` |
 | `links.js` | the files a reply links to, and the file a link points at |
 | `kept.js`, `draft.js` | what the person made or chose, kept per session in shared state so a reload keeps it: drafts, queued messages, typed answers, opened tool groups, views, log paths |
@@ -174,9 +174,7 @@ the terminal itself belongs to the layout. The same mod runs twice: as the chat
 
 **Notes for building it:**
 
-- **Windows command line:** the reader is longer than Windows' 32,767-character command line, so on
-  Windows the mod loads it from `readers/` for local agents and sends it zlib-compressed to other
-  machines. Elsewhere it's sent whole.
+- **Windows command line:** the reader is longer than Windows' 32,767-character command line, so local agents load a cached `.pyc` copy of all `readers/` files (falling back to reading `readers/`), while other machines receive the zlib-compressed subset for the mode (stripped by local Python 3.9+, falling back to uncompressed Base64 if local Python can't run): polling omits `skills.py` and `*_daemon.py`, skills omits `*_daemon.py`, and daemon carries only `common.py`, `*_daemon.py` and `main.py`.
 - **Windows processes:** the reader walks a terminal's processes through `kernel32` on Windows and
   `/proc` or `ps` elsewhere. Python on Windows ends lines with `\r\n`, so split batch output on
   either.

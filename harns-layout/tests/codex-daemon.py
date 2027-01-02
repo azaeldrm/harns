@@ -79,7 +79,7 @@ def daemon(home, req):
     line = next((l for l in r.stdout.splitlines() if l.startswith("DAEMON|")), "")
     return json.loads(urllib.parse.unquote(line[7:])) if line else {"stdout": r.stdout, "stderr": r.stderr}
 
-script = str(bundle())
+script = str(bundle("daemon"))
 try:
     with tempfile.TemporaryDirectory() as home:
         check("no daemon: the conversation isn't open", daemon(home, {"op": "pending", "thread": LOADED}).get("open") is False)

@@ -375,6 +375,20 @@ DAEMONS = {}
 STARTS = {}
 ROOT_VARS = {}
 WHERE = {}
+SKILL_LOGS = {}
+
+def log_lines(path, marker):
+    """The lines holding `marker` near a session log's start and end, where harnesses list what's available."""
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            for span in (1 << 20, 8 << 20):
+                f.seek(0); head = f.read(span)
+                f.seek(max(span, size - span)); tail = f.read() if size > span else b""
+                found = [l.decode("utf-8", "replace") for c in (head, tail) for l in c.split(b"\n") if marker in l]
+                if found or size <= span * 2: return found
+    except OSError: pass
+    return []
 
 def runs_from_start():
     """What a session with no messages yet starts with, by the harness's own settings (STARTS[app]), as META's `start`:
