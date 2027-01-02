@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Popup, ScrollHandle, VirtualListScrollHandle, v_virtual_list, Textarea, TextareaState } from "gpui-base";
+import { v_flex, h_flex, Input, InputState, Popup, ScrollHandle, VirtualListScrollHandle, v_virtual_list, Textarea, TextareaState } from "gpui-base";
 import { machines, agents, terminals, panes, focused, spaces, run, shared, setShared, setAgentOrder, nextCommand, openOverlay, closeOverlay, props, layout, hc, notify, home, exec, pickFolder, knownAgents, appHome, settings, checking } from "herdr";
 import { theme } from "./desktop-theme.js";
 import { readFile } from "fs/promises";
@@ -20,6 +20,7 @@ import { family, stepIn, parentIn, readable } from "./sub-agents.js";
 import { unspacedAgents } from "./adopt.js";
 import { FOLDED_AGENTS, attentionAgents, keepsFold, showFoldedAgents } from "./folded-agents.js";
 import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } from "./agent-menu.js";
+import { buildAgentSearchItems, filterAgentSearch } from "./agent-search.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
 import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
@@ -112,7 +113,7 @@ const duration = age;
 function icon(p, size, color, t = theme()) {
   if (!p?.icon) return null;
   return p.icon.endsWith('.svg') && !brandIcons(t, p)
-    ? svg(p.icon).size(size).flex_none().text_color(!t.omarchyColors && isOpenCodeIcon(p.icon) ? t.foreground : color)
+    ? svg(p.icon).size(size).flex_none().text_color(!t.omarchyColors && !monochrome(t) && isOpenCodeIcon(p.icon) ? t.foreground : color)
     : image(p.icon).w(size).h(size).flex_none();
 }
 
@@ -126,7 +127,7 @@ const HALO = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 
 function badgeOf(t, p, size, color, ring) {
   if (!p?.icon) return null;
   if (!p.icon.endsWith('.svg') || brandIcons(t, p)) return div().p(1).rounded_full().bg(ring).child(image(p.icon).w(size).h(size).flex_none());
-  return haloed(p.icon, size, !t.omarchyColors && isOpenCodeIcon(p.icon) ? t.foreground : color, ring);
+  return haloed(p.icon, size, !t.omarchyColors && !monochrome(t) && isOpenCodeIcon(p.icon) ? t.foreground : color, ring);
 }
 
 /** A one-color glyph on a halo of itself in the row's color: copies nudged 1 px every way, under it. */
@@ -184,6 +185,7 @@ export default class Agents extends View {
     if (props()?.loginBar) return;
     if (props()?.agentMenu || props()?.machineMenu) return;
     if (props()?.agentMessage) { this.initMessage(); return; }
+    if (props()?.agentSearch) { this.initSearch(cx); return; }
     readThemeArt(cx);
     this.folded = new Set();
     this.past = { open: false, read: 0, busy: new Set(), unfolded: new Set() };
@@ -242,6 +244,7 @@ export default class Agents extends View {
         else if (c === "next-sub-agent") this.stepSub(1);
         else if (c === "prev-sub-agent") this.stepSub(-1);
         else if (c === "toggle-past") (this.past.open ? this.closePast(cx) : this.openPast(cx));
+        else if (c === "search-agents") openOverlay({ mod: "machine-sidebar", kind: "dialog", key: "agent-search", width: 540, height: 420, props: { agentSearch: true } });
       }
     });
   }
@@ -833,6 +836,125 @@ export default class Agents extends View {
     setShared(CHAT_KEYS, Date.now());
   }
 
+  /** Initialises the Ctrl+Shift+A live agent search dialog (props `{ agentSearch: true }`). */
+  initSearch(cx) {
+    this.searchQuery = "";
+    this.searchAt = 0;
+    this.searchHandle = cx.focus_handle();
+    this.searchScroll = ScrollHandle.new();
+    this.searchInput = InputState.new({ placeholder: "Search agents, sub-agents, folders, machines…" });
+    this.searchInput.on("change", (_e, cx) => {
+      this.searchQuery = this.searchInput.value();
+      this.searchAt = 0;
+      this.searchScroll.scroll_to_item(0);
+      cx.notify();
+    });
+    this.searchInput.on("submit", () => this.jumpSearch(this.searchItems()[this.searchAt]));
+    this.searchInput.focus();
+    cx.timer.after(100, () => this.searchInput.focus());
+  }
+
+  /** Live agents and sub-agents matching the current search query. */
+  searchItems() {
+    const all = terminals();
+    const kids = kidsIn(all);
+    const items = buildAgentSearchItems({
+      agents: agents(),
+      terminals: all,
+      machines: machines(),
+      spaces: spaces(),
+      panes: panes(),
+      titles: shared("herdr-chat.titles") ?? null,
+      localLabel: localMachineLabel(),
+      namedSession,
+      namedSub,
+      folderName,
+      kidsOf: addr => kids.get(addr) ?? [],
+      kidStatus,
+    });
+    return filterAgentSearch(items, this.searchQuery);
+  }
+
+  /** Jumps directly to a chosen agent or sub-agent chat and closes the search dialog. */
+  jumpSearch(item) {
+    if (!item) return;
+    closeOverlay(props().overlay);
+    if (item.isSub) {
+      this.openSub(item.address);
+    } else if (item.pane) {
+      this.openAgent(item.pane);
+    } else {
+      run("agent.focus", { terminal: item.address });
+      showWork(run, layout);
+      setShared(CHAT_KEYS, Date.now());
+    }
+  }
+
+  /** The Ctrl+Shift+A live agent search dialog: filters agents and sub-agents across machines, Enter jumps straight in. */
+  agentSearch(t) {
+    const items = this.searchItems();
+    this.searchAt = items.length ? Math.max(0, Math.min(this.searchAt, items.length - 1)) : 0;
+    const statusLabel = { blocked: "needs you", working: "working", done: "finished" };
+    const statusColor = st => (st === "blocked" ? t.blocked : st === "working" ? (t.working ?? t.accent) : st === "done" ? t.done : t.dim);
+    const row = (item, idx) => {
+      const on = idx === this.searchAt;
+      const meta = [item.machine, item.folder, item.branch, item.isSub && item.parentTitle ? `in ${item.parentTitle}` : ""].filter(Boolean).join(" · ");
+      const glyph = icon(item.program, 14, on ? t.foreground : t.muted, t)
+        ?? svg("mods/machine-sidebar/icons/bot.svg").size(14).flex_none().text_color(on ? t.foreground : t.muted);
+      return h_flex().id(`ag-search-${item.address}`).w_full().h(42).flex_none().px(10).gap(10).items_center().rounded(7).cursor_pointer()
+        .when(on, el => el.bg(t.hover)).hover(s => s.bg(t.hover))
+        .on_click(() => this.jumpSearch(item))
+        .child(glyph)
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(h_flex().w_full().gap(6).items_center()
+            .when(item.isSub, el => el.child(div().flex_none().text_size(11).text_color(t.dim).child("↳")))
+            .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).when(on, el => el.font_medium()).child(item.title)))
+          .when(Boolean(meta), el => el.child(div().w_full().truncate().text_size(10.5).text_color(t.dim).child(meta))))
+        .when(Boolean(statusLabel[item.status]), el => el.child(h_flex().flex_none().gap(5).items_center()
+          .child(div().size(6).rounded(3).bg(statusColor(item.status)))
+          .child(div().text_size(10.5).text_color(statusColor(item.status)).child(statusLabel[item.status]))));
+    };
+    return v_flex()
+      .id("agent-search")
+      .track_focus(this.searchHandle)
+      .size_full()
+      .min_h(0)
+      .p(14)
+      .gap(10)
+      .bg(t.popover ?? t.surface)
+      .text_size(13)
+      .on_key_down((e, cx) => {
+        const k = e.key;
+        if (k === "escape") { closeOverlay(props().overlay); cx.stop_propagation(); return; }
+        if (!items.length) return;
+        if (k === "down") this.searchAt = (this.searchAt + 1) % items.length;
+        else if (k === "up") this.searchAt = (this.searchAt + items.length - 1) % items.length;
+        else return;
+        this.searchScroll.scroll_to_item(this.searchAt);
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .child(h_flex().flex_none().items_center().gap(8)
+        .child(div().flex_1().text_size(14).font_semibold().text_color(t.foreground).child("Find agent"))
+        .child(div().text_size(11).text_color(t.dim).child(`${items.length} ${items.length === 1 ? "agent" : "agents"}`))
+        .child(div().id("agent-search-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+          .hover(s => s.bg(t.hover).text_color(t.foreground))
+          .on_click(() => closeOverlay(props().overlay)).child("Esc")))
+      .child(h_flex().h(34).flex_none().px(10).gap(8).items_center().rounded(8).border_1().border_color(t.accent).bg(t.background)
+        .child(svg("mods/machine-sidebar/icons/search.svg").size(14).flex_none().text_color(t.dim))
+        .child(Input.new(this.searchInput).flex_1().h_full().text_size(12.5).text_color(t.foreground))
+        .when(Boolean(this.searchQuery), el => el.child(div().id("agent-search-clear").size(18).flex_none().rounded(4).flex().items_center().justify_center().cursor_pointer()
+          .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { this.searchInput.set_value(""); this.searchQuery = ""; this.searchAt = 0; this.searchScroll.scroll_to_item(0); cx.notify(); })
+          .child(svg("mods/machine-sidebar/icons/x.svg").size(10)))))
+      .child(items.length
+        ? v_flex().id("agent-search-list").flex_1().min_h(0).w_full().overflow_y_scroll().track_scroll(this.searchScroll).gap(2)
+          .children(items.map((item, i) => row(item, i)))
+        : v_flex().flex_1().min_h(0).items_center().justify_center().text_size(12).text_color(t.dim).child("No matching agents"))
+      .child(h_flex().flex_none().pt(4).border_t(1).border_color(t.border).text_size(10.5).text_color(t.dim)
+        .child("↑↓ navigate · Enter open · Esc close"));
+  }
+
   /** Live sub-agents of `addr`, depth first, each with the tree lines in front of it. */
   tree(all, addr, lead = []) {
     const kids = kidsIn(all).get(addr) ?? [];
@@ -1172,6 +1294,7 @@ export default class Agents extends View {
     if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu, Boolean(props().sub));
     if (props()?.machineMenu) return this.machineMenu(t, props().machineMenu === "@local" ? null : props().machineMenu);
     if (props()?.agentMessage) return this.agentMessage(t, props().agentMessage);
+    if (props()?.agentSearch) return this.agentSearch(t);
     this.wake = [];
     const collapsed = narrow();
     const showFolded = showFoldedAgents(shared(FOLDED_AGENTS));

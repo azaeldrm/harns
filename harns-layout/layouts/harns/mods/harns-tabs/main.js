@@ -11,7 +11,7 @@ import { FOLDED_LEFT, FOLDED_RIGHT, bothHidden, rightFits, workspaceWidth } from
 
 /** The views the right sidebar offers: Stats while on, Files and Changes, and the Simulator on Windows and Linux while on. */
 function enabledViews(w) {
-  return [...(shared("harness.stats") !== false ? ["stats"] : []), ...(shared("workspace.panels") ?? ["files", "changes"]),
+  return [...(shared("harness.stats") !== false ? ["stats"] : []), "files", "changes",
     ...(["windows", "linux"].includes(w?.platform) && shared("harness.simulator") !== false ? ["simulator"] : [])];
 }
 

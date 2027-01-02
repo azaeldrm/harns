@@ -155,7 +155,7 @@ describe("quota", () => {
     expect(q.Claude.sevenDay).toEqual({ used: 29, resetsAt: 2_000_100_000 });
     expect(q.Codex.fiveHour).toEqual({ used: 16, resetsAt: 2_000_000_000 });
     const wanted = ((second.call.mock.calls[0] as any)[1].argv[2] as string).split("\n").find((l) => l.startsWith("wanted"));
-    expect(wanted).toBe('wanted = json.loads("[\\"Codex\\",\\"Antigravity\\"]")');
+    expect(wanted).toBe('wanted = json.loads("[\\"Codex\\",\\"Antigravity\\",\\"OpenCode\\"]")');
   });
   it("Antigravity's limits keep 5-hour and weekly windows without extra model-group lines", async () => {
     const agy = {

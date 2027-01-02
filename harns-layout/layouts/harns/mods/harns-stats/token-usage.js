@@ -92,12 +92,18 @@ def opencode():
     if not os.path.exists(db): return out
     try:
         con = sqlite3.connect("file:" + quote(db.replace("\\", "/"), safe="/:") + "?mode=ro", uri=True, timeout=2)
-        rows = con.execute("select time_created, data from message where time_created >= ?", (int(SINCE * 1000),)).fetchall()
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+        if "session_message" in tables:
+            rows = [(c, d, True) for c, d in con.execute("select time_created, data from session_message where type='assistant' and time_created >= ?", (int(SINCE * 1000),)).fetchall()]
+        elif "message" in tables:
+            rows = [(c, d, False) for c, d in con.execute("select time_created, data from message where time_created >= ?", (int(SINCE * 1000),)).fetchall()]
+        else:
+            return out
     except sqlite3.Error: return out
-    for created, data in rows:
+    for created, data, v2 in rows:
         try: d = json.loads(data)
         except (TypeError, ValueError): continue
-        if not isinstance(d, dict) or d.get("role") != "assistant": continue
+        if not isinstance(d, dict) or (not v2 and d.get("role") != "assistant"): continue
         tok = d.get("tokens") or {}; cache = tok.get("cache") or {}
         h = hour(created)
         if h is None: continue
@@ -105,7 +111,8 @@ def opencode():
         fresh = num(tok.get("input")) + num(tok.get("output")) + num(tok.get("reasoning")) + num(cache.get("write"))
         slot[0] += fresh
         slot[1] += num(cache.get("read"))
-        model = d.get("modelID") or "?"
+        model = (d.get("model") or {}).get("id") if isinstance(d.get("model"), dict) else d.get("modelID")
+        model = model or "?"
         slot[2][model] = slot[2].get(model, 0) + fresh
     return out
 def hermes_homes():

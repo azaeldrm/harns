@@ -33,7 +33,7 @@ describe("the shortcuts", () => {
 
   it("has the desktop layout's keys, on the same chords", () => {
     const mine: Record<string, string> = Object.fromEntries(KEY_TABLE.map((b) => [b.chord, b.key]));
-    const skipped = ["ctrl-alt-b"]; // the owner's choice: the app has no key for the right pane alone
+    const skipped = ["ctrl-alt-b", "ctrl-shift-a"]; // desktop-only layout chords (right pane toggle and live agent search)
     for (const chord of Object.keys(desktop)) expect([chord, mine[chord] !== undefined]).toEqual([chord, !skipped.includes(chord)]);
   });
 

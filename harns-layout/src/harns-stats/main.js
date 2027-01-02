@@ -14,7 +14,7 @@ const SQUARE = { regular: 12, compact: 8 };
 const GAP = { regular: 3, compact: 2 };
 const DAY_BARS = { regular: 80, compact: 32 };
 const HEAD = 48;
-const MARKS = { "claude-code": "icons/claude.svg", codex: "brand-assets/chatgpt-knot.svg", antigravity: "icons/antigravity.svg" };
+const MARKS = { "claude-code": "icons/claude.svg", codex: "brand-assets/chatgpt-knot.svg", antigravity: "icons/antigravity.svg", opencode: "icons/opencode.svg" };
 const TITLES = Object.fromEntries(STATS_PARTS.map(p => [p.id, p.title]));
 const USES_TOKENS = new Set(["today", "models", "week"]);
 /** Whether part `id` (of STATS_PARTS) is on in harns's Settings. */

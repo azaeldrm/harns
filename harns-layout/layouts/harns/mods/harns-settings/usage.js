@@ -27,11 +27,12 @@ export function tellingError(a, b) {
   return TELLING.indexOf(b.error) > TELLING.indexOf(a.error) ? b : a;
 }
 
-/** The services an agent's ended turn spends: Claude Code, Codex and Antigravity their own; Pi and others either of the first two. */
+/** The services an agent's ended turn spends: Claude Code, Codex, Antigravity and OpenCode their own; Pi and others either of the first two. */
 export function servicesOf(app) {
   if (app === 'claude-code') return ['Claude'];
   if (app === 'codex') return ['Codex'];
   if (app === 'antigravity') return ['Antigravity'];
+  if (app === 'opencode') return ['OpenCode'];
   return ['Claude', 'Codex'];
 }
 

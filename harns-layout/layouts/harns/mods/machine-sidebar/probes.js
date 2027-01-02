@@ -30,6 +30,7 @@ $wanted = ${psString(JSON.stringify(services))} | ConvertFrom-Json
 $out = @{}
 function Win($used, $resets) { if ($null -eq $used) { return $null }; @{ used = [double]$used; resetsAt = $resets } }
 function Epoch($s) { if ($s) { [DateTimeOffset]::Parse($s, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() } else { $null } }
+function MsEpoch($ms) { if ($null -ne $ms) { [long][Math]::Floor([double]$ms / 1000) } else { $null } }
 function StartInfo($cmd, $arguments) {
   $path = $cmd.Source
   if ($path -like '*.ps1') { $path = [IO.Path]::ChangeExtension($path, '.cmd') }
@@ -49,6 +50,18 @@ if ($wanted -contains 'Antigravity') {
       $agyOut = $agy.StandardOutput.ReadToEndAsync(); $agyErr = $agy.StandardError.ReadToEndAsync()
     }
   } catch { $out.Antigravity = @{ error = 'No answer' } }
+}
+$oc = $null
+if ($wanted -contains 'OpenCode') {
+  try {
+    $cmd = Get-Command opencode -ErrorAction SilentlyContinue
+    if (-not $cmd) { $out.OpenCode = @{ error = 'Not installed' } }
+    else {
+      $oc = [Diagnostics.Process]::Start((StartInfo $cmd 'api get /api/experimental/usage/limits'))
+      $oc.StandardInput.Close()
+      $ocOut = $oc.StandardOutput.ReadToEndAsync(); $ocErr = $oc.StandardError.ReadToEndAsync()
+    }
+  } catch { $out.OpenCode = @{ error = 'No answer' } }
 }
 if ($wanted -contains 'Claude') {
   try {
@@ -121,6 +134,18 @@ if ($agy) {
   } catch { $out.Antigravity = @{ error = 'No answer' } }
   finally { if (-not $agy.HasExited) { try { $agy.Kill() } catch {} } }
 }
+if ($oc) {
+  try {
+    if (-not $oc.WaitForExit(15000)) { $out.OpenCode = @{ error = 'No answer' } }
+    elseif ($oc.ExitCode -ne 0) { $out.OpenCode = @{ error = $(if (($ocErr.Result + ' ' + $ocOut.Result) -match 'sign in|login|unauthorized|not authenticated|401') { 'Signed out' } else { 'No answer' }) } }
+    else {
+      $go = ($ocOut.Result | ConvertFrom-Json).data.go
+      if (-not $go) { $out.OpenCode = @{} }
+      else { $out.OpenCode = @{ fiveHour = (Win $go.rolling.percent (MsEpoch $go.rolling.resetsAt)); sevenDay = (Win $go.weekly.percent (MsEpoch $go.weekly.resetsAt)) } }
+    }
+  } catch { $out.OpenCode = @{ error = 'No answer' } }
+  finally { if (-not $oc.HasExited) { try { $oc.Kill() } catch {} } }
+}
 $out | ConvertTo-Json -Compress -Depth 6
 `;
 }
@@ -148,6 +173,8 @@ def epoch(text):
         return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp()) if text else None
     except ValueError:
         return None
+def ms_epoch(ms):
+    return int(ms // 1000) if isinstance(ms, (int, float)) else None
 def find_program(name):
     found = shutil.which(name) or shutil.which(name, path=os.path.expanduser('~/.local/bin'))
     if found:
@@ -181,6 +208,16 @@ if 'Antigravity' in wanted:
             out['Antigravity'] = {'error': 'Not installed'}
     except OSError:
         out['Antigravity'] = {'error': 'No answer'}
+oc = None
+if 'OpenCode' in wanted:
+    program = find_program('opencode')
+    try:
+        if program:
+            oc = subprocess.Popen([program, 'api', 'get', '/api/experimental/usage/limits'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        else:
+            out['OpenCode'] = {'error': 'Not installed'}
+    except OSError:
+        out['OpenCode'] = {'error': 'No answer'}
 def claude_login():
     folder = os.path.expanduser(os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude')
     try:
@@ -272,6 +309,23 @@ if agy:
     except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
         agy.kill()
         out['Antigravity'] = {'error': 'No answer'}
+if oc:
+    try:
+        said, problem = oc.communicate(timeout=15)
+        if oc.returncode:
+            msg = (problem + ' ' + said).lower()
+            out['OpenCode'] = {'error': 'Signed out' if any(k in msg for k in ('sign in', 'login', 'unauthorized', 'not authenticated', '401')) else 'No answer'}
+        else:
+            go = (json.loads(said).get('data') or {}).get('go')
+            if not isinstance(go, dict):
+                out['OpenCode'] = {}
+            else:
+                r = go.get('rolling') or {}
+                w = go.get('weekly') or {}
+                out['OpenCode'] = {'fiveHour': window(r.get('percent'), ms_epoch(r.get('resetsAt'))), 'sevenDay': window(w.get('percent'), ms_epoch(w.get('resetsAt')))}
+    except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        oc.kill()
+        out['OpenCode'] = {'error': 'No answer'}
 print(json.dumps(out))
 `;
 }

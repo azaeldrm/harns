@@ -60,6 +60,7 @@ export const SERVICES = [
   { id: 'Claude', name: 'Claude Code', program: 'claude-code' },
   { id: 'Codex', name: 'Codex', program: 'codex' },
   { id: 'Antigravity', name: 'Antigravity', program: 'antigravity' },
+  { id: 'OpenCode', name: 'OpenCode', program: 'opencode' },
 ];
 
 /** How often the Containers part reads each machine's containers, in ms. */
