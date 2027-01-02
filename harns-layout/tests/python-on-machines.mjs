@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'fs';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-import { batchProgram, compressProgram, compressedReader, readerArgs } from '../../core/model/chat/session.js';
+import { batchProgram, compressProgram, compressedReader, readerArgs, readerProgram } from '../../core/model/chat/session.js';
 
 let failed = 0;
 const check = (name, got, want) => {
@@ -45,12 +45,37 @@ d = await desktop(LINUX, cmd => ['py', 'python'].includes(cmd) ? Promise.reject(
 check("a timeout isn't taken for a missing Python", await d.python([], { on: 'm' }).catch(e => e.message), 'timed out');
 
 const readers = fileURLToPath(new URL('../../core/readers', import.meta.url)).replaceAll('\\', '/');
-const program = compressProgram(Buffer.from(readers).toString('base64'));
-const run = [['python3'], ['py', '-3'], ['python']].map(([c, ...pre]) => spawnSync(c, [...pre, '-c', program])).find(r => r.status === 0 && r.stdout.length);
-const batch = batchProgram(compressedReader(run.stdout.toString().trim())).length;
+const py = [['python3'], ['py', '-3'], ['python']].find(([c, ...pre]) => spawnSync(c, [...pre, '-c', 'pass']).status === 0);
+check('a Python 3 interpreter is available to compress the reader', Boolean(py), true);
+const compress = (mode) => {
+  if (!py) return '';
+  const program = compressProgram(Buffer.from(readers).toString('base64'), mode);
+  const run = spawnSync(py[0], [...py.slice(1), '-c', program]);
+  return run.status === 0 ? run.stdout.toString().trim() : '';
+};
+const decompress = (payload) => {
+  if (!py || !payload.startsWith('85:')) return '';
+  const run = spawnSync(py[0], [...py.slice(1), '-c', `import base64,zlib;print(zlib.decompress(base64.b85decode(${JSON.stringify(payload.slice(3))})).decode())`]);
+  return run.status === 0 ? run.stdout.toString() : '';
+};
+const pollPayload = compress('poll');
+const skillsPayload = compress('skills');
+const daemonPayload = compress('daemon');
+check('compressProgram produced non-empty 85: payloads for poll, skills, and daemon', [pollPayload, skillsPayload, daemonPayload].every(p => p.startsWith('85:') && p.length > 100), true);
+const batch = batchProgram(compressedReader(pollPayload)).length;
+const skillsLen = readerProgram(compressedReader(skillsPayload)).length;
+const daemonLen = readerProgram(compressedReader(daemonPayload)).length;
 const t = { harness: { reader: 'claude-code' }, label: 'Claude Code', pid: 1234567, created: 1796578612946, cwd: '/srv/work/' + 'x'.repeat(80), remote: true };
 const id = 'a9ab6e35-79db-473f-bfff-350fa738b87e';
 const longest = Buffer.from(JSON.stringify([readerArgs(t, { offset: 182875779, path: `/home/a/.claude/projects/${'x'.repeat(100)}/${id}.jsonl`, hint: '1234567', peers: 40, leaf: Array(50).fill(`${id}.v`).join(',') })])).toString('base64').length;
-check(`the compressed reader (${batch}) leaves Windows' command line room for a session's longest arguments (${longest})`, readdirSync(readers).length > 0 && batch + longest < 32000, true);
+const pollSrc = decompress(pollPayload);
+const skillsSrc = decompress(skillsPayload);
+const daemonSrc = decompress(daemonPayload);
+check('the compressed polling payload omits skills.py and codex_daemon.py', !pollSrc.includes('def emit_skills') && !pollSrc.includes('CodexDaemonLink') && pollSrc.includes('def find_claude'), true);
+check('the compressed skills payload includes skills.py and omits codex_daemon.py', skillsSrc.includes('def emit_skills') && !skillsSrc.includes('CodexDaemonLink'), true);
+check('the compressed daemon payload includes codex_daemon.py and omits skills and session readers', daemonSrc.includes('CodexDaemonLink') && !daemonSrc.includes('def emit_skills') && !daemonSrc.includes('def find_claude'), true);
+check(`the compressed polling reader (${batch}) leaves Windows' command line headroom beyond a session's longest arguments (${longest})`, readdirSync(readers).length > 0 && batch + longest + 3000 < 32000, true);
+check(`the compressed skills reader (${skillsLen}) leaves room for menuArgs under Windows' command line`, skillsLen + 1200 < 32000, true);
+check(`the compressed daemon reader (${daemonLen}) leaves room for daemon requests under Windows' command line`, daemonLen + 8000 < 32000, true);
 
 process.exit(failed ? 1 : 0);

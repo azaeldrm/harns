@@ -1,7 +1,9 @@
 import { fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
 import { menuFor } from "@harns/core/model/chat/skills.js";
 import { HARNESSES } from "@/services/send";
-import { builtinItems, readMenu, type MenuItem } from "@/services/commands";
+import { builtinItems, readMenu, SKILLS_PROGRAM, type MenuItem } from "@/services/commands";
+import { READER_PROGRAM } from "@/services/reading";
+import { fileFor } from "@/services/remote-script";
 import { CommandMenu, countOf, useMenuItems } from "./CommandMenu";
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
@@ -24,9 +26,34 @@ describe("the skills and commands menu", () => {
     expect(items.find((i) => i.name === "ship")?.text).toBe("/ship");
     expect(items.some((i) => i.text === "/compact" && i.source === "built-in")).toBe(true);
     const argv = JSON.stringify(conn.call.mock.calls.at(-1));
+    expect(SKILLS_PROGRAM).not.toBe(READER_PROGRAM);
+    expect(argv).toContain(fileFor("skills", SKILLS_PROGRAM));
+    expect(argv).not.toContain(fileFor("reader", READER_PROGRAM));
     expect(argv).toContain("--commands");
     expect(argv).toContain("--skills");
     expect(argv).toContain("/s.jsonl");
+  });
+
+  it("installs SKILLS_PROGRAM when missing on the remote machine", async () => {
+    const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+    let installed = false;
+    const conn = {
+      call: jest.fn(async (method: string, params: Record<string, unknown>) => {
+        calls.push({ method, params });
+        const argv = (params.argv as string[] | undefined) ?? [];
+        if (method === "machine.exec" && argv[2]?.includes("cat >")) {
+          installed = true;
+          return { code: 0, stdout: "", stderr: "" };
+        }
+        if (method === "machine.exec" && !installed) return { code: 97, stdout: "", stderr: "" };
+        return { code: 0, stdout: b64(READ), stderr: "" };
+      }),
+    };
+    const items = (await readMenu(conn, { program: "pi", pid: 42, cwd: "/srv/work/ripple" }))!;
+    expect(items.some((i) => i.name === "omarchy")).toBe(true);
+    const installCall = calls.find((c) => ((c.params.argv as string[] | undefined)?.[2] ?? "").includes("cat >"));
+    expect(installCall).toBeTruthy();
+    expect(Buffer.from(String(installCall!.params.input), "base64").toString("utf8")).toBe(SKILLS_PROGRAM);
   });
 
   it("a machine that can't be asked gives nothing, so the built-in list stays", async () => {

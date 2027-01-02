@@ -86,15 +86,60 @@ test("the generated hc types are current and cover every method harns uses (SPEC
     "machine.exec", "file.read", "doc.get"]) assert.ok(types.includes(`"${m}": {`), m);
 });
 
-test("the reader bundle is current, decompresses to the manifest-order sources, and fits one argument", async () => {
+test("the reader bundle is current, decompresses to each mode's manifest-order sources, runs cleanly, and fits one argument", async () => {
   const r = spawnSync("node", [join(CORE, "scripts", "bundle-readers.mjs"), "--check"]);
   assert.equal(r.status, 0, String(r.stderr));
-  const { READER_ZLIB_B64 } = await load(join(CORE, "bundles", "reader.generated.js"));
+  const { READER_ZLIB_B64, SKILLS_ZLIB_B64, DAEMON_ZLIB_B64 } = await load(join(CORE, "bundles", "reader.generated.js"));
+  const { readerFiles, compressProgram, readerFromFolder, compressedReader, readerProgram } = await load(join(CORE, "model", "chat", "session.js"));
   const { inflateSync } = await import("node:zlib");
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
   const order = JSON.parse(readFileSync(join(CORE, "readers", "manifest.json"), "utf8"));
-  const joined = order.map((f) => readFileSync(join(CORE, "readers", f), "utf8")).join("\n");
-  assert.equal(inflateSync(Buffer.from(READER_ZLIB_B64, "base64")).toString("utf8"), joined);
-  assert.ok(READER_ZLIB_B64.length < 128 * 1024 - 4096, "fits Linux's 128 KB per-argument limit with room to spare");
+  const read = (f) => readFileSync(join(CORE, "readers", f), "utf8");
+  const inflate = (b64) => inflateSync(Buffer.from(b64, "base64")).toString("utf8");
+  assert.deepEqual(readerFiles(order, "poll"), order.filter((f) => f !== "skills.py" && f !== "codex_daemon.py"));
+  assert.deepEqual(readerFiles(order, "skills"), order.filter((f) => f !== "codex_daemon.py"));
+  assert.deepEqual(readerFiles(order, "daemon"), ["common.py", "codex_daemon.py", "main.py"]);
+  for (const [mode, b64] of [["poll", READER_ZLIB_B64], ["skills", SKILLS_ZLIB_B64], ["daemon", DAEMON_ZLIB_B64]]) {
+    const expected = readerFiles(order, mode).map(read).join("\n");
+    const got = inflate(b64);
+    assert.equal(got, expected, `${mode} bundle matches manifest order`);
+    assert.ok(b64.length < 128 * 1024 - 4096, `${mode} fits Linux's 128 KB per-argument limit with room to spare`);
+    const comp = spawnSync(PYTHON, ["-c", "import sys; compile(sys.stdin.read(), 'reader', 'exec')"], { input: got });
+    assert.equal(comp.status, 0, `${mode} compiles: ${String(comp.stderr)}`);
+  }
+  const pollText = inflate(READER_ZLIB_B64);
+  const skillsText = inflate(SKILLS_ZLIB_B64);
+  const daemonText = inflate(DAEMON_ZLIB_B64);
+  assert.ok(!pollText.includes(read("skills.py")) && !pollText.includes(read("codex_daemon.py")), "poll bundle omits skills.py and codex_daemon.py");
+  assert.ok(skillsText.includes(read("skills.py")) && !skillsText.includes(read("codex_daemon.py")), "skills bundle includes skills.py and omits codex_daemon.py");
+  assert.ok(daemonText.includes(read("codex_daemon.py")) && !daemonText.includes(read("skills.py")) && !daemonText.includes(read("claude_code.py")), "daemon bundle includes codex_daemon.py and omits skills/polling readers");
+  for (const bad of ["bogus", "toString"]) {
+    assert.throws(() => readerFiles(order, bad), /unknown reader mode/);
+    assert.throws(() => compressProgram("L3RtcA==", bad), /unknown reader mode/);
+    assert.throws(() => readerFromFolder("L3RtcA==", bad), /unknown reader mode/);
+  }
+  const tmp = mkdtempSync(join(tmpdir(), "harns-core-readers-"));
+  try {
+    const skillDir = join(tmp, "proj", ".h", "skills", "demo");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, "SKILL.md"), "---\nname: demo\ndescription: Demo skill\n---\nbody\n");
+    const skillsScript = join(tmp, "skills.py");
+    const daemonScript = join(tmp, "daemon.py");
+    writeFileSync(skillsScript, readerProgram(compressedReader(SKILLS_ZLIB_B64)));
+    writeFileSync(daemonScript, readerProgram(compressedReader(DAEMON_ZLIB_B64)));
+    const env = { ...process.env, HOME: tmp, USERPROFILE: tmp, CODEX_HOME: tmp };
+    const skillsRun = spawnSync(PYTHON, [skillsScript, "--app", "pi", "--cwd", join(tmp, "proj"), "--skills", JSON.stringify({ user: [], project: [".h/skills"], skip: [] })], { env, encoding: "utf8" });
+    assert.equal(skillsRun.status, 0, skillsRun.stderr);
+    assert.ok(skillsRun.stdout.includes("S|demo|Demo%20skill|project"), skillsRun.stdout);
+    const daemonRun = spawnSync(PYTHON, [daemonScript, "--app", "codex", "--daemon", JSON.stringify({ op: "pending", thread: "t1" })], { env, encoding: "utf8" });
+    assert.equal(daemonRun.status, 0, daemonRun.stderr);
+    const dLine = daemonRun.stdout.split(/\r?\n/).find((l) => l.startsWith("DAEMON|"));
+    assert.ok(dLine, daemonRun.stdout);
+    assert.equal(JSON.parse(decodeURIComponent(dLine.slice(7))).open, false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("the harness adapters are pure and name their readers", async () => {

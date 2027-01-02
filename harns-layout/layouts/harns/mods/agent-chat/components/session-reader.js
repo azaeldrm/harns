@@ -9,7 +9,7 @@ import { preparedRead } from "../chat-rows.js";
 import { Kept } from "../kept.js";
 import { hash } from "../hash.js";
 import { openedStore } from "../draft.js";
-import { blankSession, parseReaderInSlices, readerArgs, embeddedReader, readerFromFile, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
+import { blankSession, parseReaderInSlices, readerArgs, readerFiles, embeddedReader, readerFromFile, readerFromFolder, compressProgram, compressedReader, readerProgram, batchProgram, batchRuns, splitBatch, parseReader } from "../model/session.js";
 import { menuArgs } from "../model/skills.js";
 import { runsWith } from "../model/runs-with.js";
 
@@ -31,24 +31,24 @@ const LOST_AFTER = 40000;
 const STALE_AFTER = 3000, CHECK_AFTER = 300, SILENT_AFTER = 5000;
 const paths = new Kept("paths", 200);
 
-let readerText = null;
-let readerBase64 = null;
+const readerTexts = new Map();
+const readerBase64s = new Map();
 /**
- * The session reader as one script: readers/*.py joined in manifest order, so another machine runs it from one `python3
- * -c` and local runs can cache a compiled `.pyc` module.
+ * The session reader as one script: readers/*.py joined in manifest order for `mode`, so another machine runs it from
+ * one `python3 -c` and local runs can cache a compiled `.pyc` module.
  */
-async function readerJoined() {
-  if (!readerText) {
+async function readerJoined(mode = "all") {
+  if (!readerTexts.has(mode)) {
     const dir = `${appHome()}/mods/agent-chat/readers`;
     const order = JSON.parse(await readFile(`${dir}/manifest.json`, "utf8"));
-    readerText = (await Promise.all(order.map(f => readFile(`${dir}/${f}`, "utf8")))).join("\n");
+    readerTexts.set(mode, (await Promise.all(readerFiles(order, mode).map(f => readFile(`${dir}/${f}`, "utf8")))).join("\n"));
   }
-  return readerText;
+  return readerTexts.get(mode);
 }
 
-async function readerSource() {
-  if (!readerBase64) readerBase64 = base64Utf8(await readerJoined());
-  return readerBase64;
+async function readerSource(mode = "poll") {
+  if (!readerBase64s.has(mode)) readerBase64s.set(mode, base64Utf8(await readerJoined(mode)));
+  return readerBase64s.get(mode);
 }
 
 let cachedLocal = null;
@@ -56,7 +56,7 @@ let cachedLocal = null;
 async function localReaderCode(folder) {
   if (cachedLocal) return cachedLocal;
   try {
-    const source = await readerJoined();
+    const source = await readerJoined("all");
     const modName = `read_session_${hash(source)}`;
     const dir = `${appHome()}/cache/agent-chat`;
     const file = `${dir}/${modName}.py`;
@@ -73,26 +73,27 @@ async function localReaderCode(folder) {
   }
 }
 
-let readerCompressed = null;
-/** The reader's source compressed by this computer's Python, once; null when that can't run. */
-async function compressedSource(folder) {
-  if (!readerCompressed) {
-    const r = await python(["-c", compressProgram(folder)]).catch(() => null);
-    if (r?.code === 0 && r.stdout.trim()) readerCompressed = r.stdout.trim();
+const readerCompressed = new Map();
+/** The reader's source for `mode` compressed by this computer's Python, once; null when that can't run. */
+async function compressedSource(folder, mode = "poll") {
+  if (!readerCompressed.has(mode)) {
+    const r = await python(["-c", compressProgram(folder, mode)]).catch(() => null);
+    if (r?.code === 0 && r.stdout.trim()) readerCompressed.set(mode, r.stdout.trim());
   }
-  return readerCompressed;
+  return readerCompressed.get(mode) ?? null;
 }
 
 /**
- * The reader for a Python run on `machine`, whatever systems the two run: this computer loads a cached `.pyc` copy of
- * the joined reader (falling back to reading the mod's folder), and other machines get it compressed, which fits
- * Windows' command line at either end. Whole only where this computer's Python couldn't compress it.
+ * The reader for a Python run on `machine` in `mode` (`"poll"`, `"skills"`, or `"daemon"`), whatever systems the two
+ * run: this computer loads a cached `.pyc` copy of the joined reader (falling back to reading the mod's folder), and
+ * other machines get the mode's subset compressed, which fits Windows' command line at either end. Whole only where
+ * this computer's Python couldn't compress it.
  */
-async function readerCode(machine) {
+async function readerCode(machine, mode = "poll") {
   const folder = base64Utf8(`${appHome()}/mods/agent-chat/readers`);
   if (!machine) return localReaderCode(folder);
-  const compressed = await compressedSource(folder);
-  return compressed ? compressedReader(compressed) : embeddedReader(await readerSource());
+  const compressed = await compressedSource(folder, mode);
+  return compressed ? compressedReader(compressed) : embeddedReader(await readerSource(mode));
 }
 
 const NO_PYTHON = { code: 0, stdout: `NOTE|${encodeURIComponent("Reading conversations on Windows needs Python 3 (python.org, or the py launcher).")}\n`, stderr: "" };
@@ -104,7 +105,7 @@ async function runReader(t, at) {
 
 /** One request to the agent's daemon on its machine, through the reader: its answer, or { error }. */
 export async function askDaemon(t, request) {
-  const boot = readerProgram(await readerCode(t.machine));
+  const boot = readerProgram(await readerCode(t.machine, "daemon"));
   const r = await python(["-c", boot, "--app", t.harness.reader, "--daemon", JSON.stringify(request)], t.machine ? { on: t.machine } : undefined).catch(e => ({ code: 1, stdout: "", stderr: String(e) }));
   const line = (r?.stdout ?? "").split(/\r?\n/).find(l => l.startsWith("DAEMON|"));
   if (!line) return { error: (r?.stderr || "no answer").trim().split("\n").at(-1) };
@@ -113,7 +114,7 @@ export async function askDaemon(t, request) {
 
 /** The reader's list of an agent's skills and the commands added to its harness, run on the agent's machine. */
 export async function readSkills(t, path) {
-  const boot = readerProgram(await readerCode(t.machine));
+  const boot = readerProgram(await readerCode(t.machine, "skills"));
   const args = ["--app", t.harness.reader, "--pid", String(t.pid), ...menuArgs(t.harness)];
   if (t.cwd) args.push("--cwd", t.cwd);
   if (path) args.push("--known", path);

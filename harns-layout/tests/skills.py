@@ -10,7 +10,7 @@ def check(name, got, want):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else ": got %r" % (got,)))
     if not ok: failed += 1
 
-reader = str(bundle())
+reader = str(bundle("skills"))
 
 def skill(root, folder, body):
     d = Path(root, folder)

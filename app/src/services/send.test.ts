@@ -1,7 +1,10 @@
 import { MessageQueue } from "@harns/core/model/chat/queue.js";
 import { memoryBacking } from "@/storage/backing";
 import { Kept } from "@/storage/kept";
-import { messageFor, send } from "./send";
+import { DAEMON_PROGRAM, messageFor, send } from "./send";
+import { READER_PROGRAM } from "./reading";
+import { fileFor } from "./remote-script";
+import { base64ToText, textToBase64 } from "./base64";
 
 describe("send", () => {
   it("names images the harness's way: Claude Code as @mentions, quoted with spaces", () => {
@@ -33,6 +36,43 @@ describe("send", () => {
     await expect(send(conn, { program: "codex", terminal: "t2", status: "idle", text: "fix the build", imagePaths: [], sessionPath: "/r/rollout-2026-01-01T00-00-00-0198a6c2-1111-2222-3333-444455556666.jsonl" }))
       .rejects.toMatchObject({ code: "unconfirmed" });
     expect(conn.call.mock.calls.map((c: unknown[]) => c[0])).not.toContain("terminal.send");
+  });
+  it("a Codex message through the daemon installs and runs DAEMON_PROGRAM, not READER_PROGRAM", async () => {
+    const daemonFile = fileFor("daemon", DAEMON_PROGRAM);
+    const readerFile = fileFor("reader", READER_PROGRAM);
+    const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+    let installed = false;
+    const conn = {
+      call: jest.fn(async (method: string, params: Record<string, unknown>) => {
+        calls.push({ method, params });
+        const argv = (params.argv as string[] | undefined) ?? [];
+        if (method === "machine.exec" && argv[2]?.includes("cat >")) {
+          installed = true;
+          return { code: 0, stdout: "", stderr: "" };
+        }
+        if (method === "machine.exec" && !installed) return { code: 97, stdout: "", stderr: "" };
+        return { code: 0, stdout: textToBase64(`DAEMON|${encodeURIComponent(JSON.stringify({ sent: true }))}\n`), stderr: "" };
+      }),
+    };
+    const result = await send(conn, { program: "codex", terminal: "t2", status: "idle", text: "fix the build", imagePaths: ["/srv/work/ripple/shot.png"], sessionPath: "/r/rollout-2026-01-01T00-00-00-0198a6c2-1111-2222-3333-444455556666.jsonl" });
+    expect(result).toBe("daemon");
+    expect(DAEMON_PROGRAM).not.toBe(READER_PROGRAM);
+    const runArgv = calls.map((c) => (c.params.argv as string[] | undefined) ?? []).join(" ");
+    expect(runArgv).toContain(daemonFile);
+    expect(runArgv).not.toContain(readerFile);
+    const installCall = calls.find((c) => ((c.params.argv as string[] | undefined)?.[2] ?? "").includes("cat >"));
+    expect(installCall).toBeTruthy();
+    expect(base64ToText(String(installCall!.params.input))).toBe(DAEMON_PROGRAM);
+    const execCall = calls.at(-1)!;
+    const argv = (execCall.params.argv as string[]) ?? [];
+    const daemonAt = argv.indexOf("--daemon");
+    expect(argv[argv.indexOf("--app") + 1]).toBe("codex");
+    expect(JSON.parse(argv[daemonAt + 1])).toEqual({
+      op: "send",
+      thread: "0198a6c2-1111-2222-3333-444455556666",
+      text: "fix the build",
+      images: ["/srv/work/ripple/shot.png"],
+    });
   });
   it("Codex commands and prompt answers stay typed, never through the daemon", async () => {
     const conn = { call: jest.fn(async (..._args: unknown[]) => ({})) };

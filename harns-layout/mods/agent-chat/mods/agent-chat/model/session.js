@@ -297,17 +297,34 @@ export function embeddedReader(readerBase64) {
   return `compile(__import__('base64').b64decode('${readerBase64}'),'read_session.py','exec')`;
 }
 
-/** A Python expression for the reader's source, joined from readers/ in manifest order. */
-function folderSource(folderBase64) {
-  return `(lambda d:'\\n'.join(open(d+'/'+f,encoding='utf-8').read() for f in __import__('json').load(open(d+'/manifest.json'))))(__import__('base64').b64decode('${folderBase64}').decode('utf-8'))`;
+const MODE_FILTER = {
+  all: "",
+  poll: " if f!='skills.py' and not f.endswith('_daemon.py')",
+  skills: " if not f.endswith('_daemon.py')",
+  daemon: " if f in('common.py','main.py') or f.endswith('_daemon.py')",
+};
+
+/** The subset of reader manifest files needed for `mode`: `"all"`, `"poll"`, `"skills"`, or `"daemon"`. */
+export function readerFiles(order, mode = "poll") {
+  if (mode === "all") return [...order];
+  if (mode === "poll") return order.filter(f => f !== "skills.py" && !f.endsWith("_daemon.py"));
+  if (mode === "skills") return order.filter(f => !f.endsWith("_daemon.py"));
+  if (mode === "daemon") return order.filter(f => f === "common.py" || f.endsWith("_daemon.py") || f === "main.py");
+  throw new Error(`unknown reader mode: ${mode}`);
+}
+
+/** A Python expression for the reader's source, joined from readers/ in manifest order for `mode`. */
+function folderSource(folderBase64, mode = "all") {
+  if (!Object.hasOwn(MODE_FILTER, mode)) throw new Error(`unknown reader mode: ${mode}`);
+  return `(lambda d:'\\n'.join(open(d+'/'+f,encoding='utf-8').read() for f in __import__('json').load(open(d+'/manifest.json'))${MODE_FILTER[mode]}))(__import__('base64').b64decode('${folderBase64}').decode('utf-8'))`;
 }
 
 /**
  * A Python expression for the reader's code, loaded from readers/: short enough for Windows' 32767-character command
  * line, which the whole reader isn't.
  */
-export function readerFromFolder(folderBase64) {
-  return `compile(${folderSource(folderBase64)},'read_session.py','exec')`;
+export function readerFromFolder(folderBase64, mode = "all") {
+  return `compile(${folderSource(folderBase64, mode)},'read_session.py','exec')`;
 }
 
 /**
@@ -319,14 +336,14 @@ export function readerFromFile(fileBase64, modName = "read_session") {
 }
 
 /**
- * A `python3 -c` program that prints the reader's source, compressed, for compressedReader. With Python 3.9+ it
- * strips docstrings and comments and reduces block indentation, leaving multiline tokens intact. If the result
+ * A `python3 -c` program that prints the reader's source for `mode`, compressed, for compressedReader. With Python
+ * 3.9+ it strips docstrings and comments and reduces block indentation, leaving multiline tokens intact. If the result
  * doesn't compile it sends the original source.
  */
-export function compressProgram(folderBase64) {
+export function compressProgram(folderBase64, mode = "poll") {
   return [
     "import ast,base64,io,tokenize,zlib",
-    `s=${folderSource(folderBase64)}`,
+    `s=${folderSource(folderBase64, mode)}`,
     "try:",
     " t=ast.parse(s)",
     " for n in ast.walk(t):",
