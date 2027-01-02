@@ -1,7 +1,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { shared, hc } from "herdr";
+import { shared, setShared, hc } from "herdr";
 import { ICONS, sessionOf, chatKey, showView, shownView } from "../common.js";
+import { LAST_AGENT, agentRef, sameAgentRef } from "../home-plan.js";
 import { pruneOld } from "../platform.js";
 import { target, agentTargets, subAgentTargets, sendMessage, pressKeys, inputBox } from "../terminal.js";
 import { MessageQueue } from "../model/queue.js";
@@ -25,6 +26,12 @@ const LOOK_AGAIN = 400;
 const READ_WAIT = 4000;
 /** How often queued messages are looked at for an agent whose turn ended, while any are queued, in ms. */
 const DRAIN_EVERY = 500;
+
+/** Records the target's agent in LAST_AGENT so the next New chat selects it by default. */
+function noteUsedAgent(t) {
+  const ref = agentRef(t);
+  if (ref && !sameAgentRef(shared(LAST_AGENT), ref)) setShared(LAST_AGENT, ref);
+}
 
 export class Composer extends MessageBox {
   /**
@@ -211,6 +218,7 @@ export class Composer extends MessageBox {
   send(cx) {
     const t = target();
     if (!t || this.blank() || this.host.sending) return;
+    noteUsedAgent(t);
     const { text, attachments } = this.takeBox(cx);
     this.deliver(t, this.host.key, text, attachments, cx);
   }
@@ -224,6 +232,7 @@ export class Composer extends MessageBox {
     const t = target();
     if (!t || this.blank()) return;
     if (t.status !== "working") { this.send(cx); return; }
+    noteUsedAgent(t);
     const { text, attachments } = this.takeBox(cx);
     this.queued.add(this.host.key, { text, attachments: attachments.map(keptImage) });
     cx.notify();
@@ -235,6 +244,7 @@ export class Composer extends MessageBox {
     if (!t || chatKey(t) !== owner || this.host.sending) return;
     const next = this.queued.takeAt(owner, index, Date.now());
     if (!next) return;
+    noteUsedAgent(t);
     this.deliver(t, owner, next.text, next.attachments, cx);
     cx.notify();
   }

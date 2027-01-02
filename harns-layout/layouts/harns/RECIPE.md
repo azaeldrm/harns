@@ -357,7 +357,8 @@ system has (Segoe UI, Verdana and Georgia on Windows), or any installed font typ
   question"), and under it a bordered + (New worktree… and Open worktree…, the shipped `worktree` dialog, for the active
   space), the agent pill (its icon and name; a menu of the agents `knownAgents({on})` finds installed there, herdr's
   most picked first, then a plain Terminal, which swaps the box for a dimmed note since a terminal gets no message,
-  keeping what was typed for the next agent) and a round send button in the accent. Under the card, two bordered chips open
+  keeping what was typed for the next agent; defaults to the latest used agent kept in shared `harness.home.agent` when
+  installed there, else the first installed agent) and a round send button in the accent. Under the card, two bordered chips open
   menus: the machine (`machines()`; one not connected is disabled) and the folder (where that machine's terminals are,
   the focused one first, then its spaces' folders, then the ones remembered there; Choose… opens the system picker on
   this computer only). Each showing starts over on the active space's machine. The box is the

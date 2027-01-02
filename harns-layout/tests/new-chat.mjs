@@ -18,7 +18,8 @@ writeFileSync(herdr, readFileSync(herdr, "utf8")
   .replace("panes = () => []", "panes = () => world.panes ?? []")
   + `
 export const spaces = () => world.spaces, machines = () => world.machines, openOverlay = () => {}, closeOverlay = () => {}, pickFolder = async () => null;
-export const knownAgents = async () => [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"]].map(([key, name]) => ({ key, name, run: [key], installed: true }));
+export const knownAgents = async ({ on } = {}) => (world.knownByMachine?.[on ?? ""] ?? [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["agy", "Antigravity"]])
+  .map(([key, name]) => ({ key, name, run: [key], installed: true }));
 export const run = (command, args) => {
   world.ran.push([command, args]);
   if (world.opens) world.spaces = world.spaces.map(sp => sp.id === args.space ? { ...sp, tabs: [...sp.tabs, { id: "new" + world.ran.length }] } : sp);
@@ -46,6 +47,7 @@ const cx = { notify() {}, bind_keys() {}, stop_propagation() {}, timer: { every(
 const settle = async () => { while (tasks.length) await Promise.all(tasks.splice(0)); };
 
 const { Home } = await s.load("home.js");
+const { LAST_AGENT } = await s.load("home-plan.js");
 const { keptImages, savedDraft } = await s.load("draft.js");
 const pic = name => ({ name, file: `/h/cache/agent-chat/${name}`, rel: `cache/agent-chat/${name}` });
 const draft = () => savedDraft("new-chat");
@@ -124,6 +126,42 @@ check("Enter with the menu open picks the command instead of sending", [home.inp
 home.escape(cx);
 check("Esc leaves the dialog", started, -1);
 home.render(cx);
+
+world.store = {};
+world.knownByMachine = null;
+home = await open("Antigravity");
+home.input.type("check logs", cx);
+home.send(cx);
+await settle();
+check("starting a chat remembers that agent as LAST_AGENT", world.store[LAST_AGENT], { key: "agy", name: "Antigravity" });
+const nextDialog = new Home(cx, { form: "space", onStart: () => {}, onEscape: () => {} });
+await settle();
+check("a new chat window defaults to the latest used agent instead of the first listed", nextDialog.agent, "Antigravity");
+
+const fullHome = new Home(cx, { form: "full", onStart: () => {}, onEscape: () => {} });
+await settle();
+check("Home screen defaults to the latest used agent too", fullHome.agent, "Antigravity");
+world.knownByMachine = {
+  "": [["claude", "Claude Code"], ["agy", "Antigravity"]],
+  box: [["claude", "Claude Code"], ["codex", "Codex"]],
+};
+fullHome.reset(cx, "box", null, { keepAgent: true });
+await settle();
+check("switching to a machine without the latest used agent falls back to its first installed agent", fullHome.agent, "Claude Code");
+fullHome.reset(cx, null, null, { keepAgent: true });
+await settle();
+check("switching back to a machine that has the latest used agent picks it again", fullHome.agent, "Antigravity");
+
+world.knownByMachine = null;
+world.store[LAST_AGENT] = { key: "codex", name: "Codex" };
+fullHome.reset(cx, null, null);
+await settle();
+check("navigating to Home again picks up an updated LAST_AGENT", fullHome.agent, "Codex");
+
+const termHome = await open("Terminal");
+termHome.send(cx);
+await settle();
+check("starting a plain Terminal leaves LAST_AGENT unchanged", world.store[LAST_AGENT], { key: "codex", name: "Codex" });
 
 s.cleanup();
 process.exit(failed ? 1 : 0);

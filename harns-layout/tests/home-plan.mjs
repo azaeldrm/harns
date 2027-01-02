@@ -1,4 +1,4 @@
-import { folderChoices, startCommand, remember, KEPT_PER_MACHINE, homeStart, tabsOn } from '../layouts/harns/mods/machine-sidebar/home-plan.js';
+import { folderChoices, startCommand, remember, KEPT_PER_MACHINE, LAST_AGENT, agentRef, sameAgentRef, pickAgent, homeStart, tabsOn } from '../layouts/harns/mods/machine-sidebar/home-plan.js';
 
 let failed = 0;
 const check = (name, got, want) => {
@@ -68,5 +68,29 @@ check('Home starts where a menu asked, when that was this showing', homeStart({ 
 check('an older request is ignored, for the active space', homeStart({ at: 4, machine: 'hilltop', folder: null }, 5), null);
 check('this computer is null', homeStart({ at: 5, machine: null }, 5), { machine: null, folder: null });
 check('no request means the active space', homeStart(null, 5), null);
+
+const installed = [
+  { key: 'claude', name: 'Claude Code', run: ['claude'] },
+  { key: 'codex', name: 'Codex', run: ['codex'] },
+  { key: 'agy', name: 'Antigravity', run: ['agy'] },
+];
+check('LAST_AGENT shared key is stable', LAST_AGENT, 'harness.home.agent');
+check('agentRef extracts key and name from knownAgents, chat targets and strings',
+  [agentRef(installed[2]), agentRef({ app: 'antigravity', label: 'Antigravity' }), agentRef('agy'), agentRef(null)],
+  [{ key: 'agy', name: 'Antigravity' }, { key: 'antigravity', name: 'Antigravity' }, { key: 'agy', name: 'agy' }, null]);
+check('sameAgentRef compares normalized key and name',
+  [sameAgentRef(installed[2], { key: 'agy', name: 'Antigravity' }), sameAgentRef(installed[0], installed[2])],
+  [true, false]);
+check('pickAgent matches by key, display name, executable name or cross key/name',
+  [
+    pickAgent(installed, { key: 'agy', name: 'Antigravity' })?.name,
+    pickAgent(installed, { key: 'antigravity', name: 'Antigravity' })?.name,
+    pickAgent(installed, { key: 'claude-code', name: 'Claude Code' })?.name,
+    pickAgent([{ key: 'antigravity', name: 'Antigravity', run: ['agy'] }], { key: 'agy', name: null })?.name,
+    pickAgent(installed, 'Antigravity')?.name,
+    pickAgent(installed, { key: 'hermes', name: 'Hermes' }),
+    pickAgent([], { key: 'agy', name: 'Antigravity' }),
+  ],
+  ['Antigravity', 'Antigravity', 'Claude Code', 'Antigravity', 'Antigravity', null, null]);
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

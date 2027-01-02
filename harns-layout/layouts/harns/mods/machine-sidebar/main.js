@@ -23,7 +23,7 @@ import { menuItems, actionOf, machineMenuItems, machineActionOf, homeTerminal } 
 import { buildAgentSearchItems, filterAgentSearch } from "./agent-search.js";
 import { moveTo as moveOrder, sortByOrder, toTop as orderToTop, track as trackOrder } from "./agent-order.js";
 import { showHome, showWork, CHAT_KEYS, atHome } from "./open-home.js";
-import { KEPT_FOLDERS, folderChoices, openFolders, remember, startCommand } from "./home-plan.js";
+import { KEPT_FOLDERS, LAST_AGENT, agentRef, folderChoices, openFolders, remember, sameAgentRef, startCommand } from "./home-plan.js";
 import { find, narrow } from "./layout.js";
 import { namedSession, namedSub } from "./named.js";
 import { folderName } from "./paths.js";
@@ -2012,6 +2012,8 @@ export default class Agents extends View {
     }
     (async () => {
       const known = await knownAgents(s.machine ? { on: s.machine } : undefined).catch(() => []);
+      const ref = agentRef(known.find(k => k.key === s.a) ?? { key: s.a, name: PAST_HARNESSES[s.a] });
+      if (ref && !sameAgentRef(shared(LAST_AGENT), ref)) setShared(LAST_AGENT, ref);
       const [command, args] = startCommand({ machine: s.machine, folder: s.cwd, agent: { run: resumeArgv(s, known) } }, spaces(), panes());
       run(command, args);
       showWork(run, layout);

@@ -7,11 +7,54 @@ const inSpace = (p, s) => (s.tabs ?? []).some(t => t.id === p.tab);
 /** The shared state key that keeps the folders Home remembers, as { machine key: [folder, newest first] }. */
 export const KEPT_FOLDERS = "harness.home.folders";
 
+/** The shared state key that keeps the agent last used, so Home and the + dialog default to it. */
+export const LAST_AGENT = "harness.home.agent";
+
 /** How many folders Home remembers on each machine. */
 export const KEPT_PER_MACHINE = 8;
 
 /** The key a machine's remembered folders are kept under: its name, or `@local` for this computer. */
 export const machineKey = machine => machine ?? "@local";
+
+/**
+ * A compact `{ key, name }` reference for an agent (from `knownAgents()`, a chat target, a live agent or a past
+ * session), or null when neither is known.
+ */
+export function agentRef(agent) {
+  if (!agent) return null;
+  if (typeof agent === "string") {
+    const value = agent.trim();
+    return value ? { key: value, name: value } : null;
+  }
+  const key = String(agent.key ?? agent.program?.key ?? agent.app ?? "").trim() || null;
+  const name = String(agent.name ?? agent.program?.name ?? agent.label ?? "").trim() || null;
+  return key || name ? { key, name } : null;
+}
+
+/** Whether two agent references name the same agent, so shared state is written only when it changes. */
+export function sameAgentRef(a, b) {
+  const x = agentRef(a), y = agentRef(b);
+  return (x?.key ?? null) === (y?.key ?? null) && (x?.name ?? null) === (y?.name ?? null);
+}
+
+/**
+ * The entry in `agents` (installed `knownAgents()`) matching `preferred` (an `agentRef` or name/key), checking key,
+ * display name, executable name and cross key/name matches, or null when that agent isn't installed there.
+ */
+export function pickAgent(agents, preferred) {
+  if (!Array.isArray(agents) || !agents.length) return null;
+  const ref = agentRef(preferred);
+  if (!ref) return null;
+  const norm = v => String(v ?? "").trim().toLowerCase();
+  const cmdOf = a => norm(a?.run?.[0]).split(/[\\/]/).at(-1);
+  const key = norm(ref.key), name = norm(ref.name);
+  return (key && agents.find(a => a?.key && norm(a.key) === key))
+    || (name && agents.find(a => a?.name && norm(a.name) === name))
+    || (key && agents.find(a => cmdOf(a) === key))
+    || (key && agents.find(a => a?.name && norm(a.name) === key))
+    || (name && agents.find(a => a?.key && norm(a.key) === name))
+    || null;
+}
 
 /** `folders` without repeats, the first of each kept. */
 const unique = folders => folders.filter((f, i) => folders.findIndex(g => same(g, f)) === i);
